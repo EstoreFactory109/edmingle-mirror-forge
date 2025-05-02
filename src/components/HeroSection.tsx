@@ -1,0 +1,47 @@
+
+import { Button } from '@/components/ui/button';
+import { Link } from 'react-router-dom';
+
+const HeroSection = () => {
+  return (
+    <section className="bg-gradient-to-br from-edmingle-light to-white py-16 md:py-24">
+      <div className="container">
+        <div className="flex flex-col md:flex-row items-center justify-between">
+          <div className="md:w-1/2 mb-12 md:mb-0 animate-fade-in">
+            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-gray-900 mb-6">
+              Revolutionize Your <span className="text-edmingle-primary">Learning</span> Experience
+            </h1>
+            <p className="text-lg md:text-xl text-gray-700 mb-8 max-w-lg">
+              Access high-quality courses, connect with expert instructors, and advance your skills on our comprehensive education platform.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-4">
+              <Button asChild size="lg" className="bg-edmingle-primary hover:bg-edmingle-dark text-lg">
+                <Link to="/courses">
+                  Browse Courses
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="border-edmingle-primary text-edmingle-primary hover:bg-edmingle-light text-lg">
+                <Link to="/">
+                  Learn More
+                </Link>
+              </Button>
+            </div>
+          </div>
+          
+          <div className="md:w-1/2 flex justify-center md:justify-end animate-fade-in" style={{ animationDelay: '0.2s' }}>
+            <div className="relative">
+              <div className="absolute -inset-1 bg-gradient-to-r from-edmingle-primary to-edmingle-secondary rounded-2xl blur-sm"></div>
+              <img 
+                src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=880&q=80" 
+                alt="Students learning together" 
+                className="relative w-full h-auto rounded-2xl shadow-lg object-cover max-w-md"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+export default HeroSection;
