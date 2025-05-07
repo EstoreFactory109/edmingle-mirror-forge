@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -317,11 +316,18 @@ const Dashboard = () => {
                         tickLine={false}
                         tick={{ fontSize: 10 }}
                       />
-                      <Tooltip
-                        content={(props) => {
-                          return <ChartTooltipContent {...props} />;
-                        }}
-                      />
+                      {/* Updated tooltip implementation */}
+                      <Tooltip content={(props) => {
+                        if (props.active && props.payload && props.payload.length) {
+                          return (
+                            <div className="bg-white p-2 border border-gray-200 rounded shadow text-xs">
+                              <p className="font-medium">{props.label}</p>
+                              <p className="text-blue-600">{`Value: ${props.payload[0].value}`}</p>
+                            </div>
+                          );
+                        }
+                        return null;
+                      }} />
                       <Line 
                         type="monotone" 
                         dataKey="value"
