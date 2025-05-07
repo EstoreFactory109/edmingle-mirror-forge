@@ -63,14 +63,15 @@ const Users = () => {
     e.preventDefault();
     try {
       // First, create the auth user
-      const { data, error } = await supabase.auth.admin.createUser({
+      const { data, error } = await supabase.auth.signUp({
         email: newUser.email,
         password: newUser.password,
-        email_confirm: true,
-        user_metadata: {
-          first_name: newUser.first_name,
-          last_name: newUser.last_name,
-          role: newUser.role
+        options: {
+          data: {
+            first_name: newUser.first_name,
+            last_name: newUser.last_name,
+            role: newUser.role
+          }
         }
       });
 
@@ -184,7 +185,7 @@ const Users = () => {
                   <option value="admin">Admin</option>
                 </select>
               </div>
-              <Button type="submit" className="bg-edmingle-primary">
+              <Button type="submit" className="bg-pregnancy101-primary">
                 Create User
               </Button>
             </form>

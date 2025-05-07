@@ -104,7 +104,7 @@ const Courses = () => {
       
       <main className="flex-grow">
         {/* Header Section */}
-        <section className="bg-gradient-to-r from-edmingle-light to-white py-12">
+        <section className="bg-gradient-to-r from-pregnancy101-light to-white py-12">
           <div className="container">
             <div className="max-w-3xl mx-auto text-center">
               <h1 className="text-3xl md:text-4xl font-bold mb-4">
@@ -123,7 +123,7 @@ const Courses = () => {
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="flex-grow"
                 />
-                <Button className="bg-edmingle-primary hover:bg-edmingle-dark">
+                <Button className="bg-pregnancy101-primary hover:bg-pregnancy101-dark">
                   Search
                 </Button>
               </div>
@@ -161,7 +161,7 @@ const Courses = () => {
                 <Button
                   onClick={() => setSearchTerm("")}
                   variant="outline"
-                  className="border-edmingle-primary text-edmingle-primary hover:bg-edmingle-light"
+                  className="border-pregnancy101-primary text-pregnancy101-primary hover:bg-pregnancy101-light"
                 >
                   Clear Search
                 </Button>
@@ -174,7 +174,7 @@ const Courses = () => {
                 <button className="px-4 py-2 bg-white border-r border-gray-300 hover:bg-gray-100">
                   Previous
                 </button>
-                <button className="px-4 py-2 bg-edmingle-primary text-white">
+                <button className="px-4 py-2 bg-pregnancy101-primary text-white">
                   1
                 </button>
                 <button className="px-4 py-2 bg-white border-l border-gray-300 hover:bg-gray-100">

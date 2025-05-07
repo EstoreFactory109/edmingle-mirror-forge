@@ -16,6 +16,7 @@ import AdminBatches from "./pages/admin/Batches";
 import AdminCategories from "./pages/admin/Categories";
 import AdminPayments from "./pages/admin/Payments";
 import AdminSettings from "./pages/admin/Settings";
+import AdminIntegrations from "./pages/admin/Integrations";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -42,6 +43,7 @@ const App = () => (
             <Route path="/admin/batches" element={<AdminBatches />} />
             <Route path="/admin/categories" element={<AdminCategories />} />
             <Route path="/admin/payments" element={<AdminPayments />} />
+            <Route path="/admin/integrations" element={<AdminIntegrations />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
             
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

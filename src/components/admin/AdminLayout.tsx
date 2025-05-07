@@ -13,16 +13,12 @@ import {
   LogOut, 
   Menu, 
   X, 
-  MessageCircle, 
-  Award, 
-  FileText,
+  Layers,
   ChevronDown,
   ChevronRight,
-  Layers,
   BookOpenCheck,
-  GraduationCap
+  Webhook
 } from 'lucide-react';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 
 type AdminLayoutProps = {
@@ -76,45 +72,10 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
         { name: 'Categories', path: '/admin/categories', icon: <Layers className="h-4 w-4" /> },
       ]
     },
-    { 
-      name: 'Users', 
-      path: '/admin/users', 
-      icon: <Users className="h-5 w-5" />,
-      hasDropdown: true 
-    },
-    { 
-      name: 'Marketing', 
-      path: '#', 
-      icon: <ChartIcon className="h-5 w-5" />,
-      hasDropdown: true
-    },
-    { 
-      name: 'Sales', 
-      path: '/admin/payments', 
-      icon: <DollarSign className="h-5 w-5" />,
-      hasDropdown: true
-    },
-    { 
-      name: 'Analytics', 
-      path: '#', 
-      icon: <BarChart className="h-5 w-5" />,
-      hasDropdown: true
-    },
-    { 
-      name: 'Reports', 
-      path: '#', 
-      icon: <FileText className="h-5 w-5" />,
-      hasDropdown: true
-    },
-    { 
-      name: 'Settings', 
-      path: '/admin/settings', 
-      icon: <Settings className="h-5 w-5" />,
-      hasDropdown: true
-    },
-    { name: 'Certificates', path: '#', icon: <Award className="h-5 w-5" /> },
-    { name: 'Exams/Tests', path: '#', icon: <FileText className="h-5 w-5" /> },
-    { name: 'Discussions', path: '#', icon: <MessageCircle className="h-5 w-5" /> },
+    { name: 'Users', path: '/admin/users', icon: <Users className="h-5 w-5" /> },
+    { name: 'Sales', path: '/admin/payments', icon: <DollarSign className="h-5 w-5" /> },
+    { name: 'Integrations', path: '/admin/integrations', icon: <Webhook className="h-5 w-5" /> },
+    { name: 'Settings', path: '/admin/settings', icon: <Settings className="h-5 w-5" /> },
   ];
 
   // Check if current path matches any of the child routes and open the corresponding group
@@ -173,7 +134,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
                       onClick={() => toggleGroup(item.name)}
                       className={`flex items-center justify-between w-full px-3 py-2 text-sm rounded-md ${
                         location.pathname.startsWith(item.path !== '#' ? item.path : '/not-matching') || 
-                        (item.children && item.children.some(child => location.pathname === child.path))
+                        (item.children && item.children.some(child => location.pathname.includes(child.path)))
                           ? 'bg-gray-700 text-white'
                           : 'text-gray-300 hover:bg-gray-700 hover:text-white'
                       }`}
@@ -196,7 +157,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
                             key={child.name}
                             to={child.path}
                             className={`flex items-center pl-3 pr-2 py-2 text-sm rounded-md ${
-                              location.pathname === child.path
+                              location.pathname.includes(child.path)
                                 ? 'bg-gray-700 text-white'
                                 : 'text-gray-300 hover:bg-gray-600 hover:text-white'
                             }`}
@@ -274,14 +235,5 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     </div>
   );
 };
-
-// Custom marketing icon as shown in the image
-const ChartIcon = ({ className }: { className?: string }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 3v18h18"></path>
-    <path d="M7 14l3-3 4 4 5-5"></path>
-    <path d="M18 9v5h-5"></path>
-  </svg>
-);
 
 export default AdminLayout;

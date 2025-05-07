@@ -1,0 +1,405 @@
+
+import { useState } from "react";
+import AdminLayout from "@/components/admin/AdminLayout";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { toast } from "sonner";
+import { Webhook, ChevronDown, ChevronRight } from "lucide-react";
+import { z } from "zod";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+
+const razorpaySchema = z.object({
+  key_id: z.string().min(1, { message: "API Key ID is required" }),
+  key_secret: z.string().min(1, { message: "API Key Secret is required" }),
+  active: z.boolean().default(true),
+});
+
+const zoomSchema = z.object({
+  client_id: z.string().min(1, { message: "Client ID is required" }),
+  client_secret: z.string().min(1, { message: "Client Secret is required" }),
+  active: z.boolean().default(true),
+});
+
+const webhookSchema = z.object({
+  url: z.string().url({ message: "Must be a valid URL" }),
+  event: z.string().min(1, { message: "Event is required" }),
+  active: z.boolean().default(true),
+});
+
+const Integrations = () => {
+  const [activeTab, setActiveTab] = useState("razorpay");
+
+  // Initialize the forms
+  const razorpayForm = useForm<z.infer<typeof razorpaySchema>>({
+    resolver: zodResolver(razorpaySchema),
+    defaultValues: {
+      key_id: "",
+      key_secret: "",
+      active: true,
+    },
+  });
+
+  const zoomForm = useForm<z.infer<typeof zoomSchema>>({
+    resolver: zodResolver(zoomSchema),
+    defaultValues: {
+      client_id: "",
+      client_secret: "",
+      active: true,
+    },
+  });
+
+  const webhookForm = useForm<z.infer<typeof webhookSchema>>({
+    resolver: zodResolver(webhookSchema),
+    defaultValues: {
+      url: "",
+      event: "enrollment.created",
+      active: true,
+    },
+  });
+
+  const handleRazorpaySubmit = (values: z.infer<typeof razorpaySchema>) => {
+    console.log("Razorpay integration values:", values);
+    toast.success("Razorpay integration settings saved!");
+  };
+
+  const handleZoomSubmit = (values: z.infer<typeof zoomSchema>) => {
+    console.log("Zoom integration values:", values);
+    toast.success("Zoom integration settings saved!");
+  };
+
+  const handleWebhookSubmit = (values: z.infer<typeof webhookSchema>) => {
+    console.log("Webhook values:", values);
+    toast.success("Webhook settings saved!");
+  };
+
+  return (
+    <AdminLayout>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Integrations</h1>
+          <p className="text-sm text-gray-500">
+            Connect third-party services with Pregnancy 101
+          </p>
+        </div>
+      </div>
+
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="razorpay">Razorpay</TabsTrigger>
+          <TabsTrigger value="zoom">Zoom</TabsTrigger>
+          <TabsTrigger value="webhooks">Webhooks</TabsTrigger>
+        </TabsList>
+        
+        <TabsContent value="razorpay">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <DollarSignIcon />
+                Razorpay Integration
+              </CardTitle>
+              <CardDescription>
+                Connect your Razorpay account to accept payments
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Form {...razorpayForm}>
+                <form 
+                  onSubmit={razorpayForm.handleSubmit(handleRazorpaySubmit)} 
+                  className="space-y-6"
+                >
+                  <FormField
+                    control={razorpayForm.control}
+                    name="key_id"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>API Key ID</FormLabel>
+                        <FormControl>
+                          <Input placeholder="rzp_live_..." {...field} />
+                        </FormControl>
+                        <FormDescription>
+                          Your Razorpay API Key ID
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={razorpayForm.control}
+                    name="key_secret"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>API Key Secret</FormLabel>
+                        <FormControl>
+                          <Input 
+                            type="password" 
+                            placeholder="Enter your API Key Secret" 
+                            {...field} 
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          Your Razorpay API Key Secret
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={razorpayForm.control}
+                    name="active"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                        <div className="space-y-0.5">
+                          <FormLabel>Active</FormLabel>
+                          <FormDescription>
+                            Enable Razorpay payment processing
+                          </FormDescription>
+                        </div>
+                        <FormControl>
+                          <Switch
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <Button type="submit">Save Razorpay Settings</Button>
+                </form>
+              </Form>
+            </CardContent>
+          </Card>
+        </TabsContent>
+        
+        <TabsContent value="zoom">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <VideoIcon />
+                Zoom Integration
+              </CardTitle>
+              <CardDescription>
+                Connect your Zoom account to create and manage meetings
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Form {...zoomForm}>
+                <form 
+                  onSubmit={zoomForm.handleSubmit(handleZoomSubmit)} 
+                  className="space-y-6"
+                >
+                  <FormField
+                    control={zoomForm.control}
+                    name="client_id"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Client ID</FormLabel>
+                        <FormControl>
+                          <Input placeholder="Enter your Zoom Client ID" {...field} />
+                        </FormControl>
+                        <FormDescription>
+                          Your Zoom OAuth Client ID
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={zoomForm.control}
+                    name="client_secret"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Client Secret</FormLabel>
+                        <FormControl>
+                          <Input 
+                            type="password" 
+                            placeholder="Enter your Client Secret" 
+                            {...field} 
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          Your Zoom OAuth Client Secret
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={zoomForm.control}
+                    name="active"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                        <div className="space-y-0.5">
+                          <FormLabel>Active</FormLabel>
+                          <FormDescription>
+                            Enable Zoom meeting creation
+                          </FormDescription>
+                        </div>
+                        <FormControl>
+                          <Switch
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <Button type="submit">Save Zoom Settings</Button>
+                </form>
+              </Form>
+            </CardContent>
+          </Card>
+        </TabsContent>
+        
+        <TabsContent value="webhooks">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Webhook className="h-5 w-5" />
+                Webhooks
+              </CardTitle>
+              <CardDescription>
+                Configure webhooks to integrate with other services
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Form {...webhookForm}>
+                <form 
+                  onSubmit={webhookForm.handleSubmit(handleWebhookSubmit)} 
+                  className="space-y-6"
+                >
+                  <FormField
+                    control={webhookForm.control}
+                    name="url"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Webhook URL</FormLabel>
+                        <FormControl>
+                          <Input 
+                            placeholder="https://your-service.com/webhook" 
+                            {...field} 
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          The URL where webhook events will be sent
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={webhookForm.control}
+                    name="event"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Event Type</FormLabel>
+                        <FormControl>
+                          <select
+                            className="w-full p-2 border border-gray-300 rounded-md"
+                            {...field}
+                          >
+                            <option value="enrollment.created">Enrollment Created</option>
+                            <option value="payment.successful">Payment Successful</option>
+                            <option value="class.scheduled">Class Scheduled</option>
+                            <option value="user.registered">User Registered</option>
+                          </select>
+                        </FormControl>
+                        <FormDescription>
+                          The type of event to trigger this webhook
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={webhookForm.control}
+                    name="active"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                        <div className="space-y-0.5">
+                          <FormLabel>Active</FormLabel>
+                          <FormDescription>
+                            Enable this webhook
+                          </FormDescription>
+                        </div>
+                        <FormControl>
+                          <Switch
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <Button type="submit">Save Webhook</Button>
+                </form>
+              </Form>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </AdminLayout>
+  );
+};
+
+// Custom icons for the integration types
+const DollarSignIcon = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="24"
+    height="24"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+  </svg>
+);
+
+const VideoIcon = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="24"
+    height="24"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="m22 8-6 4 6 4V8Z" />
+    <rect width="14" height="12" x="2" y="6" rx="2" ry="2" />
+  </svg>
+);
+
+export default Integrations;

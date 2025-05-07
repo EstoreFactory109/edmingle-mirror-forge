@@ -1,7 +1,9 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
 import AdminLayout from "@/components/admin/AdminLayout";
+import { ContentEditor } from "@/components/admin/ContentEditor";
 import { 
   Table, 
   TableBody, 
@@ -64,62 +66,50 @@ import {
   PopoverTrigger
 } from "@/components/ui/popover";
 
-// Sample course data
-const courses = [
-  {
-    id: 1,
-    title: "Complete Web Development Bootcamp",
-    type: "live",
-    enrollments: 245,
-    batches: 3,
-    status: "active",
-    lastUpdated: "2025-04-30T10:30:00Z"
-  },
-  {
-    id: 2,
-    title: "Advanced React & Redux",
-    type: "video",
-    enrollments: 189,
-    batches: 0,
-    status: "active",
-    lastUpdated: "2025-04-28T14:45:00Z"
-  },
-  {
-    id: 3,
-    title: "UI/UX Design Masterclass",
-    type: "live",
-    enrollments: 120,
-    batches: 2,
-    status: "draft",
-    lastUpdated: "2025-04-25T09:15:00Z"
-  },
-  {
-    id: 4,
-    title: "Data Science Fundamentals",
-    type: "video",
-    enrollments: 78,
-    batches: 0,
-    status: "active",
-    lastUpdated: "2025-04-20T16:30:00Z"
-  }
-];
+interface Course {
+  id: string;
+  title: string;
+  description: string;
+  type: string;
+  status: string;
+  topics: CourseTopic[];
+  trainers: string[];
+  enrollments: number;
+  batches: number;
+  last_updated: string;
+  image_url?: string;
+  created_at: string;
+}
 
-// Sample trainers data
-const trainers = [
-  { id: 1, name: "Dr. Sarah Johnson", specialization: "Prenatal Care", image: "https://i.pravatar.cc/150?img=1" },
-  { id: 2, name: "Dr. Michael Chen", specialization: "Obstetrics", image: "https://i.pravatar.cc/150?img=2" },
-  { id: 3, name: "Nurse Emily Wilson", specialization: "Midwifery", image: "https://i.pravatar.cc/150?img=3" },
-  { id: 4, name: "Dr. Priya Patel", specialization: "Nutrition", image: "https://i.pravatar.cc/150?img=4" },
-  { id: 5, name: "Thomas Williams", specialization: "Infant Care", image: "https://i.pravatar.cc/150?img=5" }
-];
+interface CourseTopic {
+  title: string;
+  subtopics: CourseSubtopic[];
+}
+
+interface CourseSubtopic {
+  title: string;
+  content: string;
+}
+
+interface Trainer {
+  id: string;
+  first_name: string;
+  last_name: string;
+  specialization?: string;
+  image?: string;
+  email: string;
+}
 
 const Courses = () => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   const [tabView, setTabView] = useState("all");
   const [openModal, setOpenModal] = useState<"create" | "delete" | "view" | null>(null);
-  const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
-  const [selectedTrainers, setSelectedTrainers] = useState<number[]>([]);
+  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const [selectedTrainers, setSelectedTrainers] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [trainers, setTrainers] = useState<Trainer[]>([]);
 
   const [newCourse, setNewCourse] = useState({
     title: "",
@@ -130,15 +120,21 @@ const Courses = () => {
       title: "",
       subtopics: [{ title: "", content: "" }]
     }],
-    trainers: [] as number[]
+    trainers: [] as string[]
   });
+
+  // Fetch courses and trainers on component mount
+  useEffect(() => {
+    fetchCourses();
+    fetchTrainers();
+  }, []);
 
   // Helper functions
   const getSelectedCourse = () => {
     return courses.find(course => course.id === selectedCourseId);
   };
 
-  const handleTrainerToggle = (trainerId: number) => {
+  const handleTrainerToggle = (trainerId: string) => {
     setSelectedTrainers(prev => {
       if (prev.includes(trainerId)) {
         return prev.filter(id => id !== trainerId);
@@ -146,45 +142,218 @@ const Courses = () => {
         return [...prev, trainerId];
       }
     });
+    
+    setNewCourse(prev => ({
+      ...prev,
+      trainers: selectedTrainers.includes(trainerId) 
+        ? prev.trainers.filter(id => id !== trainerId) 
+        : [...prev.trainers, trainerId]
+    }));
+  };
+
+  // Fetch courses from the database
+  const fetchCourses = async () => {
+    try {
+      setLoading(true);
+      const { data, error } = await supabase
+        .from('courses')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        toast.error("Error loading courses");
+        console.error(error);
+        return;
+      }
+
+      const formattedCourses = data.map(course => ({
+        id: course.id,
+        title: course.title,
+        description: course.description,
+        type: course.type || "live",
+        status: course.is_published ? "active" : "draft",
+        topics: course.curriculum || [{
+          title: "Sample Topic",
+          subtopics: [{ title: "Sample Subtopic", content: "Sample content" }]
+        }],
+        trainers: course.trainer_ids || [],
+        enrollments: 0, // Will be updated with actual data
+        batches: 0, // Will be updated with actual data
+        last_updated: course.updated_at,
+        image_url: course.image_url,
+        created_at: course.created_at
+      }));
+
+      setCourses(formattedCourses);
+      
+      // Now get enrollment and batch counts
+      for (const course of formattedCourses) {
+        // Get batch count
+        const { data: batchData, error: batchError } = await supabase
+          .from('batches')
+          .select('id')
+          .eq('course_id', course.id);
+          
+        if (!batchError && batchData) {
+          const batchCount = batchData.length;
+          
+          // Get enrollment count for all batches of this course
+          if (batchCount > 0) {
+            const batchIds = batchData.map(batch => batch.id);
+            const { data: enrollmentData, error: enrollmentError } = await supabase
+              .from('enrollments')
+              .select('id')
+              .in('batch_id', batchIds);
+              
+            if (!enrollmentError && enrollmentData) {
+              course.enrollments = enrollmentData.length;
+            }
+          }
+          
+          course.batches = batchCount;
+        }
+      }
+      
+      // Update the state again with the enriched data
+      setCourses([...formattedCourses]);
+      
+    } catch (error) {
+      toast.error("Error loading courses");
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Fetch trainers from the database
+  const fetchTrainers = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('role', 'trainer');
+
+      if (error) {
+        toast.error("Error loading trainers");
+        console.error(error);
+        return;
+      }
+
+      const formattedTrainers = data.map(trainer => ({
+        id: trainer.id,
+        first_name: trainer.first_name,
+        last_name: trainer.last_name,
+        specialization: trainer.specialization || "Trainer",
+        email: trainer.email,
+        image: trainer.avatar_url || `https://i.pravatar.cc/150?u=${trainer.id}`
+      }));
+
+      setTrainers(formattedTrainers);
+    } catch (error) {
+      toast.error("Error loading trainers");
+      console.error(error);
+    }
   };
 
   // Course operations
-  const handleCreateCourse = () => {
+  const handleCreateCourse = async () => {
     // Perform validation
     if (!newCourse.title.trim()) {
       toast.error("Course title is required");
       return;
     }
 
-    // Save course logic would go here
-    toast.success("Course created successfully!");
-    setOpenModal(null);
-    setNewCourse({
-      title: "",
-      description: "",
-      type: "live",
-      status: "draft",
-      topics: [{
+    try {
+      setLoading(true);
+      
+      // Save course to database
+      const { data, error } = await supabase
+        .from('courses')
+        .insert([{
+          title: newCourse.title,
+          description: newCourse.description,
+          type: newCourse.type,
+          is_published: newCourse.status === 'active',
+          curriculum: newCourse.topics,
+          trainer_ids: selectedTrainers,
+          duration_hours: 0 // Default value
+        }])
+        .select();
+
+      if (error) {
+        toast.error("Error creating course");
+        console.error(error);
+        return;
+      }
+
+      toast.success("Course created successfully!");
+      setOpenModal(null);
+      
+      // Reset form
+      setNewCourse({
         title: "",
-        subtopics: [{ title: "", content: "" }]
-      }],
-      trainers: []
-    });
+        description: "",
+        type: "live",
+        status: "draft",
+        topics: [{
+          title: "",
+          subtopics: [{ title: "", content: "" }]
+        }],
+        trainers: []
+      });
+      
+      setSelectedTrainers([]);
+      
+      // Refresh course list
+      fetchCourses();
+      
+    } catch (error) {
+      toast.error("Error creating course");
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleDeleteCourse = () => {
-    // Delete course logic would go here
-    toast.success("Course deleted successfully!");
-    setOpenModal(null);
-    setSelectedCourseId(null);
+  const handleDeleteCourse = async () => {
+    if (!selectedCourseId) return;
+    
+    try {
+      setLoading(true);
+      
+      // Delete course from database
+      const { error } = await supabase
+        .from('courses')
+        .delete()
+        .eq('id', selectedCourseId);
+
+      if (error) {
+        toast.error("Error deleting course");
+        console.error(error);
+        return;
+      }
+
+      toast.success("Course deleted successfully!");
+      setOpenModal(null);
+      setSelectedCourseId(null);
+      
+      // Refresh course list
+      fetchCourses();
+      
+    } catch (error) {
+      toast.error("Error deleting course");
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleViewCourse = (courseId: number) => {
+  const handleViewCourse = (courseId: string) => {
     setSelectedCourseId(courseId);
     setOpenModal("view");
   };
 
-  const handleEditCourse = (courseId: number) => {
+  const handleEditCourse = (courseId: string) => {
     setSelectedCourseId(courseId);
     // Navigate to edit course page
     // navigate(`/admin/courses/edit/${courseId}`);
@@ -327,7 +496,13 @@ const Courses = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredCourses.length > 0 ? (
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center py-8">
+                    Loading courses...
+                  </TableCell>
+                </TableRow>
+              ) : filteredCourses.length > 0 ? (
                 filteredCourses.map((course) => (
                   <TableRow key={course.id}>
                     <TableCell className="font-medium">
@@ -363,7 +538,7 @@ const Courses = () => {
                       </div>
                     </TableCell>
                     <TableCell>{course.batches}</TableCell>
-                    <TableCell>{formatDate(course.lastUpdated)}</TableCell>
+                    <TableCell>{formatDate(course.last_updated)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end space-x-2">
                         <Button 
@@ -489,24 +664,30 @@ const Courses = () => {
                 </PopoverTrigger>
                 <PopoverContent className="w-[300px] p-0" align="start">
                   <div className="p-2 space-y-2 max-h-[300px] overflow-y-auto">
-                    {trainers.map(trainer => (
-                      <div key={trainer.id} className="flex items-center space-x-2">
-                        <Checkbox 
-                          id={`trainer-${trainer.id}`}
-                          checked={selectedTrainers.includes(trainer.id)}
-                          onCheckedChange={() => handleTrainerToggle(trainer.id)}
-                        />
-                        <Label htmlFor={`trainer-${trainer.id}`} className="flex items-center space-x-2 cursor-pointer">
-                          <div className="w-8 h-8 rounded-full overflow-hidden">
-                            <img src={trainer.image} alt={trainer.name} className="w-full h-full object-cover" />
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium">{trainer.name}</p>
-                            <p className="text-xs text-gray-500">{trainer.specialization}</p>
-                          </div>
-                        </Label>
+                    {trainers.length > 0 ? (
+                      trainers.map(trainer => (
+                        <div key={trainer.id} className="flex items-center space-x-2">
+                          <Checkbox 
+                            id={`trainer-${trainer.id}`}
+                            checked={selectedTrainers.includes(trainer.id)}
+                            onCheckedChange={() => handleTrainerToggle(trainer.id)}
+                          />
+                          <Label htmlFor={`trainer-${trainer.id}`} className="flex items-center space-x-2 cursor-pointer">
+                            <div className="w-8 h-8 rounded-full overflow-hidden">
+                              <img src={trainer.image} alt={`${trainer.first_name} ${trainer.last_name}`} className="w-full h-full object-cover" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium">{trainer.first_name} {trainer.last_name}</p>
+                              <p className="text-xs text-gray-500">{trainer.specialization}</p>
+                            </div>
+                          </Label>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="p-4 text-center text-gray-500">
+                        No trainers available. Please add trainers first.
                       </div>
-                    ))}
+                    )}
                   </div>
                 </PopoverContent>
               </Popover>
@@ -552,12 +733,10 @@ const Courses = () => {
                               value={subtopic.title}
                               onChange={(e) => updateSubtopic(topicIndex, subtopicIndex, 'title', e.target.value)}
                             />
-                            <Textarea 
-                              placeholder="Content (visible to trainers only)"
-                              value={subtopic.content}
-                              onChange={(e) => updateSubtopic(topicIndex, subtopicIndex, 'content', e.target.value)}
-                              rows={2}
-                              className="text-sm"
+                            <ContentEditor
+                              initialValue={subtopic.content}
+                              onChange={(content) => updateSubtopic(topicIndex, subtopicIndex, 'content', content)}
+                              className="mt-2"
                             />
                           </div>
                           <Button 
@@ -595,7 +774,9 @@ const Courses = () => {
           
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpenModal(null)}>Cancel</Button>
-            <Button onClick={handleCreateCourse}>Create Course</Button>
+            <Button onClick={handleCreateCourse} disabled={loading}>
+              {loading ? "Creating..." : "Create Course"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -611,7 +792,9 @@ const Courses = () => {
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpenModal(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDeleteCourse}>Delete</Button>
+            <Button variant="destructive" onClick={handleDeleteCourse} disabled={loading}>
+              {loading ? "Deleting..." : "Delete"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -663,49 +846,63 @@ const Courses = () => {
               </div>
               <div>
                 <h3 className="text-sm font-medium text-gray-500">Last Updated</h3>
-                <p className="mt-1">{getSelectedCourse()?.lastUpdated ? formatDate(getSelectedCourse()?.lastUpdated || "") : "-"}</p>
+                <p className="mt-1">{getSelectedCourse()?.last_updated ? formatDate(getSelectedCourse()?.last_updated || "") : "-"}</p>
+              </div>
+              <div>
+                <h3 className="text-sm font-medium text-gray-500">Price</h3>
+                <p className="mt-1">₹9,999</p>
               </div>
             </div>
 
             <div className="mt-6">
               <h3 className="text-sm font-medium text-gray-500">Assigned Trainers</h3>
               <div className="mt-3 flex flex-wrap gap-3">
-                {trainers.slice(0, 3).map(trainer => (
-                  <div key={trainer.id} className="flex items-center space-x-2 bg-gray-50 p-2 rounded-lg">
-                    <div className="w-8 h-8 rounded-full overflow-hidden">
-                      <img src={trainer.image} alt={trainer.name} className="w-full h-full object-cover" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium">{trainer.name}</p>
-                      <p className="text-xs text-gray-500">{trainer.specialization}</p>
-                    </div>
-                  </div>
-                ))}
+                {getSelectedCourse()?.trainers && getSelectedCourse()?.trainers.length > 0 ? (
+                  trainers
+                    .filter(trainer => getSelectedCourse()?.trainers.includes(trainer.id))
+                    .map(trainer => (
+                      <div key={trainer.id} className="flex items-center space-x-2 bg-gray-50 p-2 rounded-lg">
+                        <div className="w-8 h-8 rounded-full overflow-hidden">
+                          <img src={trainer.image} alt={`${trainer.first_name} ${trainer.last_name}`} className="w-full h-full object-cover" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium">{trainer.first_name} {trainer.last_name}</p>
+                          <p className="text-xs text-gray-500">{trainer.specialization}</p>
+                        </div>
+                      </div>
+                    ))
+                ) : (
+                  <p className="text-sm text-gray-500">No trainers assigned</p>
+                )}
               </div>
             </div>
 
             <div className="mt-6">
               <h3 className="font-medium">Curriculum</h3>
               <div className="mt-3 space-y-4">
-                {[
-                  { title: "Introduction to Pregnancy", subtopics: ["First Trimester Overview", "Common Symptoms"] },
-                  { title: "Nutrition During Pregnancy", subtopics: ["Essential Nutrients", "Meal Planning", "Foods to Avoid"] },
-                  { title: "Physical Health", subtopics: ["Safe Exercises", "Body Changes"] }
-                ].map((topic, index) => (
-                  <div key={index} className="border rounded p-3">
-                    <h4 className="font-medium">{topic.title}</h4>
-                    <ul className="mt-2 space-y-1">
-                      {topic.subtopics.map((subtopic, i) => (
-                        <li key={i} className="text-sm text-gray-600 pl-4">• {subtopic}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
+                {getSelectedCourse()?.topics && getSelectedCourse().topics.length > 0 ? (
+                  getSelectedCourse().topics.map((topic, index) => (
+                    <div key={index} className="border rounded p-3">
+                      <h4 className="font-medium">{topic.title || "Untitled Topic"}</h4>
+                      <ul className="mt-2 space-y-1">
+                        {topic.subtopics.map((subtopic, i) => (
+                          <li key={i} className="text-sm text-gray-600 pl-4">• {subtopic.title || "Untitled Subtopic"}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-sm text-gray-500">No curriculum defined</p>
+                )}
               </div>
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpenModal(null)}>Close</Button>
+            <Button onClick={() => {
+              setOpenModal(null);
+              handleEditCourse(selectedCourseId!);
+            }}>Edit Course</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
