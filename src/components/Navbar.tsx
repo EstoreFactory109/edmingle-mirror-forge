@@ -1,103 +1,137 @@
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { Menu, X } from 'lucide-react';
+import { useMobile } from '@/hooks/use-mobile';
+import { useAuth } from '@/contexts/AuthContext';
 
 const Navbar = () => {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
+  const { isMobile } = useMobile();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { user, userRole, signOut } = useAuth();
 
-  const toggleMobileMenu = () => {
-    setMobileMenuOpen(!mobileMenuOpen);
-  };
+  useEffect(() => {
+    const handleScroll = () => {
+      setIsScrolled(window.scrollY > 10);
+    };
+
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   return (
-    <header className="bg-white shadow-sm sticky top-0 z-50">
-      <div className="container py-4 flex items-center justify-between">
-        <Link to="/" className="flex items-center space-x-2">
-          <span className="text-2xl font-bold text-edmingle-primary">EdMingle</span>
+    <nav
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+        isScrolled ? 'bg-white shadow-md py-3' : 'bg-transparent py-5'
+      }`}
+    >
+      <div className="container flex justify-between items-center">
+        <Link
+          to="/"
+          className={`text-2xl font-bold ${
+            isScrolled ? 'text-edmingle-primary' : 'text-white'
+          }`}
+        >
+          EdMingle
         </Link>
 
-        {/* Desktop Navigation */}
-        <nav className="hidden md:flex items-center space-x-8">
-          <Link to="/" className="font-medium text-gray-700 hover:text-edmingle-primary transition-colors">
-            Home
-          </Link>
-          <Link to="/courses" className="font-medium text-gray-700 hover:text-edmingle-primary transition-colors">
-            Courses
-          </Link>
-          <Link to="/" className="font-medium text-gray-700 hover:text-edmingle-primary transition-colors">
-            About
-          </Link>
-          <Link to="/" className="font-medium text-gray-700 hover:text-edmingle-primary transition-colors">
-            Contact
-          </Link>
-        </nav>
-
-        {/* Auth Buttons */}
-        <div className="hidden md:flex items-center space-x-4">
-          <Button variant="outline" className="border-edmingle-primary text-edmingle-primary hover:bg-edmingle-light">
-            Log in
-          </Button>
-          <Button className="bg-edmingle-primary hover:bg-edmingle-dark text-white">
-            Sign up
-          </Button>
-        </div>
-
-        {/* Mobile Menu Button */}
-        <button className="md:hidden" onClick={toggleMobileMenu}>
-          {mobileMenuOpen ? (
-            <X size={24} className="text-gray-800" />
-          ) : (
-            <Menu size={24} className="text-gray-800" />
-          )}
-        </button>
-      </div>
-
-      {/* Mobile Menu */}
-      {mobileMenuOpen && (
-        <div className="md:hidden bg-white pb-4">
-          <nav className="container flex flex-col space-y-4">
-            <Link 
-              to="/" 
-              className="font-medium text-gray-700 hover:text-edmingle-primary transition-colors py-2"
-              onClick={() => setMobileMenuOpen(false)}
+        {isMobile ? (
+          <div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={isScrolled ? 'text-gray-800' : 'text-white'}
+              onClick={() => setIsMenuOpen(!isMenuOpen)}
             >
-              Home
-            </Link>
-            <Link 
-              to="/courses" 
-              className="font-medium text-gray-700 hover:text-edmingle-primary transition-colors py-2"
-              onClick={() => setMobileMenuOpen(false)}
+              {isMenuOpen ? 'Close' : 'Menu'}
+            </Button>
+            {isMenuOpen && (
+              <div className="absolute top-16 right-0 w-full bg-white shadow-lg p-4 space-y-3">
+                <Link
+                  to="/courses"
+                  className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  Courses
+                </Link>
+                
+                {user ? (
+                  <>
+                    {userRole === 'admin' && (
+                      <Link
+                        to="/admin/dashboard"
+                        className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                        onClick={() => setIsMenuOpen(false)}
+                      >
+                        Admin Dashboard
+                      </Link>
+                    )}
+                    <button
+                      onClick={() => {
+                        signOut();
+                        setIsMenuOpen(false);
+                      }}
+                      className="block w-full text-left px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                    >
+                      Sign Out
+                    </button>
+                  </>
+                ) : (
+                  <Link
+                    to="/auth/login"
+                    className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                    onClick={() => setIsMenuOpen(false)}
+                  >
+                    Sign In
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center space-x-6">
+            <Link
+              to="/courses"
+              className={`text-base font-medium ${
+                isScrolled ? 'text-gray-800' : 'text-white'
+              } hover:opacity-80`}
             >
               Courses
             </Link>
-            <Link 
-              to="/" 
-              className="font-medium text-gray-700 hover:text-edmingle-primary transition-colors py-2"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              About
-            </Link>
-            <Link 
-              to="/" 
-              className="font-medium text-gray-700 hover:text-edmingle-primary transition-colors py-2"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Contact
-            </Link>
-            <div className="flex flex-col space-y-2 pt-2">
-              <Button variant="outline" className="border-edmingle-primary text-edmingle-primary hover:bg-edmingle-light w-full">
-                Log in
-              </Button>
-              <Button className="bg-edmingle-primary hover:bg-edmingle-dark text-white w-full">
-                Sign up
-              </Button>
-            </div>
-          </nav>
-        </div>
-      )}
-    </header>
+            
+            {user ? (
+              <>
+                {userRole === 'admin' && (
+                  <Link
+                    to="/admin/dashboard"
+                    className={`text-base font-medium ${
+                      isScrolled ? 'text-gray-800' : 'text-white'
+                    } hover:opacity-80`}
+                  >
+                    Admin Dashboard
+                  </Link>
+                )}
+                <Button 
+                  onClick={signOut} 
+                  variant={isScrolled ? "outline" : "secondary"}
+                >
+                  Sign Out
+                </Button>
+              </>
+            ) : (
+              <Link to="/auth/login">
+                <Button 
+                  variant={isScrolled ? "outline" : "secondary"}
+                >
+                  Sign In
+                </Button>
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
+    </nav>
   );
 };
 
