@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -103,7 +104,7 @@ const Courses = () => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   const [tabView, setTabView] = useState("all");
-  const [openModal, setOpenModal] = useState<"create" | "delete" | "view" | null>(null);
+  const [openModal, setOpenModal] = useState<"create" | "delete" | "view" | "edit" | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [selectedTrainers, setSelectedTrainers] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -122,6 +123,19 @@ const Courses = () => {
     trainers: [] as string[]
   });
 
+  const [editCourse, setEditCourse] = useState({
+    title: "",
+    description: "",
+    type: "live",
+    status: "draft",
+    topics: [{
+      title: "",
+      subtopics: [{ title: "", content: "" }]
+    }],
+    trainers: [] as string[],
+    price: 0
+  });
+
   // Fetch courses and trainers on component mount
   useEffect(() => {
     fetchCourses();
@@ -133,21 +147,30 @@ const Courses = () => {
     return courses.find(course => course.id === selectedCourseId);
   };
 
-  const handleTrainerToggle = (trainerId: string) => {
-    setSelectedTrainers(prev => {
-      if (prev.includes(trainerId)) {
-        return prev.filter(id => id !== trainerId);
-      } else {
-        return [...prev, trainerId];
-      }
-    });
-    
-    setNewCourse(prev => ({
-      ...prev,
-      trainers: selectedTrainers.includes(trainerId) 
-        ? prev.trainers.filter(id => id !== trainerId) 
-        : [...prev.trainers, trainerId]
-    }));
+  const handleTrainerToggle = (trainerId: string, isEdit = false) => {
+    if (isEdit) {
+      setEditCourse(prev => ({
+        ...prev,
+        trainers: prev.trainers.includes(trainerId) 
+          ? prev.trainers.filter(id => id !== trainerId) 
+          : [...prev.trainers, trainerId]
+      }));
+    } else {
+      setSelectedTrainers(prev => {
+        if (prev.includes(trainerId)) {
+          return prev.filter(id => id !== trainerId);
+        } else {
+          return [...prev, trainerId];
+        }
+      });
+      
+      setNewCourse(prev => ({
+        ...prev,
+        trainers: selectedTrainers.includes(trainerId) 
+          ? prev.trainers.filter(id => id !== trainerId) 
+          : [...prev.trainers, trainerId]
+      }));
+    }
   };
 
   // Fetch courses from the database
@@ -359,10 +382,166 @@ const Courses = () => {
   };
 
   const handleEditCourse = (courseId: string) => {
-    setSelectedCourseId(courseId);
-    // Navigate to edit course page
-    // navigate(`/admin/courses/edit/${courseId}`);
-    toast.info("Edit course functionality coming soon!");
+    const course = courses.find(course => course.id === courseId);
+    if (course) {
+      setSelectedCourseId(courseId);
+      setEditCourse({
+        title: course.title,
+        description: course.description,
+        type: course.type,
+        status: course.status,
+        topics: course.topics || [{
+          title: "",
+          subtopics: [{ title: "", content: "" }]
+        }],
+        trainers: course.trainers || [],
+        price: 0 // Default price, will be updated if available
+      });
+      setOpenModal("edit");
+    }
+  };
+
+  const handleUpdateCourse = async () => {
+    if (!selectedCourseId || !editCourse.title.trim()) {
+      toast.error("Course title is required");
+      return;
+    }
+
+    try {
+      setLoading(true);
+      
+      // Update course in database
+      const { error } = await supabase
+        .from('courses')
+        .update({
+          title: editCourse.title,
+          description: editCourse.description,
+          is_published: editCourse.status === 'active',
+          duration_hours: editCourse.type === 'video' ? 1 : 0,
+        })
+        .eq('id', selectedCourseId);
+
+      if (error) {
+        toast.error("Error updating course");
+        console.error(error);
+        return;
+      }
+
+      // Check if we need to update or create a pricing plan
+      const { data: existingPricingPlans, error: pricingError } = await supabase
+        .from('pricing_plans')
+        .select('*')
+        .eq('course_id', selectedCourseId);
+        
+      if (pricingError) {
+        console.error("Error checking pricing plans:", pricingError);
+      } else {
+        // If price is set, update or create pricing plan
+        if (editCourse.price > 0) {
+          if (existingPricingPlans && existingPricingPlans.length > 0) {
+            // Update existing pricing plan
+            const { error: updatePriceError } = await supabase
+              .from('pricing_plans')
+              .update({
+                price: editCourse.price,
+                updated_at: new Date().toISOString()
+              })
+              .eq('id', existingPricingPlans[0].id);
+              
+            if (updatePriceError) {
+              console.error("Error updating pricing:", updatePriceError);
+            }
+          } else {
+            // Create new pricing plan
+            const { error: newPriceError } = await supabase
+              .from('pricing_plans')
+              .insert([{
+                course_id: selectedCourseId,
+                price: editCourse.price,
+                name: 'Standard',
+                currency: 'INR',
+                is_active: true
+              }]);
+              
+            if (newPriceError) {
+              console.error("Error creating pricing:", newPriceError);
+            }
+          }
+        }
+      }
+
+      toast.success("Course updated successfully!");
+      setOpenModal(null);
+      
+      // Reset form
+      setEditCourse({
+        title: "",
+        description: "",
+        type: "live",
+        status: "draft",
+        topics: [{
+          title: "",
+          subtopics: [{ title: "", content: "" }]
+        }],
+        trainers: [],
+        price: 0
+      });
+      
+      // Refresh course list
+      fetchCourses();
+      
+    } catch (error) {
+      toast.error("Error updating course");
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Get course price for editing
+  const fetchCoursePrice = async (courseId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('pricing_plans')
+        .select('price')
+        .eq('course_id', courseId)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (error) {
+        console.error("Error fetching course price:", error);
+        return 0;
+      }
+
+      return data?.price || 0;
+    } catch (error) {
+      console.error("Error fetching course price:", error);
+      return 0;
+    }
+  };
+
+  const initializeEditCourse = async (courseId: string) => {
+    try {
+      const course = courses.find(c => c.id === courseId);
+      if (!course) return;
+
+      const price = await fetchCoursePrice(courseId);
+      
+      setEditCourse({
+        title: course.title,
+        description: course.description,
+        type: course.type,
+        status: course.status,
+        topics: course.topics || [{
+          title: "",
+          subtopics: [{ title: "", content: "" }]
+        }],
+        trainers: course.trainers || [],
+        price
+      });
+    } catch (error) {
+      console.error("Error initializing edit course:", error);
+    }
   };
 
   // Filter courses based on search term and tab selection
@@ -385,63 +564,117 @@ const Courses = () => {
   };
 
   // Add new topic to course curriculum
-  const addTopic = () => {
-    setNewCourse({
-      ...newCourse,
-      topics: [
-        ...newCourse.topics,
-        { title: "", subtopics: [{ title: "", content: "" }] }
-      ]
-    });
+  const addTopic = (isEdit = false) => {
+    if (isEdit) {
+      setEditCourse({
+        ...editCourse,
+        topics: [
+          ...editCourse.topics,
+          { title: "", subtopics: [{ title: "", content: "" }] }
+        ]
+      });
+    } else {
+      setNewCourse({
+        ...newCourse,
+        topics: [
+          ...newCourse.topics,
+          { title: "", subtopics: [{ title: "", content: "" }] }
+        ]
+      });
+    }
   };
 
   // Add new subtopic to a topic
-  const addSubtopic = (topicIndex: number) => {
-    const updatedTopics = [...newCourse.topics];
-    updatedTopics[topicIndex].subtopics.push({ title: "", content: "" });
-    setNewCourse({
-      ...newCourse,
-      topics: updatedTopics
-    });
+  const addSubtopic = (topicIndex: number, isEdit = false) => {
+    if (isEdit) {
+      const updatedTopics = [...editCourse.topics];
+      updatedTopics[topicIndex].subtopics.push({ title: "", content: "" });
+      setEditCourse({
+        ...editCourse,
+        topics: updatedTopics
+      });
+    } else {
+      const updatedTopics = [...newCourse.topics];
+      updatedTopics[topicIndex].subtopics.push({ title: "", content: "" });
+      setNewCourse({
+        ...newCourse,
+        topics: updatedTopics
+      });
+    }
   };
 
   // Update topic title
-  const updateTopicTitle = (topicIndex: number, title: string) => {
-    const updatedTopics = [...newCourse.topics];
-    updatedTopics[topicIndex].title = title;
-    setNewCourse({
-      ...newCourse,
-      topics: updatedTopics
-    });
+  const updateTopicTitle = (topicIndex: number, title: string, isEdit = false) => {
+    if (isEdit) {
+      const updatedTopics = [...editCourse.topics];
+      updatedTopics[topicIndex].title = title;
+      setEditCourse({
+        ...editCourse,
+        topics: updatedTopics
+      });
+    } else {
+      const updatedTopics = [...newCourse.topics];
+      updatedTopics[topicIndex].title = title;
+      setNewCourse({
+        ...newCourse,
+        topics: updatedTopics
+      });
+    }
   };
 
   // Update subtopic
-  const updateSubtopic = (topicIndex: number, subtopicIndex: number, field: 'title' | 'content', value: string) => {
-    const updatedTopics = [...newCourse.topics];
-    updatedTopics[topicIndex].subtopics[subtopicIndex][field] = value;
-    setNewCourse({
-      ...newCourse,
-      topics: updatedTopics
-    });
+  const updateSubtopic = (topicIndex: number, subtopicIndex: number, field: 'title' | 'content', value: string, isEdit = false) => {
+    if (isEdit) {
+      const updatedTopics = [...editCourse.topics];
+      updatedTopics[topicIndex].subtopics[subtopicIndex][field] = value;
+      setEditCourse({
+        ...editCourse,
+        topics: updatedTopics
+      });
+    } else {
+      const updatedTopics = [...newCourse.topics];
+      updatedTopics[topicIndex].subtopics[subtopicIndex][field] = value;
+      setNewCourse({
+        ...newCourse,
+        topics: updatedTopics
+      });
+    }
   };
 
   // Remove topic
-  const removeTopic = (topicIndex: number) => {
-    const updatedTopics = newCourse.topics.filter((_, index) => index !== topicIndex);
-    setNewCourse({
-      ...newCourse,
-      topics: updatedTopics
-    });
+  const removeTopic = (topicIndex: number, isEdit = false) => {
+    if (isEdit) {
+      const updatedTopics = editCourse.topics.filter((_, index) => index !== topicIndex);
+      setEditCourse({
+        ...editCourse,
+        topics: updatedTopics
+      });
+    } else {
+      const updatedTopics = newCourse.topics.filter((_, index) => index !== topicIndex);
+      setNewCourse({
+        ...newCourse,
+        topics: updatedTopics
+      });
+    }
   };
 
   // Remove subtopic
-  const removeSubtopic = (topicIndex: number, subtopicIndex: number) => {
-    const updatedTopics = [...newCourse.topics];
-    updatedTopics[topicIndex].subtopics = updatedTopics[topicIndex].subtopics.filter((_, index) => index !== subtopicIndex);
-    setNewCourse({
-      ...newCourse,
-      topics: updatedTopics
-    });
+  const removeSubtopic = (topicIndex: number, subtopicIndex: number, isEdit = false) => {
+    if (isEdit) {
+      const updatedTopics = [...editCourse.topics];
+      updatedTopics[topicIndex].subtopics = updatedTopics[topicIndex].subtopics.filter((_, index) => index !== subtopicIndex);
+      setEditCourse({
+        ...editCourse,
+        topics: updatedTopics
+      });
+    } else {
+      const updatedTopics = [...newCourse.topics];
+      updatedTopics[topicIndex].subtopics = updatedTopics[topicIndex].subtopics.filter((_, index) => index !== subtopicIndex);
+      setNewCourse({
+        ...newCourse,
+        topics: updatedTopics
+      });
+    }
   };
 
   return (
@@ -557,7 +790,11 @@ const Courses = () => {
                         <Button 
                           variant="ghost" 
                           size="sm"
-                          onClick={() => handleEditCourse(course.id)}
+                          onClick={() => {
+                            setSelectedCourseId(course.id);
+                            initializeEditCourse(course.id);
+                            setOpenModal("edit");
+                          }}
                         >
                           <Pencil className="h-4 w-4" />
                           <span className="sr-only">Edit</span>
@@ -701,7 +938,7 @@ const Courses = () => {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <Label>Curriculum</Label>
-                <Button size="sm" variant="outline" onClick={addTopic}>
+                <Button size="sm" variant="outline" onClick={() => addTopic()}>
                   <Plus className="h-4 w-4 mr-1" />
                   Add Topic
                 </Button>
@@ -781,6 +1018,208 @@ const Courses = () => {
             <Button variant="outline" onClick={() => setOpenModal(null)}>Cancel</Button>
             <Button onClick={handleCreateCourse} disabled={loading}>
               {loading ? "Creating..." : "Create Course"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Course Dialog */}
+      <Dialog open={openModal === "edit"} onOpenChange={(open) => !open && setOpenModal(null)}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Course</DialogTitle>
+            <DialogDescription>
+              Update course details.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-6 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-title">Course Title</Label>
+              <Input 
+                id="edit-title" 
+                value={editCourse.title}
+                onChange={(e) => setEditCourse({...editCourse, title: e.target.value})}
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="edit-description">Course Description</Label>
+              <Textarea 
+                id="edit-description"
+                value={editCourse.description}
+                onChange={(e) => setEditCourse({...editCourse, description: e.target.value})}
+              />
+            </div>
+            
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-type">Course Type</Label>
+                <Select 
+                  onValueChange={(value) => setEditCourse({...editCourse, type: value})}
+                  value={editCourse.type}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select course type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="live">Live Course</SelectItem>
+                    <SelectItem value="video">Video Course</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="edit-status">Status</Label>
+                <Select 
+                  onValueChange={(value) => setEditCourse({...editCourse, status: value})}
+                  value={editCourse.status}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="draft">Draft</SelectItem>
+                    <SelectItem value="active">Published</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="edit-price">Price (₹)</Label>
+                <Input 
+                  id="edit-price" 
+                  type="number"
+                  value={editCourse.price}
+                  onChange={(e) => setEditCourse({...editCourse, price: parseFloat(e.target.value) || 0})}
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label>Assign Trainers</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-full justify-between">
+                    {editCourse.trainers.length > 0 ? `${editCourse.trainers.length} trainer(s) selected` : "Select trainers"}
+                    <ChevronDown className="h-4 w-4 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[300px] p-0" align="start">
+                  <div className="p-2 space-y-2 max-h-[300px] overflow-y-auto">
+                    {trainers.length > 0 ? (
+                      trainers.map(trainer => (
+                        <div key={trainer.id} className="flex items-center space-x-2">
+                          <Checkbox 
+                            id={`edit-trainer-${trainer.id}`}
+                            checked={editCourse.trainers.includes(trainer.id)}
+                            onCheckedChange={() => handleTrainerToggle(trainer.id, true)}
+                          />
+                          <Label htmlFor={`edit-trainer-${trainer.id}`} className="flex items-center space-x-2 cursor-pointer">
+                            <div className="w-8 h-8 rounded-full overflow-hidden">
+                              <img src={trainer.image} alt={`${trainer.first_name} ${trainer.last_name}`} className="w-full h-full object-cover" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium">{trainer.first_name} {trainer.last_name}</p>
+                              <p className="text-xs text-gray-500">{trainer.specialization}</p>
+                            </div>
+                          </Label>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="p-4 text-center text-gray-500">
+                        No trainers available.
+                      </div>
+                    )}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
+            
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <Label>Curriculum</Label>
+                <Button size="sm" variant="outline" onClick={() => addTopic(true)}>
+                  <Plus className="h-4 w-4 mr-1" />
+                  Add Topic
+                </Button>
+              </div>
+              
+              <div className="space-y-4 border rounded-lg p-4">
+                {editCourse.topics.map((topic, topicIndex) => (
+                  <div key={topicIndex} className="space-y-3 bg-gray-50 p-3 rounded-md">
+                    <div className="flex items-center justify-between">
+                      <div className="flex-1">
+                        <Input 
+                          placeholder="Topic Title"
+                          value={topic.title}
+                          onChange={(e) => updateTopicTitle(topicIndex, e.target.value, true)}
+                        />
+                      </div>
+                      <Button 
+                        size="sm" 
+                        variant="ghost"
+                        onClick={() => removeTopic(topicIndex, true)}
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    
+                    {/* Subtopics */}
+                    <div className="pl-4 space-y-2">
+                      {topic.subtopics.map((subtopic, subtopicIndex) => (
+                        <div key={subtopicIndex} className="flex items-start space-x-2">
+                          <div className="flex-1 space-y-1">
+                            <Input 
+                              placeholder="Subtopic Title"
+                              value={subtopic.title}
+                              onChange={(e) => updateSubtopic(topicIndex, subtopicIndex, 'title', e.target.value, true)}
+                            />
+                            <ContentEditor
+                              initialValue={subtopic.content}
+                              onChange={(content) => updateSubtopic(topicIndex, subtopicIndex, 'content', content, true)}
+                              className="mt-2"
+                            />
+                          </div>
+                          <Button 
+                            size="sm" 
+                            variant="ghost"
+                            onClick={() => removeSubtopic(topicIndex, subtopicIndex, true)}
+                            className="text-red-500 hover:text-red-700 mt-1"
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ))}
+                      
+                      <Button 
+                        size="sm" 
+                        variant="outline" 
+                        className="w-full"
+                        onClick={() => addSubtopic(topicIndex, true)}
+                      >
+                        <Plus className="h-3 w-3 mr-1" />
+                        Add Subtopic
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+                
+                {editCourse.topics.length === 0 && (
+                  <div className="text-center p-4 text-gray-500">
+                    Add topics to your course curriculum
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpenModal(null)}>Cancel</Button>
+            <Button onClick={handleUpdateCourse} disabled={loading}>
+              {loading ? "Updating..." : "Update Course"}
             </Button>
           </DialogFooter>
         </DialogContent>

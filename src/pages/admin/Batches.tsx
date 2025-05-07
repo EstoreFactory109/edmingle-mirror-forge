@@ -1,5 +1,6 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { 
   Table, 
@@ -27,64 +28,217 @@ import {
   ExternalLink, 
   Clock,
   Pencil, 
-  Trash2
+  Trash2,
+  X
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { CalendarIcon } from "lucide-react";
+import { format } from "date-fns";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import * as z from "zod";
 
-// Sample batches data
-const batches = [
-  {
-    id: 1,
-    title: "Web Development Batch 1",
-    courseName: "Complete Web Development Bootcamp",
-    startDate: "2025-05-15T00:00:00Z",
-    endDate: "2025-07-15T00:00:00Z",
-    schedule: "Mon, Wed, Fri - 7:00 PM to 9:00 PM",
-    enrolledStudents: 24,
-    maxStudents: 30,
-    hasZoom: true,
-    zoomId: "meeting-id-123"
-  },
-  {
-    id: 2,
-    title: "UI/UX Design Batch 2",
-    courseName: "UI/UX Design Masterclass",
-    startDate: "2025-05-20T00:00:00Z",
-    endDate: "2025-06-30T00:00:00Z",
-    schedule: "Tue, Thu - 6:30 PM to 8:30 PM",
-    enrolledStudents: 18,
-    maxStudents: 25,
-    hasZoom: true,
-    zoomId: "meeting-id-456"
-  },
-  {
-    id: 3,
-    title: "Web Development Weekend Batch",
-    courseName: "Complete Web Development Bootcamp",
-    startDate: "2025-06-01T00:00:00Z",
-    endDate: "2025-08-15T00:00:00Z",
-    schedule: "Sat, Sun - 10:00 AM to 1:00 PM",
-    enrolledStudents: 15,
-    maxStudents: 30,
-    hasZoom: true,
-    zoomId: "meeting-id-789"
-  },
-  {
-    id: 4,
-    title: "Data Science Batch 1",
-    courseName: "Data Science Fundamentals",
-    startDate: "2025-06-10T00:00:00Z",
-    endDate: "2025-08-10T00:00:00Z",
-    schedule: "Mon, Wed, Fri - 8:00 PM to 10:00 PM",
-    enrolledStudents: 12,
-    maxStudents: 20,
-    hasZoom: false,
-    zoomId: null
-  }
-];
+interface Course {
+  id: string;
+  title: string;
+}
+
+interface Batch {
+  id: string;
+  title: string;
+  courseName: string;
+  courseId: string;
+  startDate: string;
+  endDate: string;
+  schedule: string;
+  enrolledStudents: number;
+  maxStudents: number;
+  hasZoom: boolean;
+  zoomId: string | null;
+  zoomPassword?: string | null;
+}
+
+// Form schema for batch creation and editing
+const batchFormSchema = z.object({
+  title: z.string().min(1, "Title is required"),
+  courseId: z.string().min(1, "Course is required"),
+  maxStudents: z.number().min(1, "Must have at least 1 student"),
+  startDate: z.date(),
+  endDate: z.date(),
+  schedule: z.string().min(1, "Schedule is required"),
+  zoomId: z.string().optional(),
+  zoomPassword: z.string().optional(),
+});
+
+type BatchFormValues = z.infer<typeof batchFormSchema>;
 
 const Batches = () => {
   const [searchTerm, setSearchTerm] = useState("");
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [openModal, setOpenModal] = useState<"create" | "edit" | "delete" | "view" | null>(null);
+  const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
+
+  // Define form
+  const form = useForm<BatchFormValues>({
+    resolver: zodResolver(batchFormSchema),
+    defaultValues: {
+      title: "",
+      courseId: "",
+      maxStudents: 30,
+      startDate: new Date(),
+      endDate: new Date(new Date().setMonth(new Date().getMonth() + 3)),
+      schedule: "",
+      zoomId: "",
+      zoomPassword: "",
+    },
+  });
+
+  // Load data on component mount
+  useEffect(() => {
+    fetchBatches();
+    fetchCourses();
+  }, []);
+
+  // Fetch batches
+  const fetchBatches = async () => {
+    try {
+      setLoading(true);
+      
+      // Get batches from database
+      const { data: batchData, error: batchError } = await supabase
+        .from('batches')
+        .select(`
+          id,
+          title,
+          start_date,
+          end_date,
+          max_students,
+          zoom_meeting_id,
+          zoom_meeting_password,
+          courses (
+            id,
+            title
+          )
+        `);
+      
+      if (batchError) {
+        toast.error("Error loading batches");
+        console.error(batchError);
+        return;
+      }
+
+      // Get enrolled students count for each batch
+      const formattedBatches = await Promise.all(batchData.map(async (batch) => {
+        // Get enrollment count
+        const { data: enrollmentData, error: enrollmentError } = await supabase
+          .from('enrollments')
+          .select('id', { count: 'exact' })
+          .eq('batch_id', batch.id);
+          
+        const enrolledStudents = enrollmentError ? 0 : (enrollmentData?.length || 0);
+
+        // Get batch schedules
+        const { data: scheduleData, error: scheduleError } = await supabase
+          .from('batch_schedules')
+          .select('*')
+          .eq('batch_id', batch.id);
+          
+        let schedule = "No schedule defined";
+        if (!scheduleError && scheduleData && scheduleData.length > 0) {
+          const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+          schedule = scheduleData.map(s => {
+            return `${days[s.day_of_week - 1]} - ${format12Hour(s.start_time)} to ${format12Hour(s.end_time)}`;
+          }).join(', ');
+        }
+        
+        return {
+          id: batch.id,
+          title: batch.title,
+          courseName: batch.courses?.title || "Unknown Course",
+          courseId: batch.courses?.id || "",
+          startDate: batch.start_date,
+          endDate: batch.end_date,
+          schedule,
+          enrolledStudents,
+          maxStudents: batch.max_students,
+          hasZoom: Boolean(batch.zoom_meeting_id),
+          zoomId: batch.zoom_meeting_id,
+          zoomPassword: batch.zoom_meeting_password
+        };
+      }));
+
+      setBatches(formattedBatches);
+    } catch (error) {
+      toast.error("Error loading batches");
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Format time from 24 hour to 12 hour
+  const format12Hour = (time: string) => {
+    if (!time) return "";
+    const [hours, minutes] = time.split(':');
+    const hour = parseInt(hours, 10);
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    const hour12 = hour % 12 || 12;
+    return `${hour12}:${minutes} ${ampm}`;
+  };
+
+  // Fetch courses
+  const fetchCourses = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('courses')
+        .select('id, title')
+        .order('title');
+        
+      if (error) {
+        toast.error("Error loading courses");
+        console.error(error);
+        return;
+      }
+      
+      setCourses(data);
+    } catch (error) {
+      toast.error("Error loading courses");
+      console.error(error);
+    }
+  };
 
   // Filter batches based on search term
   const filteredBatches = batches.filter(batch => 
@@ -114,6 +268,130 @@ const Batches = () => {
     return "ongoing";
   };
 
+  // Open batch create modal
+  const handleCreateBatch = () => {
+    form.reset();
+    setOpenModal("create");
+  };
+
+  // Open batch edit modal
+  const handleEditBatch = (batch: Batch) => {
+    setSelectedBatch(batch);
+    form.reset({
+      title: batch.title,
+      courseId: batch.courseId,
+      maxStudents: batch.maxStudents,
+      startDate: new Date(batch.startDate),
+      endDate: new Date(batch.endDate),
+      schedule: batch.schedule,
+      zoomId: batch.zoomId || "",
+      zoomPassword: batch.zoomPassword || ""
+    });
+    setOpenModal("edit");
+  };
+
+  // Open batch view modal
+  const handleViewBatch = (batch: Batch) => {
+    setSelectedBatch(batch);
+    setOpenModal("view");
+  };
+
+  // Confirm batch deletion
+  const handleDeleteConfirm = (batch: Batch) => {
+    setSelectedBatch(batch);
+    setOpenModal("delete");
+  };
+
+  // Delete batch
+  const handleDeleteBatch = async () => {
+    if (!selectedBatch) return;
+    
+    try {
+      setLoading(true);
+      
+      const { error } = await supabase
+        .from('batches')
+        .delete()
+        .eq('id', selectedBatch.id);
+        
+      if (error) {
+        toast.error("Error deleting batch");
+        console.error(error);
+        return;
+      }
+      
+      toast.success("Batch deleted successfully");
+      setOpenModal(null);
+      fetchBatches();
+    } catch (error) {
+      toast.error("Error deleting batch");
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle joining Zoom meeting
+  const handleJoinZoom = (zoomId: string, zoomPassword?: string) => {
+    if (!zoomId) {
+      toast.error("No Zoom meeting ID available");
+      return;
+    }
+    
+    // Construct Zoom URL
+    const zoomUrl = `https://zoom.us/j/${zoomId}${zoomPassword ? `?pwd=${zoomPassword}` : ''}`;
+    window.open(zoomUrl, '_blank');
+  };
+
+  // Form submission for creating batch
+  const onSubmitBatch = async (values: BatchFormValues) => {
+    try {
+      setLoading(true);
+
+      // Format for database
+      const batchData = {
+        title: values.title,
+        course_id: values.courseId,
+        max_students: values.maxStudents,
+        start_date: values.startDate.toISOString().split('T')[0],
+        end_date: values.endDate.toISOString().split('T')[0],
+        zoom_meeting_id: values.zoomId || null,
+        zoom_meeting_password: values.zoomPassword || null
+      };
+
+      // Determine if creating or updating
+      let result;
+      if (openModal === "create") {
+        result = await supabase
+          .from('batches')
+          .insert([batchData])
+          .select();
+      } else if (openModal === "edit" && selectedBatch) {
+        result = await supabase
+          .from('batches')
+          .update(batchData)
+          .eq('id', selectedBatch.id)
+          .select();
+      }
+
+      if (result?.error) {
+        toast.error(openModal === "create" ? "Error creating batch" : "Error updating batch");
+        console.error(result.error);
+        return;
+      }
+
+      // Success
+      toast.success(openModal === "create" ? "Batch created successfully" : "Batch updated successfully");
+      setOpenModal(null);
+      fetchBatches();
+    } catch (error) {
+      toast.error(openModal === "create" ? "Error creating batch" : "Error updating batch");
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <AdminLayout>
       <div className="flex items-center justify-between mb-6">
@@ -123,7 +401,7 @@ const Batches = () => {
             Create and manage course batches and schedules
           </p>
         </div>
-        <Button className="flex items-center gap-2">
+        <Button className="flex items-center gap-2" onClick={handleCreateBatch}>
           <Plus className="h-4 w-4" />
           <span>Create Batch</span>
         </Button>
@@ -160,7 +438,13 @@ const Batches = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredBatches.length > 0 ? (
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center py-8">
+                    Loading batches...
+                  </TableCell>
+                </TableRow>
+              ) : filteredBatches.length > 0 ? (
                 filteredBatches.map((batch) => {
                   const status = getBatchStatus(batch.startDate, batch.endDate);
                   
@@ -217,16 +501,29 @@ const Batches = () => {
                       <TableCell className="text-right">
                         <div className="flex justify-end space-x-2">
                           {batch.hasZoom && (
-                            <Button variant="ghost" size="sm" className="text-blue-500">
+                            <Button 
+                              variant="ghost" 
+                              size="sm" 
+                              className="text-blue-500"
+                              onClick={() => handleJoinZoom(batch.zoomId!, batch.zoomPassword)}
+                            >
                               <ExternalLink className="h-4 w-4" />
                               <span className="sr-only">Join Zoom</span>
                             </Button>
                           )}
-                          <Button variant="ghost" size="sm">
+                          <Button 
+                            variant="ghost" 
+                            size="sm"
+                            onClick={() => handleViewBatch(batch)}
+                          >
                             <Video className="h-4 w-4" />
                             <span className="sr-only">View Recordings</span>
                           </Button>
-                          <Button variant="ghost" size="sm">
+                          <Button 
+                            variant="ghost" 
+                            size="sm"
+                            onClick={() => handleEditBatch(batch)}
+                          >
                             <Pencil className="h-4 w-4" />
                             <span className="sr-only">Edit</span>
                           </Button>
@@ -234,6 +531,7 @@ const Batches = () => {
                             variant="ghost" 
                             size="sm"
                             className="text-red-500 hover:text-red-600 hover:bg-red-50"
+                            onClick={() => handleDeleteConfirm(batch)}
                           >
                             <Trash2 className="h-4 w-4" />
                             <span className="sr-only">Delete</span>
@@ -257,6 +555,333 @@ const Batches = () => {
           </Table>
         </CardContent>
       </Card>
+
+      {/* Create/Edit Batch Dialog */}
+      <Dialog open={openModal === "create" || openModal === "edit"} onOpenChange={(open) => !open && setOpenModal(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{openModal === "create" ? "Create New Batch" : "Edit Batch"}</DialogTitle>
+            <DialogDescription>
+              {openModal === "create" ? "Fill out the form below to create a new batch." : "Update batch information."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmitBatch)} className="space-y-6">
+              <div className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="title"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Batch Title</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g. Web Development Batch 1" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="courseId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Course</FormLabel>
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select course" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {courses.map(course => (
+                            <SelectItem key={course.id} value={course.id}>{course.title}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="startDate"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-col">
+                        <FormLabel>Start Date</FormLabel>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <FormControl>
+                              <Button
+                                variant="outline"
+                                className="pl-3 text-left font-normal flex justify-start"
+                              >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {field.value ? (
+                                  format(field.value, "PPP")
+                                ) : (
+                                  <span>Pick a date</span>
+                                )}
+                              </Button>
+                            </FormControl>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <CalendarComponent
+                              mode="single"
+                              selected={field.value}
+                              onSelect={field.onChange}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="endDate"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-col">
+                        <FormLabel>End Date</FormLabel>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <FormControl>
+                              <Button
+                                variant="outline"
+                                className="pl-3 text-left font-normal flex justify-start"
+                              >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {field.value ? (
+                                  format(field.value, "PPP")
+                                ) : (
+                                  <span>Pick a date</span>
+                                )}
+                              </Button>
+                            </FormControl>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <CalendarComponent
+                              mode="single"
+                              selected={field.value}
+                              onSelect={field.onChange}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name="maxStudents"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Maximum Students</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          min={1}
+                          {...field}
+                          onChange={(e) => field.onChange(parseInt(e.target.value) || 1)}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="schedule"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Schedule</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g. Mon, Wed, Fri - 7:00 PM to 9:00 PM" {...field} />
+                      </FormControl>
+                      <FormDescription>
+                        Describe the class schedule pattern
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="zoomId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Zoom Meeting ID (Optional)</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g. 123456789" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="zoomPassword"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Zoom Password (Optional)</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g. abc123" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              </div>
+
+              <DialogFooter>
+                <Button variant="outline" type="button" onClick={() => setOpenModal(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={loading}>
+                  {openModal === "create" ? (loading ? "Creating..." : "Create Batch") : (loading ? "Updating..." : "Update Batch")}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Batch Dialog */}
+      <Dialog open={openModal === "delete"} onOpenChange={(open) => !open && setOpenModal(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Batch</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete "{selectedBatch?.title}"? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpenModal(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={handleDeleteBatch} disabled={loading}>
+              {loading ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* View Batch Dialog */}
+      <Dialog open={openModal === "view"} onOpenChange={(open) => !open && setOpenModal(null)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{selectedBatch?.title}</DialogTitle>
+            <DialogDescription>
+              Batch Details
+            </DialogDescription>
+          </DialogHeader>
+          {selectedBatch && (
+            <div className="py-4 space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <h3 className="text-sm font-medium text-gray-500">Course</h3>
+                  <p className="mt-1 text-lg">{selectedBatch.courseName}</p>
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium text-gray-500">Status</h3>
+                  <div className="mt-1">
+                    <Badge
+                      variant={
+                        getBatchStatus(selectedBatch.startDate, selectedBatch.endDate) === "ongoing"
+                          ? "default"
+                          : getBatchStatus(selectedBatch.startDate, selectedBatch.endDate) === "upcoming"
+                          ? "secondary"
+                          : "outline"
+                      }
+                    >
+                      {getBatchStatus(selectedBatch.startDate, selectedBatch.endDate) === "ongoing"
+                        ? "Ongoing"
+                        : getBatchStatus(selectedBatch.startDate, selectedBatch.endDate) === "upcoming"
+                        ? "Upcoming"
+                        : "Completed"}
+                    </Badge>
+                  </div>
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium text-gray-500">Start Date</h3>
+                  <p className="mt-1">{formatDate(selectedBatch.startDate)}</p>
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium text-gray-500">End Date</h3>
+                  <p className="mt-1">{formatDate(selectedBatch.endDate)}</p>
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium text-gray-500">Enrollments</h3>
+                  <p className="mt-1">{selectedBatch.enrolledStudents} / {selectedBatch.maxStudents}</p>
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium text-gray-500">Schedule</h3>
+                  <p className="mt-1">{selectedBatch.schedule}</p>
+                </div>
+              </div>
+
+              {selectedBatch.hasZoom && (
+                <div>
+                  <h3 className="text-sm font-medium text-gray-500">Zoom Meeting</h3>
+                  <div className="mt-3 flex space-x-2">
+                    <Button
+                      onClick={() => handleJoinZoom(selectedBatch.zoomId!, selectedBatch.zoomPassword)}
+                      className="flex items-center space-x-2"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      <span>Join Meeting</span>
+                    </Button>
+                    <div className="border p-2 rounded-md bg-gray-50 text-sm">
+                      <p>Meeting ID: {selectedBatch.zoomId}</p>
+                      {selectedBatch.zoomPassword && (
+                        <p>Password: {selectedBatch.zoomPassword}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <h3 className="text-sm font-medium text-gray-500">Students</h3>
+                <div className="border rounded-md p-4">
+                  {selectedBatch.enrolledStudents === 0 ? (
+                    <p className="text-center text-gray-500">No students enrolled yet.</p>
+                  ) : (
+                    <div className="text-center">
+                      <p>{selectedBatch.enrolledStudents} students enrolled</p>
+                      <Button variant="outline" className="mt-2">View Students</Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpenModal(null)}>Close</Button>
+            {selectedBatch && (
+              <Button onClick={() => {
+                setOpenModal(null);
+                handleEditBatch(selectedBatch);
+              }}>Edit Batch</Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminLayout>
   );
 };
