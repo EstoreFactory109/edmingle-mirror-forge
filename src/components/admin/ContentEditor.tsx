@@ -9,7 +9,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@/components/ui/tabs';
-import { FileText, Youtube, Image, FileExcel, Plus, X } from 'lucide-react';
+import { FileText, Youtube, Image, File, Plus, X } from 'lucide-react';
 
 interface ContentEditorProps {
   initialValue: string;
@@ -216,7 +216,7 @@ const ContentEditor = ({ initialValue, onChange, className = '' }: ContentEditor
           <div className="p-3 bg-white border rounded-md">
             <div className="flex justify-between mb-2">
               <span className="flex items-center text-sm font-medium">
-                <FileExcel className="w-4 h-4 mr-1 text-green-500" />
+                <File className="w-4 h-4 mr-1 text-green-500" />
                 {block.title || 'Excel File'}
               </span>
               <Button
@@ -296,7 +296,7 @@ const ContentEditor = ({ initialValue, onChange, className = '' }: ContentEditor
               <span className="hidden sm:inline">Image</span>
             </TabsTrigger>
             <TabsTrigger value="file-excel" className="text-xs">
-              <FileExcel className="h-4 w-4 mr-1" />
+              <File className="h-4 w-4 mr-1" />
               <span className="hidden sm:inline">Excel</span>
             </TabsTrigger>
             <TabsTrigger value="file-text" className="text-xs">
