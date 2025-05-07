@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
@@ -9,7 +8,7 @@ import CourseCard from "@/components/CourseCard";
 import { toast } from "sonner";
 
 interface Course {
-  id: number;
+  id: string; // Changed from number to string to match Supabase UUID
   title: string;
   instructor: string;
   description: string;
