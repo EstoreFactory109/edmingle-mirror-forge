@@ -317,10 +317,10 @@ const Dashboard = () => {
                         tickLine={false}
                         tick={{ fontSize: 10 }}
                       />
-                      <ChartTooltip
-                        content={props => (
-                          <ChartTooltipContent {...props} />
-                        )}
+                      <Tooltip
+                        content={(props) => {
+                          return <ChartTooltipContent {...props} />;
+                        }}
                       />
                       <Line 
                         type="monotone" 
