@@ -1,5 +1,5 @@
 
-import { useState, ReactNode } from 'react';
+import { useState, ReactNode, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -117,6 +117,18 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     { name: 'Discussions', path: '#', icon: <MessageCircle className="h-5 w-5" /> },
   ];
 
+  // Check if current path matches any of the child routes and open the corresponding group
+  useEffect(() => {
+    navItems.forEach(item => {
+      if (item.children) {
+        const hasActiveChild = item.children.some(child => location.pathname === child.path);
+        if (hasActiveChild && !isGroupOpen(item.name)) {
+          setOpenGroups(prev => [...prev, item.name]);
+        }
+      }
+    });
+  }, [location.pathname]);
+
   // If not admin and trying to access admin routes, redirect to home
   if (userRole !== 'admin' && location.pathname.startsWith('/admin')) {
     navigate('/');
@@ -146,9 +158,9 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
           {/* Organization logo/name */}
           <div className="flex items-center px-6 py-4">
             <Avatar className="h-8 w-8 rounded-full bg-gray-700">
-              <AvatarFallback>E</AvatarFallback>
+              <AvatarFallback>P</AvatarFallback>
             </Avatar>
-            <span className="ml-3 text-sm font-semibold">ESF</span>
+            <span className="ml-3 text-sm font-semibold">Pregnancy 101</span>
           </div>
           
           {/* Navigation */}
@@ -160,7 +172,8 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
                     <button 
                       onClick={() => toggleGroup(item.name)}
                       className={`flex items-center justify-between w-full px-3 py-2 text-sm rounded-md ${
-                        location.pathname.startsWith(item.path !== '#' ? item.path : '/not-matching') 
+                        location.pathname.startsWith(item.path !== '#' ? item.path : '/not-matching') || 
+                        (item.children && item.children.some(child => location.pathname === child.path))
                           ? 'bg-gray-700 text-white'
                           : 'text-gray-300 hover:bg-gray-700 hover:text-white'
                       }`}
@@ -216,17 +229,6 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
                 )
               ))}
             </nav>
-          </div>
-          
-          {/* Trial expires notice */}
-          <div className="bg-purple-700 p-4 m-3 rounded-md">
-            <p className="text-sm text-white font-medium">Trial expires in 14 days</p>
-            <div className="mt-1 h-1 w-full bg-purple-600 rounded-full overflow-hidden">
-              <div className="h-full bg-white" style={{ width: '30%' }}></div>
-            </div>
-            <Button className="mt-3 w-full bg-purple-800 hover:bg-purple-900 text-white">
-              Choose a plan &rarr;
-            </Button>
           </div>
           
           {/* User profile */}
