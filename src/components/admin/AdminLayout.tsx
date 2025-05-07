@@ -17,7 +17,10 @@ import {
   Award, 
   FileText,
   ChevronDown,
-  ChevronRight
+  ChevronRight,
+  Layers,
+  BookOpenCheck,
+  GraduationCap
 } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -26,8 +29,17 @@ type AdminLayoutProps = {
   children: ReactNode;
 };
 
+type NavItem = {
+  name: string;
+  path: string;
+  icon: JSX.Element;
+  hasDropdown?: boolean;
+  children?: NavItem[];
+};
+
 const AdminLayout = ({ children }: AdminLayoutProps) => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [openGroups, setOpenGroups] = useState<string[]>([]);
   const { signOut, user, userRole } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -39,13 +51,30 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
     return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
   };
 
-  const navItems = [
+  const toggleGroup = (groupName: string) => {
+    setOpenGroups(prevState => 
+      prevState.includes(groupName) 
+        ? prevState.filter(name => name !== groupName)
+        : [...prevState, groupName]
+    );
+  };
+
+  const isGroupOpen = (groupName: string) => {
+    return openGroups.includes(groupName);
+  };
+
+  const navItems: NavItem[] = [
     { name: 'Dashboard', path: '/admin/dashboard', icon: <BarChart className="h-5 w-5" /> },
     { 
       name: 'Course delivery', 
       path: '#', 
       icon: <BookOpen className="h-5 w-5" />,
-      hasDropdown: true 
+      hasDropdown: true,
+      children: [
+        { name: 'Courses', path: '/admin/courses', icon: <BookOpenCheck className="h-4 w-4" /> },
+        { name: 'Batches', path: '/admin/batches', icon: <Calendar className="h-4 w-4" /> },
+        { name: 'Categories', path: '/admin/categories', icon: <Layers className="h-4 w-4" /> },
+      ]
     },
     { 
       name: 'Users', 
@@ -126,23 +155,65 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
           <div className="flex flex-col flex-1 overflow-y-auto">
             <nav className="flex-1 px-3 py-2 space-y-1">
               {navItems.map((item) => (
-                <Link
-                  key={item.name}
-                  to={item.path}
-                  className={`flex items-center justify-between px-3 py-2 text-sm rounded-md ${
-                    location.pathname === item.path
-                      ? 'bg-gray-700 text-white'
-                      : 'text-gray-300 hover:bg-gray-700 hover:text-white'
-                  }`}
-                >
-                  <div className="flex items-center">
-                    <span className="mr-3">{item.icon}</span>
-                    <span>{item.name}</span>
+                item.hasDropdown && item.children ? (
+                  <div key={item.name} className="mb-1">
+                    <button 
+                      onClick={() => toggleGroup(item.name)}
+                      className={`flex items-center justify-between w-full px-3 py-2 text-sm rounded-md ${
+                        location.pathname.startsWith(item.path !== '#' ? item.path : '/not-matching') 
+                          ? 'bg-gray-700 text-white'
+                          : 'text-gray-300 hover:bg-gray-700 hover:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center">
+                        <span className="mr-3">{item.icon}</span>
+                        <span>{item.name}</span>
+                      </div>
+                      {isGroupOpen(item.name) ? (
+                        <ChevronDown className="h-4 w-4" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4" />
+                      )}
+                    </button>
+                    
+                    {isGroupOpen(item.name) && item.children && (
+                      <div className="ml-6 mt-1 space-y-1">
+                        {item.children.map(child => (
+                          <Link
+                            key={child.name}
+                            to={child.path}
+                            className={`flex items-center pl-3 pr-2 py-2 text-sm rounded-md ${
+                              location.pathname === child.path
+                                ? 'bg-gray-700 text-white'
+                                : 'text-gray-300 hover:bg-gray-600 hover:text-white'
+                            }`}
+                          >
+                            <span className="mr-2">{child.icon}</span>
+                            <span>{child.name}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  {item.hasDropdown && (
-                    <ChevronDown className="h-4 w-4" />
-                  )}
-                </Link>
+                ) : (
+                  <Link
+                    key={item.name}
+                    to={item.path}
+                    className={`flex items-center justify-between px-3 py-2 text-sm rounded-md ${
+                      location.pathname === item.path
+                        ? 'bg-gray-700 text-white'
+                        : 'text-gray-300 hover:bg-gray-700 hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center">
+                      <span className="mr-3">{item.icon}</span>
+                      <span>{item.name}</span>
+                    </div>
+                    {item.hasDropdown && (
+                      <ChevronRight className="h-4 w-4" />
+                    )}
+                  </Link>
+                )
               ))}
             </nav>
           </div>
