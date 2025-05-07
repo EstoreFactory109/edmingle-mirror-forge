@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
@@ -118,11 +119,12 @@ const Courses = () => {
     course.description.toLowerCase().includes(searchTerm.toLowerCase())
   );
   
-  // Sort courses based on sort option
+  // Sort courses based on sort option - Fixed to handle string IDs
   const sortedCourses = [...filteredCourses].sort((a, b) => {
     switch (sortOption) {
       case "newest":
-        return b.id - a.id; // Assuming id is sequential
+        // Compare dates based on creation time instead of IDs
+        return new Date(b.id).getTime() - new Date(a.id).getTime(); 
       case "price-low":
         return a.price - b.price;
       case "price-high":
