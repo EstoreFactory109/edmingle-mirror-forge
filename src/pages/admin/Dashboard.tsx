@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,12 @@ import {
   AlertCircle,
   CheckCircle2,
   XCircle,
-  BadgePercent
+  BadgePercent,
+  CalendarDays,
+  CalendarCheck,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw
 } from 'lucide-react';
 import AdminLayout from '@/components/admin/AdminLayout';
 import { supabase } from '@/integrations/supabase/client';
@@ -24,11 +30,6 @@ import {
   ResponsiveContainer,
   Tooltip
 } from 'recharts';
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent
-} from '@/components/ui/chart';
 
 // Sample chart data
 const enrollmentData = [
@@ -295,51 +296,45 @@ const Dashboard = () => {
                 </div>
               </div>
               <div className="h-64 mt-4">
-                <ChartContainer
-                  config={{
-                    enrollments: {
-                      color: "#8884d8",
-                    },
-                  }}
-                >
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={enrollmentData} margin={{ left: -10 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                      <XAxis 
-                        dataKey="name" 
-                        axisLine={false} 
-                        tickLine={false}
-                        tick={{ fontSize: 10 }}
-                      />
-                      <YAxis
-                        axisLine={false}
-                        tickLine={false}
-                        tick={{ fontSize: 10 }}
-                      />
-                      {/* Updated tooltip implementation */}
-                      <Tooltip content={(props) => {
-                        if (props.active && props.payload && props.payload.length) {
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={enrollmentData} margin={{ left: -10 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis 
+                      dataKey="name" 
+                      axisLine={false} 
+                      tickLine={false}
+                      tick={{ fontSize: 10 }}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 10 }}
+                    />
+                    <Tooltip 
+                      formatter={(value, name) => [value, name]}
+                      content={({ active, payload, label }) => {
+                        if (active && payload && payload.length) {
                           return (
                             <div className="bg-white p-2 border border-gray-200 rounded shadow text-xs">
-                              <p className="font-medium">{props.label}</p>
-                              <p className="text-blue-600">{`Value: ${props.payload[0].value}`}</p>
+                              <p className="font-medium">{label}</p>
+                              <p className="text-blue-600">{`Value: ${payload[0].value}`}</p>
                             </div>
                           );
                         }
                         return null;
-                      }} />
-                      <Line 
-                        type="monotone" 
-                        dataKey="value"
-                        name="enrollments" 
-                        stroke="var(--color-enrollments, #8884d8)" 
-                        strokeWidth={2}
-                        dot={false}
-                        activeDot={{ r: 6 }} 
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </ChartContainer>
+                      }} 
+                    />
+                    <Line 
+                      type="monotone" 
+                      dataKey="value" 
+                      name="enrollments" 
+                      stroke="#8884d8" 
+                      strokeWidth={2}
+                      dot={false}
+                      activeDot={{ r: 6 }} 
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
               </div>
             </CardContent>
           </Card>
@@ -357,7 +352,7 @@ const Dashboard = () => {
               </Button>
               <div className="flex items-center border rounded px-3 py-1">
                 <span className="text-sm">{currentDate}</span>
-                <CalendarIcon className="ml-2 h-4 w-4" />
+                <Calendar className="ml-2 h-4 w-4" />
               </div>
               <Button variant="outline" size="icon">
                 <span className="sr-only">Next day</span>
@@ -365,7 +360,7 @@ const Dashboard = () => {
               </Button>
               <Button variant="outline" size="icon">
                 <span className="sr-only">Refresh</span>
-                <RefreshCcw className="h-4 w-4" />
+                <RefreshCw className="h-4 w-4" />
               </Button>
               <Button variant="outline" className="flex items-center gap-2">
                 <CalendarDays className="h-4 w-4" />
@@ -435,62 +430,7 @@ const Dashboard = () => {
   );
 };
 
-// Missing icons from the image
-const ChevronLeft = ({ className }: { className?: string }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M15 18l-6-6 6-6" />
-  </svg>
-);
-
-const ChevronRight = ({ className }: { className?: string }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9 18l6-6-6-6" />
-  </svg>
-);
-
-const CalendarIcon = ({ className }: { className?: string }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-    <line x1="16" y1="2" x2="16" y2="6"></line>
-    <line x1="8" y1="2" x2="8" y2="6"></line>
-    <line x1="3" y1="10" x2="21" y2="10"></line>
-  </svg>
-);
-
-const CalendarDays = ({ className }: { className?: string }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
-    <line x1="16" x2="16" y1="2" y2="6" />
-    <line x1="8" x2="8" y1="2" y2="6" />
-    <line x1="3" x2="21" y1="10" y2="10" />
-    <path d="M8 14h.01" />
-    <path d="M12 14h.01" />
-    <path d="M16 14h.01" />
-    <path d="M8 18h.01" />
-    <path d="M12 18h.01" />
-    <path d="M16 18h.01" />
-  </svg>
-);
-
-const CalendarCheck = ({ className }: { className?: string }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
-    <line x1="16" x2="16" y1="2" y2="6" />
-    <line x1="8" x2="8" y1="2" y2="6" />
-    <line x1="3" x2="21" y1="10" y2="10" />
-    <path d="m9 16 2 2 4-4" />
-  </svg>
-);
-
-const RefreshCcw = ({ className }: { className?: string }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 2v6h6" />
-    <path d="M21 12A9 9 0 0 0 6 5.3L3 8" />
-    <path d="M21 22v-6h-6" />
-    <path d="M3 12a9 9 0 0 0 15 6.7l3-2.7" />
-  </svg>
-);
-
+// Custom icon component
 const MailIcon = ({ className }: { className?: string }) => (
   <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <rect width="20" height="16" x="2" y="4" rx="2" />

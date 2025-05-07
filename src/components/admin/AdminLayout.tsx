@@ -16,7 +16,8 @@ import {
   MessageCircle, 
   Award, 
   FileText,
-  ChevronDown
+  ChevronDown,
+  ChevronRight
 } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -26,7 +27,7 @@ type AdminLayoutProps = {
 };
 
 const AdminLayout = ({ children }: AdminLayoutProps) => {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const { signOut, user, userRole } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -94,7 +95,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   }
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-screen overflow-hidden">
       {/* Mobile sidebar toggle */}
       <div className="lg:hidden fixed top-4 left-4 z-50">
         <Button 
@@ -107,14 +108,12 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
       </div>
 
       {/* Sidebar */}
-      <Collapsible
-        open={sidebarOpen}
-        onOpenChange={setSidebarOpen}
-        className={`fixed inset-y-0 left-0 z-40 w-64 transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:inset-auto lg:z-auto ${
+      <div 
+        className={`fixed inset-y-0 left-0 z-40 w-64 transform transition-transform duration-300 ease-in-out bg-[#111827] text-white lg:translate-x-0 lg:static lg:inset-auto lg:z-auto ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <CollapsibleContent className="flex h-full flex-col bg-[#111827] text-white">
+        <div className="flex h-full flex-col">
           {/* Organization logo/name */}
           <div className="flex items-center px-6 py-4">
             <Avatar className="h-8 w-8 rounded-full bg-gray-700">
@@ -183,18 +182,19 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
                 variant="ghost" 
                 size="icon" 
                 className="text-gray-400 hover:text-white"
+                onClick={signOut}
               >
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+                <LogOut className="h-5 w-5" />
               </Button>
             </div>
           </div>
-        </CollapsibleContent>
-      </Collapsible>
+        </div>
+      </div>
 
       {/* Main Content */}
       <div className="flex flex-col flex-1 overflow-hidden">
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto bg-white p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto bg-gray-50 p-4 sm:p-6 lg:p-8">
           {children}
         </main>
       </div>
