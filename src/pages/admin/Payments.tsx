@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -372,6 +371,11 @@ const Payments = () => {
   // Colors for the pie chart
   const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042'];
   
+  // Updated DateRange handling with proper typing
+  const handleDateRangeChange = (range: { from: Date | undefined; to: Date | undefined }) => {
+    setDateRange(range);
+  };
+  
   return (
     <AdminLayout>
       <div className="space-y-6">
@@ -571,8 +575,9 @@ const Payments = () => {
                         initialFocus
                         mode="range"
                         selected={dateRange}
-                        onSelect={setDateRange}
+                        onSelect={handleDateRangeChange}
                         numberOfMonths={2}
+                        className="p-3 pointer-events-auto"
                       />
                       <div className="p-3 border-t border-border flex justify-between">
                         <Button 

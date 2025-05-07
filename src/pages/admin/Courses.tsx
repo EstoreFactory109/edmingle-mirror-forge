@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -166,23 +165,32 @@ const Courses = () => {
         return;
       }
 
-      const formattedCourses = data.map(course => ({
-        id: course.id,
-        title: course.title,
-        description: course.description,
-        type: course.type || "live",
-        status: course.is_published ? "active" : "draft",
-        topics: course.curriculum || [{
+      const formattedCourses = data.map(course => {
+        // Create custom properties that don't exist in the database
+        const courseType = course.duration_hours > 0 ? "video" : "live"; // Determine type based on duration
+        const courseStatus = course.is_published ? "active" : "draft";
+        
+        // Default curriculum if none exists
+        const defaultCurriculum = [{
           title: "Sample Topic",
           subtopics: [{ title: "Sample Subtopic", content: "Sample content" }]
-        }],
-        trainers: course.trainer_ids || [],
-        enrollments: 0, // Will be updated with actual data
-        batches: 0, // Will be updated with actual data
-        last_updated: course.updated_at,
-        image_url: course.image_url,
-        created_at: course.created_at
-      }));
+        }];
+        
+        return {
+          id: course.id,
+          title: course.title,
+          description: course.description,
+          type: courseType, // Derived property
+          status: courseStatus, // Derived property
+          topics: defaultCurriculum, // Using default curriculum
+          trainers: [], // Will be populated later if needed
+          enrollments: 0, // Will be updated with actual data
+          batches: 0, // Will be updated with actual data
+          last_updated: course.updated_at,
+          image_url: course.image_url,
+          created_at: course.created_at
+        };
+      });
 
       setCourses(formattedCourses);
       
@@ -243,9 +251,9 @@ const Courses = () => {
         id: trainer.id,
         first_name: trainer.first_name,
         last_name: trainer.last_name,
-        specialization: trainer.specialization || "Trainer",
+        specialization: "Trainer", // Default value since it doesn't exist in the database
         email: trainer.email,
-        image: trainer.avatar_url || `https://i.pravatar.cc/150?u=${trainer.id}`
+        image: `https://i.pravatar.cc/150?u=${trainer.id}` // Using a placeholder avatar
       }));
 
       setTrainers(formattedTrainers);
@@ -266,17 +274,14 @@ const Courses = () => {
     try {
       setLoading(true);
       
-      // Save course to database
+      // Save course to database with only the fields that exist in the schema
       const { data, error } = await supabase
         .from('courses')
         .insert([{
           title: newCourse.title,
           description: newCourse.description,
-          type: newCourse.type,
           is_published: newCourse.status === 'active',
-          curriculum: newCourse.topics,
-          trainer_ids: selectedTrainers,
-          duration_hours: 0 // Default value
+          duration_hours: newCourse.type === 'video' ? 1 : 0, // Set a default duration based on type
         }])
         .select();
 
