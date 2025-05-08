@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -65,6 +64,7 @@ import {
   PopoverContent,
   PopoverTrigger
 } from "@/components/ui/popover";
+import Sessions from './Sessions';
 
 interface Course {
   id: string;
@@ -915,111 +915,157 @@ const Courses = () => {
                             onCheckedChange={() => handleTrainerToggle(trainer.id)}
                           />
                           <Label htmlFor={`trainer-${trainer.id}`} className="flex items-center space-x-2 cursor-pointer">
-                            <div className="w-8 h-8 rounded-full overflow-hidden">
-                              <img src={trainer.image} alt={`${trainer.first_name} ${trainer.last_name}`} className="w-full h-full object-cover" />
-                            </div>
-                            <div>
-                              <p className="text-sm font-medium">{trainer.first_name} {trainer.last_name}</p>
-                              <p className="text-xs text-gray-500">{trainer.specialization}</p>
-                            </div>
+                            {trainer.first_name} {trainer.last_name}
                           </Label>
                         </div>
                       ))
                     ) : (
-                      <div className="p-4 text-center text-gray-500">
-                        No trainers available. Please add trainers first.
-                      </div>
+                      <div className="text-center text-sm text-gray-500">No trainers found</div>
                     )}
                   </div>
                 </PopoverContent>
               </Popover>
             </div>
+          </div>
+          
+          <DialogFooter>
+            <Button type="submit" onClick={handleCreateCourse}>
+              Create Course
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Course Dialog */}
+      <Dialog open={openModal === "delete"} onOpenChange={(open) => !open && setOpenModal(null)}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Delete Course</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this course? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-6 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="title">Course Title</Label>
+              <Input 
+                id="title" 
+                value={getSelectedCourse()?.title}
+                disabled
+              />
+            </div>
             
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <Label>Curriculum</Label>
-                <Button size="sm" variant="outline" onClick={() => addTopic()}>
-                  <Plus className="h-4 w-4 mr-1" />
-                  Add Topic
-                </Button>
-              </div>
-              
-              <div className="space-y-4 border rounded-lg p-4">
-                {newCourse.topics.map((topic, topicIndex) => (
-                  <div key={topicIndex} className="space-y-3 bg-gray-50 p-3 rounded-md">
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1">
-                        <Input 
-                          placeholder="Topic Title"
-                          value={topic.title}
-                          onChange={(e) => updateTopicTitle(topicIndex, e.target.value)}
-                        />
-                      </div>
-                      <Button 
-                        size="sm" 
-                        variant="ghost"
-                        onClick={() => removeTopic(topicIndex)}
-                        className="text-red-500 hover:text-red-700"
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    </div>
-                    
-                    {/* Subtopics */}
-                    <div className="pl-4 space-y-2">
-                      {topic.subtopics.map((subtopic, subtopicIndex) => (
-                        <div key={subtopicIndex} className="flex items-start space-x-2">
-                          <div className="flex-1 space-y-1">
-                            <Input 
-                              placeholder="Subtopic Title"
-                              value={subtopic.title}
-                              onChange={(e) => updateSubtopic(topicIndex, subtopicIndex, 'title', e.target.value)}
-                            />
-                            <ContentEditor
-                              initialValue={subtopic.content}
-                              onChange={(content) => updateSubtopic(topicIndex, subtopicIndex, 'content', content)}
-                              className="mt-2"
-                            />
-                          </div>
-                          <Button 
-                            size="sm" 
-                            variant="ghost"
-                            onClick={() => removeSubtopic(topicIndex, subtopicIndex)}
-                            className="text-red-500 hover:text-red-700 mt-1"
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      ))}
-                      
-                      <Button 
-                        size="sm" 
-                        variant="outline" 
-                        className="w-full"
-                        onClick={() => addSubtopic(topicIndex)}
-                      >
-                        <Plus className="h-3 w-3 mr-1" />
-                        Add Subtopic
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-                
-                {newCourse.topics.length === 0 && (
-                  <div className="text-center p-4 text-gray-500">
-                    Add topics to your course curriculum
-                  </div>
-                )}
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="description">Course Description</Label>
+              <Textarea 
+                id="description"
+                value={getSelectedCourse()?.description}
+                disabled
+              />
             </div>
           </div>
           
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpenModal(null)}>Cancel</Button>
-            <Button onClick={handleCreateCourse} disabled={loading}>
-              {loading ? "Creating..." : "Create Course"}
+            <Button type="submit" onClick={handleDeleteCourse} className="bg-red-500 text-white hover:bg-red-600">
+              Delete Course
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* View Course Dialog */}
+      <Dialog open={openModal === "view"} onOpenChange={(open) => !open && setOpenModal(null)}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Course Details</DialogTitle>
+            <DialogDescription>
+              View all the details of the course.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-6 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="title">Course Title</Label>
+              <Input 
+                id="title" 
+                value={getSelectedCourse()?.title}
+                disabled
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="description">Course Description</Label>
+              <Textarea 
+                id="description"
+                value={getSelectedCourse()?.description}
+                disabled
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="type">Course Type</Label>
+              <Input 
+                id="type" 
+                value={getSelectedCourse()?.type}
+                disabled
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="status">Course Status</Label>
+              <Input 
+                id="status" 
+                value={getSelectedCourse()?.status}
+                disabled
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="topics">Course Topics</Label>
+              <Textarea 
+                id="topics"
+                value={getSelectedCourse()?.topics.map(topic => topic.title).join('\n')}
+                disabled
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="trainers">Course Trainers</Label>
+              <Textarea 
+                id="trainers"
+                value={getSelectedCourse()?.trainers.map(trainer => trainer).join('\n')}
+                disabled
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="enrollments">Course Enrollments</Label>
+              <Input 
+                id="enrollments" 
+                value={getSelectedCourse()?.enrollments.toString()}
+                disabled
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="batches">Course Batches</Label>
+              <Input 
+                id="batches" 
+                value={getSelectedCourse()?.batches.toString()}
+                disabled
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="last_updated">Course Last Updated</Label>
+              <Input 
+                id="last_updated" 
+                value={getSelectedCourse()?.last_updated}
+                disabled
+              />
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -1029,35 +1075,37 @@ const Courses = () => {
           <DialogHeader>
             <DialogTitle>Edit Course</DialogTitle>
             <DialogDescription>
-              Update course details.
+              Fill out the form below to edit the course.
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-6 py-4">
             <div className="space-y-2">
-              <Label htmlFor="edit-title">Course Title</Label>
+              <Label htmlFor="title">Course Title</Label>
               <Input 
-                id="edit-title" 
+                id="title" 
                 value={editCourse.title}
                 onChange={(e) => setEditCourse({...editCourse, title: e.target.value})}
+                placeholder="e.g., Prenatal Yoga for Beginners"
               />
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="edit-description">Course Description</Label>
+              <Label htmlFor="description">Course Description</Label>
               <Textarea 
-                id="edit-description"
+                id="description"
                 value={editCourse.description}
                 onChange={(e) => setEditCourse({...editCourse, description: e.target.value})}
+                placeholder="Describe what your course covers..."
               />
             </div>
             
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="edit-type">Course Type</Label>
+                <Label htmlFor="type">Course Type</Label>
                 <Select 
                   onValueChange={(value) => setEditCourse({...editCourse, type: value})}
-                  value={editCourse.type}
+                  defaultValue={editCourse.type}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select course type" />
@@ -1070,10 +1118,10 @@ const Courses = () => {
               </div>
               
               <div className="space-y-2">
-                <Label htmlFor="edit-status">Status</Label>
+                <Label htmlFor="status">Course Status</Label>
                 <Select 
                   onValueChange={(value) => setEditCourse({...editCourse, status: value})}
-                  value={editCourse.status}
+                  defaultValue={editCourse.status}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select status" />
@@ -1084,273 +1132,45 @@ const Courses = () => {
                   </SelectContent>
                 </Select>
               </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="edit-price">Price (₹)</Label>
-                <Input 
-                  id="edit-price" 
-                  type="number"
-                  value={editCourse.price}
-                  onChange={(e) => setEditCourse({...editCourse, price: parseFloat(e.target.value) || 0})}
-                  placeholder="0.00"
-                />
-              </div>
             </div>
             
             <div className="space-y-2">
-              <Label>Assign Trainers</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-full justify-between">
-                    {editCourse.trainers.length > 0 ? `${editCourse.trainers.length} trainer(s) selected` : "Select trainers"}
-                    <ChevronDown className="h-4 w-4 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[300px] p-0" align="start">
-                  <div className="p-2 space-y-2 max-h-[300px] overflow-y-auto">
-                    {trainers.length > 0 ? (
-                      trainers.map(trainer => (
-                        <div key={trainer.id} className="flex items-center space-x-2">
-                          <Checkbox 
-                            id={`edit-trainer-${trainer.id}`}
-                            checked={editCourse.trainers.includes(trainer.id)}
-                            onCheckedChange={() => handleTrainerToggle(trainer.id, true)}
-                          />
-                          <Label htmlFor={`edit-trainer-${trainer.id}`} className="flex items-center space-x-2 cursor-pointer">
-                            <div className="w-8 h-8 rounded-full overflow-hidden">
-                              <img src={trainer.image} alt={`${trainer.first_name} ${trainer.last_name}`} className="w-full h-full object-cover" />
-                            </div>
-                            <div>
-                              <p className="text-sm font-medium">{trainer.first_name} {trainer.last_name}</p>
-                              <p className="text-xs text-gray-500">{trainer.specialization}</p>
-                            </div>
-                          </Label>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="p-4 text-center text-gray-500">
-                        No trainers available.
-                      </div>
-                    )}
-                  </div>
-                </PopoverContent>
-              </Popover>
+              <Label>Course Topics</Label>
+              <Textarea 
+                id="topics"
+                value={editCourse.topics.map(topic => topic.title).join('\n')}
+                onChange={(e) => {
+                  const topics = e.target.value.split('\n').map(title => ({
+                    title,
+                    subtopics: [{ title: "", content: "" }]
+                  }));
+                  setEditCourse({...editCourse, topics});
+                }}
+                placeholder="Enter each topic on a new line"
+              />
             </div>
             
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <Label>Curriculum</Label>
-                <Button size="sm" variant="outline" onClick={() => addTopic(true)}>
-                  <Plus className="h-4 w-4 mr-1" />
-                  Add Topic
-                </Button>
-              </div>
-              
-              <div className="space-y-4 border rounded-lg p-4">
-                {editCourse.topics.map((topic, topicIndex) => (
-                  <div key={topicIndex} className="space-y-3 bg-gray-50 p-3 rounded-md">
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1">
-                        <Input 
-                          placeholder="Topic Title"
-                          value={topic.title}
-                          onChange={(e) => updateTopicTitle(topicIndex, e.target.value, true)}
-                        />
-                      </div>
-                      <Button 
-                        size="sm" 
-                        variant="ghost"
-                        onClick={() => removeTopic(topicIndex, true)}
-                        className="text-red-500 hover:text-red-700"
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    </div>
-                    
-                    {/* Subtopics */}
-                    <div className="pl-4 space-y-2">
-                      {topic.subtopics.map((subtopic, subtopicIndex) => (
-                        <div key={subtopicIndex} className="flex items-start space-x-2">
-                          <div className="flex-1 space-y-1">
-                            <Input 
-                              placeholder="Subtopic Title"
-                              value={subtopic.title}
-                              onChange={(e) => updateSubtopic(topicIndex, subtopicIndex, 'title', e.target.value, true)}
-                            />
-                            <ContentEditor
-                              initialValue={subtopic.content}
-                              onChange={(content) => updateSubtopic(topicIndex, subtopicIndex, 'content', content, true)}
-                              className="mt-2"
-                            />
-                          </div>
-                          <Button 
-                            size="sm" 
-                            variant="ghost"
-                            onClick={() => removeSubtopic(topicIndex, subtopicIndex, true)}
-                            className="text-red-500 hover:text-red-700 mt-1"
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      ))}
-                      
-                      <Button 
-                        size="sm" 
-                        variant="outline" 
-                        className="w-full"
-                        onClick={() => addSubtopic(topicIndex, true)}
-                      >
-                        <Plus className="h-3 w-3 mr-1" />
-                        Add Subtopic
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-                
-                {editCourse.topics.length === 0 && (
-                  <div className="text-center p-4 text-gray-500">
-                    Add topics to your course curriculum
-                  </div>
-                )}
-              </div>
+            <div className="space-y-2">
+              <Label>Course Trainers</Label>
+              <Textarea 
+                id="trainers"
+                value={editCourse.trainers.map(trainer => trainer).join('\n')}
+                onChange={(e) => {
+                  const trainers = e.target.value.split('\n').map(id => id.trim());
+                  setEditCourse({...editCourse, trainers});
+                }}
+                placeholder="Enter each trainer's ID on a new line"
+              />
             </div>
           </div>
           
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpenModal(null)}>Cancel</Button>
-            <Button onClick={handleUpdateCourse} disabled={loading}>
-              {loading ? "Updating..." : "Update Course"}
+            <Button type="submit" onClick={handleUpdateCourse}>
+              Update Course
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* Delete Course Confirmation Dialog */}
-      <Dialog open={openModal === "delete"} onOpenChange={(open) => !open && setOpenModal(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Course</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete this course? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpenModal(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDeleteCourse} disabled={loading}>
-              {loading ? "Deleting..." : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* View Course Dialog */}
-      <Dialog open={openModal === "view"} onOpenChange={(open) => !open && setOpenModal(null)}>
-        <DialogContent className="max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>{getSelectedCourse()?.title}</DialogTitle>
-            <DialogDescription>
-              Course Details
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <h3 className="text-sm font-medium text-gray-500">Course Type</h3>
-                <p className="mt-1">
-                  <Badge variant={getSelectedCourse()?.type === "live" ? "default" : "secondary"} className="flex w-fit items-center gap-1">
-                    {getSelectedCourse()?.type === "live" ? (
-                      <>
-                        <Calendar className="h-3 w-3" />
-                        Live
-                      </>
-                    ) : (
-                      <>
-                        <Video className="h-3 w-3" />
-                        Video
-                      </>
-                    )}
-                  </Badge>
-                </p>
-              </div>
-              <div>
-                <h3 className="text-sm font-medium text-gray-500">Status</h3>
-                <p className="mt-1">
-                  <Badge variant={getSelectedCourse()?.status === "active" ? "outline" : "secondary"}>
-                    {getSelectedCourse()?.status === "active" ? "Published" : "Draft"}
-                  </Badge>
-                </p>
-              </div>
-              <div>
-                <h3 className="text-sm font-medium text-gray-500">Enrollments</h3>
-                <p className="mt-1">{getSelectedCourse()?.enrollments || 0}</p>
-              </div>
-              <div>
-                <h3 className="text-sm font-medium text-gray-500">Batches</h3>
-                <p className="mt-1">{getSelectedCourse()?.batches || 0}</p>
-              </div>
-              <div>
-                <h3 className="text-sm font-medium text-gray-500">Last Updated</h3>
-                <p className="mt-1">{getSelectedCourse()?.last_updated ? formatDate(getSelectedCourse()?.last_updated || "") : "-"}</p>
-              </div>
-              <div>
-                <h3 className="text-sm font-medium text-gray-500">Price</h3>
-                <p className="mt-1">₹9,999</p>
-              </div>
-            </div>
-
-            <div className="mt-6">
-              <h3 className="text-sm font-medium text-gray-500">Assigned Trainers</h3>
-              <div className="mt-3 flex flex-wrap gap-3">
-                {getSelectedCourse()?.trainers && getSelectedCourse()?.trainers.length > 0 ? (
-                  trainers
-                    .filter(trainer => getSelectedCourse()?.trainers.includes(trainer.id))
-                    .map(trainer => (
-                      <div key={trainer.id} className="flex items-center space-x-2 bg-gray-50 p-2 rounded-lg">
-                        <div className="w-8 h-8 rounded-full overflow-hidden">
-                          <img src={trainer.image} alt={`${trainer.first_name} ${trainer.last_name}`} className="w-full h-full object-cover" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium">{trainer.first_name} {trainer.last_name}</p>
-                          <p className="text-xs text-gray-500">{trainer.specialization}</p>
-                        </div>
-                      </div>
-                    ))
-                ) : (
-                  <p className="text-sm text-gray-500">No trainers assigned</p>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-6">
-              <h3 className="font-medium">Curriculum</h3>
-              <div className="mt-3 space-y-4">
-                {getSelectedCourse()?.topics && getSelectedCourse().topics.length > 0 ? (
-                  getSelectedCourse().topics.map((topic, index) => (
-                    <div key={index} className="border rounded p-3">
-                      <h4 className="font-medium">{topic.title || "Untitled Topic"}</h4>
-                      <ul className="mt-2 space-y-1">
-                        {topic.subtopics.map((subtopic, i) => (
-                          <li key={i} className="text-sm text-gray-600 pl-4">• {subtopic.title || "Untitled Subtopic"}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-sm text-gray-500">No curriculum defined</p>
-                )}
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpenModal(null)}>Close</Button>
-            <Button onClick={() => {
-              setOpenModal(null);
-              handleEditCourse(selectedCourseId!);
-            }}>Edit Course</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
     </AdminLayout>
   );
 };

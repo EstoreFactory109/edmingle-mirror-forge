@@ -1,4 +1,3 @@
-
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -17,7 +16,15 @@ import AdminCategories from "./pages/admin/Categories";
 import AdminPayments from "./pages/admin/Payments";
 import AdminSettings from "./pages/admin/Settings";
 import AdminIntegrations from "./pages/admin/Integrations";
+import Sessions from "./pages/admin/Sessions";
 import NotFound from "./pages/NotFound";
+import Curriculum from "./pages/admin/Curriculum";
+import Recordings from "./pages/admin/Recordings";
+import CategoriesPage from "./pages/admin/CategoriesPage";
+import Submissions from "./pages/admin/Submissions";
+import Learners from "./pages/admin/Learners";
+import AdminsInstructors from "./pages/admin/AdminsInstructors";
+import NewEnrollment from "./pages/admin/NewEnrollment";
 
 const queryClient = new QueryClient();
 
@@ -39,12 +46,19 @@ const App = () => (
             {/* Admin Routes */}
             <Route path="/admin/dashboard" element={<Dashboard />} />
             <Route path="/admin/users" element={<AdminUsers />} />
+            <Route path="/admin/users/learner" element={<Learners />} />
+            <Route path="/admin/users/admins-instructors" element={<AdminsInstructors />} />
+            <Route path="/admin/users/new-enrollment" element={<NewEnrollment />} />
             <Route path="/admin/courses" element={<AdminCourses />} />
             <Route path="/admin/batches" element={<AdminBatches />} />
-            <Route path="/admin/categories" element={<AdminCategories />} />
+            <Route path="/admin/categories" element={<CategoriesPage />} />
             <Route path="/admin/payments" element={<AdminPayments />} />
             <Route path="/admin/integrations" element={<AdminIntegrations />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
+            <Route path="/admin/sessions" element={<Sessions />} />
+            <Route path="/admin/curriculum" element={<Curriculum />} />
+            <Route path="/admin/recordings" element={<Recordings />} />
+            <Route path="/admin/submissions" element={<Submissions />} />
             
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />

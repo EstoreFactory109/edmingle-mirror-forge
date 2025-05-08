@@ -1,4 +1,3 @@
-
 import { useState, ReactNode, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -17,7 +16,8 @@ import {
   ChevronDown,
   ChevronRight,
   BookOpenCheck,
-  Webhook
+  Webhook,
+  FileText
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 
@@ -31,6 +31,7 @@ type NavItem = {
   icon: JSX.Element;
   hasDropdown?: boolean;
   children?: NavItem[];
+  isNew?: boolean;
 };
 
 const AdminLayout = ({ children }: AdminLayoutProps) => {
@@ -69,10 +70,22 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
       children: [
         { name: 'Courses', path: '/admin/courses', icon: <BookOpenCheck className="h-4 w-4" /> },
         { name: 'Batches', path: '/admin/batches', icon: <Calendar className="h-4 w-4" /> },
+        { name: 'Sessions', path: '/admin/sessions', icon: <Calendar className="h-4 w-4" /> },
+        { name: 'Curriculum', path: '/admin/curriculum', icon: <FileText className="h-4 w-4 text-blue-500" />, isNew: true },
         { name: 'Categories', path: '/admin/categories', icon: <Layers className="h-4 w-4" /> },
       ]
     },
-    { name: 'Users', path: '/admin/users', icon: <Users className="h-5 w-5" /> },
+    { 
+      name: 'Users', 
+      path: '/admin/users', 
+      icon: <Users className="h-5 w-5" />, 
+      hasDropdown: true,
+      children: [
+        { name: 'Learners', path: '/admin/users/learner', icon: <Users className="h-4 w-4" /> },
+        { name: 'Admins & Instructors', path: '/admin/users/admins-instructors', icon: <Users className="h-4 w-4" /> },
+        { name: 'New Enrollment', path: '/admin/users/new-enrollment', icon: <Users className="h-4 w-4" /> },
+      ]
+    },
     { name: 'Sales', path: '/admin/payments', icon: <DollarSign className="h-5 w-5" /> },
     { name: 'Integrations', path: '/admin/integrations', icon: <Webhook className="h-5 w-5" /> },
     { name: 'Settings', path: '/admin/settings', icon: <Settings className="h-5 w-5" /> },
@@ -164,6 +177,9 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
                           >
                             <span className="mr-2">{child.icon}</span>
                             <span>{child.name}</span>
+                            {child.isNew && (
+                              <span className="ml-2 bg-blue-100 text-blue-600 text-xs px-2 py-0.5 rounded-full font-bold">NEW</span>
+                            )}
                           </Link>
                         ))}
                       </div>
