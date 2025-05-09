@@ -89,7 +89,7 @@ const GeneralPreferences = () => {
                     Enable learners to update their profile
                   </label>
                   <p className="text-sm text-muted-foreground">
-                    When enabled, learners will be able to update their name and the Student Sign Up Primary Field (mobile or email), which has been selected by the Admin under Website & App Setup > General Settings.
+                    When enabled, learners will be able to update their name and the Student Sign Up Primary Field (mobile or email), which has been selected by the Admin under Website &amp; App Setup {'>'}  General Settings.
                   </p>
                 </div>
               </div>
