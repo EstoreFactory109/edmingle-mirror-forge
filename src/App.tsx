@@ -37,6 +37,20 @@ import AttendanceReport from "./pages/admin/reports/AttendanceReport";
 import CourseWiseEnrollmentsReport from "./pages/admin/reports/CourseWiseEnrollmentsReport";
 import PromoCodeStatisticsReport from "./pages/admin/reports/PromoCodeStatisticsReport";
 
+// Student Dashboard
+import StudentLayout from "./components/student/StudentLayout";
+import StudentDashboard from "./pages/student/Dashboard";
+import StudentProfile from "./pages/student/Profile";
+import StudentEnrolledCourses from "./pages/student/EnrolledCourses";
+import StudentWishlist from "./pages/student/Wishlist";
+import StudentReviews from "./pages/student/Reviews";
+import StudentQuizAttempts from "./pages/student/QuizAttempts";
+import StudentOrderHistory from "./pages/student/OrderHistory";
+import StudentSubscriptions from "./pages/student/Subscriptions";
+import StudentQuestionAnswer from "./pages/student/QuestionAnswer";
+import StudentCalendar from "./pages/student/Calendar";
+import StudentSettings from "./pages/student/Settings";
+
 // Settings Pages
 import YourProfile from "./pages/admin/settings/YourProfile";
 import ChangePassword from "./pages/admin/settings/ChangePassword";
@@ -64,6 +78,21 @@ const App = () => (
             {/* Authentication Routes */}
             <Route path="/auth/login" element={<Login />} />
             <Route path="/auth/signup" element={<Signup />} />
+            
+            {/* Student Dashboard Routes */}
+            <Route element={<StudentLayout />}>
+              <Route path="/student/dashboard" element={<StudentDashboard />} />
+              <Route path="/student/profile" element={<StudentProfile />} />
+              <Route path="/student/courses" element={<StudentEnrolledCourses />} />
+              <Route path="/student/wishlist" element={<StudentWishlist />} />
+              <Route path="/student/reviews" element={<StudentReviews />} />
+              <Route path="/student/quiz-attempts" element={<StudentQuizAttempts />} />
+              <Route path="/student/order-history" element={<StudentOrderHistory />} />
+              <Route path="/student/subscriptions" element={<StudentSubscriptions />} />
+              <Route path="/student/qa" element={<StudentQuestionAnswer />} />
+              <Route path="/student/calendar" element={<StudentCalendar />} />
+              <Route path="/student/settings" element={<StudentSettings />} />
+            </Route>
             
             {/* Admin Routes */}
             <Route path="/admin/dashboard" element={<Dashboard />} />

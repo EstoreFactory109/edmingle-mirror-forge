@@ -89,7 +89,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       toast.success('Signed in successfully!');
-      navigate('/admin/dashboard');
+      
+      // Redirect based on user role
+      const { data } = await supabase.auth.getUser();
+      if (data?.user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', data.user.id)
+          .single();
+          
+        if (profile?.role === 'admin') {
+          navigate('/admin/dashboard');
+        } else if (profile?.role === 'student') {
+          navigate('/student/dashboard');
+        } else {
+          navigate('/');
+        }
+      } else {
+        navigate('/');
+      }
     } catch (error) {
       console.error('Error in signIn:', error);
       toast.error('An error occurred during sign in');

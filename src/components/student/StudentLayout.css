@@ -1,0 +1,37 @@
+
+:root {
+  --edmingle-primary: #de2e21;
+  --edmingle-primary-hover: #b92318;
+  --edmingle-secondary: #9b87f5;
+  --edmingle-secondary-dark: #7E69AB;
+  --edmingle-background: #F1F0FB;
+  --edmingle-dark: #1A1F2C;
+}
+
+.bg-edmingle-primary {
+  background-color: var(--edmingle-primary);
+}
+
+.text-edmingle-primary {
+  color: var(--edmingle-primary);
+}
+
+.hover\:bg-edmingle-primary:hover {
+  background-color: var(--edmingle-primary);
+}
+
+.hover\:text-edmingle-primary:hover {
+  color: var(--edmingle-primary);
+}
+
+.border-edmingle-primary {
+  border-color: var(--edmingle-primary);
+}
+
+.bg-edmingle-secondary {
+  background-color: var(--edmingle-secondary);
+}
+
+.text-edmingle-secondary {
+  color: var(--edmingle-secondary);
+}
