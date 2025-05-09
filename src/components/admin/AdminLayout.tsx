@@ -1,4 +1,3 @@
-
 import { useState, ReactNode, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -98,6 +97,20 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
         { name: 'Payment Settlements', path: '/admin/sales/settlements', icon: <DollarSign className="h-4 w-4" /> },
         { name: 'Fee Details', path: '/admin/sales/fee-details', icon: <FileText className="h-4 w-4" /> },
         { name: 'Promo Codes', path: '/admin/sales/promo-codes', icon: <Tag className="h-4 w-4" /> },
+      ]
+    },
+    { 
+      name: 'Reports', 
+      path: '#', 
+      icon: <BarChart className="h-5 w-5" />,
+      hasDropdown: true,
+      children: [
+        { name: 'Sales', path: '/admin/reports/sales', icon: <DollarSign className="h-4 w-4" /> },
+        { name: 'Enrollments', path: '/admin/reports/enrollments', icon: <Users className="h-4 w-4" /> },
+        { name: 'Payments', path: '/admin/reports/payments', icon: <DollarSign className="h-4 w-4" /> },
+        { name: 'Attendance', path: '/admin/reports/attendance', icon: <Calendar className="h-4 w-4" /> },
+        { name: 'Course Wise Enrollments', path: '/admin/reports/course-wise-enrollments', icon: <BookOpen className="h-4 w-4" /> },
+        { name: 'Promo Code Statistics', path: '/admin/reports/promo-code-statistics', icon: <Tag className="h-4 w-4" /> },
       ]
     },
     { name: 'Integrations', path: '/admin/integrations', icon: <Webhook className="h-5 w-5" /> },

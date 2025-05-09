@@ -30,6 +30,12 @@ import PaymentTransactions from "./pages/admin/sales/PaymentTransactions";
 import PaymentSettlements from "./pages/admin/sales/PaymentSettlements";
 import FeeDetails from "./pages/admin/sales/FeeDetails";
 import PromoCodes from "./pages/admin/sales/PromoCodes";
+import SalesReport from "./pages/admin/reports/SalesReport";
+import EnrollmentsReport from "./pages/admin/reports/EnrollmentsReport";
+import PaymentsReport from "./pages/admin/reports/PaymentsReport";
+import AttendanceReport from "./pages/admin/reports/AttendanceReport";
+import CourseWiseEnrollmentsReport from "./pages/admin/reports/CourseWiseEnrollmentsReport";
+import PromoCodeStatisticsReport from "./pages/admin/reports/PromoCodeStatisticsReport";
 
 const queryClient = new QueryClient();
 
@@ -70,6 +76,14 @@ const App = () => (
             <Route path="/admin/sales/settlements" element={<PaymentSettlements />} />
             <Route path="/admin/sales/fee-details" element={<FeeDetails />} />
             <Route path="/admin/sales/promo-codes" element={<PromoCodes />} />
+            
+            {/* Reports Routes */}
+            <Route path="/admin/reports/sales" element={<SalesReport />} />
+            <Route path="/admin/reports/enrollments" element={<EnrollmentsReport />} />
+            <Route path="/admin/reports/payments" element={<PaymentsReport />} />
+            <Route path="/admin/reports/attendance" element={<AttendanceReport />} />
+            <Route path="/admin/reports/course-wise-enrollments" element={<CourseWiseEnrollmentsReport />} />
+            <Route path="/admin/reports/promo-code-statistics" element={<PromoCodeStatisticsReport />} />
             
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
