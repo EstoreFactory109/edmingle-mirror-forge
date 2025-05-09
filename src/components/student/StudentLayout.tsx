@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { Outlet, Navigate, useNavigate } from 'react-router-dom';
+import { Outlet, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
@@ -35,6 +35,7 @@ const SIDEBAR_ITEMS = [
 const StudentLayout = () => {
   const { user, userRole, loading, signOut } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Handle loading state
   if (loading) {
@@ -88,13 +89,21 @@ const StudentLayout = () => {
               </div>
             </div>
             
-            <div className="mt-6 px-3">
+            <div className="mt-4">
               {SIDEBAR_ITEMS.map((item) => (
                 <SidebarMenuItem key={item.path}>
                   <SidebarMenuButton
                     isActive={location.pathname === item.path}
                     onClick={item.path === '#logout' ? handleLogout : () => navigate(item.path)}
-                    className={`mb-1 ${item.path === '#logout' ? 'text-red-500 hover:bg-red-50' : 'hover:bg-edmingle-light hover:text-edmingle-primary'} ${location.pathname === item.path ? 'bg-edmingle-light text-edmingle-primary font-medium' : ''}`}
+                    className={`${
+                      item.path === '#logout' 
+                        ? 'text-red-500 hover:bg-red-50' 
+                        : 'hover:bg-edmingle-light hover:text-edmingle-primary'
+                    } ${
+                      location.pathname === item.path 
+                        ? 'bg-edmingle-light text-edmingle-primary font-medium' 
+                        : 'text-gray-700'
+                    }`}
                   >
                     <item.icon className="w-5 h-5" />
                     <span>{item.name}</span>
