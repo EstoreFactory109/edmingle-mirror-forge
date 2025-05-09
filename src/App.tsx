@@ -1,3 +1,4 @@
+
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -25,6 +26,10 @@ import Submissions from "./pages/admin/Submissions";
 import Learners from "./pages/admin/Learners";
 import AdminsInstructors from "./pages/admin/AdminsInstructors";
 import NewEnrollment from "./pages/admin/NewEnrollment";
+import PaymentTransactions from "./pages/admin/sales/PaymentTransactions";
+import PaymentSettlements from "./pages/admin/sales/PaymentSettlements";
+import FeeDetails from "./pages/admin/sales/FeeDetails";
+import PromoCodes from "./pages/admin/sales/PromoCodes";
 
 const queryClient = new QueryClient();
 
@@ -59,6 +64,12 @@ const App = () => (
             <Route path="/admin/curriculum" element={<Curriculum />} />
             <Route path="/admin/recordings" element={<Recordings />} />
             <Route path="/admin/submissions" element={<Submissions />} />
+            
+            {/* Sales Routes */}
+            <Route path="/admin/sales/transactions" element={<PaymentTransactions />} />
+            <Route path="/admin/sales/settlements" element={<PaymentSettlements />} />
+            <Route path="/admin/sales/fee-details" element={<FeeDetails />} />
+            <Route path="/admin/sales/promo-codes" element={<PromoCodes />} />
             
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />

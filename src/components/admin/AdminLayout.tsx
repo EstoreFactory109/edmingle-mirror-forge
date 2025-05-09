@@ -1,3 +1,4 @@
+
 import { useState, ReactNode, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -17,7 +18,8 @@ import {
   ChevronRight,
   BookOpenCheck,
   Webhook,
-  FileText
+  FileText,
+  Tag
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 
@@ -86,7 +88,18 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
         { name: 'New Enrollment', path: '/admin/users/new-enrollment', icon: <Users className="h-4 w-4" /> },
       ]
     },
-    { name: 'Sales', path: '/admin/payments', icon: <DollarSign className="h-5 w-5" /> },
+    { 
+      name: 'Sales', 
+      path: '#', 
+      icon: <DollarSign className="h-5 w-5" />,
+      hasDropdown: true,
+      children: [
+        { name: 'Payments Transactions', path: '/admin/sales/transactions', icon: <DollarSign className="h-4 w-4" /> },
+        { name: 'Payment Settlements', path: '/admin/sales/settlements', icon: <DollarSign className="h-4 w-4" /> },
+        { name: 'Fee Details', path: '/admin/sales/fee-details', icon: <FileText className="h-4 w-4" /> },
+        { name: 'Promo Codes', path: '/admin/sales/promo-codes', icon: <Tag className="h-4 w-4" /> },
+      ]
+    },
     { name: 'Integrations', path: '/admin/integrations', icon: <Webhook className="h-5 w-5" /> },
     { name: 'Settings', path: '/admin/settings', icon: <Settings className="h-5 w-5" /> },
   ];
