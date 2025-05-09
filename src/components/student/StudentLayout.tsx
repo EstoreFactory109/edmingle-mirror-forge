@@ -11,21 +11,25 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
+import { 
+  BookOpen, User, Star, Award, ShoppingCart, 
+  Calendar, FileText, Settings, LogOut, LayoutDashboard
+} from 'lucide-react';
 
 // Define the sidebar navigation items
 const SIDEBAR_ITEMS = [
-  { name: 'Dashboard', path: '/student/dashboard', icon: 'dashboard' },
-  { name: 'My Profile', path: '/student/profile', icon: 'user' },
-  { name: 'Enrolled Courses', path: '/student/courses', icon: 'book' },
-  { name: 'Wishlist', path: '/student/wishlist', icon: 'star' },
-  { name: 'Reviews', path: '/student/reviews', icon: 'star-half' },
-  { name: 'My Quiz Attempts', path: '/student/quiz-attempts', icon: 'award' },
-  { name: 'Order History', path: '/student/order-history', icon: 'shopping-cart' },
-  { name: 'Subscriptions', path: '/student/subscriptions', icon: 'calendar' },
-  { name: 'Question & Answer', path: '/student/qa', icon: 'file-text' },
-  { name: 'Calendar', path: '/student/calendar', icon: 'calendar' },
-  { name: 'Settings', path: '/student/settings', icon: 'settings' },
-  { name: 'Logout', path: '#logout', icon: 'log-out' }
+  { name: 'Dashboard', path: '/student/dashboard', icon: LayoutDashboard },
+  { name: 'My Profile', path: '/student/profile', icon: User },
+  { name: 'Enrolled Courses', path: '/student/courses', icon: BookOpen },
+  { name: 'Wishlist', path: '/student/wishlist', icon: Star },
+  { name: 'Reviews', path: '/student/reviews', icon: Star },
+  { name: 'My Quiz Attempts', path: '/student/quiz-attempts', icon: Award },
+  { name: 'Order History', path: '/student/order-history', icon: ShoppingCart },
+  { name: 'Subscriptions', path: '/student/subscriptions', icon: Calendar },
+  { name: 'Question & Answer', path: '/student/qa', icon: FileText },
+  { name: 'Calendar', path: '/student/calendar', icon: Calendar },
+  { name: 'Settings', path: '/student/settings', icon: Settings },
+  { name: 'Logout', path: '#logout', icon: LogOut }
 ];
 
 const StudentLayout = () => {
@@ -70,28 +74,29 @@ const StudentLayout = () => {
 
   return (
     <SidebarProvider defaultOpen={true}>
-      <div className="flex min-h-screen w-full">
-        <Sidebar side="left" collapsible="icon">
+      <div className="flex min-h-screen w-full bg-gray-50">
+        <Sidebar side="left" collapsible="icon" className="border-r border-gray-200">
           <SidebarContent>
-            <div className="flex flex-col items-center p-4 border-b border-gray-200">
-              <Avatar className="w-20 h-20 bg-edmingle-primary text-white">
-                <AvatarFallback className="text-2xl">{getUserInitials()}</AvatarFallback>
+            <div className="flex flex-col items-center p-6 border-b border-gray-200 bg-white">
+              <Avatar className="w-20 h-20 bg-edmingle-primary text-white border-4 border-white shadow-md">
+                <AvatarFallback className="text-2xl font-bold">{getUserInitials()}</AvatarFallback>
                 <AvatarImage src={user.user_metadata?.avatar_url} />
               </Avatar>
-              <div className="mt-2 text-center">
-                <p className="text-sm font-medium">Hello,</p>
-                <p className="text-lg font-bold">{getUserFullName()}</p>
+              <div className="mt-3 text-center">
+                <p className="text-sm font-medium text-gray-500">Welcome,</p>
+                <p className="text-lg font-bold text-gray-800">{getUserFullName()}</p>
               </div>
             </div>
             
-            <div className="mt-2">
+            <div className="mt-6 px-3">
               {SIDEBAR_ITEMS.map((item) => (
                 <SidebarMenuItem key={item.path}>
                   <SidebarMenuButton
                     isActive={location.pathname === item.path}
                     onClick={item.path === '#logout' ? handleLogout : () => navigate(item.path)}
-                    className={item.path === '#logout' ? 'text-red-500 hover:text-red-600' : ''}
+                    className={`mb-1 ${item.path === '#logout' ? 'text-red-500 hover:bg-red-50' : 'hover:bg-edmingle-light hover:text-edmingle-primary'} ${location.pathname === item.path ? 'bg-edmingle-light text-edmingle-primary font-medium' : ''}`}
                   >
+                    <item.icon className="w-5 h-5" />
                     <span>{item.name}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
