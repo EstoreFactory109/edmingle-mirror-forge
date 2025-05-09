@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import AdminLayout from '@/components/admin/AdminLayout';
 import { Button } from '@/components/ui/button';
-import { Search, Filter, Export, ChevronDown } from 'lucide-react';
+import { Search, Filter, ChevronLeft, ChevronRight, ChevronDown, FileExport } from 'lucide-react';
 import { format } from 'date-fns';
 
 const FeeDetails = () => {
@@ -42,7 +42,7 @@ const FeeDetails = () => {
               Clear Filters
             </Button>
             <Button className="bg-blue-600 hover:bg-blue-700">
-              <Export className="mr-2 h-4 w-4" />
+              <FileExport className="mr-2 h-4 w-4" />
               Export
             </Button>
           </div>
