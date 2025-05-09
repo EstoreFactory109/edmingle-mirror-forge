@@ -14,16 +14,22 @@ import {
   BookOpenCheck,
   Webhook,
   FileText,
-  Tag
+  Tag,
+  User,
+  Lock,
+  Building,
+  Sliders,
+  Mail,
+  MessageSquare
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import NavItem, { NavItemType } from './NavItem';
 import UserProfile from './UserProfile';
 import SidebarLogo from './SidebarLogo';
-import { User } from '@supabase/supabase-js';
+import { User as SuperbaseUser } from '@supabase/supabase-js';
 
 type SidebarProps = {
-  user: User | null;
+  user: SuperbaseUser | null;
   signOut: () => void;
 };
 
@@ -104,7 +110,23 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
       ]
     },
     { name: 'Integrations', path: '/admin/integrations', icon: <Webhook className="h-5 w-5" /> },
-    { name: 'Settings', path: '/admin/settings', icon: <Settings className="h-5 w-5" /> },
+    { 
+      name: 'Settings', 
+      path: '/admin/settings', 
+      icon: <Settings className="h-5 w-5" />,
+      hasDropdown: true,
+      children: [
+        { name: 'Your Profile', path: '/admin/settings/your-profile', icon: <User className="h-4 w-4" /> },
+        { name: 'Change Password', path: '/admin/settings/change-password', icon: <Lock className="h-4 w-4" /> },
+        { name: 'Branches', path: '/admin/settings/branches', icon: <Building className="h-4 w-4" /> },
+        { name: 'General Preferences', path: '/admin/settings/general-preferences', icon: <Settings className="h-4 w-4" /> },
+        { name: 'Email Notification', path: '/admin/settings/email-notification', icon: <Mail className="h-4 w-4" /> },
+        { name: 'SMS Notification', path: '/admin/settings/sms-notification', icon: <MessageSquare className="h-4 w-4" /> },
+        { name: 'Field Customisation', path: '/admin/settings/field-customisation', icon: <Sliders className="h-4 w-4" /> },
+        { name: 'Roles and Permissions', path: '/admin/settings/roles-permissions', icon: <Users className="h-4 w-4" /> },
+        { name: 'Website & App Setup', path: '/admin/settings/website-app-setup', icon: <Settings className="h-4 w-4" /> },
+      ]
+    },
   ];
 
   // Check if current path matches any of the child routes and open the corresponding group

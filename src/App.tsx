@@ -37,6 +37,17 @@ import AttendanceReport from "./pages/admin/reports/AttendanceReport";
 import CourseWiseEnrollmentsReport from "./pages/admin/reports/CourseWiseEnrollmentsReport";
 import PromoCodeStatisticsReport from "./pages/admin/reports/PromoCodeStatisticsReport";
 
+// Settings Pages
+import YourProfile from "./pages/admin/settings/YourProfile";
+import ChangePassword from "./pages/admin/settings/ChangePassword";
+import Branches from "./pages/admin/settings/Branches";
+import GeneralPreferences from "./pages/admin/settings/GeneralPreferences";
+import EmailNotification from "./pages/admin/settings/EmailNotification";
+import SmsNotification from "./pages/admin/settings/SmsNotification";
+import FieldCustomisation from "./pages/admin/settings/FieldCustomisation";
+import RolesPermissions from "./pages/admin/settings/RolesPermissions";
+import WebsiteAppSetup from "./pages/admin/settings/WebsiteAppSetup";
+
 const queryClient = new QueryClient();
 
 const App = () => (
@@ -84,6 +95,17 @@ const App = () => (
             <Route path="/admin/reports/attendance" element={<AttendanceReport />} />
             <Route path="/admin/reports/course-wise-enrollments" element={<CourseWiseEnrollmentsReport />} />
             <Route path="/admin/reports/promo-code-statistics" element={<PromoCodeStatisticsReport />} />
+            
+            {/* Settings Routes */}
+            <Route path="/admin/settings/your-profile" element={<YourProfile />} />
+            <Route path="/admin/settings/change-password" element={<ChangePassword />} />
+            <Route path="/admin/settings/branches" element={<Branches />} />
+            <Route path="/admin/settings/general-preferences" element={<GeneralPreferences />} />
+            <Route path="/admin/settings/email-notification" element={<EmailNotification />} />
+            <Route path="/admin/settings/sms-notification" element={<SmsNotification />} />
+            <Route path="/admin/settings/field-customisation" element={<FieldCustomisation />} />
+            <Route path="/admin/settings/roles-permissions" element={<RolesPermissions />} />
+            <Route path="/admin/settings/website-app-setup" element={<WebsiteAppSetup />} />
             
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />

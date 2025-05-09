@@ -13,6 +13,13 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
   const location = useLocation();
   const navigate = useNavigate();
 
+  useEffect(() => {
+    // Redirect to your-profile subpage when clicking the main settings route
+    if (location.pathname === '/admin/settings') {
+      navigate('/admin/settings/your-profile');
+    }
+  }, [location.pathname, navigate]);
+
   // If not admin and trying to access admin routes, redirect to home
   if (userRole !== 'admin' && location.pathname.startsWith('/admin')) {
     navigate('/');
