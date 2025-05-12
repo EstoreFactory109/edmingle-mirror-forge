@@ -11,8 +11,43 @@ import {
   TableHeader, 
   TableRow 
 } from "@/components/ui/table";
-import { Search, ChevronDown } from "lucide-react";
+import { Search, ChevronDown, Calendar } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
+import { format } from "date-fns";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 
 interface Batch {
   id: string;
@@ -29,9 +64,35 @@ interface BatchesTabProps {
   courseId: string;
 }
 
+const batchFormSchema = z.object({
+  name: z.string().min(1, "Batch name is required"),
+  course_id: z.string().uuid("Invalid course ID"),
+  curriculum_id: z.string().optional(),
+  start_date: z.date().optional(),
+  end_date: z.date().optional(),
+  batch_manager: z.string().optional(),
+  additional_manager: z.string().optional(),
+});
+
+type BatchFormValues = z.infer<typeof batchFormSchema>;
+
 export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) => {
   const [searchTerm, setSearchTerm] = useState("");
+  const [dialogOpen, setDialogOpen] = useState(false);
   
+  const form = useForm<BatchFormValues>({
+    resolver: zodResolver(batchFormSchema),
+    defaultValues: {
+      name: "",
+      course_id: courseId,
+      curriculum_id: undefined,
+      start_date: undefined,
+      end_date: undefined,
+      batch_manager: undefined,
+      additional_manager: undefined,
+    },
+  });
+
   const filteredBatches = batches.filter(batch => 
     batch.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
@@ -39,6 +100,38 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
   const formatDate = (dateString: string | null) => {
     if (!dateString) return "Not set";
     return new Date(dateString).toLocaleDateString();
+  };
+
+  const onSubmit = async (data: BatchFormValues) => {
+    try {
+      // Insert new batch into the database
+      const { data: newBatch, error } = await supabase
+        .from('batches')
+        .insert([
+          { 
+            title: data.name,
+            course_id: data.course_id,
+            start_date: data.start_date,
+            end_date: data.end_date,
+            max_students: 50, // Default value
+          }
+        ])
+        .select();
+        
+      if (error) {
+        toast.error("Failed to create batch: " + error.message);
+        return;
+      }
+      
+      toast.success("Batch created successfully!");
+      setDialogOpen(false);
+      
+      // Refresh the batches list (this would ideally trigger a refetch)
+      // For now, we'll just close the dialog and assume the parent will handle updates
+    } catch (error) {
+      console.error("Error creating batch:", error);
+      toast.error("An unexpected error occurred");
+    }
   };
 
   return (
@@ -58,7 +151,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          <Button>+ Create Batch</Button>
+          <Button onClick={() => setDialogOpen(true)}>+ Create Batch</Button>
         </div>
       </div>
 
@@ -134,6 +227,227 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
           </select>
         </div>
       </div>
+
+      {/* Create Batch Dialog */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>Create Batch</DialogTitle>
+          </DialogHeader>
+          <div className="text-sm text-gray-500 mb-4">
+            Add some basic details to create your batch.
+          </div>
+
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel required>Batch name</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Enter batch name" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="course_id"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel required>Course</FormLabel>
+                      <Select 
+                        defaultValue={field.value} 
+                        onValueChange={field.onChange}
+                        disabled
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder={courseTitle} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value={courseId}>{courseTitle}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="curriculum_id"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel required>Curriculum</FormLabel>
+                      <Select 
+                        onValueChange={field.onChange}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Add Curriculum" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="default">Default Curriculum</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="start_date"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-col">
+                      <FormLabel>Start date</FormLabel>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <FormControl>
+                            <Button
+                              variant="outline"
+                              className={cn(
+                                "pl-3 text-left font-normal",
+                                !field.value && "text-muted-foreground"
+                              )}
+                            >
+                              {field.value ? (
+                                format(field.value, "PPP")
+                              ) : (
+                                <span>Start date</span>
+                              )}
+                              <Calendar className="ml-auto h-4 w-4 opacity-50" />
+                            </Button>
+                          </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0 pointer-events-auto" align="start">
+                          <CalendarComponent
+                            mode="single"
+                            selected={field.value}
+                            onSelect={field.onChange}
+                            initialFocus
+                            className="pointer-events-auto"
+                          />
+                        </PopoverContent>
+                      </Popover>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="end_date"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-col">
+                      <FormLabel>End date</FormLabel>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <FormControl>
+                            <Button
+                              variant="outline"
+                              className={cn(
+                                "pl-3 text-left font-normal",
+                                !field.value && "text-muted-foreground"
+                              )}
+                            >
+                              {field.value ? (
+                                format(field.value, "PPP")
+                              ) : (
+                                <span>End date</span>
+                              )}
+                              <Calendar className="ml-auto h-4 w-4 opacity-50" />
+                            </Button>
+                          </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0 pointer-events-auto" align="start">
+                          <CalendarComponent
+                            mode="single"
+                            selected={field.value}
+                            onSelect={field.onChange}
+                            initialFocus
+                            className="pointer-events-auto"
+                          />
+                        </PopoverContent>
+                      </Popover>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="batch_manager"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel required>Batch manager</FormLabel>
+                      <Select 
+                        onValueChange={field.onChange}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select the batch manager" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="admin">Admin</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="additional_manager"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Additional batch manager</FormLabel>
+                      <Select 
+                        onValueChange={field.onChange}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select the additional batch manager" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="manager2">Manager 2</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <DialogFooter>
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit">Create Batch</Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
     </>
   );
 };
