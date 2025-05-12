@@ -88,7 +88,7 @@ const CourseDetail = () => {
 
       setCourse(data);
 
-      // Fetch batches - Note we removed 'status' since it doesn't exist in the schema
+      // Fetch batches
       const { data: batchesData, error: batchesError } = await supabase
         .from('batches')
         .select('id, title, start_date')
@@ -107,7 +107,7 @@ const CourseDetail = () => {
             id: batch.id,
             name: batch.title || "Unnamed Batch", // Map title to name to match the interface
             manager: "Admin", // Default value
-            status: "Active", // Set a default status since it's not in the DB
+            status: "Active", // Set a default status
             start_date: batch.start_date,
             enrollments: count || 0
           };
@@ -116,10 +116,34 @@ const CourseDetail = () => {
         setBatches(batchesWithEnrollments);
       }
       
-      // Mock curriculum data
-      setCurriculum([
-        { id: "1", name: "Introduction", sections: 0 }
-      ]);
+      // Fetch curriculum data
+      try {
+        const { data: curriculumData, error: curriculumError } = await supabase
+          .from('curriculum')
+          .select('id, name')
+          .eq('course_id', id);
+          
+        if (!curriculumError && curriculumData) {
+          const formattedCurriculum = curriculumData.map(item => ({
+            id: item.id,
+            name: item.name,
+            sections: 0 // Default to 0 sections
+          }));
+          
+          setCurriculum(formattedCurriculum);
+        } else {
+          // If no curriculum data or table doesn't exist, use default
+          setCurriculum([
+            { id: "1", name: "Introduction", sections: 0 }
+          ]);
+        }
+      } catch (error) {
+        console.error("Error fetching curriculum:", error);
+        // Fallback to default
+        setCurriculum([
+          { id: "1", name: "Introduction", sections: 0 }
+        ]);
+      }
       
       // Fetch pricing plans
       const { data: pricingData, error: pricingError } = await supabase
@@ -205,12 +229,12 @@ const CourseDetail = () => {
 
           {/* Curriculum Tab */}
           <TabsContent value="curriculum" className="space-y-6">
-            <CurriculumTab curriculum={curriculum} />
+            <CurriculumTab curriculum={curriculum} courseId={course.id} />
           </TabsContent>
 
           {/* Batches Tab */}
           <TabsContent value="batches" className="space-y-6">
-            <BatchesTab batches={batches} courseTitle={course.title} />
+            <BatchesTab batches={batches} courseTitle={course.title} courseId={course.id} />
           </TabsContent>
 
           {/* Pricing Tab */}

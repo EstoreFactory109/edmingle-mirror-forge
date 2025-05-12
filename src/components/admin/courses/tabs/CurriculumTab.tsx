@@ -1,6 +1,15 @@
 
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "sonner";
+import { useForm } from "react-hook-form";
+import { supabase } from "@/integrations/supabase/client";
+import { Book } from "lucide-react";
 
 interface Curriculum {
   id: string;
@@ -10,14 +19,69 @@ interface Curriculum {
 
 interface CurriculumTabProps {
   curriculum: Curriculum[];
+  courseId?: string;
 }
 
-export const CurriculumTab = ({ curriculum }: CurriculumTabProps) => {
+interface CurriculumFormData {
+  name: string;
+  source: string;
+}
+
+export const CurriculumTab = ({ curriculum, courseId }: CurriculumTabProps) => {
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  
+  const form = useForm<CurriculumFormData>({
+    defaultValues: {
+      name: "",
+      source: "scratch"
+    }
+  });
+  
+  const handleCreateCurriculum = async (data: CurriculumFormData) => {
+    if (!courseId) {
+      toast.error("Course ID is missing");
+      return;
+    }
+    
+    setIsLoading(true);
+    
+    try {
+      // Here we would insert the curriculum into the database
+      // This is a placeholder. In a real application, you'd connect to your database
+      const { data: newCurriculum, error } = await supabase
+        .from('curriculum')
+        .insert([
+          { 
+            name: data.name,
+            course_id: courseId,
+            created_from: data.source
+          }
+        ])
+        .select();
+        
+      if (error) {
+        throw error;
+      }
+      
+      toast.success("Curriculum created successfully");
+      setIsDialogOpen(false);
+      form.reset();
+      
+      // In a real app, you might want to refresh the curriculum list here
+    } catch (error) {
+      console.error("Error creating curriculum:", error);
+      toast.error("Failed to create curriculum");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+  
   return (
     <>
       <div className="flex justify-between items-center mb-4">
         <div className="text-sm">All Curriculums <span className="ml-2 bg-gray-200 px-2 py-1 rounded">{curriculum.length}</span></div>
-        <Button>+ Add Curriculum</Button>
+        <Button onClick={() => setIsDialogOpen(true)}>+ Add Curriculum</Button>
       </div>
 
       <Table>
@@ -37,10 +101,7 @@ export const CurriculumTab = ({ curriculum }: CurriculumTabProps) => {
                 <TableCell>{item.name}</TableCell>
                 <TableCell>
                   <div className="flex items-center">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mr-1">
-                      <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-                      <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-                    </svg>
+                    <Book className="h-4 w-4 mr-1" />
                     {item.sections} Section(s)
                   </div>
                 </TableCell>
@@ -64,6 +125,96 @@ export const CurriculumTab = ({ curriculum }: CurriculumTabProps) => {
           )}
         </TableBody>
       </Table>
+
+      {/* Add Curriculum Dialog */}
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent className="sm:max-w-[550px]">
+          <DialogHeader>
+            <DialogTitle>Add Curriculum</DialogTitle>
+            <p className="text-sm text-gray-500">
+              Add some basic details to create your course.
+            </p>
+          </DialogHeader>
+
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(handleCreateCurriculum)} className="space-y-6">
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4">
+                  <div>
+                    <h3 className="text-sm font-medium mb-2">Select an option</h3>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div 
+                        className={`border rounded-md p-4 cursor-pointer ${form.watch('source') === 'scratch' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}
+                        onClick={() => form.setValue('source', 'scratch')}
+                      >
+                        <div className="flex items-center">
+                          <div className={`w-5 h-5 rounded-full border ${form.watch('source') === 'scratch' ? 'bg-blue-500 border-blue-500' : 'border-gray-300'} flex items-center justify-center mr-2`}>
+                            {form.watch('source') === 'scratch' && (
+                              <span className="text-white text-xs">✓</span>
+                            )}
+                          </div>
+                          <span className="font-medium">Create from scratch</span>
+                        </div>
+                        <p className="text-xs mt-2 text-gray-500">Start adding content for your course without a template</p>
+                      </div>
+                      <div 
+                        className={`border rounded-md p-4 cursor-pointer ${form.watch('source') === 'existing' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}
+                        onClick={() => form.setValue('source', 'existing')}
+                      >
+                        <div className="flex items-center">
+                          <div className={`w-5 h-5 rounded-full border ${form.watch('source') === 'existing' ? 'bg-blue-500 border-blue-500' : 'border-gray-300'} flex items-center justify-center mr-2`}>
+                            {form.watch('source') === 'existing' && (
+                              <span className="text-white text-xs">✓</span>
+                            )}
+                          </div>
+                          <span className="font-medium">Use from another course</span>
+                        </div>
+                        <p className="text-xs mt-2 text-gray-500">Use a pre-existing curriculum from another course</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <FormField
+                    control={form.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Curriculum Name</FormLabel>
+                        <FormControl>
+                          <Input 
+                            placeholder="Enter curriculum name" 
+                            {...field}
+                            maxLength={100}
+                          />
+                        </FormControl>
+                        <div className="text-xs text-right text-gray-500">
+                          {field.value.length} / 100
+                        </div>
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              </div>
+
+              <DialogFooter>
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setIsDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button 
+                  type="submit" 
+                  disabled={isLoading || !form.formState.isValid}
+                >
+                  Create Curriculum
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
     </>
   );
 };
