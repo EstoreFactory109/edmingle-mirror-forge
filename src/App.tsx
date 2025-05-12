@@ -1,4 +1,5 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+
+import { Routes, Route } from 'react-router-dom';
 import { Toaster } from '@/components/ui/toaster';
 import Index from '@/pages/Index';
 import Courses from '@/pages/Courses';
@@ -68,7 +69,7 @@ import RouteGuard from '@/components/admin/RouteGuard';
 
 function App() {
   return (
-    <Router>
+    <>
       <Toaster />
       <Routes>
         {/* Public Pages */}
@@ -144,7 +145,7 @@ function App() {
         {/* Not Found Page */}
         <Route path="*" element={<NotFound />} />
       </Routes>
-    </Router>
+    </>
   );
 }
 
