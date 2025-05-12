@@ -133,16 +133,12 @@ const CourseDetail = () => {
           setCurriculum(formattedCurriculum);
         } else {
           // If no curriculum data or table doesn't exist, use default
-          setCurriculum([
-            { id: "1", name: "Introduction", sections: 0 }
-          ]);
+          setCurriculum([]);
         }
       } catch (error) {
         console.error("Error fetching curriculum:", error);
         // Fallback to default
-        setCurriculum([
-          { id: "1", name: "Introduction", sections: 0 }
-        ]);
+        setCurriculum([]);
       }
       
       // Fetch pricing plans

@@ -1,11 +1,10 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,9 +26,10 @@ interface CurriculumFormData {
   source: string;
 }
 
-export const CurriculumTab = ({ curriculum, courseId }: CurriculumTabProps) => {
+export const CurriculumTab = ({ curriculum: initialCurriculum, courseId }: CurriculumTabProps) => {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [curriculum, setCurriculum] = useState<Curriculum[]>(initialCurriculum);
   
   const form = useForm<CurriculumFormData>({
     defaultValues: {
@@ -47,8 +47,7 @@ export const CurriculumTab = ({ curriculum, courseId }: CurriculumTabProps) => {
     setIsLoading(true);
     
     try {
-      // Here we would insert the curriculum into the database
-      // This is a placeholder. In a real application, you'd connect to your database
+      // Insert new curriculum into the database
       const { data: newCurriculum, error } = await supabase
         .from('curriculum')
         .insert([
@@ -64,11 +63,18 @@ export const CurriculumTab = ({ curriculum, courseId }: CurriculumTabProps) => {
         throw error;
       }
       
+      if (newCurriculum && newCurriculum[0]) {
+        // Add the new curriculum to the list with sections set to 0
+        setCurriculum([...curriculum, {
+          id: newCurriculum[0].id,
+          name: newCurriculum[0].name,
+          sections: 0
+        }]);
+      }
+      
       toast.success("Curriculum created successfully");
       setIsDialogOpen(false);
       form.reset();
-      
-      // In a real app, you might want to refresh the curriculum list here
     } catch (error) {
       console.error("Error creating curriculum:", error);
       toast.error("Failed to create curriculum");
