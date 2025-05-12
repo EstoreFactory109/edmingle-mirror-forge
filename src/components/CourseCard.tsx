@@ -1,7 +1,13 @@
 
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 
 interface CourseCardProps {
+  id: string;
   title: string;
   instructor: string;
   description: string;
@@ -15,6 +21,7 @@ interface CourseCardProps {
 }
 
 const CourseCard = ({ 
+  id,
   title,
   instructor,
   description,
@@ -26,8 +33,116 @@ const CourseCard = ({
   level,
   duration
 }: CourseCardProps) => {
+  const { user, userRole } = useAuth();
+  const navigate = useNavigate();
+  const [enrolling, setEnrolling] = useState(false);
+  
+  const handleEnrollment = async () => {
+    // Check if user is logged in
+    if (!user) {
+      toast.error("Please login to enroll in this course");
+      navigate('/auth/login');
+      return;
+    }
+    
+    try {
+      setEnrolling(true);
+      
+      // First, get the active pricing plan for this course
+      const { data: pricingData, error: pricingError } = await supabase
+        .from('pricing_plans')
+        .select('id')
+        .eq('course_id', id)
+        .eq('is_active', true)
+        .order('price', { ascending: true })
+        .limit(1)
+        .single();
+        
+      if (pricingError) {
+        console.error("Error fetching pricing plan:", pricingError);
+        toast.error("Could not retrieve course pricing information");
+        return;
+      }
+      
+      if (!pricingData) {
+        toast.error("No active pricing plan found for this course");
+        return;
+      }
+      
+      // Next, get latest batch for the course
+      const { data: batchData, error: batchError } = await supabase
+        .from('batches')
+        .select('id')
+        .eq('course_id', id)
+        .order('start_date', { ascending: false })
+        .limit(1)
+        .single();
+        
+      if (batchError) {
+        console.error("Error fetching batch:", batchError);
+        toast.error("Could not retrieve batch information");
+        return;
+      }
+      
+      if (!batchData) {
+        toast.error("No batch available for this course");
+        return;
+      }
+      
+      // Check if user is already enrolled
+      const { data: existingEnrollment, error: enrollmentCheckError } = await supabase
+        .from('enrollments')
+        .select('id')
+        .eq('student_id', user.id)
+        .eq('batch_id', batchData.id)
+        .maybeSingle();
+        
+      if (enrollmentCheckError) {
+        console.error("Error checking enrollment:", enrollmentCheckError);
+        toast.error("Could not verify your enrollment status");
+        return;
+      }
+      
+      if (existingEnrollment) {
+        toast.info("You are already enrolled in this course");
+        navigate('/student/courses');
+        return;
+      }
+      
+      // Create enrollment
+      const { data: enrollment, error: enrollmentError } = await supabase
+        .from('enrollments')
+        .insert([
+          { 
+            student_id: user.id, 
+            batch_id: batchData.id,
+            pricing_plan_id: pricingData.id,
+            status: 'active',
+            payment_status: 'pending'
+          }
+        ])
+        .select()
+        .single();
+        
+      if (enrollmentError) {
+        console.error("Enrollment error:", enrollmentError);
+        toast.error("Failed to enroll in the course. Please try again later.");
+        return;
+      }
+      
+      toast.success("You've been successfully enrolled in the course!");
+      navigate('/student/courses');
+      
+    } catch (error) {
+      console.error("Enrollment error:", error);
+      toast.error("An error occurred during enrollment");
+    } finally {
+      setEnrolling(false);
+    }
+  };
+  
   return (
-    <div className="card flex flex-col h-full">
+    <div className="card flex flex-col h-full bg-white shadow-md rounded-lg overflow-hidden">
       <div className="relative">
         <img 
           src={image} 
@@ -67,7 +182,13 @@ const CourseCard = ({
             )}
             <span className="text-lg font-bold">${price}</span>
           </div>
-          <Button className="bg-edmingle-primary hover:bg-edmingle-dark">Enroll Now</Button>
+          <Button 
+            onClick={handleEnrollment} 
+            disabled={enrolling}
+            className="bg-edmingle-primary hover:bg-edmingle-dark text-white"
+          >
+            {enrolling ? 'Enrolling...' : 'Enroll Now'}
+          </Button>
         </div>
       </div>
     </div>

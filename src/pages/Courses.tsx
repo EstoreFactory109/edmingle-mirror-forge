@@ -9,7 +9,7 @@ import CourseCard from "@/components/CourseCard";
 import { toast } from "sonner";
 
 interface Course {
-  id: string; // Changed from number to string to match Supabase UUID
+  id: string;
   title: string;
   instructor: string;
   description: string;
@@ -87,12 +87,26 @@ const Courses = () => {
           enrollmentCount = enrollmentData?.length || 0;
         }
         
+        // Get instructor info from the first batch
+        let instructorName = "Expert Instructor";
+        if (batchData && batchData.length > 0) {
+          const { data: batchInfo } = await supabase
+            .from('batches')
+            .select('title')
+            .eq('id', batchData[0].id)
+            .single();
+            
+          if (batchInfo) {
+            instructorName = batchInfo.title || instructorName;
+          }
+        }
+        
         // Format for display
         return {
           id: course.id,
           title: course.title,
-          instructor: "Expert Instructor", // Default value
-          description: course.description,
+          instructor: instructorName,
+          description: course.description || "No description available",
           image: course.image_url || "https://images.unsplash.com/photo-1498050108023-c5249f4df085?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=1172&q=80",
           rating: 4.5, // Default value
           students: enrollmentCount,
@@ -119,12 +133,12 @@ const Courses = () => {
     course.description.toLowerCase().includes(searchTerm.toLowerCase())
   );
   
-  // Sort courses based on sort option - Fixed to handle string IDs
+  // Sort courses based on sort option
   const sortedCourses = [...filteredCourses].sort((a, b) => {
     switch (sortOption) {
       case "newest":
-        // Compare dates based on creation time instead of IDs
-        return new Date(b.id).getTime() - new Date(a.id).getTime(); 
+        // Sort by ID as string comparison
+        return b.id.localeCompare(a.id);
       case "price-low":
         return a.price - b.price;
       case "price-high":
