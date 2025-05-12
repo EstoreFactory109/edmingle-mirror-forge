@@ -11,7 +11,7 @@ type AuthContextType = {
   loading: boolean;
   userRole: string | null;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, firstName: string, lastName: string, role?: string) => Promise<void>;
+  signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -117,7 +117,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signUp = async (email: string, password: string, firstName: string, lastName: string, role = 'student') => {
+  const signUp = async (email: string, password: string, firstName: string, lastName: string, contactNumber = '') => {
     try {
       setLoading(true);
       const { error } = await supabase.auth.signUp({
@@ -127,7 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           data: {
             first_name: firstName,
             last_name: lastName,
-            role
+            contact_number: contactNumber
           }
         }
       });

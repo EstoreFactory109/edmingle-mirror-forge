@@ -5,13 +5,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
-import { 
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { toast } from "sonner";
 
 const Signup = () => {
@@ -19,14 +12,14 @@ const Signup = () => {
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('student');
+  const [contactNumber, setContactNumber] = useState('');
   const { signUp, loading } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await signUp(email, password, firstName, lastName, role);
+      await signUp(email, password, firstName, lastName, contactNumber);
       toast.success('Account created successfully! Please check your email for verification.', {
         duration: 5000,
       });
@@ -81,6 +74,16 @@ const Signup = () => {
               />
             </div>
             <div className="space-y-2">
+              <label htmlFor="contactNumber" className="text-sm font-medium">Contact Number</label>
+              <Input
+                id="contactNumber"
+                type="tel"
+                placeholder="+1234567890"
+                value={contactNumber}
+                onChange={(e) => setContactNumber(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
               <label htmlFor="password" className="text-sm font-medium">Password</label>
               <Input
                 id="password"
@@ -91,19 +94,6 @@ const Signup = () => {
                 minLength={6}
               />
               <p className="text-xs text-gray-500">Password must be at least 6 characters long</p>
-            </div>
-            <div className="space-y-2">
-              <label htmlFor="role" className="text-sm font-medium">Role</label>
-              <Select value={role} onValueChange={setRole}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a role" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="student">Student</SelectItem>
-                  <SelectItem value="trainer">Trainer</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
-                </SelectContent>
-              </Select>
             </div>
             <Button type="submit" className="w-full bg-edmingle-primary" disabled={loading}>
               {loading ? 'Signing up...' : 'Sign Up'}

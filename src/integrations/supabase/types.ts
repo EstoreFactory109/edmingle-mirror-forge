@@ -340,6 +340,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          contact_number: string | null
           created_at: string
           email: string
           first_name: string
@@ -350,6 +351,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          contact_number?: string | null
           created_at?: string
           email: string
           first_name: string
@@ -360,6 +362,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          contact_number?: string | null
           created_at?: string
           email?: string
           first_name?: string
