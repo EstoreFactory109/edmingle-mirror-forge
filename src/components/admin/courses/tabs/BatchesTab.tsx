@@ -104,14 +104,14 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
 
   const onSubmit = async (data: BatchFormValues) => {
     try {
-      // Fixed: Instead of passing an array, pass a single object
+      // Fixed: Use proper field names that match the database schema
       const { data: newBatch, error } = await supabase
         .from('batches')
         .insert({
-          title: data.name,
+          title: data.name,         // 'title' is correct field name in the DB schema
           course_id: data.course_id,
           start_date: data.start_date,
-          end_date: data.end_date,
+          end_date: data.end_date || data.start_date, // Use start_date as fallback if end_date is not provided
           max_students: 50 // Default value
         })
         .select();
@@ -243,7 +243,6 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    {/* Removed required prop and added asterisk to indicate required field */}
                     <FormLabel>Batch name *</FormLabel>
                     <FormControl>
                       <Input placeholder="Enter batch name" {...field} />
@@ -259,7 +258,6 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                   name="course_id"
                   render={({ field }) => (
                     <FormItem>
-                      {/* Removed required prop and added asterisk to indicate required field */}
                       <FormLabel>Course *</FormLabel>
                       <Select 
                         defaultValue={field.value} 
@@ -285,7 +283,6 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                   name="curriculum_id"
                   render={({ field }) => (
                     <FormItem>
-                      {/* Removed required prop and added asterisk to indicate required field */}
                       <FormLabel>Curriculum *</FormLabel>
                       <Select 
                         onValueChange={field.onChange}
@@ -393,7 +390,6 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                   name="batch_manager"
                   render={({ field }) => (
                     <FormItem>
-                      {/* Removed required prop and added asterisk to indicate required field */}
                       <FormLabel>Batch manager *</FormLabel>
                       <Select 
                         onValueChange={field.onChange}
