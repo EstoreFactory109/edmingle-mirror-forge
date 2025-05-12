@@ -1,5 +1,5 @@
 
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from '@/components/ui/toaster';
 import Index from '@/pages/Index';
 import Courses from '@/pages/Courses';
@@ -102,6 +102,8 @@ function App() {
           <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="courses" element={<AdminCourses />} />
           <Route path="courses/:id" element={<AdminCourseDetail />} />
+          {/* Add the course-detail route that redirects to the main courses/:id route */}
+          <Route path="course-detail/:id" element={<AdminCourseDetail />} />
           <Route path="batches" element={<Batches />} />
           <Route path="sessions" element={<Sessions />} />
           <Route path="curriculum" element={<Curriculum />} />
