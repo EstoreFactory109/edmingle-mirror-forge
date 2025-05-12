@@ -107,14 +107,20 @@ const CourseCard = ({
       let batchId = batchData?.id;
       
       if (!batchId) {
+        // Create a new batch with all required fields
+        const startDate = new Date().toISOString().split('T')[0]; // Today
+        const endDate = new Date();
+        endDate.setMonth(endDate.getMonth() + 3); // Default 3 months duration
+        
         const { data: newBatch, error: newBatchError } = await supabase
           .from('batches')
           .insert([
             { 
               course_id: id,
               title: `${title} - Default Batch`,
-              start_date: new Date().toISOString(),
-              status: 'active'
+              start_date: startDate,
+              end_date: endDate.toISOString().split('T')[0],
+              max_students: 100 // Default value
             }
           ])
           .select('id')
