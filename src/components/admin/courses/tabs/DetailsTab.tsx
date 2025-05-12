@@ -29,6 +29,7 @@ interface FormData {
   allowAccessAfterCompletion: boolean;
   allowCourseCompletion: boolean;
   category: string;
+  overview: string;
 }
 
 export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTabProps) => {
@@ -40,8 +41,10 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     promoVideoUrl: "",
     allowAccessAfterCompletion: false,
     allowCourseCompletion: false,
-    category: "uncategorized"
+    category: "uncategorized",
+    overview: ""
   });
+  const [isUploading, setIsUploading] = useState(false);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -80,6 +83,20 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     }
   };
 
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    setIsUploading(true);
+    
+    // Here you would handle the file upload to your storage solution
+    // For now, we'll simulate an upload with a timeout
+    setTimeout(() => {
+      toast.success("File uploaded successfully");
+      setIsUploading(false);
+    }, 1500);
+  };
+
   return (
     <Card>
       <CardContent className="pt-6">
@@ -87,18 +104,27 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
           {/* Thumbnail Image Upload */}
           <div>
             <h3 className="text-base font-medium mb-2">Thumbnail Image</h3>
-            <div className="border border-dashed border-gray-300 rounded-md p-8 text-center">
-              <div className="flex flex-col items-center">
-                <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-gray-300 mb-2">
-                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"></path>
-                  <path d="m18 2 4 4"></path>
-                  <path d="m17 9-8 8"></path>
-                  <path d="m9 17-2 2"></path>
-                </svg>
-                <p className="text-sm font-medium mb-1">Click or drag file to this area to upload</p>
-                <p className="text-xs text-gray-500">Max. file size supported is 1MB. Preferred dimensions for upload is 1080px x 720px</p>
+            <label htmlFor="thumbnail-upload" className="cursor-pointer block">
+              <div className="border border-dashed border-gray-300 rounded-md p-8 text-center hover:bg-gray-50 transition-colors">
+                <div className="flex flex-col items-center">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-gray-300 mb-2">
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"></path>
+                    <path d="m18 2 4 4"></path>
+                    <path d="m17 9-8 8"></path>
+                    <path d="m9 17-2 2"></path>
+                  </svg>
+                  <p className="text-sm font-medium mb-1">{isUploading ? "Uploading..." : "Click or drag file to this area to upload"}</p>
+                  <p className="text-xs text-gray-500">Max. file size supported is 1MB. Preferred dimensions for upload is 1080px x 720px</p>
+                </div>
               </div>
-            </div>
+              <input 
+                id="thumbnail-upload" 
+                type="file" 
+                accept="image/*" 
+                className="hidden"
+                onChange={handleFileUpload} 
+              />
+            </label>
           </div>
 
           {/* Course Name */}
@@ -158,15 +184,26 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
             <label htmlFor="overview" className="block text-sm font-medium mb-1">
               Overview
             </label>
-            <div className="border border-input rounded-md p-2 min-h-[100px]">
-              <div className="flex gap-2 border-b border-gray-200 pb-2 mb-2">
-                <select className="text-sm border border-gray-200 rounded px-2">
+            <div className="border border-input rounded-md">
+              <div className="flex gap-2 border-b border-gray-200 p-2">
+                <select className="text-sm border border-gray-200 rounded px-2 py-1">
                   <option>Paragraph</option>
+                  <option>Heading 1</option>
+                  <option>Heading 2</option>
+                  <option>Heading 3</option>
                 </select>
-                <button className="px-2">B</button>
-                <button className="px-2">I</button>
-                <button className="px-2">U</button>
+                <button className="px-2 py-1 hover:bg-gray-100 rounded">B</button>
+                <button className="px-2 py-1 hover:bg-gray-100 rounded">I</button>
+                <button className="px-2 py-1 hover:bg-gray-100 rounded">U</button>
               </div>
+              <Textarea 
+                id="overview" 
+                name="overview"
+                value={formData.overview}
+                onChange={handleInputChange}
+                placeholder="Write your course overview here..."
+                className="min-h-[150px] border-0 focus-visible:ring-0"
+              />
             </div>
           </div>
 
@@ -216,8 +253,11 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
               Sub-categories
             </label>
             <p className="text-sm text-gray-500 mb-2">Learners will be able to filter the courses by these categories</p>
-            <Select defaultValue="uncategorized">
-              <SelectTrigger>
+            <Select 
+              defaultValue={formData.category}
+              onValueChange={(value) => setFormData(prev => ({ ...prev, category: value }))}
+            >
+              <SelectTrigger className="w-full md:w-1/2">
                 <SelectValue placeholder="Select category" />
               </SelectTrigger>
               <SelectContent>
@@ -241,6 +281,7 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
               placeholder="Enter Promo video URL"
               value={formData.promoVideoUrl}
               onChange={handleInputChange}
+              className="w-full md:w-2/3"
             />
           </div>
 
@@ -271,8 +312,9 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
             </div>
           </div>
 
-          <div className="pt-4">
-            <Button onClick={handleSaveDetails}>Save</Button>
+          <div className="pt-4 flex flex-wrap gap-2">
+            <Button onClick={handleSaveDetails} className="w-full sm:w-auto">Save</Button>
+            <Button variant="outline" className="w-full sm:w-auto">Cancel</Button>
           </div>
         </div>
       </CardContent>

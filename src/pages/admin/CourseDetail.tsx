@@ -176,7 +176,7 @@ const CourseDetail = () => {
   if (loading) {
     return (
       <AdminLayout>
-        <div className="p-6 w-full max-w-6xl mx-auto">
+        <div className="p-4 md:p-6 w-full max-w-6xl mx-auto">
           <div className="text-center py-12">
             <p className="text-lg text-gray-500">Loading course details...</p>
           </div>
@@ -188,7 +188,7 @@ const CourseDetail = () => {
   if (!course) {
     return (
       <AdminLayout>
-        <div className="p-6 w-full max-w-6xl mx-auto">
+        <div className="p-4 md:p-6 w-full max-w-6xl mx-auto">
           <div className="text-center py-12">
             <p className="text-lg text-gray-500">Course not found</p>
           </div>
@@ -199,19 +199,19 @@ const CourseDetail = () => {
 
   return (
     <AdminLayout>
-      <div className="p-6 w-full max-w-6xl mx-auto">
+      <div className="p-4 md:p-6 w-full max-w-6xl mx-auto">
         {/* Header */}
         <CourseDetailHeader courseTitle={course.title} />
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid grid-cols-6 mb-8">
-            <TabsTrigger value="details">Details</TabsTrigger>
-            <TabsTrigger value="curriculum">Curriculum</TabsTrigger>
-            <TabsTrigger value="batches">Batches</TabsTrigger>
-            <TabsTrigger value="pricing">Pricing and Publishing</TabsTrigger>
-            <TabsTrigger value="learners">Learners</TabsTrigger>
-            <TabsTrigger value="drip">Drip</TabsTrigger>
+          <TabsList className="w-full overflow-x-auto flex flex-nowrap md:grid md:grid-cols-6 mb-6 md:mb-8">
+            <TabsTrigger value="details" className="flex-shrink-0">Details</TabsTrigger>
+            <TabsTrigger value="curriculum" className="flex-shrink-0">Curriculum</TabsTrigger>
+            <TabsTrigger value="batches" className="flex-shrink-0">Batches</TabsTrigger>
+            <TabsTrigger value="pricing" className="flex-shrink-0">Pricing</TabsTrigger>
+            <TabsTrigger value="learners" className="flex-shrink-0">Learners</TabsTrigger>
+            <TabsTrigger value="drip" className="flex-shrink-0">Drip</TabsTrigger>
           </TabsList>
 
           {/* Details Tab */}
