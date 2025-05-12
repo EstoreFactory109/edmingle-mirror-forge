@@ -7,6 +7,7 @@ import { Progress } from '@/components/ui/progress';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { useNavigate } from 'react-router-dom';
 
 interface EnrolledCourse {
   id: string;
@@ -28,6 +29,7 @@ const EnrolledCourses = () => {
   const [courses, setCourses] = useState<EnrolledCourse[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('enrolled');
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (user) {
@@ -78,6 +80,16 @@ const EnrolledCourses = () => {
       const formattedCourses = data.map(enrollment => {
         const courseData = enrollment.batches?.courses;
         
+        // Ensure status is one of the allowed values
+        let enrollmentStatus: 'active' | 'enrolled' | 'completed';
+        if (enrollment.status === 'active') {
+          enrollmentStatus = 'active';
+        } else if (enrollment.status === 'completed') {
+          enrollmentStatus = 'completed';
+        } else {
+          enrollmentStatus = 'enrolled';
+        }
+        
         return {
           id: courseData?.id || '',
           title: courseData?.title || 'Untitled Course',
@@ -89,8 +101,7 @@ const EnrolledCourses = () => {
           rating: 0, // We'll implement ratings later
           batch_id: enrollment.batch_id,
           enrollment_id: enrollment.id,
-          status: enrollment.status === 'active' ? 'active' : 
-                 enrollment.status === 'completed' ? 'completed' : 'enrolled',
+          status: enrollmentStatus,
           payment_status: enrollment.payment_status
         };
       });
