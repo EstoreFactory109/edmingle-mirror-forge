@@ -146,21 +146,22 @@ const CourseDetail = () => {
       // Fetch batches
       const { data: batchesData, error: batchesError } = await supabase
         .from('batches')
-        .select('id, name, status, start_date')
+        .select('id, title, status, start_date')
         .eq('course_id', id);
         
       if (!batchesError && batchesData) {
         // Get enrollment counts for each batch
         const batchesWithEnrollments = await Promise.all(batchesData.map(async (batch) => {
-          const { data: enrollmentsData } = await supabase
+          const { count } = await supabase
             .from('enrollments')
             .select('id', { count: 'exact' })
             .eq('batch_id', batch.id);
             
           return {
             ...batch,
+            name: batch.title, // Map title to name to match the interface
             manager: "Admin", // Default value
-            enrollments: enrollmentsData?.length || 0
+            enrollments: count || 0
           };
         }));
         
@@ -182,9 +183,9 @@ const CourseDetail = () => {
         const formattedPricingPlans = pricingData.map(plan => ({
           id: plan.id,
           name: plan.name || "Standard Plan",
-          type: plan.recurrence ? "Recurring" : "One-time",
+          type: plan.is_active ? "Active" : "Inactive",
           price: plan.price || 0,
-          expiry: plan.valid_until || null
+          expiry: null // We don't have this field in the database, so default to null
         }));
         
         setPricingPlans(formattedPricingPlans);
