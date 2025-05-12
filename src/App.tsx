@@ -66,6 +66,7 @@ import FeeDetails from '@/pages/admin/sales/FeeDetails';
 import PromoCodes from '@/pages/admin/sales/PromoCodes';
 
 import RouteGuard from '@/components/admin/RouteGuard';
+import StudentLayout from '@/components/student/StudentLayout';
 
 function App() {
   return (
@@ -80,13 +81,13 @@ function App() {
         <Route path="/auth/signup" element={<Signup />} />
 
         {/* Student Routes */}
-        <Route path="/student" element={<RouteGuard roles={['student', 'admin']} />}>
+        <Route path="/student" element={<StudentLayout />}>
           <Route index element={<StudentDashboard />} />
           <Route path="dashboard" element={<StudentDashboard />} />
           <Route path="courses" element={<EnrolledCourses />} />
           <Route path="calendar" element={<Calendar />} />
           <Route path="quiz-attempts" element={<QuizAttempts />} />
-          <Route path="question-answers" element={<QuestionAnswer />} />
+          <Route path="qa" element={<QuestionAnswer />} />
           <Route path="reviews" element={<Reviews />} />
           <Route path="wishlist" element={<Wishlist />} />
           <Route path="subscriptions" element={<Subscriptions />} />

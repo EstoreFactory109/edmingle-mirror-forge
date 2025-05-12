@@ -2,6 +2,7 @@
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './index.css'
+import './components/student/StudentLayout.css'
 import { AuthProvider } from './contexts/AuthContext'
 import { BrowserRouter as Router } from 'react-router-dom'
 
