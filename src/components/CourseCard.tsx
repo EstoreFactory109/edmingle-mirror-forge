@@ -48,18 +48,44 @@ const CourseCard = ({
     try {
       setEnrolling(true);
       
-      // First, get the active pricing plan for this course
+      // First, check if pricing plans exist for this course
       const { data: pricingData, error: pricingError } = await supabase
         .from('pricing_plans')
         .select('id')
         .eq('course_id', id)
         .eq('is_active', true)
-        .single();
+        .maybeSingle();
         
       if (pricingError) {
         console.error("Error fetching pricing plan:", pricingError);
         toast.error("Could not retrieve course pricing information");
         return;
+      }
+      
+      // If no pricing plan exists, create a default one
+      let pricingPlanId = pricingData?.id;
+      
+      if (!pricingPlanId) {
+        const { data: newPricingPlan, error: newPricingError } = await supabase
+          .from('pricing_plans')
+          .insert([
+            { 
+              course_id: id,
+              name: 'Standard Plan',
+              price: price,
+              is_active: true
+            }
+          ])
+          .select('id')
+          .single();
+          
+        if (newPricingError) {
+          console.error("Error creating pricing plan:", newPricingError);
+          toast.error("Could not create course pricing information");
+          return;
+        }
+        
+        pricingPlanId = newPricingPlan.id;
       }
       
       // Next, get latest batch for the course
@@ -69,7 +95,7 @@ const CourseCard = ({
         .eq('course_id', id)
         .order('start_date', { ascending: false })
         .limit(1)
-        .single();
+        .maybeSingle();
         
       if (batchError) {
         console.error("Error fetching batch:", batchError);
@@ -77,12 +103,38 @@ const CourseCard = ({
         return;
       }
       
+      // If no batch exists, create a default one
+      let batchId = batchData?.id;
+      
+      if (!batchId) {
+        const { data: newBatch, error: newBatchError } = await supabase
+          .from('batches')
+          .insert([
+            { 
+              course_id: id,
+              title: `${title} - Default Batch`,
+              start_date: new Date().toISOString(),
+              status: 'active'
+            }
+          ])
+          .select('id')
+          .single();
+          
+        if (newBatchError) {
+          console.error("Error creating batch:", newBatchError);
+          toast.error("Could not create batch information");
+          return;
+        }
+        
+        batchId = newBatch.id;
+      }
+      
       // Check if user is already enrolled
       const { data: existingEnrollment, error: enrollmentCheckError } = await supabase
         .from('enrollments')
         .select('id')
         .eq('student_id', user.id)
-        .eq('batch_id', batchData.id)
+        .eq('batch_id', batchId)
         .maybeSingle();
         
       if (enrollmentCheckError) {
@@ -103,8 +155,8 @@ const CourseCard = ({
         .insert([
           { 
             student_id: user.id, 
-            batch_id: batchData.id,
-            pricing_plan_id: pricingData.id,
+            batch_id: batchId,
+            pricing_plan_id: pricingPlanId,
             status: 'active',
             payment_status: 'pending'
           }

@@ -23,7 +23,7 @@ import Settings from '@/pages/student/Settings';
 // Admin pages
 import AdminDashboard from '@/pages/admin/Dashboard';
 import AdminCourses from '@/pages/admin/Courses';
-import CourseDetail as AdminCourseDetail from '@/pages/admin/CourseDetail';
+import { default as AdminCourseDetail } from '@/pages/admin/CourseDetail';
 import Batches from '@/pages/admin/Batches';
 import Sessions from '@/pages/admin/Sessions';
 import Curriculum from '@/pages/admin/Curriculum';
