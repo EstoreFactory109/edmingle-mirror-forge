@@ -33,18 +33,22 @@ const CourseCard = ({
   level,
   duration
 }: CourseCardProps) => {
-  const { user, userRole } = useAuth();
+  // Using a try/catch approach similar to the Navbar component
+  let user, userRole;
+  try {
+    const auth = useAuth();
+    user = auth.user;
+    userRole = auth.userRole;
+  } catch (error) {
+    console.error("Error accessing auth context in CourseCard:", error);
+    user = null;
+    userRole = null;
+  }
+  
   const navigate = useNavigate();
   const [enrolling, setEnrolling] = useState(false);
   
   const handleEnrollment = async () => {
-    // Check if user is logged in
-    if (!user) {
-      toast.error("Please login to enroll in this course");
-      navigate('/auth/login');
-      return;
-    }
-    
     try {
       setEnrolling(true);
       
@@ -133,6 +137,13 @@ const CourseCard = ({
         }
         
         batchId = newBatch.id;
+      }
+      
+      // Check if user is logged in
+      if (!user) {
+        toast.error("Please login to enroll in this course");
+        navigate('/auth/login');
+        return;
       }
       
       // Check if user is already enrolled
