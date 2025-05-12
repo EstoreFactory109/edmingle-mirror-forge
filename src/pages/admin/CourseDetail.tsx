@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -143,10 +142,10 @@ const CourseDetail = () => {
         category: "uncategorized"
       });
 
-      // Fetch batches
+      // Fetch batches - Note we removed 'status' since it doesn't exist in the schema
       const { data: batchesData, error: batchesError } = await supabase
         .from('batches')
-        .select('id, title, status, start_date')
+        .select('id, title, start_date')
         .eq('course_id', id);
         
       if (!batchesError && batchesData) {
@@ -157,10 +156,13 @@ const CourseDetail = () => {
             .select('id', { count: 'exact' })
             .eq('batch_id', batch.id);
             
+          // Create a properly structured batch object
           return {
-            ...batch,
-            name: batch.title, // Map title to name to match the interface
+            id: batch.id,
+            name: batch.title || "Unnamed Batch", // Map title to name to match the interface
             manager: "Admin", // Default value
+            status: "Active", // Set a default status since it's not in the DB
+            start_date: batch.start_date,
             enrollments: count || 0
           };
         }));
