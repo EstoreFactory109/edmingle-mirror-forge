@@ -376,9 +376,9 @@ const Courses = () => {
     }
   };
 
+  // Modify handleViewCourse to navigate to the detail page
   const handleViewCourse = (courseId: string) => {
-    setSelectedCourseId(courseId);
-    setOpenModal("view");
+    navigate(`/admin/course-detail/${courseId}`);
   };
 
   const handleEditCourse = (courseId: string) => {

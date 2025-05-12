@@ -12,6 +12,7 @@ import Signup from "./pages/auth/Signup";
 import Dashboard from "./pages/admin/Dashboard";
 import AdminUsers from "./pages/admin/Users";
 import AdminCourses from "./pages/admin/Courses";
+import CourseDetail from "./pages/admin/CourseDetail";
 import AdminBatches from "./pages/admin/Batches";
 import AdminCategories from "./pages/admin/Categories";
 import AdminPayments from "./pages/admin/Payments";
@@ -101,6 +102,7 @@ const App = () => (
             <Route path="/admin/users/admins-instructors" element={<AdminsInstructors />} />
             <Route path="/admin/users/new-enrollment" element={<NewEnrollment />} />
             <Route path="/admin/courses" element={<AdminCourses />} />
+            <Route path="/admin/course-detail/:id" element={<CourseDetail />} />
             <Route path="/admin/batches" element={<AdminBatches />} />
             <Route path="/admin/categories" element={<CategoriesPage />} />
             <Route path="/admin/payments" element={<AdminPayments />} />
@@ -136,7 +138,7 @@ const App = () => (
             <Route path="/admin/settings/roles-permissions" element={<RolesPermissions />} />
             <Route path="/admin/settings/website-app-setup" element={<WebsiteAppSetup />} />
             
-            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+            {/* Catch-all route for 404 */}
             <Route path="*" element={<NotFound />} />
           </Routes>
         </TooltipProvider>
