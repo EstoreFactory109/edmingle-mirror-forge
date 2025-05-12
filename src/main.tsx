@@ -5,7 +5,11 @@ import './index.css'
 import { AuthProvider } from './contexts/AuthContext'
 import { BrowserRouter as Router } from 'react-router-dom'
 
-createRoot(document.getElementById("root")!).render(
+// Create the root before rendering to ensure stability
+const root = createRoot(document.getElementById("root")!)
+
+// Render with proper provider hierarchy
+root.render(
   <Router>
     <AuthProvider>
       <App />

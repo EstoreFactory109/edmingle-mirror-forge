@@ -9,7 +9,23 @@ const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const isMobile = useIsMobile();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const { user, userRole, signOut } = useAuth();
+  
+  // Use try/catch to help debug the useAuth issue
+  let user, userRole, signOut;
+  try {
+    // Access auth context safely
+    const auth = useAuth();
+    user = auth.user;
+    userRole = auth.userRole;
+    signOut = auth.signOut;
+    console.log("Navbar: Auth context accessed successfully", { user: user?.id, userRole });
+  } catch (error) {
+    console.error("Error accessing auth context in Navbar:", error);
+    // Provide fallbacks to prevent rendering errors
+    user = null;
+    userRole = null;
+    signOut = () => console.error("Auth not available");
+  }
 
   useEffect(() => {
     const handleScroll = () => {
