@@ -1,3 +1,4 @@
+
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { useNavigate } from 'react-router-dom';
@@ -110,9 +111,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (profile?.role === 'admin') {
           navigate('/admin/dashboard');
         } else if (profile?.role === 'student') {
+          // Always redirect students to student dashboard
           navigate('/student/dashboard');
         } else {
-          navigate('/');
+          // Default fallback
+          navigate('/student/dashboard');
         }
       } else {
         navigate('/');
