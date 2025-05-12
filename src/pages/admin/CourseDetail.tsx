@@ -132,12 +132,11 @@ const CourseDetail = () => {
           
           setCurriculum(formattedCurriculum);
         } else {
-          // If no curriculum data or table doesn't exist, use default
+          console.error("Error fetching curriculum:", curriculumError);
           setCurriculum([]);
         }
       } catch (error) {
         console.error("Error fetching curriculum:", error);
-        // Fallback to default
         setCurriculum([]);
       }
       
@@ -159,8 +158,39 @@ const CourseDetail = () => {
         setPricingPlans(formattedPricingPlans);
       }
       
-      // Mock learners data
-      setLearners([]);
+      // Fetch enrolled learners
+      try {
+        const { data: enrollmentsData, error: enrollmentsError } = await supabase
+          .from('enrollments')
+          .select(`
+            id,
+            student_id,
+            created_at,
+            profiles!inner(first_name, last_name, contact_number)
+          `)
+          .eq('batch_id', batchesData?.[0]?.id);
+          
+        if (!enrollmentsError && enrollmentsData && enrollmentsData.length > 0) {
+          const formattedLearners = enrollmentsData.map(enrollment => {
+            const profile = enrollment.profiles;
+            return {
+              id: enrollment.id,
+              name: `${profile.first_name} ${profile.last_name}`,
+              contact: profile.contact_number || "N/A",
+              enrolled_on: new Date(enrollment.created_at).toLocaleDateString(),
+              attendance: 0, // Default values
+              progress: 0 // Default values
+            };
+          });
+          
+          setLearners(formattedLearners);
+        } else {
+          setLearners([]);
+        }
+      } catch (error) {
+        console.error("Error fetching learners:", error);
+        setLearners([]);
+      }
     } catch (error) {
       console.error("Error fetching course:", error);
       toast.error("Error loading course data");
@@ -172,6 +202,29 @@ const CourseDetail = () => {
   useEffect(() => {
     fetchCourseData();
   }, [id]);
+
+  // Setup necessary bucket for course assets
+  useEffect(() => {
+    const setupStorage = async () => {
+      try {
+        // Check if the bucket exists
+        const { data: buckets } = await supabase.storage.listBuckets();
+        const bucketExists = buckets?.some(bucket => bucket.name === 'course-assets');
+        
+        if (!bucketExists) {
+          console.log("Creating course-assets bucket");
+          // Create the bucket
+          await supabase.storage.createBucket('course-assets', {
+            public: true
+          });
+        }
+      } catch (error) {
+        console.error("Error setting up storage bucket:", error);
+      }
+    };
+    
+    setupStorage();
+  }, []);
 
   if (loading) {
     return (

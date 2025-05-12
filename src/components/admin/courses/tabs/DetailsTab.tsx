@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { Upload } from "lucide-react";
 
 interface DetailsTabProps {
   courseId: string;
@@ -16,6 +17,8 @@ interface DetailsTabProps {
     title: string;
     description: string;
     duration_hours: number | null;
+    image_url: string | null;
+    is_published: boolean | null;
   };
   onUpdateSuccess: () => void;
 }
@@ -30,6 +33,7 @@ interface FormData {
   allowCourseCompletion: boolean;
   category: string;
   overview: string;
+  image_url: string | null;
 }
 
 export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTabProps) => {
@@ -42,9 +46,11 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     allowAccessAfterCompletion: false,
     allowCourseCompletion: false,
     category: "uncategorized",
-    overview: ""
+    overview: "",
+    image_url: courseData.image_url || null
   });
   const [isUploading, setIsUploading] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(courseData.image_url);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -65,6 +71,8 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
           title: formData.title,
           description: formData.description,
           duration_hours: formData.courseType === "online" ? 1 : 0,
+          image_url: formData.image_url,
+          is_published: courseData.is_published,
           updated_at: new Date().toISOString()
         })
         .eq('id', courseId);
@@ -83,18 +91,44 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     
     setIsUploading(true);
     
-    // Here you would handle the file upload to your storage solution
-    // For now, we'll simulate an upload with a timeout
-    setTimeout(() => {
-      toast.success("File uploaded successfully");
+    try {
+      // Create a unique file path for the image
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${courseId}-${Math.random().toString(36).substring(2)}.${fileExt}`;
+      const filePath = `course-thumbnails/${fileName}`;
+      
+      // Upload the file to Supabase Storage
+      const { error: uploadError } = await supabase.storage
+        .from('course-assets')
+        .upload(filePath, file);
+
+      if (uploadError) {
+        throw uploadError;
+      }
+      
+      // Get the public URL for the uploaded file
+      const { data: publicUrlData } = supabase.storage
+        .from('course-assets')
+        .getPublicUrl(filePath);
+
+      if (publicUrlData) {
+        // Update the form data with the new image URL
+        setFormData(prev => ({ ...prev, image_url: publicUrlData.publicUrl }));
+        setPreviewUrl(publicUrlData.publicUrl);
+        toast.success("Image uploaded successfully");
+      }
+    } catch (error) {
+      console.error("Error uploading image:", error);
+      toast.error("Error uploading image");
+    } finally {
       setIsUploading(false);
-    }, 1500);
+    }
   };
 
   return (
@@ -105,17 +139,25 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
           <div>
             <h3 className="text-base font-medium mb-2">Thumbnail Image</h3>
             <label htmlFor="thumbnail-upload" className="cursor-pointer block">
-              <div className="border border-dashed border-gray-300 rounded-md p-8 text-center hover:bg-gray-50 transition-colors">
-                <div className="flex flex-col items-center">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-gray-300 mb-2">
-                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"></path>
-                    <path d="m18 2 4 4"></path>
-                    <path d="m17 9-8 8"></path>
-                    <path d="m9 17-2 2"></path>
-                  </svg>
-                  <p className="text-sm font-medium mb-1">{isUploading ? "Uploading..." : "Click or drag file to this area to upload"}</p>
-                  <p className="text-xs text-gray-500">Max. file size supported is 1MB. Preferred dimensions for upload is 1080px x 720px</p>
-                </div>
+              <div className="border border-dashed border-gray-300 rounded-md p-4 md:p-8 text-center hover:bg-gray-50 transition-colors">
+                {previewUrl ? (
+                  <div className="relative">
+                    <img 
+                      src={previewUrl} 
+                      alt="Course thumbnail" 
+                      className="mx-auto max-h-[200px] object-contain mb-2"
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 opacity-0 hover:opacity-100 transition-opacity">
+                      <p className="text-white text-sm">Click to change image</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center">
+                    <Upload className="h-10 w-10 text-gray-300 mb-2" />
+                    <p className="text-sm font-medium mb-1">{isUploading ? "Uploading..." : "Click or drag file to this area to upload"}</p>
+                    <p className="text-xs text-gray-500">Max. file size supported is 1MB. Preferred dimensions for upload is 1080px x 720px</p>
+                  </div>
+                )}
               </div>
               <input 
                 id="thumbnail-upload" 
@@ -185,16 +227,16 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
               Overview
             </label>
             <div className="border border-input rounded-md">
-              <div className="flex gap-2 border-b border-gray-200 p-2">
+              <div className="flex flex-wrap gap-2 border-b border-gray-200 p-2">
                 <select className="text-sm border border-gray-200 rounded px-2 py-1">
                   <option>Paragraph</option>
                   <option>Heading 1</option>
                   <option>Heading 2</option>
                   <option>Heading 3</option>
                 </select>
-                <button className="px-2 py-1 hover:bg-gray-100 rounded">B</button>
-                <button className="px-2 py-1 hover:bg-gray-100 rounded">I</button>
-                <button className="px-2 py-1 hover:bg-gray-100 rounded">U</button>
+                <button type="button" className="px-2 py-1 hover:bg-gray-100 rounded">B</button>
+                <button type="button" className="px-2 py-1 hover:bg-gray-100 rounded">I</button>
+                <button type="button" className="px-2 py-1 hover:bg-gray-100 rounded">U</button>
               </div>
               <Textarea 
                 id="overview" 
