@@ -1,5 +1,7 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { CategoryForm, CategoryFormValues } from "@/components/admin/categories/CategoryForm";
 import { CategoriesTable, Category } from "@/components/admin/categories/CategoriesTable";
@@ -17,54 +19,210 @@ import {
   DrawerContent,
   DrawerTrigger,
 } from "@/components/ui/drawer";
-
-// Define sample categories
-const sampleCategories = [
-  { id: 1, name: "Web Development", courses: 12 },
-  { id: 2, name: "Data Science", courses: 8 },
-  { id: 3, name: "Mobile Development", courses: 6 },
-  { id: 4, name: "Design", courses: 4 },
-  { id: 5, name: "DevOps", courses: 3 },
-  { id: 6, name: "Marketing", courses: 5 },
-];
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const Categories = () => {
-  const [categories, setCategories] = useState<Category[]>(sampleCategories);
+  // State
+  const [categories, setCategories] = useState<Category[]>([]);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const handleSubmit = (data: CategoryFormValues) => {
-    if (editingCategory) {
-      // Update existing category
-      setCategories(prevCategories => 
-        prevCategories.map(cat => 
-          cat.id === editingCategory.id 
-            ? { ...cat, name: data.name } 
-            : cat
-        )
+  // Fetch categories on component mount
+  useEffect(() => {
+    fetchCategories();
+  }, []);
+
+  // Fetch categories from Supabase
+  const fetchCategories = async () => {
+    try {
+      setIsLoading(true);
+      const { data, error } = await supabase
+        .from('categories')
+        .select('id, name, description, created_at, updated_at')
+        .order('name');
+
+      if (error) {
+        throw error;
+      }
+
+      // Format and enrich with course counts
+      const formattedCategories = await Promise.all(
+        data.map(async (category) => {
+          // Get course count for each category
+          const { data: courseCountData, error: courseCountError } = await supabase
+            .rpc('get_category_course_count', { category_id: category.id });
+          
+          if (courseCountError) {
+            console.error('Error getting course count:', courseCountError);
+            return {
+              ...category,
+              courses: 0,
+            };
+          }
+
+          return {
+            ...category,
+            courses: courseCountData || 0,
+          };
+        })
       );
-      setEditingCategory(null);
-    } else {
-      // Add new category
-      const newCategory = {
-        id: categories.length > 0 ? Math.max(...categories.map(c => c.id)) + 1 : 1,
-        name: data.name,
-        courses: 0,
-      };
-      setCategories([...categories, newCategory]);
+
+      setCategories(formattedCategories);
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+      toast.error("Failed to load categories");
+    } finally {
+      setIsLoading(false);
     }
-    setIsDrawerOpen(false);
   };
 
+  // Create a new category
+  const createCategory = async (data: CategoryFormValues) => {
+    try {
+      setIsSubmitting(true);
+      
+      const { data: newCategory, error } = await supabase
+        .from('categories')
+        .insert([{ 
+          name: data.name, 
+          description: data.description || null 
+        }])
+        .select()
+        .single();
+
+      if (error) {
+        if (error.code === '23505') {
+          toast.error("A category with this name already exists");
+        } else {
+          toast.error("Error creating category");
+          console.error(error);
+        }
+        return;
+      }
+
+      toast.success("Category created successfully");
+      setIsDrawerOpen(false);
+      
+      // Refresh categories list
+      fetchCategories();
+      
+    } catch (error) {
+      console.error('Error creating category:', error);
+      toast.error("Failed to create category");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Update an existing category
+  const updateCategory = async (data: CategoryFormValues) => {
+    if (!editingCategory) return;
+    
+    try {
+      setIsSubmitting(true);
+      
+      const { error } = await supabase
+        .from('categories')
+        .update({ 
+          name: data.name, 
+          description: data.description || null 
+        })
+        .eq('id', editingCategory.id);
+
+      if (error) {
+        if (error.code === '23505') {
+          toast.error("A category with this name already exists");
+        } else {
+          toast.error("Error updating category");
+          console.error(error);
+        }
+        return;
+      }
+
+      toast.success("Category updated successfully");
+      setIsDrawerOpen(false);
+      setEditingCategory(null);
+      
+      // Refresh categories list
+      fetchCategories();
+      
+    } catch (error) {
+      console.error('Error updating category:', error);
+      toast.error("Failed to update category");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Delete a category
+  const deleteCategory = async () => {
+    if (!selectedCategoryId) return;
+    
+    try {
+      setIsDeleting(true);
+      
+      const { error } = await supabase
+        .from('categories')
+        .delete()
+        .eq('id', selectedCategoryId);
+
+      if (error) {
+        toast.error("Error deleting category");
+        console.error(error);
+        return;
+      }
+
+      toast.success("Category deleted successfully");
+      setIsDeleteDialogOpen(false);
+      setSelectedCategoryId(null);
+      
+      // Refresh categories list
+      fetchCategories();
+      
+    } catch (error) {
+      console.error('Error deleting category:', error);
+      toast.error("Failed to delete category");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // Handle form submission
+  const handleSubmit = (data: CategoryFormValues) => {
+    if (editingCategory) {
+      updateCategory(data);
+    } else {
+      createCategory(data);
+    }
+  };
+
+  // Handle edit category
   const handleEditCategory = (category: Category) => {
     setEditingCategory(category);
     setIsDrawerOpen(true);
   };
 
-  const handleDeleteCategory = (id: number) => {
-    setCategories(categories.filter(cat => cat.id !== id));
+  // Handle delete category
+  const handleDeleteCategory = (id: string) => {
+    setSelectedCategoryId(id);
+    setIsDeleteDialogOpen(true);
   };
 
+  // Handle drawer open/close
   const handleDrawerOpenChange = (open: boolean) => {
     setIsDrawerOpen(open);
     if (!open) {
@@ -98,6 +256,7 @@ const Categories = () => {
                 onSubmit={handleSubmit}
                 initialValues={editingCategory || undefined}
                 isEditing={!!editingCategory}
+                isLoading={isSubmitting}
               />
             </div>
           </DrawerContent>
@@ -116,9 +275,33 @@ const Categories = () => {
             categories={categories}
             onEdit={handleEditCategory}
             onDelete={handleDeleteCategory}
+            isLoading={isLoading}
           />
         </CardContent>
       </Card>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure you want to delete this category?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete the category
+              and remove its associations with any courses.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={deleteCategory}
+              disabled={isDeleting}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              {isDeleting ? 'Deleting...' : 'Delete'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AdminLayout>
   );
 };

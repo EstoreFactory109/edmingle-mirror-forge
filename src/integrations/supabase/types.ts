@@ -91,6 +91,66 @@ export type Database = {
           },
         ]
       }
+      categories: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      course_categories: {
+        Row: {
+          category_id: string
+          course_id: string
+          created_at: string
+          id: string
+        }
+        Insert: {
+          category_id: string
+          course_id: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          category_id?: string
+          course_id?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_categories_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_categories_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       courses: {
         Row: {
           created_at: string
@@ -316,6 +376,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_category_course_count: {
+        Args: { category_id: string }
+        Returns: number
+      }
       get_user_role: {
         Args: { user_id: string }
         Returns: string

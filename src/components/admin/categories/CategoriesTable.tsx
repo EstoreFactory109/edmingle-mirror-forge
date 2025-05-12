@@ -9,30 +9,52 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export interface Category {
-  id: number;
+  id: string;
   name: string;
+  description?: string;
   courses: number;
 }
 
 interface CategoriesTableProps {
   categories: Category[];
   onEdit: (category: Category) => void;
-  onDelete: (id: number) => void;
+  onDelete: (id: string) => void;
+  isLoading: boolean;
 }
 
-export function CategoriesTable({ categories, onEdit, onDelete }: CategoriesTableProps) {
+export function CategoriesTable({ categories, onEdit, onDelete, isLoading }: CategoriesTableProps) {
+  if (isLoading) {
+    return (
+      <div className="space-y-2">
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+      </div>
+    );
+  }
+  
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Category</TableHead>
+          <TableHead>Description</TableHead>
           <TableHead>Courses</TableHead>
           <TableHead className="w-[100px]">Actions</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
+        {categories.length === 0 && (
+          <TableRow>
+            <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
+              No categories found. Create your first category to get started.
+            </TableCell>
+          </TableRow>
+        )}
         {categories.map((category) => (
           <TableRow key={category.id}>
             <TableCell className="font-medium">
@@ -41,6 +63,7 @@ export function CategoriesTable({ categories, onEdit, onDelete }: CategoriesTabl
                 {category.name}
               </div>
             </TableCell>
+            <TableCell className="max-w-md truncate">{category.description || "-"}</TableCell>
             <TableCell>{category.courses}</TableCell>
             <TableCell>
               <div className="flex space-x-2">
