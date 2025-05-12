@@ -1,5 +1,5 @@
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Outlet, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ import {
   BookOpen, User, Star, Award, ShoppingCart, 
   Calendar, FileText, Settings, LogOut, LayoutDashboard
 } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
 
 // Define the sidebar navigation items
 const SIDEBAR_ITEMS = [
@@ -36,7 +37,7 @@ const StudentLayout = () => {
   const { user, userRole, loading, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-
+  
   // Handle loading state
   if (loading) {
     return <div className="flex items-center justify-center h-screen">Loading...</div>;
