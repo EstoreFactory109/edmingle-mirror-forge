@@ -54,18 +54,11 @@ const CourseCard = ({
         .select('id')
         .eq('course_id', id)
         .eq('is_active', true)
-        .order('price', { ascending: true })
-        .limit(1)
         .single();
         
       if (pricingError) {
         console.error("Error fetching pricing plan:", pricingError);
         toast.error("Could not retrieve course pricing information");
-        return;
-      }
-      
-      if (!pricingData) {
-        toast.error("No active pricing plan found for this course");
         return;
       }
       
@@ -81,11 +74,6 @@ const CourseCard = ({
       if (batchError) {
         console.error("Error fetching batch:", batchError);
         toast.error("Could not retrieve batch information");
-        return;
-      }
-      
-      if (!batchData) {
-        toast.error("No batch available for this course");
         return;
       }
       
@@ -140,10 +128,14 @@ const CourseCard = ({
       setEnrolling(false);
     }
   };
+
+  const handleViewCourse = () => {
+    navigate(`/course/${id}`);
+  };
   
   return (
     <div className="card flex flex-col h-full bg-white shadow-md rounded-lg overflow-hidden">
-      <div className="relative">
+      <div className="relative cursor-pointer" onClick={handleViewCourse}>
         <img 
           src={image} 
           alt={title} 
@@ -155,9 +147,9 @@ const CourseCard = ({
       </div>
       
       <div className="p-6 flex flex-col flex-grow">
-        <h3 className="text-xl font-semibold mb-2">{title}</h3>
+        <h3 className="text-xl font-semibold mb-2 cursor-pointer hover:text-edmingle-primary" onClick={handleViewCourse}>{title}</h3>
         <p className="text-sm text-gray-500 mb-2">By {instructor}</p>
-        <p className="text-gray-600 mb-4 flex-grow">{description}</p>
+        <p className="text-gray-600 mb-4 flex-grow line-clamp-2">{description}</p>
         
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center">
@@ -182,13 +174,21 @@ const CourseCard = ({
             )}
             <span className="text-lg font-bold">${price}</span>
           </div>
-          <Button 
-            onClick={handleEnrollment} 
-            disabled={enrolling}
-            className="bg-edmingle-primary hover:bg-edmingle-dark text-white"
-          >
-            {enrolling ? 'Enrolling...' : 'Enroll Now'}
-          </Button>
+          <div className="flex gap-2">
+            <Button 
+              onClick={handleViewCourse}
+              className="bg-gray-100 hover:bg-gray-200 text-gray-800"
+            >
+              View
+            </Button>
+            <Button 
+              onClick={handleEnrollment} 
+              disabled={enrolling}
+              className="bg-edmingle-primary hover:bg-edmingle-dark text-white"
+            >
+              {enrolling ? 'Enrolling...' : 'Enroll Now'}
+            </Button>
+          </div>
         </div>
       </div>
     </div>
