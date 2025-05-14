@@ -7,10 +7,14 @@ import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Plus, ChevronDown, ChevronUp } from "lucide-react";
+import { MaterialSelector } from "./MaterialSelector";
+import { MaterialForm } from "./MaterialForm";
+import { SectionMaterials } from "./SectionMaterials";
 
 interface Section {
   id: string;
@@ -37,6 +41,12 @@ export const CurriculumEditor = () => {
   const [sections, setSections] = useState<Section[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [addSectionDialogOpen, setAddSectionDialogOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState("sections");
+  const [expandedSection, setExpandedSection] = useState<string | null>(null);
+  const [materialDialogOpen, setMaterialDialogOpen] = useState(false);
+  const [selectedMaterialType, setSelectedMaterialType] = useState<string | null>(null);
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
+  const [addMaterialFormOpen, setAddMaterialFormOpen] = useState(false);
   
   const form = useForm<SectionFormData>({
     defaultValues: {
@@ -117,9 +127,31 @@ export const CurriculumEditor = () => {
       toast.error("Failed to add section");
     }
   };
+
+  const toggleSectionExpansion = (sectionId: string) => {
+    setExpandedSection(expandedSection === sectionId ? null : sectionId);
+  };
   
   const handleNavigateBack = () => {
     navigate(-1);
+  };
+
+  const handleOpenMaterialDialog = (sectionId: string) => {
+    setSelectedSectionId(sectionId);
+    setMaterialDialogOpen(true);
+  };
+
+  const handleMaterialTypeSelect = (materialType: string) => {
+    setSelectedMaterialType(materialType);
+    setMaterialDialogOpen(false);
+    setAddMaterialFormOpen(true);
+  };
+
+  const handleMaterialSave = () => {
+    setAddMaterialFormOpen(false);
+    setSelectedMaterialType(null);
+    // Refresh data after saving
+    fetchSections();
   };
   
   return (
@@ -159,14 +191,22 @@ export const CurriculumEditor = () => {
       
       {/* Tabs */}
       <div className="border-b mb-6">
-        <div className="flex space-x-6">
-          <button className="text-blue-600 font-medium border-b-2 border-blue-600 pb-2 px-1">
-            Sections
-          </button>
-          <button className="text-gray-500 pb-2 px-1">
-            Tests
-          </button>
-        </div>
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="bg-transparent border-b-0">
+            <TabsTrigger 
+              value="sections" 
+              className="data-[state=active]:border-b-2 data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 rounded-none"
+            >
+              Sections
+            </TabsTrigger>
+            <TabsTrigger 
+              value="tests" 
+              className="data-[state=active]:border-b-2 data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 rounded-none"
+            >
+              Tests
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
       
       {/* Sections Count */}
@@ -179,30 +219,99 @@ export const CurriculumEditor = () => {
         </div>
       </div>
       
-      {/* Empty State */}
-      {!isLoading && sections.length === 0 && (
-        <div className="py-20 text-center">
-          <div className="mx-auto w-64 h-64 mb-6">
-            <img 
-              src="/placeholder.svg" 
-              alt="Start creating your curriculum" 
-              className="w-full h-full object-contain opacity-50"
-            />
+      <TabsContent value="sections" className="mt-0 p-0">
+        {/* Empty State */}
+        {!isLoading && sections.length === 0 && (
+          <div className="py-20 text-center">
+            <div className="mx-auto w-64 h-64 mb-6">
+              <img 
+                src="/placeholder.svg" 
+                alt="Start creating your curriculum" 
+                className="w-full h-full object-contain opacity-50"
+              />
+            </div>
+            <h2 className="text-xl font-semibold mb-2">Start by adding your first section</h2>
+            <p className="text-gray-500 mb-6 max-w-lg mx-auto">
+              Ready to create? Start shaping your curriculum.
+              Add your first section to begin
+            </p>
+            <Button 
+              onClick={() => setAddSectionDialogOpen(true)}
+              className="mx-auto"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Add Section
+            </Button>
           </div>
-          <h2 className="text-xl font-semibold mb-2">Start by adding your first section</h2>
-          <p className="text-gray-500 mb-6 max-w-lg mx-auto">
-            Ready to create? Start shaping your curriculum.
-            Add your first section to begin
-          </p>
-          <Button 
-            onClick={() => setAddSectionDialogOpen(true)}
-            className="mx-auto"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Add Section
-          </Button>
+        )}
+        
+        {/* Sections List */}
+        {sections.length > 0 && (
+          <div className="space-y-4">
+            {sections.map((section, index) => (
+              <div key={section.id} className="border rounded-lg overflow-hidden">
+                <div 
+                  className="flex justify-between items-center bg-gray-50 p-4 cursor-pointer"
+                  onClick={() => toggleSectionExpansion(section.id)}
+                >
+                  <div className="flex items-center">
+                    <span className="text-gray-500 mr-2">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <h3 className="font-medium">{section.name}</h3>
+                  </div>
+                  <div className="flex items-center">
+                    <Button variant="ghost" size="sm">
+                      {expandedSection === section.id ? (
+                        <ChevronUp className="h-4 w-4" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                </div>
+                
+                {expandedSection === section.id && (
+                  <div className="p-4 border-t">
+                    <div className="mb-4 pb-4 border-b">
+                      <h4 className="text-sm font-medium mb-1">Description</h4>
+                      <p className="text-sm text-gray-600">{section.description || "No description provided"}</p>
+                    </div>
+                    
+                    <div>
+                      <div className="flex justify-between items-center mb-2">
+                        <h4 className="text-sm font-medium">Materials</h4>
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenMaterialDialog(section.id);
+                          }}
+                        >
+                          <Plus className="h-4 w-4 mr-1" />
+                          Add Material
+                        </Button>
+                      </div>
+                      
+                      <SectionMaterials 
+                        sectionId={section.id} 
+                        onAddMaterial={() => handleOpenMaterialDialog(section.id)} 
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </TabsContent>
+      
+      <TabsContent value="tests" className="mt-0 p-0">
+        <div className="py-12 text-center">
+          <p className="text-gray-500">Test feature coming soon</p>
         </div>
-      )}
+      </TabsContent>
       
       {/* Add Section Dialog */}
       <Dialog open={addSectionDialogOpen} onOpenChange={setAddSectionDialogOpen}>
@@ -286,6 +395,32 @@ export const CurriculumEditor = () => {
           </Form>
         </DialogContent>
       </Dialog>
+      
+      {/* Material Type Selection Dialog */}
+      <MaterialSelector
+        isOpen={materialDialogOpen}
+        onClose={() => setMaterialDialogOpen(false)}
+        onSelect={handleMaterialTypeSelect}
+        sectionId={selectedSectionId || ""}
+      />
+      
+      {/* Add Material Form Dialog */}
+      {selectedMaterialType && selectedSectionId && (
+        <Dialog open={addMaterialFormOpen} onOpenChange={setAddMaterialFormOpen}>
+          <DialogContent className="sm:max-w-[550px]">
+            <DialogHeader>
+              <DialogTitle>Add {selectedMaterialType} Material</DialogTitle>
+            </DialogHeader>
+            
+            <MaterialForm
+              sectionId={selectedSectionId}
+              materialType={selectedMaterialType}
+              onSave={handleMaterialSave}
+              onCancel={() => setAddMaterialFormOpen(false)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 };
