@@ -28,6 +28,7 @@ export const CurriculumTab = ({ courseId, curriculum }: CurriculumTabProps) => {
   
   const handleAddCurriculum = async (data: { name: string }) => {
     try {
+      console.log("Adding curriculum for course:", courseId, "with name:", data.name);
       const { data: newCurriculum, error } = await supabase
         .from("curriculum")
         .insert([
@@ -40,11 +41,12 @@ export const CurriculumTab = ({ courseId, curriculum }: CurriculumTabProps) => {
         .select();
 
       if (error) {
+        console.error("Error creating curriculum:", error);
         toast.error("Failed to create curriculum");
-        console.error(error);
         return;
       }
 
+      console.log("Curriculum created:", newCurriculum);
       toast.success("Curriculum created");
       setAddCurriculumDialog(false);
       form.reset();
@@ -58,6 +60,7 @@ export const CurriculumTab = ({ courseId, curriculum }: CurriculumTabProps) => {
   };
   
   const handleCurriculumClick = (curriculumId: string, curriculumName: string) => {
+    console.log("Navigating to curriculum:", curriculumId, curriculumName);
     navigate(`/admin/curriculum/${curriculumId}?courseId=${courseId}&name=${encodeURIComponent(curriculumName)}`);
   };
 

@@ -9,11 +9,11 @@ export const checkIfTableExists = async (tableName: string): Promise<boolean> =>
     const { error } = await supabase
       .from(tableName as any)
       .select('id')
-      .limit(1)
-      .single();
+      .limit(1);
     
     // If we don't get a 'relation does not exist' error, the table exists
     if (error && error.message.includes('relation does not exist')) {
+      console.log(`Table ${tableName} does not exist:`, error);
       return false;
     }
     
@@ -24,19 +24,40 @@ export const checkIfTableExists = async (tableName: string): Promise<boolean> =>
   }
 };
 
-// Create a storage bucket if it doesn't exist
-export const createBucketIfNotExists = async (bucketName: string): Promise<void> => {
+// Create a bucket if it doesn't exist
+export const createBucketIfNotExists = async (bucketName: string): Promise<boolean> => {
   try {
-    // Check if the bucket exists
-    const { data: buckets } = await supabase.storage.listBuckets();
-    if (!buckets?.some(bucket => bucket.name === bucketName)) {
-      // Create the bucket if it doesn't exist
-      await supabase.storage.createBucket(bucketName, {
-        public: true,
-      });
-      console.log(`Created bucket: ${bucketName}`);
+    // First check if the bucket exists
+    const { data: buckets, error: listError } = await supabase.storage.listBuckets();
+    
+    if (listError) {
+      console.error(`Error listing buckets:`, listError);
+      return false;
     }
+    
+    // Check if the bucket exists
+    const bucketExists = buckets.some(bucket => bucket.name === bucketName);
+    
+    if (!bucketExists) {
+      console.log(`Bucket ${bucketName} does not exist, creating it...`);
+      // Create the bucket
+      const { error: createError } = await supabase.storage.createBucket(bucketName, {
+        public: true
+      });
+      
+      if (createError) {
+        console.error(`Error creating bucket ${bucketName}:`, createError);
+        return false;
+      }
+      
+      console.log(`Bucket ${bucketName} created successfully`);
+    } else {
+      console.log(`Bucket ${bucketName} already exists`);
+    }
+    
+    return true;
   } catch (error) {
     console.error(`Error creating bucket ${bucketName}:`, error);
+    return false;
   }
 };

@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -57,11 +56,16 @@ export const CurriculumEditor = () => {
   });
   
   const fetchSections = async () => {
-    if (!id) return;
+    if (!id) {
+      console.error("No curriculum ID provided");
+      toast.error("Invalid curriculum ID");
+      return;
+    }
     
     setIsLoading(true);
     
     try {
+      console.log("Fetching sections for curriculum ID:", id);
       const { data, error } = await supabase
         .from('curriculum_sections')
         .select('*')
@@ -72,6 +76,7 @@ export const CurriculumEditor = () => {
         throw error;
       }
       
+      console.log("Sections fetched:", data);
       setSections(data || []);
     } catch (error) {
       console.error("Error fetching sections:", error);
