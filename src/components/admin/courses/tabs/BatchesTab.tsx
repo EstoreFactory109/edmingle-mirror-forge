@@ -1,53 +1,18 @@
 
 import { useState } from "react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
-} from "@/components/ui/table";
-import { Search, ChevronDown, Calendar } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Calendar as CalendarComponent } from "@/components/ui/calendar";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
-import { format } from "date-fns";
-import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useForm } from "react-hook-form";
 import { supabase } from "@/integrations/supabase/client";
+import { format } from "date-fns";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
+import { CalendarIcon } from "lucide-react";
 
 interface Batch {
   id: string;
@@ -64,256 +29,162 @@ interface BatchesTabProps {
   courseId: string;
 }
 
-const batchFormSchema = z.object({
-  name: z.string().min(1, "Batch name is required"),
-  course_id: z.string().uuid("Invalid course ID"),
-  curriculum_id: z.string().optional(),
-  start_date: z.date().optional(),
-  end_date: z.date().optional(),
-  batch_manager: z.string().optional(),
-  additional_manager: z.string().optional(),
-});
-
-type BatchFormValues = z.infer<typeof batchFormSchema>;
+interface BatchFormData {
+  title: string;
+  start_date: Date;
+  end_date: Date;
+  max_students: number;
+}
 
 export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) => {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [dialogOpen, setDialogOpen] = useState(false);
-  
-  const form = useForm<BatchFormValues>({
-    resolver: zodResolver(batchFormSchema),
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const form = useForm<BatchFormData>({
     defaultValues: {
-      name: "",
-      course_id: courseId,
-      curriculum_id: undefined,
-      start_date: undefined,
-      end_date: undefined,
-      batch_manager: undefined,
-      additional_manager: undefined,
-    },
+      title: `${courseTitle} Batch ${batches.length + 1}`,
+      start_date: new Date(),
+      end_date: new Date(new Date().setMonth(new Date().getMonth() + 1)),
+      max_students: 20
+    }
   });
 
-  const filteredBatches = batches.filter(batch => 
-    batch.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const formatDate = (dateString: string | null) => {
-    if (!dateString) return "Not set";
-    return new Date(dateString).toLocaleDateString();
-  };
-
-  const onSubmit = async (data: BatchFormValues) => {
+  const handleCreateBatch = async (data: BatchFormData) => {
+    setIsLoading(true);
+    
     try {
-      // Fixed: Use proper field names that match the database schema
-      const { data: newBatch, error } = await supabase
+      // Format the dates for the database
+      const formattedStartDate = format(data.start_date, 'yyyy-MM-dd');
+      const formattedEndDate = format(data.end_date, 'yyyy-MM-dd');
+      
+      const { error } = await supabase
         .from('batches')
         .insert({
-          title: data.name,         // 'title' is correct field name in the DB schema
-          course_id: data.course_id,
-          start_date: data.start_date,
-          end_date: data.end_date || data.start_date, // Use start_date as fallback if end_date is not provided
-          max_students: 50 // Default value
-        })
-        .select();
+          course_id: courseId,
+          title: data.title,
+          start_date: formattedStartDate,
+          end_date: formattedEndDate || formattedStartDate, // Fallback to start date if end date not provided
+          max_students: data.max_students
+        });
         
       if (error) {
-        toast.error("Failed to create batch: " + error.message);
-        return;
+        throw error;
       }
       
-      toast.success("Batch created successfully!");
-      setDialogOpen(false);
+      toast.success("Batch created successfully");
+      setIsDialogOpen(false);
+      form.reset({
+        title: `${courseTitle} Batch ${batches.length + 2}`,
+        start_date: new Date(),
+        end_date: new Date(new Date().setMonth(new Date().getMonth() + 1)),
+        max_students: 20
+      });
       
-      // Refresh the batches list (this would ideally trigger a refetch)
-      // For now, we'll just close the dialog and assume the parent will handle updates
+      // You would typically fetch the batches again here
+      // or add this batch to the batches array
     } catch (error) {
       console.error("Error creating batch:", error);
-      toast.error("An unexpected error occurred");
+      toast.error("Failed to create batch");
+    } finally {
+      setIsLoading(false);
     }
   };
-
+  
   return (
     <>
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center">
-          <h2 className="text-sm">Active Batches <span className="ml-2 bg-gray-200 px-2 py-1 rounded">{batches.length}</span></h2>
-          <ChevronDown className="h-4 w-4 ml-1" />
-        </div>
-        <div className="flex items-center gap-4">
-          <div className="relative w-72">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
-            <Input 
-              placeholder="Search by batch name..." 
-              className="pl-9" 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <Button onClick={() => setDialogOpen(true)}>+ Create Batch</Button>
-        </div>
+      <div className="flex justify-between items-center mb-4">
+        <div className="text-sm">All Batches <span className="ml-2 bg-gray-200 px-2 py-1 rounded">{batches.length}</span></div>
+        <Button onClick={() => setIsDialogOpen(true)}>+ Add Batch</Button>
       </div>
 
-      <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Batch name</TableHead>
-                <TableHead>Course</TableHead>
-                <TableHead>Duration</TableHead>
-                <TableHead>Subject & Instructor</TableHead>
-                <TableHead>Batch manager</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-16">Sr.</TableHead>
+            <TableHead>Batch</TableHead>
+            <TableHead>Manager</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Start Date</TableHead>
+            <TableHead>Enrollments</TableHead>
+            <TableHead className="w-24">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {batches.length > 0 ? (
+            batches.map((batch, index) => (
+              <TableRow key={batch.id}>
+                <TableCell>{index + 1}</TableCell>
+                <TableCell>{batch.name}</TableCell>
+                <TableCell>{batch.manager || "Not assigned"}</TableCell>
+                <TableCell>
+                  <span className={`px-2 py-1 rounded text-xs ${
+                    batch.status === "Active" ? "bg-green-100 text-green-800" : 
+                    batch.status === "Upcoming" ? "bg-blue-100 text-blue-800" : 
+                    "bg-gray-100 text-gray-800"
+                  }`}>
+                    {batch.status}
+                  </span>
+                </TableCell>
+                <TableCell>{batch.start_date ? new Date(batch.start_date).toLocaleDateString() : "Not set"}</TableCell>
+                <TableCell>{batch.enrollments}</TableCell>
+                <TableCell>
+                  <button className="text-gray-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="1"></circle>
+                      <circle cx="19" cy="12" r="1"></circle>
+                      <circle cx="5" cy="12" r="1"></circle>
+                    </svg>
+                  </button>
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredBatches.length > 0 ? (
-                filteredBatches.map((batch) => (
-                  <TableRow key={batch.id}>
-                    <TableCell>
-                      <div className="flex flex-col">
-                        <span>{batch.name}</span>
-                        <div className="flex items-center gap-2 mt-1">
-                          <Badge variant="outline" className="text-xs">DEFAULT</Badge>
-                          <Badge variant="secondary" className="text-xs">
-                            {batch.enrollments} Learner{batch.enrollments !== 1 ? 's' : ''}
-                          </Badge>
-                          <Badge variant="secondary" className="text-xs bg-blue-50 text-blue-600">UPCOMING</Badge>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>{courseTitle}</TableCell>
-                    <TableCell>{formatDate(batch.start_date)} - Ongoing</TableCell>
-                    <TableCell>{courseTitle} (Admin)</TableCell>
-                    <TableCell>{batch.manager || "Not assigned"}</TableCell>
-                    <TableCell className="text-right">
-                      <button className="text-gray-500">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <circle cx="12" cy="12" r="1"></circle>
-                          <circle cx="19" cy="12" r="1"></circle>
-                          <circle cx="5" cy="12" r="1"></circle>
-                        </svg>
-                      </button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8">
-                    No batches found
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+            ))
+          ) : (
+            <TableRow>
+              <TableCell colSpan={7} className="text-center py-8">
+                No batches found
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
       
-      <div className="flex items-center justify-between mt-4">
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled>Previous</Button>
-          <div className="flex">
-            <Button variant="outline" size="sm" className="bg-blue-50 text-blue-600">1</Button>
-          </div>
-          <Button variant="outline" size="sm" disabled>Next</Button>
-        </div>
-        <div className="flex items-center">
-          <select className="border rounded px-2 py-1 text-sm">
-            <option>50 / page</option>
-            <option>25 / page</option>
-            <option>100 / page</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Create Batch Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-[600px]">
+      {/* Add Batch Dialog */}
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent className="sm:max-w-[550px]">
           <DialogHeader>
-            <DialogTitle>Create Batch</DialogTitle>
+            <DialogTitle>Add Batch</DialogTitle>
+            <p className="text-sm text-gray-500">
+              Configure a new batch for {courseTitle}
+            </p>
           </DialogHeader>
-          <div className="text-sm text-gray-500 mb-4">
-            Add some basic details to create your batch.
-          </div>
 
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+            <form onSubmit={form.handleSubmit(handleCreateBatch)} className="space-y-6">
               <FormField
                 control={form.control}
-                name="name"
+                name="title"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Batch name *</FormLabel>
+                    <FormLabel>Batch Title</FormLabel>
                     <FormControl>
-                      <Input placeholder="Enter batch name" {...field} />
+                      <Input placeholder="Enter batch title" {...field} />
                     </FormControl>
-                    <FormMessage />
                   </FormItem>
                 )}
               />
-
-              <div className="grid grid-cols-2 gap-4">
-                <FormField
-                  control={form.control}
-                  name="course_id"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Course *</FormLabel>
-                      <Select 
-                        defaultValue={field.value} 
-                        onValueChange={field.onChange}
-                        disabled
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder={courseTitle} />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value={courseId}>{courseTitle}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="curriculum_id"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Curriculum *</FormLabel>
-                      <Select 
-                        onValueChange={field.onChange}
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Add Curriculum" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="default">Default Curriculum</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
+              
               <div className="grid grid-cols-2 gap-4">
                 <FormField
                   control={form.control}
                   name="start_date"
                   render={({ field }) => (
                     <FormItem className="flex flex-col">
-                      <FormLabel>Start date</FormLabel>
+                      <FormLabel>Start Date</FormLabel>
                       <Popover>
                         <PopoverTrigger asChild>
                           <FormControl>
                             <Button
-                              variant="outline"
+                              variant={"outline"}
                               className={cn(
                                 "pl-3 text-left font-normal",
                                 !field.value && "text-muted-foreground"
@@ -322,19 +193,19 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                               {field.value ? (
                                 format(field.value, "PPP")
                               ) : (
-                                <span>Start date</span>
+                                <span>Pick a date</span>
                               )}
-                              <Calendar className="ml-auto h-4 w-4 opacity-50" />
+                              <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
                             </Button>
                           </FormControl>
                         </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0 pointer-events-auto" align="start">
-                          <CalendarComponent
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <Calendar
                             mode="single"
                             selected={field.value}
                             onSelect={field.onChange}
+                            disabled={(date) => date < new Date()}
                             initialFocus
-                            className="pointer-events-auto"
                           />
                         </PopoverContent>
                       </Popover>
@@ -342,18 +213,18 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                     </FormItem>
                   )}
                 />
-
+                
                 <FormField
                   control={form.control}
                   name="end_date"
                   render={({ field }) => (
                     <FormItem className="flex flex-col">
-                      <FormLabel>End date</FormLabel>
+                      <FormLabel>End Date</FormLabel>
                       <Popover>
                         <PopoverTrigger asChild>
                           <FormControl>
                             <Button
-                              variant="outline"
+                              variant={"outline"}
                               className={cn(
                                 "pl-3 text-left font-normal",
                                 !field.value && "text-muted-foreground"
@@ -362,19 +233,22 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                               {field.value ? (
                                 format(field.value, "PPP")
                               ) : (
-                                <span>End date</span>
+                                <span>Pick a date</span>
                               )}
-                              <Calendar className="ml-auto h-4 w-4 opacity-50" />
+                              <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
                             </Button>
                           </FormControl>
                         </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0 pointer-events-auto" align="start">
-                          <CalendarComponent
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <Calendar
                             mode="single"
                             selected={field.value}
                             onSelect={field.onChange}
+                            disabled={(date) => 
+                              date < form.getValues('start_date') || 
+                              date < new Date()
+                            }
                             initialFocus
-                            className="pointer-events-auto"
                           />
                         </PopoverContent>
                       </Popover>
@@ -383,64 +257,40 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                   )}
                 />
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <FormField
-                  control={form.control}
-                  name="batch_manager"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Batch manager *</FormLabel>
-                      <Select 
-                        onValueChange={field.onChange}
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select the batch manager" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="admin">Admin</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="additional_manager"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Additional batch manager</FormLabel>
-                      <Select 
-                        onValueChange={field.onChange}
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select the additional batch manager" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="manager2">Manager 2</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
+              
+              <FormField
+                control={form.control}
+                name="max_students"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Maximum Students</FormLabel>
+                    <FormControl>
+                      <Input 
+                        type="number" 
+                        placeholder="Enter maximum students" 
+                        {...field}
+                        onChange={(e) => field.onChange(Number(e.target.value))}
+                        min={1}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
 
               <DialogFooter>
                 <Button 
                   type="button" 
                   variant="outline" 
-                  onClick={() => setDialogOpen(false)}
+                  onClick={() => setIsDialogOpen(false)}
                 >
                   Cancel
                 </Button>
-                <Button type="submit">Create Batch</Button>
+                <Button 
+                  type="submit"
+                  disabled={isLoading}
+                >
+                  {isLoading ? "Creating..." : "Create Batch"}
+                </Button>
               </DialogFooter>
             </form>
           </Form>

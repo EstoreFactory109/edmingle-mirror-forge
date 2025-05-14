@@ -202,6 +202,7 @@ export type Database = {
           created_from: string | null
           id: string
           name: string
+          sections_count: number | null
           updated_at: string
         }
         Insert: {
@@ -210,6 +211,7 @@ export type Database = {
           created_from?: string | null
           id?: string
           name: string
+          sections_count?: number | null
           updated_at?: string
         }
         Update: {
@@ -218,6 +220,7 @@ export type Database = {
           created_from?: string | null
           id?: string
           name?: string
+          sections_count?: number | null
           updated_at?: string
         }
         Relationships: [
@@ -226,6 +229,47 @@ export type Database = {
             columns: ["course_id"]
             isOneToOne: false
             referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      curriculum_sections: {
+        Row: {
+          created_at: string
+          curriculum_id: string
+          description: string | null
+          id: string
+          is_prerequisite: boolean | null
+          name: string
+          section_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          curriculum_id: string
+          description?: string | null
+          id?: string
+          is_prerequisite?: boolean | null
+          name: string
+          section_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          curriculum_id?: string
+          description?: string | null
+          id?: string
+          is_prerequisite?: boolean | null
+          name?: string
+          section_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "curriculum_sections_curriculum_id_fkey"
+            columns: ["curriculum_id"]
+            isOneToOne: false
+            referencedRelation: "curriculum"
             referencedColumns: ["id"]
           },
         ]

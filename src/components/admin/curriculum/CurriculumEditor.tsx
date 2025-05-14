@@ -15,9 +15,9 @@ import { ArrowLeft, Plus } from "lucide-react";
 interface Section {
   id: string;
   name: string;
-  description: string;
-  is_prerequisite: boolean;
-  order: number;
+  description: string | null;
+  is_prerequisite: boolean | null;
+  section_order: number;
 }
 
 interface SectionFormData {
@@ -56,7 +56,7 @@ export const CurriculumEditor = () => {
         .from('curriculum_sections')
         .select('*')
         .eq('curriculum_id', id)
-        .order('order', { ascending: true });
+        .order('section_order', { ascending: true });
         
       if (error) {
         throw error;
@@ -81,7 +81,7 @@ export const CurriculumEditor = () => {
     try {
       // Get the highest order value
       const maxOrder = sections.length > 0 
-        ? Math.max(...sections.map(section => section.order || 0)) + 1
+        ? Math.max(...sections.map(section => section.section_order || 0)) + 1
         : 0;
       
       const { data: newSection, error } = await supabase
@@ -91,7 +91,7 @@ export const CurriculumEditor = () => {
           name: data.name,
           description: data.description,
           is_prerequisite: data.is_prerequisite,
-          order: maxOrder
+          section_order: maxOrder
         })
         .select();
         

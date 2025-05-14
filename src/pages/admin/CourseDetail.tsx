@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,7 +37,7 @@ interface Batch {
 interface Curriculum {
   id: string;
   name: string;
-  sections: number;
+  sections_count: number;
 }
 
 interface PricingPlan {
@@ -120,14 +119,14 @@ const CourseDetail = () => {
       try {
         const { data: curriculumData, error: curriculumError } = await supabase
           .from('curriculum')
-          .select('id, name')
+          .select('id, name, sections_count')
           .eq('course_id', id);
           
         if (!curriculumError && curriculumData) {
           const formattedCurriculum = curriculumData.map(item => ({
             id: item.id,
             name: item.name,
-            sections: 0 // Default to 0 sections
+            sections: item.sections_count || 0
           }));
           
           setCurriculum(formattedCurriculum);
