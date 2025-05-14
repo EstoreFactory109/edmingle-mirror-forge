@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -126,7 +127,7 @@ const CourseDetail = () => {
           const formattedCurriculum = curriculumData.map(item => ({
             id: item.id,
             name: item.name,
-            sections: item.sections_count || 0
+            sections_count: item.sections_count || 0
           }));
           
           setCurriculum(formattedCurriculum);
