@@ -62,34 +62,19 @@ const CourseCard = ({
         
       if (pricingError) {
         console.error("Error fetching pricing plan:", pricingError);
-        toast.error("Could not retrieve course pricing information");
+        toast.error("Could not retrieve course pricing information. Please try again.");
+        setEnrolling(false); // Reset enrolling state
         return;
       }
       
-      // If no pricing plan exists, create a default one
       let pricingPlanId = pricingData?.id;
       
       if (!pricingPlanId) {
-        const { data: newPricingPlan, error: newPricingError } = await supabase
-          .from('pricing_plans')
-          .insert([
-            { 
-              course_id: id,
-              name: 'Standard Plan',
-              price: price,
-              is_active: true
-            }
-          ])
-          .select('id')
-          .single();
-          
-        if (newPricingError) {
-          console.error("Error creating pricing plan:", newPricingError);
-          toast.error("Could not create course pricing information");
-          return;
-        }
-        
-        pricingPlanId = newPricingPlan.id;
+        // MODIFICATION: Instead of creating, show error and return
+        console.error("No active pricing plan found for course:", id);
+        toast.error("This course is not currently available for enrollment (missing pricing information). Please contact support.");
+        setEnrolling(false); // Reset enrolling state
+        return;
       }
       
       // Next, get latest batch for the course
@@ -97,52 +82,34 @@ const CourseCard = ({
         .from('batches')
         .select('id')
         .eq('course_id', id)
+        // Add a filter for batches that are not full or have a start date in the future if applicable
+        // For now, just gets the latest by start_date
         .order('start_date', { ascending: false })
         .limit(1)
         .maybeSingle();
         
       if (batchError) {
         console.error("Error fetching batch:", batchError);
-        toast.error("Could not retrieve batch information");
+        toast.error("Could not retrieve batch information. Please try again.");
+        setEnrolling(false); // Reset enrolling state
         return;
       }
       
-      // If no batch exists, create a default one
       let batchId = batchData?.id;
       
       if (!batchId) {
-        // Create a new batch with all required fields
-        const startDate = new Date().toISOString().split('T')[0]; // Today
-        const endDate = new Date();
-        endDate.setMonth(endDate.getMonth() + 3); // Default 3 months duration
-        
-        const { data: newBatch, error: newBatchError } = await supabase
-          .from('batches')
-          .insert([
-            { 
-              course_id: id,
-              title: `${title} - Default Batch`,
-              start_date: startDate,
-              end_date: endDate.toISOString().split('T')[0],
-              max_students: 100 // Default value
-            }
-          ])
-          .select('id')
-          .single();
-          
-        if (newBatchError) {
-          console.error("Error creating batch:", newBatchError);
-          toast.error("Could not create batch information");
-          return;
-        }
-        
-        batchId = newBatch.id;
+        // MODIFICATION: Instead of creating, show error and return
+        console.error("No active batch found for course:", id);
+        toast.error("This course is not currently available for enrollment (no active batches found). Please contact support.");
+        setEnrolling(false); // Reset enrolling state
+        return;
       }
       
       // Check if user is logged in
       if (!user) {
         toast.error("Please login to enroll in this course");
         navigate('/auth/login');
+        setEnrolling(false); // Reset enrolling state
         return;
       }
       
@@ -156,13 +123,15 @@ const CourseCard = ({
         
       if (enrollmentCheckError) {
         console.error("Error checking enrollment:", enrollmentCheckError);
-        toast.error("Could not verify your enrollment status");
+        toast.error("Could not verify your enrollment status. Please try again.");
+        setEnrolling(false); // Reset enrolling state
         return;
       }
       
       if (existingEnrollment) {
         toast.info("You are already enrolled in this course");
         navigate('/student/courses');
+        setEnrolling(false); // Reset enrolling state
         return;
       }
       
@@ -184,6 +153,7 @@ const CourseCard = ({
       if (enrollmentError) {
         console.error("Enrollment error:", enrollmentError);
         toast.error("Failed to enroll in the course. Please try again later.");
+        setEnrolling(false); // Reset enrolling state
         return;
       }
       
@@ -192,7 +162,7 @@ const CourseCard = ({
       
     } catch (error) {
       console.error("Enrollment error:", error);
-      toast.error("An error occurred during enrollment");
+      toast.error("An unexpected error occurred during enrollment. Please try again.");
     } finally {
       setEnrolling(false);
     }
@@ -265,3 +235,4 @@ const CourseCard = ({
 };
 
 export default CourseCard;
+
