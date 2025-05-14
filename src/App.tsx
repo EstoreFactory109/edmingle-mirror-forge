@@ -25,6 +25,7 @@ import Settings from '@/pages/student/Settings';
 import AdminDashboard from '@/pages/admin/Dashboard';
 import AdminCourses from '@/pages/admin/Courses';
 import { default as AdminCourseDetail } from '@/pages/admin/CourseDetail';
+import CurriculumDetail from '@/pages/admin/CurriculumDetail';
 import Batches from '@/pages/admin/Batches';
 import Sessions from '@/pages/admin/Sessions';
 import Curriculum from '@/pages/admin/Curriculum';
@@ -102,6 +103,7 @@ function App() {
           <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="courses" element={<AdminCourses />} />
           <Route path="courses/:id" element={<AdminCourseDetail />} />
+          <Route path="curriculum/:id" element={<CurriculumDetail />} />
           {/* Add the course-detail route that redirects to the main courses/:id route */}
           <Route path="course-detail/:id" element={<AdminCourseDetail />} />
           <Route path="batches" element={<Batches />} />

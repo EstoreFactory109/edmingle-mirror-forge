@@ -199,6 +199,7 @@ export type Database = {
         Row: {
           course_id: string
           created_at: string
+          created_from: string | null
           id: string
           name: string
           updated_at: string
@@ -206,6 +207,7 @@ export type Database = {
         Insert: {
           course_id: string
           created_at?: string
+          created_from?: string | null
           id?: string
           name: string
           updated_at?: string
@@ -213,6 +215,7 @@ export type Database = {
         Update: {
           course_id?: string
           created_at?: string
+          created_from?: string | null
           id?: string
           name?: string
           updated_at?: string
@@ -334,30 +337,39 @@ export type Database = {
           course_id: string
           created_at: string
           currency: string
+          expiry_duration: string | null
+          expiry_unit: string | null
           id: string
           is_active: boolean | null
           name: string
           price: number
+          type: string | null
           updated_at: string
         }
         Insert: {
           course_id: string
           created_at?: string
           currency?: string
+          expiry_duration?: string | null
+          expiry_unit?: string | null
           id?: string
           is_active?: boolean | null
           name: string
           price: number
+          type?: string | null
           updated_at?: string
         }
         Update: {
           course_id?: string
           created_at?: string
           currency?: string
+          expiry_duration?: string | null
+          expiry_unit?: string | null
           id?: string
           is_active?: boolean | null
           name?: string
           price?: number
+          type?: string | null
           updated_at?: string
         }
         Relationships: [

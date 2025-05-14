@@ -1,5 +1,6 @@
 
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -27,6 +28,7 @@ interface CurriculumFormData {
 }
 
 export const CurriculumTab = ({ curriculum: initialCurriculum, courseId }: CurriculumTabProps) => {
+  const navigate = useNavigate();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [curriculum, setCurriculum] = useState<Curriculum[]>(initialCurriculum);
@@ -50,13 +52,11 @@ export const CurriculumTab = ({ curriculum: initialCurriculum, courseId }: Curri
       // Insert new curriculum into the database
       const { data: newCurriculum, error } = await supabase
         .from('curriculum')
-        .insert([
-          { 
-            name: data.name,
-            course_id: courseId,
-            created_from: data.source
-          }
-        ])
+        .insert({
+          name: data.name,
+          course_id: courseId,
+          created_from: data.source
+        })
         .select();
         
       if (error) {
@@ -82,6 +82,11 @@ export const CurriculumTab = ({ curriculum: initialCurriculum, courseId }: Curri
       setIsLoading(false);
     }
   };
+
+  const handleCurriculumClick = (curriculumId: string, curriculumName: string) => {
+    if (!courseId) return;
+    navigate(`/admin/curriculum/${curriculumId}?courseId=${courseId}&name=${encodeURIComponent(curriculumName)}`);
+  };
   
   return (
     <>
@@ -104,7 +109,14 @@ export const CurriculumTab = ({ curriculum: initialCurriculum, courseId }: Curri
             curriculum.map((item, index) => (
               <TableRow key={item.id}>
                 <TableCell>{index + 1}</TableCell>
-                <TableCell>{item.name}</TableCell>
+                <TableCell>
+                  <button 
+                    className="text-blue-600 hover:underline text-left"
+                    onClick={() => handleCurriculumClick(item.id, item.name)}
+                  >
+                    {item.name}
+                  </button>
+                </TableCell>
                 <TableCell>
                   <div className="flex items-center">
                     <Book className="h-4 w-4 mr-1" />
