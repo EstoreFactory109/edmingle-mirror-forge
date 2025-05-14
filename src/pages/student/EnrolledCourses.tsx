@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,8 @@ const EnrolledCourses = () => {
     try {
       setLoading(true);
       
+      console.log('Fetching enrolled courses for user:', user.id);
+      
       // Get user's enrollments with course details
       const { data, error } = await supabase
         .from('enrollments')
@@ -50,9 +53,11 @@ const EnrolledCourses = () => {
           batch_id,
           status,
           payment_status,
-          batches:batch_id(
+          batches(
+            id,
+            title,
             course_id,
-            courses:course_id(
+            courses(
               id,
               title,
               description,
@@ -69,6 +74,8 @@ const EnrolledCourses = () => {
         return;
       }
       
+      console.log('Enrollments data:', data);
+      
       if (!data || data.length === 0) {
         setCourses([]);
         setLoading(false);
@@ -78,6 +85,11 @@ const EnrolledCourses = () => {
       // Format courses data
       const formattedCourses = data.map(enrollment => {
         const courseData = enrollment.batches?.courses;
+        
+        if (!courseData) {
+          console.log('Missing course data for enrollment:', enrollment.id);
+          return null;
+        }
         
         // Ensure status is one of the allowed values
         let enrollmentStatus: 'active' | 'enrolled' | 'completed';
@@ -90,12 +102,12 @@ const EnrolledCourses = () => {
         }
         
         return {
-          id: courseData?.id || '',
-          title: courseData?.title || 'Untitled Course',
-          description: courseData?.description || '',
-          image_url: courseData?.image_url || null,
+          id: courseData.id || '',
+          title: courseData.title || 'Untitled Course',
+          description: courseData.description || '',
+          image_url: courseData.image_url || null,
           completed: 0, // We'll implement progress tracking later
-          total: courseData?.duration_hours || 1,
+          total: courseData.duration_hours || 1,
           progress: 0, // We'll implement progress tracking later
           rating: 0, // We'll implement ratings later
           batch_id: enrollment.batch_id,
@@ -103,8 +115,9 @@ const EnrolledCourses = () => {
           status: enrollmentStatus,
           payment_status: enrollment.payment_status
         };
-      });
+      }).filter(Boolean) as EnrolledCourse[];
       
+      console.log('Formatted courses:', formattedCourses);
       setCourses(formattedCourses);
     } catch (error) {
       console.error("Error:", error);
@@ -119,6 +132,7 @@ const EnrolledCourses = () => {
   const completedCourses = courses.filter(c => c.status === 'completed');
   
   const handleStartLearning = (courseId: string) => {
+    console.log('Navigating to course content:', courseId);
     navigate(`/student/courses/${courseId}`);
   };
   

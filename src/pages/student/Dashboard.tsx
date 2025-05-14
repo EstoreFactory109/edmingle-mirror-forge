@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -28,17 +29,18 @@ const Dashboard = () => {
       try {
         setLoading(true);
         
+        console.log('Fetching dashboard data for user:', user.id);
+        
         // Fetch enrollments for the current user
         const { data: enrollments, error: enrollmentsError } = await supabase
           .from('enrollments')
           .select(`
             id,
             status,
-            batches!inner(
+            batches(
               id,
               title,
-              course_id,
-              courses!inner(
+              courses(
                 id,
                 title,
                 image_url,
@@ -54,6 +56,8 @@ const Dashboard = () => {
           return;
         }
 
+        console.log('Dashboard enrollments data:', enrollments);
+
         if (enrollments) {
           // Calculate statistics
           const enrolled = enrollments.length;
@@ -67,21 +71,24 @@ const Dashboard = () => {
           });
           
           // Process in-progress courses data
-          const activeCourses = enrollments.map(enrollment => {
-            const course = enrollment.batches.courses;
-            return {
-              id: course.id,
-              title: course.title,
-              batchId: enrollment.batches.id,
-              batchTitle: enrollment.batches.title,
-              enrollmentId: enrollment.id,
-              completedLessons: 0, // This would come from progress tracking
-              totalLessons: 1,    // This would come from curriculum count
-              imageUrl: course.image_url,
-              description: course.description
-            };
-          });
+          const activeCourses = enrollments
+            .filter(enrollment => enrollment.batches && enrollment.batches.courses)
+            .map(enrollment => {
+              const course = enrollment.batches.courses;
+              return {
+                id: course.id,
+                title: course.title,
+                batchId: enrollment.batches.id,
+                batchTitle: enrollment.batches.title,
+                enrollmentId: enrollment.id,
+                completedLessons: 0, // This would come from progress tracking
+                totalLessons: 1,    // This would come from curriculum count
+                imageUrl: course.image_url,
+                description: course.description
+              };
+            });
           
+          console.log('Processed active courses:', activeCourses);
           setInProgressCourses(activeCourses);
         }
       } catch (error) {
@@ -96,6 +103,7 @@ const Dashboard = () => {
   }, [user]);
 
   const handleContinueLearning = (courseId: string) => {
+    console.log('Dashboard: Navigating to course content:', courseId);
     navigate(`/student/courses/${courseId}`);
   };
 
@@ -238,7 +246,7 @@ const Dashboard = () => {
             <p className="mb-4 text-gray-500">You haven't enrolled in any courses yet.</p>
             <Button 
               className="bg-edmingle-primary hover:bg-edmingle-dark"
-              onClick={() => navigate('/student/courses')}
+              onClick={() => navigate('/courses')}
             >
               Browse Courses
             </Button>

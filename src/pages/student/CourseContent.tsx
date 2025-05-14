@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -44,6 +44,7 @@ interface CourseData {
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [course, setCourse] = useState<CourseData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,27 +52,37 @@ const CourseContent = () => {
   const [activeTab, setActiveTab] = useState('curriculum');
   const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null);
   const [activeMaterial, setActiveMaterial] = useState<CourseMaterial | null>(null);
+  const [enrollmentVerified, setEnrollmentVerified] = useState(false);
 
   useEffect(() => {
     if (id && user) {
-      fetchCourseData();
+      verifyEnrollmentAndFetchCourse();
     }
   }, [id, user]);
 
-  const fetchCourseData = async () => {
+  const verifyEnrollmentAndFetchCourse = async () => {
     try {
       setLoading(true);
+      
+      if (!user || !id) {
+        toast.error('Authentication required');
+        navigate('/auth/login');
+        return;
+      }
+      
+      console.log('Checking enrollment for course:', id);
+      console.log('User ID:', user.id);
       
       // First, validate the course and ensure the user is enrolled
       const { data: enrollment, error: enrollmentError } = await supabase
         .from('enrollments')
         .select(`
           id,
-          batches!inner(
+          status,
+          batches(
             id,
             title,
-            course_id,
-            courses!inner(
+            courses(
               id,
               title,
               description,
@@ -79,7 +90,7 @@ const CourseContent = () => {
             )
           )
         `)
-        .eq('student_id', user?.id)
+        .eq('student_id', user.id)
         .eq('batches.courses.id', id)
         .maybeSingle();
       
@@ -90,12 +101,16 @@ const CourseContent = () => {
         return;
       }
       
+      console.log('Enrollment data:', enrollment);
+      
       if (!enrollment) {
         toast.error('You are not enrolled in this course');
+        navigate('/student/courses');
         setLoading(false);
         return;
       }
       
+      setEnrollmentVerified(true);
       const courseData = enrollment.batches.courses;
       
       // Fetch curriculum data for the course
@@ -103,14 +118,16 @@ const CourseContent = () => {
         .from('curriculum')
         .select('id, name')
         .eq('course_id', id)
-        .single();
+        .maybeSingle();
         
-      if (curriculumError) {
+      if (curriculumError || !curriculumData) {
         console.error('Error fetching curriculum:', curriculumError);
         toast.error('Failed to load course curriculum');
         setLoading(false);
         return;
       }
+      
+      console.log('Curriculum data:', curriculumData);
       
       // Fetch curriculum sections
       const { data: sectionsData, error: sectionsError } = await supabase
@@ -119,12 +136,14 @@ const CourseContent = () => {
         .eq('curriculum_id', curriculumData.id)
         .order('section_order', { ascending: true });
       
-      if (sectionsError) {
+      if (sectionsError || !sectionsData) {
         console.error('Error fetching sections:', sectionsError);
         toast.error('Failed to load course sections');
         setLoading(false);
         return;
       }
+      
+      console.log('Sections data:', sectionsData);
       
       // Create expanded sections state
       const initialExpandedState: Record<string, boolean> = {};
@@ -142,7 +161,7 @@ const CourseContent = () => {
             .eq('section_id', section.id)
             .order('material_order', { ascending: true });
             
-          if (materialsError) {
+          if (materialsError || !materialsData) {
             console.error(`Error fetching materials for section ${section.id}:`, materialsError);
             return {
               ...section,
@@ -150,6 +169,8 @@ const CourseContent = () => {
               materials: []
             };
           }
+          
+          console.log(`Materials for section ${section.id}:`, materialsData);
           
           return {
             ...section,
@@ -297,16 +318,16 @@ const CourseContent = () => {
     );
   }
 
-  if (!course) {
+  if (!course || !enrollmentVerified) {
     return (
       <div className="container max-w-7xl p-6">
         <div className="text-center py-12">
           <p className="text-lg text-gray-500">Course not found or you are not enrolled</p>
           <Button
-            onClick={() => window.history.back()}
+            onClick={() => navigate('/student/courses')}
             className="mt-4 bg-edmingle-primary hover:bg-edmingle-dark"
           >
-            Go Back
+            View Your Courses
           </Button>
         </div>
       </div>
