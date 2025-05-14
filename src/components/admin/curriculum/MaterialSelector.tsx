@@ -116,7 +116,7 @@ export const MaterialSelector = ({
         
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button>Continue</Button>
+          <Button variant="default">Continue</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

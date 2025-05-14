@@ -21,8 +21,6 @@ export const SectionMaterials = ({ sectionId, onAddMaterial }: SectionMaterialsP
       console.log(`Fetching materials for section: ${sectionId}`);
       setIsLoading(true);
       
-      // The curriculum_materials table is defined in SQL, but not in the TypeScript types yet
-      // We need to use a more generic approach to fetch the data
       const { data, error } = await supabase
         .from('curriculum_materials')
         .select('*')
@@ -36,8 +34,6 @@ export const SectionMaterials = ({ sectionId, onAddMaterial }: SectionMaterialsP
       }
 
       console.log(`Materials found for section ${sectionId}:`, data?.length || 0);
-      
-      // Type assertion to ensure TypeScript knows this is a Material[]
       setMaterials(data as unknown as Material[]);
     } catch (error) {
       console.error("Error:", error);
@@ -77,7 +73,7 @@ export const SectionMaterials = ({ sectionId, onAddMaterial }: SectionMaterialsP
   };
 
   return (
-    <div className="mt-4">
+    <div>
       {isLoading ? (
         <div className="space-y-4">
           {[1, 2].map((i) => (
