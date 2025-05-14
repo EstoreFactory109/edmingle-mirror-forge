@@ -4,7 +4,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/components/ui/button";
 import { 
   Video, 
-  Audio, 
   FileText, 
   Youtube, 
   Image, 
@@ -18,7 +17,8 @@ import {
   BookText, 
   ListChecks, 
   PanelLeftClose, 
-  CreditCard 
+  CreditCard, 
+  Radio
 } from "lucide-react";
 
 type MaterialType = 
@@ -60,7 +60,7 @@ export const MaterialSelector = ({
 }: MaterialSelectorProps) => {
   const materialTypes: MaterialTypeOption[] = [
     { id: "video", name: "Video", icon: <Video /> },
-    { id: "audio", name: "Audio", icon: <Audio /> },
+    { id: "audio", name: "Audio", icon: <Radio /> },
     { id: "pdf", name: "PDF", icon: <FileText /> },
     { id: "youtube", name: "Youtube", icon: <Youtube /> },
     { id: "image", name: "Image", icon: <Image /> },

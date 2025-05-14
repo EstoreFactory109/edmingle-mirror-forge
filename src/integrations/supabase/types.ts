@@ -233,6 +233,56 @@ export type Database = {
           },
         ]
       }
+      curriculum_materials: {
+        Row: {
+          content: string | null
+          created_at: string
+          description: string | null
+          id: string
+          is_required: boolean | null
+          material_order: number
+          section_id: string
+          title: string
+          type: string
+          updated_at: string
+          url: string | null
+        }
+        Insert: {
+          content?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_required?: boolean | null
+          material_order?: number
+          section_id: string
+          title: string
+          type: string
+          updated_at?: string
+          url?: string | null
+        }
+        Update: {
+          content?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_required?: boolean | null
+          material_order?: number
+          section_id?: string
+          title?: string
+          type?: string
+          updated_at?: string
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "curriculum_materials_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "curriculum_sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       curriculum_sections: {
         Row: {
           created_at: string

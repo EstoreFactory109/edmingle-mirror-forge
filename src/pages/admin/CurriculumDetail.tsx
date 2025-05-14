@@ -3,31 +3,30 @@ import React, { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import AdminLayout from '@/components/admin/AdminLayout';
 import { CurriculumEditor } from '@/components/admin/curriculum/CurriculumEditor';
-import { supabase } from '@/integrations/supabase/client';
+import { checkIfTableExists, createBucketIfNotExists } from '@/integrations/supabase/helpers';
 
 const CurriculumDetail = () => {
   const { id } = useParams<{ id: string }>();
 
   useEffect(() => {
-    // Check if curriculum_materials table exists, if not we need to create it
-    const checkAndCreateTable = async () => {
+    // Check if curriculum_materials table exists
+    const setupCurriculumResources = async () => {
       try {
-        // Try to query the table to check if it exists
-        const { error } = await supabase
-          .from('curriculum_materials')
-          .select('id')
-          .limit(1);
-
-        // If we get a relation does not exist error, we need to create the table
-        if (error && error.message.includes('relation "curriculum_materials" does not exist')) {
+        // Check if the materials table exists
+        const materialsTableExists = await checkIfTableExists('curriculum_materials');
+        
+        if (!materialsTableExists) {
           console.warn('curriculum_materials table does not exist. This should be created through SQL migrations.');
         }
+        
+        // Create the course-materials bucket if it doesn't exist
+        await createBucketIfNotExists('course-materials');
       } catch (error) {
-        console.error('Error checking curriculum_materials table:', error);
+        console.error('Error setting up curriculum resources:', error);
       }
     };
 
-    checkAndCreateTable();
+    setupCurriculumResources();
   }, []);
 
   return (

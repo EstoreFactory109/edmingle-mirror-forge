@@ -4,17 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Plus, File, Trash2, Edit } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-
-interface Material {
-  id: string;
-  title: string;
-  description: string | null;
-  type: string;
-  url: string | null;
-  is_required: boolean;
-  material_order: number;
-  created_at: string;
-}
+import { Material } from "@/types/curriculum";
 
 interface SectionMaterialsProps {
   sectionId: string;
@@ -28,6 +18,8 @@ export const SectionMaterials = ({ sectionId, onAddMaterial }: SectionMaterialsP
   const fetchMaterials = async () => {
     try {
       setIsLoading(true);
+      // The curriculum_materials table is defined in SQL, but not in the TypeScript types yet
+      // We need to use a more generic approach to fetch the data
       const { data, error } = await supabase
         .from('curriculum_materials')
         .select('*')
@@ -40,7 +32,8 @@ export const SectionMaterials = ({ sectionId, onAddMaterial }: SectionMaterialsP
         return;
       }
 
-      setMaterials(data || []);
+      // Type assertion to ensure TypeScript knows this is a Material[]
+      setMaterials(data as unknown as Material[]);
     } catch (error) {
       console.error("Error:", error);
       toast.error("An error occurred while loading materials");

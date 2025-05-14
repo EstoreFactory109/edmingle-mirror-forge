@@ -81,7 +81,8 @@ export const MaterialForm = ({ sectionId, materialType, onSave, onCancel }: Mate
         fileUrl = publicUrlData.publicUrl;
       }
       
-      // Insert material record into database
+      // Insert material record into database using a more generic approach
+      // since the curriculum_materials table is defined in SQL but not in TypeScript types yet
       const { error } = await supabase
         .from('curriculum_materials')
         .insert({

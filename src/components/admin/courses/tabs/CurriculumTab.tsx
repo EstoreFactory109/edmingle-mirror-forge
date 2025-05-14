@@ -9,12 +9,7 @@ import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { supabase } from "@/integrations/supabase/client";
 import { PlusCircle, Plus, BookOpen } from "lucide-react";
-
-interface Curriculum {
-  id: string;
-  name: string;
-  sections_count: number;
-}
+import { Curriculum } from "@/types/curriculum";
 
 interface CurriculumTabProps {
   courseId: string;
