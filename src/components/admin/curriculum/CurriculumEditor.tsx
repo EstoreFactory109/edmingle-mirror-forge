@@ -11,6 +11,7 @@ import { AddSectionForm } from "./AddSectionForm";
 import { CurriculumError } from "./CurriculumError";
 import { MaterialSelector } from "./MaterialSelector";
 import { MaterialForm } from "./MaterialForm";
+import { CurriculumSection } from "@/types/curriculum";
 
 export const CurriculumEditor = () => {
   const { id } = useParams<{ id: string }>();
@@ -56,7 +57,7 @@ export const CurriculumEditor = () => {
     fetchSections();
   };
 
-  const handleSectionAdded = (newSection: any) => {
+  const handleSectionAdded = (newSection: CurriculumSection) => {
     updateSections(newSection);
     setAddSectionDialogOpen(false);
   };

@@ -2,17 +2,10 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-
-interface Section {
-  id: string;
-  name: string;
-  description: string | null;
-  is_prerequisite: boolean | null;
-  section_order: number;
-}
+import { CurriculumSection } from "@/types/curriculum";
 
 export const useCurriculumSections = (curriculumId: string | undefined) => {
-  const [sections, setSections] = useState<Section[]>([]);
+  const [sections, setSections] = useState<CurriculumSection[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
@@ -57,7 +50,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
     fetchSections();
   }, [curriculumId]);
 
-  const updateSections = (newSection: Section) => {
+  const updateSections = (newSection: CurriculumSection) => {
     setSections([...sections, newSection]);
   };
 
