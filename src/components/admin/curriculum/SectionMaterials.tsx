@@ -5,6 +5,7 @@ import { Plus, File, Trash2, Edit } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Material } from "@/types/curriculum";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface SectionMaterialsProps {
   sectionId: string;
@@ -17,7 +18,9 @@ export const SectionMaterials = ({ sectionId, onAddMaterial }: SectionMaterialsP
 
   const fetchMaterials = async () => {
     try {
+      console.log(`Fetching materials for section: ${sectionId}`);
       setIsLoading(true);
+      
       // The curriculum_materials table is defined in SQL, but not in the TypeScript types yet
       // We need to use a more generic approach to fetch the data
       const { data, error } = await supabase
@@ -32,6 +35,8 @@ export const SectionMaterials = ({ sectionId, onAddMaterial }: SectionMaterialsP
         return;
       }
 
+      console.log(`Materials found for section ${sectionId}:`, data?.length || 0);
+      
       // Type assertion to ensure TypeScript knows this is a Material[]
       setMaterials(data as unknown as Material[]);
     } catch (error) {
@@ -43,7 +48,9 @@ export const SectionMaterials = ({ sectionId, onAddMaterial }: SectionMaterialsP
   };
 
   useEffect(() => {
-    fetchMaterials();
+    if (sectionId) {
+      fetchMaterials();
+    }
   }, [sectionId]);
 
   const getIconForMaterialType = (type: string) => {
@@ -72,8 +79,18 @@ export const SectionMaterials = ({ sectionId, onAddMaterial }: SectionMaterialsP
   return (
     <div className="mt-4">
       {isLoading ? (
-        <div className="flex justify-center py-8">
-          <p className="text-gray-500">Loading materials...</p>
+        <div className="space-y-4">
+          {[1, 2].map((i) => (
+            <div key={i} className="flex items-center justify-between p-3 border rounded-md">
+              <div className="flex items-center">
+                <Skeleton className="h-6 w-6 mr-3 rounded" />
+                <div>
+                  <Skeleton className="h-4 w-24 mb-1" />
+                  <Skeleton className="h-3 w-32" />
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       ) : materials.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -85,14 +102,6 @@ export const SectionMaterials = ({ sectionId, onAddMaterial }: SectionMaterialsP
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="text-lg font-medium">Materials</h3>
-            <Button onClick={onAddMaterial} size="sm" className="flex items-center">
-              <Plus className="h-4 w-4 mr-2" />
-              Add Material
-            </Button>
-          </div>
-          
           <div className="space-y-2">
             {materials.map((material) => (
               <div 

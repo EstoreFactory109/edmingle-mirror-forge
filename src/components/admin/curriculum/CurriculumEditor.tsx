@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { ArrowLeft, Plus, ChevronDown, ChevronUp } from "lucide-react";
 import { MaterialSelector } from "./MaterialSelector";
 import { MaterialForm } from "./MaterialForm";
 import { SectionMaterials } from "./SectionMaterials";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface Section {
   id: string;
@@ -39,6 +41,7 @@ export const CurriculumEditor = () => {
   
   const [sections, setSections] = useState<Section[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [addSectionDialogOpen, setAddSectionDialogOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("sections");
   const [expandedSection, setExpandedSection] = useState<string | null>(null);
@@ -59,6 +62,8 @@ export const CurriculumEditor = () => {
     if (!id) {
       console.error("No curriculum ID provided");
       toast.error("Invalid curriculum ID");
+      setError("Missing curriculum ID");
+      setIsLoading(false);
       return;
     }
     
@@ -73,20 +78,24 @@ export const CurriculumEditor = () => {
         .order('section_order', { ascending: true });
         
       if (error) {
+        console.error("Error fetching sections:", error);
         throw error;
       }
       
       console.log("Sections fetched:", data);
       setSections(data || []);
+      setError(null);
     } catch (error) {
       console.error("Error fetching sections:", error);
       toast.error("Failed to load sections");
+      setError("Failed to load curriculum sections");
     } finally {
       setIsLoading(false);
     }
   };
   
   useEffect(() => {
+    console.log("CurriculumEditor mounted with ID:", id);
     fetchSections();
   }, [id]);
   
@@ -98,6 +107,8 @@ export const CurriculumEditor = () => {
       const maxOrder = sections.length > 0 
         ? Math.max(...sections.map(section => section.section_order || 0)) + 1
         : 0;
+      
+      console.log("Adding section with order:", maxOrder);
       
       const { data: newSection, error } = await supabase
         .from('curriculum_sections')
@@ -111,10 +122,12 @@ export const CurriculumEditor = () => {
         .select();
         
       if (error) {
+        console.error("Error adding section:", error);
         throw error;
       }
       
       if (newSection && newSection[0]) {
+        console.log("Section added:", newSection[0]);
         setSections([...sections, newSection[0]]);
         toast.success("Section added successfully");
         
@@ -158,6 +171,17 @@ export const CurriculumEditor = () => {
     // Refresh data after saving
     fetchSections();
   };
+
+  if (error) {
+    return (
+      <div className="container mx-auto p-4 md:p-6">
+        <div className="flex flex-col items-center justify-center h-64">
+          <p className="text-lg text-red-500 mb-4">{error}</p>
+          <Button onClick={handleNavigateBack}>Go Back</Button>
+        </div>
+      </div>
+    );
+  }
   
   return (
     <div className="container mx-auto p-4 md:p-6">
@@ -225,6 +249,20 @@ export const CurriculumEditor = () => {
       </div>
       
       <TabsContent value="sections" className="mt-0 p-0">
+        {/* Loading State */}
+        {isLoading && (
+          <div className="space-y-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="border rounded-lg overflow-hidden">
+                <div className="p-4">
+                  <Skeleton className="h-8 w-1/3 mb-2" />
+                  <Skeleton className="h-4 w-1/2" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        
         {/* Empty State */}
         {!isLoading && sections.length === 0 && (
           <div className="py-20 text-center">
@@ -251,7 +289,7 @@ export const CurriculumEditor = () => {
         )}
         
         {/* Sections List */}
-        {sections.length > 0 && (
+        {!isLoading && sections.length > 0 && (
           <div className="space-y-4">
             {sections.map((section, index) => (
               <div key={section.id} className="border rounded-lg overflow-hidden">

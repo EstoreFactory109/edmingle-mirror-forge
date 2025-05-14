@@ -47,12 +47,19 @@ export const CurriculumTab = ({ courseId, curriculum }: CurriculumTabProps) => {
       }
 
       console.log("Curriculum created:", newCurriculum);
-      toast.success("Curriculum created");
+      toast.success("Curriculum created successfully");
       setAddCurriculumDialog(false);
       form.reset();
       
-      // Refresh the page to show the new curriculum
-      window.location.reload();
+      // Navigate to the new curriculum
+      if (newCurriculum && newCurriculum[0]) {
+        setTimeout(() => {
+          navigate(`/admin/curriculum/${newCurriculum[0].id}?courseId=${courseId}&name=${encodeURIComponent(data.name)}`);
+        }, 500);
+      } else {
+        // Refresh the page to show the new curriculum in the list
+        window.location.reload();
+      }
     } catch (error) {
       console.error("Error adding curriculum:", error);
       toast.error("An error occurred");
