@@ -11,6 +11,7 @@ import NotFound from '@/pages/NotFound';
 // Student pages
 import StudentDashboard from '@/pages/student/Dashboard';
 import EnrolledCourses from '@/pages/student/EnrolledCourses';
+import CourseContent from '@/pages/student/CourseContent';
 import Calendar from '@/pages/student/Calendar';
 import QuizAttempts from '@/pages/student/QuizAttempts';
 import QuestionAnswer from '@/pages/student/QuestionAnswer';
@@ -86,6 +87,7 @@ function App() {
           <Route index element={<StudentDashboard />} />
           <Route path="dashboard" element={<StudentDashboard />} />
           <Route path="courses" element={<EnrolledCourses />} />
+          <Route path="courses/:id" element={<CourseContent />} />
           <Route path="calendar" element={<Calendar />} />
           <Route path="quiz-attempts" element={<QuizAttempts />} />
           <Route path="qa" element={<QuestionAnswer />} />

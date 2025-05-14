@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -119,6 +118,10 @@ const EnrolledCourses = () => {
   const activeCourses = courses.filter(c => c.status === 'active' && c.payment_status === 'paid');
   const completedCourses = courses.filter(c => c.status === 'completed');
   
+  const handleStartLearning = (courseId: string) => {
+    navigate(`/student/courses/${courseId}`);
+  };
+  
   // Render course card
   const renderCourseCard = (course: EnrolledCourse) => (
     <Card key={course.enrollment_id} className="overflow-hidden mb-6">
@@ -176,6 +179,7 @@ const EnrolledCourses = () => {
             <Button 
               disabled={course.payment_status === 'pending'}
               className="bg-edmingle-primary hover:bg-red-600 w-full md:w-56"
+              onClick={() => course.payment_status !== 'pending' && handleStartLearning(course.id)}
             >
               {course.payment_status === 'pending' ? 'Complete Payment' : 'Start Learning'}
             </Button>
