@@ -93,7 +93,7 @@ const EmailNotification = () => {
     );
   };
 
-  const handleEditTemplate = (id: string, recipient: string) => {
+  const handleEditTemplate = (id: string, recipient: string = "Student") => {
     toast({
       title: "Edit Template",
       description: `Opening template editor for ${id}`,

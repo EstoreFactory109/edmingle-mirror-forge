@@ -22,6 +22,7 @@ interface SmsTemplate {
   id: string;
   action: string;
   scheduleTime?: string;
+  description?: string; // Added description as an optional property
   toStudent: boolean;
   toParent: boolean;
   toTeacher: boolean;
@@ -147,7 +148,7 @@ const SmsNotification = () => {
   ]);
 
   const toggleRecipient = (id: string, field: keyof SmsTemplate) => {
-    if (field === 'id' || field === 'action' || field === 'scheduleTime') return;
+    if (field === 'id' || field === 'action' || field === 'scheduleTime' || field === 'description') return;
     
     setTemplates((prev) =>
       prev.map((template) =>
