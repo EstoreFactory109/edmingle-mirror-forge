@@ -1,3 +1,4 @@
+
 import * as React from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, Edit2, Plus, ArrowUpDown, Layers, BookOpen, Calendar, FileText, MessageCircle, PlayCircle, Folder, Users, Frown } from 'lucide-react';
@@ -141,4 +142,4 @@ const CategoriesPage: React.FC = () => {
   );
 };
 
-export default CategoriesPage; 
+export default CategoriesPage;

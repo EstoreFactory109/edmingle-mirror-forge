@@ -1,7 +1,6 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import AdminLayout from '@/components/admin/AdminLayout';
 import { CurriculumEditor } from '@/components/admin/curriculum/CurriculumEditor';
 import { checkIfTableExists, createBucketIfNotExists } from '@/integrations/supabase/helpers';
 import { toast } from 'sonner';
@@ -89,38 +88,32 @@ const CurriculumDetail = () => {
 
   if (error) {
     return (
-      <AdminLayout>
-        <div className="container mx-auto p-6">
-          <div className="flex flex-col items-center justify-center h-64">
-            <p className="text-lg text-red-500 mb-4">{error}</p>
-            <button 
-              onClick={() => navigate(-1)} 
-              className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-            >
-              Go Back
-            </button>
-          </div>
+      <div className="container mx-auto p-6">
+        <div className="flex flex-col items-center justify-center h-64">
+          <p className="text-lg text-red-500 mb-4">{error}</p>
+          <button 
+            onClick={() => navigate(-1)} 
+            className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+          >
+            Go Back
+          </button>
         </div>
-      </AdminLayout>
+      </div>
     );
   }
 
   if (isLoading) {
     return (
-      <AdminLayout>
-        <div className="container mx-auto p-6">
-          <div className="flex items-center justify-center h-64">
-            <p className="text-lg text-gray-500">Loading curriculum data...</p>
-          </div>
+      <div className="container mx-auto p-6">
+        <div className="flex items-center justify-center h-64">
+          <p className="text-lg text-gray-500">Loading curriculum data...</p>
         </div>
-      </AdminLayout>
+      </div>
     );
   }
 
   return (
-    <AdminLayout>
-      <CurriculumEditor />
-    </AdminLayout>
+    <CurriculumEditor />
   );
 };
 

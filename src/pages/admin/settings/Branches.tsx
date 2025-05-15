@@ -1,6 +1,5 @@
 
 import { useState } from "react";
-import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -58,88 +57,86 @@ const Branches = () => {
   );
 
   return (
-    <AdminLayout>
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">Branches</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Create and manage branches for your institution
-            </p>
-          </div>
-          <Button onClick={() => setIsDialogOpen(true)}>+ Create Branch</Button>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Branches</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Create and manage branches for your institution
+          </p>
+        </div>
+        <Button onClick={() => setIsDialogOpen(true)}>+ Create Branch</Button>
+      </div>
+
+      <div className="flex items-center space-x-2 mb-4">
+        <div className="text-sm font-medium">All branches</div>
+        <div className="h-6 w-6 rounded-full bg-gray-100 flex items-center justify-center text-sm font-medium">
+          {branches.length}
+        </div>
+      </div>
+
+      <div className="bg-white rounded-lg border shadow-sm">
+        <div className="p-4">
+          <Input
+            placeholder="Search branches"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="max-w-sm"
+          />
         </div>
 
-        <div className="flex items-center space-x-2 mb-4">
-          <div className="text-sm font-medium">All branches</div>
-          <div className="h-6 w-6 rounded-full bg-gray-100 flex items-center justify-center text-sm font-medium">
-            {branches.length}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg border shadow-sm">
-          <div className="p-4">
-            <Input
-              placeholder="Search branches"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="max-w-sm"
-            />
-          </div>
-
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[50px]">#</TableHead>
-                <TableHead>Branch Name</TableHead>
-                <TableHead>Manager</TableHead>
-                <TableHead>Activity</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredBranches.length > 0 ? (
-                filteredBranches.map((branch) => (
-                  <TableRow key={branch.id}>
-                    <TableCell>{branch.id}</TableCell>
-                    <TableCell>{branch.name}</TableCell>
-                    <TableCell>{branch.manager}</TableCell>
-                    <TableCell>
-                      <div>
-                        {branch.instructors} Instructor
-                      </div>
-                      <div>
-                        {branch.courses} Course
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon">
-                            <MoreHorizontal className="h-4 w-4" />
-                            <span className="sr-only">Actions</span>
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem>Edit</DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive">
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={5} className="h-24 text-center">
-                    No branches found.
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-[50px]">#</TableHead>
+              <TableHead>Branch Name</TableHead>
+              <TableHead>Manager</TableHead>
+              <TableHead>Activity</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filteredBranches.length > 0 ? (
+              filteredBranches.map((branch) => (
+                <TableRow key={branch.id}>
+                  <TableCell>{branch.id}</TableCell>
+                  <TableCell>{branch.name}</TableCell>
+                  <TableCell>{branch.manager}</TableCell>
+                  <TableCell>
+                    <div>
+                      {branch.instructors} Instructor
+                    </div>
+                    <div>
+                      {branch.courses} Course
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon">
+                          <MoreHorizontal className="h-4 w-4" />
+                          <span className="sr-only">Actions</span>
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem>Edit</DropdownMenuItem>
+                        <DropdownMenuItem className="text-destructive">
+                          Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableCell>
                 </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
+              ))
+            ) : (
+              <TableRow>
+                <TableCell colSpan={5} className="h-24 text-center">
+                  No branches found.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
       </div>
 
       {/* Create Branch Dialog */}
@@ -173,7 +170,7 @@ const Branches = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </AdminLayout>
+    </div>
   );
 };
 

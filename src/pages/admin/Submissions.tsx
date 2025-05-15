@@ -1,3 +1,4 @@
+
 import * as React from 'react';
 import { Search, Filter, FileText, Layers, BookOpen, Calendar, MessageCircle, PlayCircle, Folder, Edit2 } from 'lucide-react';
 
@@ -77,4 +78,4 @@ const Submissions: React.FC = () => {
   );
 };
 
-export default Submissions; 
+export default Submissions;
