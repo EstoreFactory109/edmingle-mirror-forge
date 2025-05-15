@@ -1,5 +1,5 @@
+
 import { useState } from 'react';
-import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -40,7 +40,7 @@ const YourProfile = () => {
   };
 
   return (
-    <AdminLayout>
+    <>
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">Your Profile</h1>
         <Button onClick={() => setIsEditing(!isEditing)}>
@@ -180,7 +180,7 @@ const YourProfile = () => {
           {isEditing ? 'Save' : 'Edit'}
         </Button>
       </div>
-    </AdminLayout>
+    </>
   );
 };
 

@@ -1,6 +1,5 @@
 
 import { useState } from "react";
-import AdminLayout from "@/components/admin/AdminLayout";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,7 +51,7 @@ const ChangePassword = () => {
   };
 
   return (
-    <AdminLayout>
+    <>
       <h1 className="text-2xl font-bold mb-6">Change Password</h1>
 
       <Card>
@@ -149,7 +148,7 @@ const ChangePassword = () => {
           </form>
         </CardContent>
       </Card>
-    </AdminLayout>
+    </>
   );
 };
 

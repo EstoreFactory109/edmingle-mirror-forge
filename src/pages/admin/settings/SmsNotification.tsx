@@ -1,6 +1,5 @@
 
 import { useState } from "react";
-import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -136,6 +135,15 @@ const SmsNotification = () => {
       toTeacher: true,
       toAdmin: true,
     },
+    {
+      id: "class-started",
+      action: "Live class started reminder",
+      description: "This reminder will be sent to the student when the class is started by admin/tutors.",
+      toStudent: true,
+      toParent: true,
+      toTeacher: true,
+      toAdmin: true,
+    },
   ]);
 
   const toggleRecipient = (id: string, field: keyof SmsTemplate) => {
@@ -165,7 +173,7 @@ const SmsNotification = () => {
   };
 
   return (
-    <AdminLayout>
+    <>
       <h1 className="text-2xl font-bold mb-6">SMS Settings</h1>
 
       <Tabs defaultValue="sms-settings" className="w-full">
@@ -294,7 +302,7 @@ const SmsNotification = () => {
           </div>
         </TabsContent>
       </Tabs>
-    </AdminLayout>
+    </>
   );
 };
 

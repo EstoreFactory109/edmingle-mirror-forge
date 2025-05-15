@@ -1,6 +1,5 @@
 
 import { useState } from "react";
-import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -94,15 +93,22 @@ const EmailNotification = () => {
     );
   };
 
-  const handleEditTemplate = (id: string) => {
+  const handleEditTemplate = (id: string, recipient: string) => {
     toast({
       title: "Edit Template",
       description: `Opening template editor for ${id}`,
     });
   };
 
+  const handleSaveChanges = () => {
+    toast({
+      title: "Success",
+      description: "SMS settings have been saved successfully.",
+    });
+  };
+
   return (
-    <AdminLayout>
+    <>
       <h1 className="text-2xl font-bold mb-6">Email Settings</h1>
 
       <Tabs defaultValue="general" className="w-full">
@@ -164,7 +170,7 @@ const EmailNotification = () => {
           </div>
         </TabsContent>
       </Tabs>
-    </AdminLayout>
+    </>
   );
 };
 

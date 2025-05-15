@@ -1,6 +1,5 @@
 
 import { useState } from "react";
-import AdminLayout from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -75,80 +74,78 @@ const RolesPermissions = () => {
   };
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">Roles & Permissions</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Create roles and manage module wise permissions of your users
-            </p>
-          </div>
-          <Button onClick={handleAddRole}>+ New Role</Button>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Roles & Permissions</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Create roles and manage module wise permissions of your users
+          </p>
         </div>
+        <Button onClick={handleAddRole}>+ New Role</Button>
+      </div>
 
-        <div className="bg-white rounded-lg border shadow-sm overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[50px]">#</TableHead>
-                <TableHead>Role Name</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Created On</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Users Assigned</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+      <div className="bg-white rounded-lg border shadow-sm overflow-hidden">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-[50px]">#</TableHead>
+              <TableHead>Role Name</TableHead>
+              <TableHead>Description</TableHead>
+              <TableHead>Created On</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Users Assigned</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {roles.map((role) => (
+              <TableRow key={role.id}>
+                <TableCell>{role.id}</TableCell>
+                <TableCell>{role.name}</TableCell>
+                <TableCell className="max-w-md">{role.description}</TableCell>
+                <TableCell></TableCell>
+                <TableCell>
+                  <Badge 
+                    variant="outline" 
+                    className={role.type === "DEFAULT" ? "bg-gray-100" : "bg-blue-100 text-blue-800"}
+                  >
+                    {role.type}
+                  </Badge>
+                </TableCell>
+                <TableCell>{role.usersAssigned}</TableCell>
+                <TableCell className="text-right">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon">
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => handleRoleAction(role.id, "Edit")}>
+                        Edit
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleRoleAction(role.id, "Duplicate")}>
+                        Duplicate
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleRoleAction(role.id, "View Users")}>
+                        View Users
+                      </DropdownMenuItem>
+                      {role.type !== "DEFAULT" && (
+                        <DropdownMenuItem 
+                          className="text-destructive" 
+                          onClick={() => handleRoleAction(role.id, "Delete")}
+                        >
+                          Delete
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {roles.map((role) => (
-                <TableRow key={role.id}>
-                  <TableCell>{role.id}</TableCell>
-                  <TableCell>{role.name}</TableCell>
-                  <TableCell className="max-w-md">{role.description}</TableCell>
-                  <TableCell></TableCell>
-                  <TableCell>
-                    <Badge 
-                      variant="outline" 
-                      className={role.type === "DEFAULT" ? "bg-gray-100" : "bg-blue-100 text-blue-800"}
-                    >
-                      {role.type}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>{role.usersAssigned}</TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => handleRoleAction(role.id, "Edit")}>
-                          Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleRoleAction(role.id, "Duplicate")}>
-                          Duplicate
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleRoleAction(role.id, "View Users")}>
-                          View Users
-                        </DropdownMenuItem>
-                        {role.type !== "DEFAULT" && (
-                          <DropdownMenuItem 
-                            className="text-destructive" 
-                            onClick={() => handleRoleAction(role.id, "Delete")}
-                          >
-                            Delete
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+            ))}
+          </TableBody>
+        </Table>
       </div>
 
       {/* Create Role Dialog */}
@@ -199,7 +196,7 @@ const RolesPermissions = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </AdminLayout>
+    </div>
   );
 };
 
