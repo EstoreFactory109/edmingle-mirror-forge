@@ -68,16 +68,19 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
         { name: 'Courses', path: '/admin/courses', icon: <BookOpenCheck className="h-4 w-4" /> },
         { name: 'Batches', path: '/admin/batches', icon: <Calendar className="h-4 w-4" /> },
         { name: 'Sessions', path: '/admin/sessions', icon: <Calendar className="h-4 w-4" /> },
-        { name: 'Curriculum', path: '/admin/curriculum', icon: <FileText className="h-4 w-4 text-blue-500" />, isNew: true },
+        { name: 'Curriculum', path: '/admin/curriculum', icon: <FileText className="h-4 w-4" />, isNew: true },
         { name: 'Categories', path: '/admin/categories', icon: <Layers className="h-4 w-4" /> },
+        { name: 'Submissions', path: '/admin/submissions', icon: <FileText className="h-4 w-4" /> },
+        { name: 'Recordings', path: '/admin/recordings', icon: <FileText className="h-4 w-4" /> },
       ]
     },
     { 
       name: 'Users', 
-      path: '/admin/users', 
+      path: '#', 
       icon: <Users className="h-5 w-5" />, 
       hasDropdown: true,
       children: [
+        { name: 'All Users', path: '/admin/users', icon: <Users className="h-4 w-4" /> },
         { name: 'Learners', path: '/admin/users/learner', icon: <Users className="h-4 w-4" /> },
         { name: 'Admins & Instructors', path: '/admin/users/admins-instructors', icon: <Users className="h-4 w-4" /> },
         { name: 'New Enrollment', path: '/admin/users/new-enrollment', icon: <Users className="h-4 w-4" /> },
@@ -133,7 +136,7 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
   useEffect(() => {
     navItems.forEach(item => {
       if (item.children) {
-        const hasActiveChild = item.children.some(child => location.pathname === child.path);
+        const hasActiveChild = item.children.some(child => location.pathname === child.path || location.pathname.startsWith(child.path + '/'));
         if (hasActiveChild && !isGroupOpen(item.name)) {
           setOpenGroups(prev => [...prev, item.name]);
         }

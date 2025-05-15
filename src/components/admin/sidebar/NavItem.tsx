@@ -1,6 +1,6 @@
 
 import React, { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
 export type NavItemType = {
@@ -20,16 +20,21 @@ type NavItemProps = {
 };
 
 const NavItem = ({ item, isGroupOpen, toggleGroup, location }: NavItemProps) => {
+  const isActive = (path: string) => {
+    if (path === '#') return false;
+    return location.pathname === path || location.pathname.startsWith(path + '/');
+  };
+
   if (item.hasDropdown && item.children) {
+    // Check if any child is active
+    const hasActiveChild = item.children.some(child => isActive(child.path));
+
     return (
       <div className="mb-1">
         <button 
           onClick={() => toggleGroup(item.name)}
           className={`flex items-center justify-between w-full px-3 py-2 text-sm rounded-md ${
-            location.pathname.startsWith(item.path !== '#' ? item.path : '/not-matching') || 
-            (item.children && item.children.some(child => location.pathname.includes(child.path)))
-              ? 'bg-gray-700 text-white'
-              : 'text-gray-300 hover:bg-gray-700 hover:text-white'
+            hasActiveChild ? 'bg-gray-700 text-white' : 'text-gray-300 hover:bg-gray-700 hover:text-white'
           }`}
         >
           <div className="flex items-center">
@@ -50,7 +55,7 @@ const NavItem = ({ item, isGroupOpen, toggleGroup, location }: NavItemProps) => 
                 key={child.name}
                 to={child.path}
                 className={`flex items-center pl-3 pr-2 py-2 text-sm rounded-md ${
-                  location.pathname.includes(child.path)
+                  isActive(child.path)
                     ? 'bg-gray-700 text-white'
                     : 'text-gray-300 hover:bg-gray-600 hover:text-white'
                 }`}
@@ -73,7 +78,7 @@ const NavItem = ({ item, isGroupOpen, toggleGroup, location }: NavItemProps) => 
       key={item.name}
       to={item.path}
       className={`flex items-center justify-between px-3 py-2 text-sm rounded-md ${
-        location.pathname === item.path
+        isActive(item.path)
           ? 'bg-gray-700 text-white'
           : 'text-gray-300 hover:bg-gray-700 hover:text-white'
       }`}

@@ -69,6 +69,7 @@ import PromoCodes from '@/pages/admin/sales/PromoCodes';
 
 import RouteGuard from '@/components/admin/RouteGuard';
 import StudentLayout from '@/components/student/StudentLayout';
+import AdminLayout from '@/components/admin/AdminLayout';
 
 function App() {
   return (
@@ -101,52 +102,52 @@ function App() {
 
         {/* Admin Routes */}
         <Route path="/admin" element={<RouteGuard roles={['admin']} />}>
-          <Route index element={<AdminDashboard />} />
-          <Route path="dashboard" element={<AdminDashboard />} />
-          <Route path="courses" element={<AdminCourses />} />
-          <Route path="courses/:id" element={<AdminCourseDetail />} />
-          <Route path="curriculum/:id" element={<CurriculumDetail />} />
+          <Route index element={<AdminLayout><AdminDashboard /></AdminLayout>} />
+          <Route path="dashboard" element={<AdminLayout><AdminDashboard /></AdminLayout>} />
+          <Route path="courses" element={<AdminLayout><AdminCourses /></AdminLayout>} />
+          <Route path="courses/:id" element={<AdminLayout><AdminCourseDetail /></AdminLayout>} />
+          <Route path="curriculum/:id" element={<AdminLayout><CurriculumDetail /></AdminLayout>} />
           {/* Add the course-detail route that redirects to the main courses/:id route */}
-          <Route path="course-detail/:id" element={<AdminCourseDetail />} />
-          <Route path="batches" element={<Batches />} />
-          <Route path="sessions" element={<Sessions />} />
-          <Route path="curriculum" element={<Curriculum />} />
-          <Route path="submissions" element={<Submissions />} />
-          <Route path="recordings" element={<Recordings />} />
-          <Route path="integrations" element={<Integrations />} />
-          <Route path="learners" element={<Learners />} />
-          <Route path="new-enrollment" element={<NewEnrollment />} />
-          <Route path="admins-instructors" element={<AdminsInstructors />} />
-          <Route path="categories" element={<Categories />} />
-          <Route path="categories-page" element={<CategoriesPage />} />
-          <Route path="payments" element={<Payments />} />
-          <Route path="users" element={<Users />} />
-          <Route path="settings" element={<AdminSettings />} />
+          <Route path="course-detail/:id" element={<AdminLayout><AdminCourseDetail /></AdminLayout>} />
+          <Route path="batches" element={<AdminLayout><Batches /></AdminLayout>} />
+          <Route path="sessions" element={<AdminLayout><Sessions /></AdminLayout>} />
+          <Route path="curriculum" element={<AdminLayout><Curriculum /></AdminLayout>} />
+          <Route path="submissions" element={<AdminLayout><Submissions /></AdminLayout>} />
+          <Route path="recordings" element={<AdminLayout><Recordings /></AdminLayout>} />
+          <Route path="integrations" element={<AdminLayout><Integrations /></AdminLayout>} />
+          <Route path="learners" element={<AdminLayout><Learners /></AdminLayout>} />
+          <Route path="new-enrollment" element={<AdminLayout><NewEnrollment /></AdminLayout>} />
+          <Route path="admins-instructors" element={<AdminLayout><AdminsInstructors /></AdminLayout>} />
+          <Route path="categories" element={<AdminLayout><Categories /></AdminLayout>} />
+          <Route path="categories-page" element={<AdminLayout><CategoriesPage /></AdminLayout>} />
+          <Route path="payments" element={<AdminLayout><Payments /></AdminLayout>} />
+          <Route path="users" element={<AdminLayout><Users /></AdminLayout>} />
+          <Route path="settings" element={<Navigate to="/admin/settings/your-profile" replace />} />
 
           {/* Admin Reports */}
-          <Route path="reports/enrollments" element={<EnrollmentsReport />} />
-          <Route path="reports/course-wise-enrollments" element={<CourseWiseEnrollmentsReport />} />
-          <Route path="reports/sales" element={<SalesReport />} />
-          <Route path="reports/promo-code-statistics" element={<PromoCodeStatisticsReport />} />
-          <Route path="reports/payments" element={<PaymentsReport />} />
-          <Route path="reports/attendance" element={<AttendanceReport />} />
+          <Route path="reports/enrollments" element={<AdminLayout><EnrollmentsReport /></AdminLayout>} />
+          <Route path="reports/course-wise-enrollments" element={<AdminLayout><CourseWiseEnrollmentsReport /></AdminLayout>} />
+          <Route path="reports/sales" element={<AdminLayout><SalesReport /></AdminLayout>} />
+          <Route path="reports/promo-code-statistics" element={<AdminLayout><PromoCodeStatisticsReport /></AdminLayout>} />
+          <Route path="reports/payments" element={<AdminLayout><PaymentsReport /></AdminLayout>} />
+          <Route path="reports/attendance" element={<AdminLayout><AttendanceReport /></AdminLayout>} />
 
           {/* Admin Settings */}
-          <Route path="settings/branches" element={<Branches />} />
-          <Route path="settings/change-password" element={<ChangePassword />} />
-          <Route path="settings/email-notification" element={<EmailNotification />} />
-          <Route path="settings/field-customisation" element={<FieldCustomisation />} />
-          <Route path="settings/general-preferences" element={<GeneralPreferences />} />
-          <Route path="settings/roles-permissions" element={<RolesPermissions />} />
-          <Route path="settings/sms-notification" element={<SmsNotification />} />
-          <Route path="settings/website-app-setup" element={<WebsiteAppSetup />} />
-          <Route path="settings/your-profile" element={<YourProfile />} />
+          <Route path="settings/branches" element={<AdminLayout><Branches /></AdminLayout>} />
+          <Route path="settings/change-password" element={<AdminLayout><ChangePassword /></AdminLayout>} />
+          <Route path="settings/email-notification" element={<AdminLayout><EmailNotification /></AdminLayout>} />
+          <Route path="settings/field-customisation" element={<AdminLayout><FieldCustomisation /></AdminLayout>} />
+          <Route path="settings/general-preferences" element={<AdminLayout><GeneralPreferences /></AdminLayout>} />
+          <Route path="settings/roles-permissions" element={<AdminLayout><RolesPermissions /></AdminLayout>} />
+          <Route path="settings/sms-notification" element={<AdminLayout><SmsNotification /></AdminLayout>} />
+          <Route path="settings/website-app-setup" element={<AdminLayout><WebsiteAppSetup /></AdminLayout>} />
+          <Route path="settings/your-profile" element={<AdminLayout><YourProfile /></AdminLayout>} />
 
           {/* Admin Sales */}
-          <Route path="sales/payment-transactions" element={<PaymentTransactions />} />
-          <Route path="sales/payment-settlements" element={<PaymentSettlements />} />
-          <Route path="sales/fee-details" element={<FeeDetails />} />
-          <Route path="sales/promo-codes" element={<PromoCodes />} />
+          <Route path="sales/transactions" element={<AdminLayout><PaymentTransactions /></AdminLayout>} />
+          <Route path="sales/settlements" element={<AdminLayout><PaymentSettlements /></AdminLayout>} />
+          <Route path="sales/fee-details" element={<AdminLayout><FeeDetails /></AdminLayout>} />
+          <Route path="sales/promo-codes" element={<AdminLayout><PromoCodes /></AdminLayout>} />
         </Route>
 
         {/* Not Found Page */}
