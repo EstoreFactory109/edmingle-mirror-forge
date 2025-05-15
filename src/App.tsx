@@ -107,7 +107,6 @@ function App() {
           <Route path="courses" element={<AdminLayout><AdminCourses /></AdminLayout>} />
           <Route path="courses/:id" element={<AdminLayout><AdminCourseDetail /></AdminLayout>} />
           <Route path="curriculum/:id" element={<AdminLayout><CurriculumDetail /></AdminLayout>} />
-          {/* Add the course-detail route that redirects to the main courses/:id route */}
           <Route path="course-detail/:id" element={<AdminLayout><AdminCourseDetail /></AdminLayout>} />
           <Route path="batches" element={<AdminLayout><Batches /></AdminLayout>} />
           <Route path="sessions" element={<AdminLayout><Sessions /></AdminLayout>} />
@@ -115,13 +114,16 @@ function App() {
           <Route path="submissions" element={<AdminLayout><Submissions /></AdminLayout>} />
           <Route path="recordings" element={<AdminLayout><Recordings /></AdminLayout>} />
           <Route path="integrations" element={<AdminLayout><Integrations /></AdminLayout>} />
+          
+          {/* Users section routes - Fixed to match sidebar paths */}
+          <Route path="users" element={<AdminLayout><Users /></AdminLayout>} />
           <Route path="learners" element={<AdminLayout><Learners /></AdminLayout>} />
-          <Route path="new-enrollment" element={<AdminLayout><NewEnrollment /></AdminLayout>} />
           <Route path="admins-instructors" element={<AdminLayout><AdminsInstructors /></AdminLayout>} />
+          <Route path="new-enrollment" element={<AdminLayout><NewEnrollment /></AdminLayout>} />
+          
           <Route path="categories" element={<AdminLayout><Categories /></AdminLayout>} />
           <Route path="categories-page" element={<AdminLayout><CategoriesPage /></AdminLayout>} />
           <Route path="payments" element={<AdminLayout><Payments /></AdminLayout>} />
-          <Route path="users" element={<AdminLayout><Users /></AdminLayout>} />
           <Route path="settings" element={<Navigate to="/admin/settings/your-profile" replace />} />
 
           {/* Admin Reports */}

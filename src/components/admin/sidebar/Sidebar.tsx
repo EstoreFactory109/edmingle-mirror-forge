@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { 
@@ -81,9 +80,9 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
       hasDropdown: true,
       children: [
         { name: 'All Users', path: '/admin/users', icon: <Users className="h-4 w-4" /> },
-        { name: 'Learners', path: '/admin/users/learner', icon: <Users className="h-4 w-4" /> },
-        { name: 'Admins & Instructors', path: '/admin/users/admins-instructors', icon: <Users className="h-4 w-4" /> },
-        { name: 'New Enrollment', path: '/admin/users/new-enrollment', icon: <Users className="h-4 w-4" /> },
+        { name: 'Learners', path: '/admin/learners', icon: <Users className="h-4 w-4" /> },
+        { name: 'Admins & Instructors', path: '/admin/admins-instructors', icon: <Users className="h-4 w-4" /> },
+        { name: 'New Enrollment', path: '/admin/new-enrollment', icon: <Users className="h-4 w-4" /> },
       ]
     },
     { 
