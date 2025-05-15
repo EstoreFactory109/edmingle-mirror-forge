@@ -2,10 +2,14 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { CurriculumSection } from "@/types/curriculum";
+import { CurriculumSection, Material } from "@/types/curriculum";
+
+export interface SectionWithMaterials extends CurriculumSection {
+  materials: Material[];
+}
 
 export const useCurriculumSections = (curriculumId: string | undefined) => {
-  const [sections, setSections] = useState<CurriculumSection[]>([]);
+  const [sections, setSections] = useState<SectionWithMaterials[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
@@ -22,19 +26,46 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
     
     try {
       console.log("Fetching sections for curriculum ID:", curriculumId);
-      const { data, error } = await supabase
+      const { data: sectionsData, error: sectionsError } = await supabase
         .from('curriculum_sections')
         .select('*')
         .eq('curriculum_id', curriculumId)
         .order('section_order', { ascending: true });
         
-      if (error) {
-        console.error("Error fetching sections:", error);
-        throw error;
+      if (sectionsError) {
+        console.error("Error fetching sections:", sectionsError);
+        throw sectionsError;
       }
       
-      console.log("Sections fetched:", data);
-      setSections(data || []);
+      console.log("Sections fetched:", sectionsData);
+      
+      // Fetch materials for each section
+      const sectionsWithMaterials = await Promise.all(
+        sectionsData.map(async (section) => {
+          const { data: materialsData, error: materialsError } = await supabase
+            .from('curriculum_materials')
+            .select('*')
+            .eq('section_id', section.id)
+            .order('material_order', { ascending: true });
+            
+          if (materialsError) {
+            console.error(`Error fetching materials for section ${section.id}:`, materialsError);
+            return {
+              ...section,
+              materials: []
+            };
+          }
+          
+          console.log(`Materials for section ${section.id}:`, materialsData);
+          
+          return {
+            ...section,
+            materials: materialsData || []
+          };
+        })
+      );
+      
+      setSections(sectionsWithMaterials);
       setError(null);
     } catch (error) {
       console.error("Error fetching sections:", error);
@@ -51,7 +82,22 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
   }, [curriculumId]);
 
   const updateSections = (newSection: CurriculumSection) => {
-    setSections([...sections, newSection]);
+    setSections(prevSections => {
+      // Check if the section already exists
+      const existingIndex = prevSections.findIndex(s => s.id === newSection.id);
+      if (existingIndex >= 0) {
+        // Update existing section
+        const updatedSections = [...prevSections];
+        updatedSections[existingIndex] = {
+          ...updatedSections[existingIndex],
+          ...newSection,
+        };
+        return updatedSections;
+      } else {
+        // Add new section
+        return [...prevSections, { ...newSection, materials: [] }];
+      }
+    });
   };
 
   return { sections, isLoading, error, fetchSections, updateSections };

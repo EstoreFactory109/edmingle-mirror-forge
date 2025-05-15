@@ -11,48 +11,24 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { ChevronDown, BookOpen } from 'lucide-react';
-
-interface CourseMaterial {
-  id: string;
-  title: string;
-  description: string | null;
-  type: string;
-  url: string | null;
-  content: string | null;
-  is_required: boolean;
-  material_order: number;
-}
-
-interface Section {
-  id: string;
-  name: string;
-  description: string | null;
-  section_order: number;
-  is_expanded: boolean;
-  materials: CourseMaterial[];
-}
-
-interface CourseData {
-  id: string;
-  title: string;
-  description: string;
-  imageUrl: string | null;
-  progress: number;
-  instructor: string;
-  sections: Section[];
-}
+import { useCurriculumSections } from '@/hooks/useCurriculumSections';
+import { Material } from '@/types/curriculum';
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [course, setCourse] = useState<CourseData | null>(null);
+  const [course, setCourse] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [activeTab, setActiveTab] = useState('curriculum');
   const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null);
-  const [activeMaterial, setActiveMaterial] = useState<CourseMaterial | null>(null);
+  const [activeMaterial, setActiveMaterial] = useState<Material | null>(null);
   const [enrollmentVerified, setEnrollmentVerified] = useState(false);
+  const [curriculumId, setCurriculumId] = useState<string | null>(null);
+  
+  // Use the improved curriculum sections hook
+  const { sections, isLoading: sectionsLoading } = useCurriculumSections(curriculumId || undefined);
 
   useEffect(() => {
     if (id && user) {
@@ -128,82 +104,19 @@ const CourseContent = () => {
       }
       
       console.log('Curriculum data:', curriculumData);
-      
-      // Fetch curriculum sections
-      const { data: sectionsData, error: sectionsError } = await supabase
-        .from('curriculum_sections')
-        .select('id, name, description, section_order, is_prerequisite')
-        .eq('curriculum_id', curriculumData.id)
-        .order('section_order', { ascending: true });
-      
-      if (sectionsError || !sectionsData) {
-        console.error('Error fetching sections:', sectionsError);
-        toast.error('Failed to load course sections');
-        setLoading(false);
-        return;
-      }
-      
-      console.log('Sections data:', sectionsData);
-      
-      // Create expanded sections state
-      const initialExpandedState: Record<string, boolean> = {};
-      sectionsData.forEach((section) => {
-        initialExpandedState[section.id] = false;
-      });
-      setExpandedSections(initialExpandedState);
-      
-      // Fetch materials for each section
-      const sectionsWithMaterials = await Promise.all(
-        sectionsData.map(async (section) => {
-          const { data: materialsData, error: materialsError } = await supabase
-            .from('curriculum_materials')
-            .select('id, title, description, type, url, content, is_required, material_order')
-            .eq('section_id', section.id)
-            .order('material_order', { ascending: true });
-            
-          if (materialsError || !materialsData) {
-            console.error(`Error fetching materials for section ${section.id}:`, materialsError);
-            return {
-              ...section,
-              is_expanded: false,
-              materials: []
-            };
-          }
-          
-          console.log(`Materials for section ${section.id}:`, materialsData);
-          
-          return {
-            ...section,
-            is_expanded: false,
-            materials: materialsData || []
-          };
-        })
-      );
+      setCurriculumId(curriculumData.id);
       
       // Format the course data
-      const formattedCourse: CourseData = {
+      const formattedCourse = {
         id: courseData.id,
         title: courseData.title,
         description: courseData.description,
         imageUrl: courseData.image_url,
         progress: 0, // Will implement progress tracking later
-        instructor: "Course Instructor",
-        sections: sectionsWithMaterials
+        instructor: "Course Instructor"
       };
       
       setCourse(formattedCourse);
-      
-      // Set the first material as active if available
-      if (sectionsWithMaterials.length > 0 && sectionsWithMaterials[0].materials.length > 0) {
-        const firstMaterial = sectionsWithMaterials[0].materials[0];
-        setActiveMaterialId(firstMaterial.id);
-        setActiveMaterial(firstMaterial);
-        // Expand the first section
-        setExpandedSections({
-          ...initialExpandedState,
-          [sectionsWithMaterials[0].id]: true
-        });
-      }
       
     } catch (error) {
       console.error('Error:', error);
@@ -213,6 +126,26 @@ const CourseContent = () => {
     }
   };
 
+  useEffect(() => {
+    // Set the first material as active if available when sections load
+    if (sections.length > 0) {
+      // Initialize expanded sections state
+      const initialExpandedState: Record<string, boolean> = {};
+      sections.forEach((section) => {
+        initialExpandedState[section.id] = false;
+      });
+      
+      // Expand the first section if it has materials
+      if (sections[0].materials && sections[0].materials.length > 0) {
+        initialExpandedState[sections[0].id] = true;
+        setActiveMaterialId(sections[0].materials[0].id);
+        setActiveMaterial(sections[0].materials[0]);
+      }
+      
+      setExpandedSections(initialExpandedState);
+    }
+  }, [sections]);
+
   const handleSectionToggle = (sectionId: string) => {
     setExpandedSections({
       ...expandedSections,
@@ -220,7 +153,7 @@ const CourseContent = () => {
     });
   };
 
-  const handleMaterialSelect = (material: CourseMaterial) => {
+  const handleMaterialSelect = (material: Material) => {
     setActiveMaterialId(material.id);
     setActiveMaterial(material);
   };
@@ -299,7 +232,7 @@ const CourseContent = () => {
     }
   };
 
-  if (loading) {
+  if (loading || sectionsLoading) {
     return (
       <div className="container max-w-7xl p-6">
         <div className="flex flex-col space-y-4">
@@ -411,9 +344,9 @@ const CourseContent = () => {
             <div className="p-4 border-b">
               <h3 className="font-bold">Course Content</h3>
               <div className="flex justify-between text-sm mt-1">
-                <span>{course.sections.length} sections</span>
+                <span>{sections.length} sections</span>
                 <span>
-                  {course.sections.reduce((acc, section) => acc + section.materials.length, 0)} lessons
+                  {sections.reduce((acc, section) => acc + section.materials.length, 0)} lessons
                 </span>
               </div>
             </div>
@@ -426,7 +359,7 @@ const CourseContent = () => {
             </div>
 
             <div className="divide-y">
-              {course.sections.map((section) => (
+              {sections.map((section) => (
                 <Collapsible 
                   key={section.id} 
                   open={expandedSections[section.id]} 
