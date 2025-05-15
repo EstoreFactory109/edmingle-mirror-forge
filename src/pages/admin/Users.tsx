@@ -1,7 +1,5 @@
-
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import AdminLayout from '@/components/admin/AdminLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
@@ -106,174 +104,170 @@ const Users = () => {
 
   if (userRole !== 'admin') {
     return (
-      <AdminLayout>
-        <div className="flex items-center justify-center h-full">
-          <h1 className="text-2xl font-bold text-red-500">
-            You don't have permission to access this page
-          </h1>
-        </div>
-      </AdminLayout>
+      <div className="flex items-center justify-center h-full">
+        <h1 className="text-2xl font-bold text-red-500">
+          You don't have permission to access this page
+        </h1>
+      </div>
     );
   }
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold">User Management</h1>
-          <Button onClick={() => setIsAddingUser(!isAddingUser)}>
-            {isAddingUser ? 'Cancel' : 'Add User'}
-          </Button>
-        </div>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">User Management</h1>
+        <Button onClick={() => setIsAddingUser(!isAddingUser)}>
+          {isAddingUser ? 'Cancel' : 'Add User'}
+        </Button>
+      </div>
 
-        {isAddingUser && (
-          <Card className="p-4">
-            <h2 className="text-lg font-semibold mb-4">Add New User</h2>
-            <form onSubmit={handleAddUser} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <label htmlFor="firstName" className="text-sm font-medium">First Name</label>
-                  <Input
-                    id="firstName"
-                    value={newUser.first_name}
-                    onChange={e => setNewUser({ ...newUser, first_name: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label htmlFor="lastName" className="text-sm font-medium">Last Name</label>
-                  <Input
-                    id="lastName"
-                    value={newUser.last_name}
-                    onChange={e => setNewUser({ ...newUser, last_name: e.target.value })}
-                    required
-                  />
-                </div>
-              </div>
+      {isAddingUser && (
+        <Card className="p-4">
+          <h2 className="text-lg font-semibold mb-4">Add New User</h2>
+          <form onSubmit={handleAddUser} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <label htmlFor="email" className="text-sm font-medium">Email</label>
+                <label htmlFor="firstName" className="text-sm font-medium">First Name</label>
                 <Input
-                  id="email"
-                  type="email"
-                  value={newUser.email}
-                  onChange={e => setNewUser({ ...newUser, email: e.target.value })}
+                  id="firstName"
+                  value={newUser.first_name}
+                  onChange={e => setNewUser({ ...newUser, first_name: e.target.value })}
                   required
                 />
               </div>
               <div className="space-y-2">
-                <label htmlFor="password" className="text-sm font-medium">Password</label>
+                <label htmlFor="lastName" className="text-sm font-medium">Last Name</label>
                 <Input
-                  id="password"
-                  type="password"
-                  value={newUser.password}
-                  onChange={e => setNewUser({ ...newUser, password: e.target.value })}
+                  id="lastName"
+                  value={newUser.last_name}
+                  onChange={e => setNewUser({ ...newUser, last_name: e.target.value })}
                   required
-                  minLength={6}
                 />
               </div>
-              <div className="space-y-2">
-                <label htmlFor="role" className="text-sm font-medium">Role</label>
-                <select
-                  id="role"
-                  value={newUser.role}
-                  onChange={e => setNewUser({ ...newUser, role: e.target.value as 'student' | 'trainer' | 'admin' })}
-                  className="w-full p-2 border border-gray-300 rounded"
-                  required
-                >
-                  <option value="student">Student</option>
-                  <option value="trainer">Trainer</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </div>
-              <Button type="submit" className="bg-pregnancy101-primary">
-                Create User
-              </Button>
-            </form>
-          </Card>
-        )}
-
-        <div className="space-y-4">
-          <Input
-            placeholder="Search users..."
-            value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-            className="max-w-md"
-          />
-
-          <div className="bg-white rounded-lg shadow overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Name
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Email
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Role
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Created At
-                    </th>
-                    <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {loading ? (
-                    <tr>
-                      <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
-                        Loading...
-                      </td>
-                    </tr>
-                  ) : filteredUsers.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
-                        No users found
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredUsers.map(user => (
-                      <tr key={user.id}>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="flex items-center">
-                            <div className="text-sm font-medium text-gray-900">
-                              {user.first_name} {user.last_name}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          {user.email}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium capitalize
-                            ${user.role === 'admin' ? 'bg-purple-100 text-purple-800' : 
-                              user.role === 'trainer' ? 'bg-blue-100 text-blue-800' : 
-                              'bg-green-100 text-green-800'}`}>
-                            {user.role}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          {new Date(user.created_at).toLocaleDateString()}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                          <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-900">
-                            Edit
-                          </Button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
             </div>
+            <div className="space-y-2">
+              <label htmlFor="email" className="text-sm font-medium">Email</label>
+              <Input
+                id="email"
+                type="email"
+                value={newUser.email}
+                onChange={e => setNewUser({ ...newUser, email: e.target.value })}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="password" className="text-sm font-medium">Password</label>
+              <Input
+                id="password"
+                type="password"
+                value={newUser.password}
+                onChange={e => setNewUser({ ...newUser, password: e.target.value })}
+                required
+                minLength={6}
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="role" className="text-sm font-medium">Role</label>
+              <select
+                id="role"
+                value={newUser.role}
+                onChange={e => setNewUser({ ...newUser, role: e.target.value as 'student' | 'trainer' | 'admin' })}
+                className="w-full p-2 border border-gray-300 rounded"
+                required
+              >
+                <option value="student">Student</option>
+                <option value="trainer">Trainer</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <Button type="submit" className="bg-pregnancy101-primary">
+              Create User
+            </Button>
+          </form>
+        </Card>
+      )}
+
+      <div className="space-y-4">
+        <Input
+          placeholder="Search users..."
+          value={searchTerm}
+          onChange={e => setSearchTerm(e.target.value)}
+          className="max-w-md"
+        />
+
+        <div className="bg-white rounded-lg shadow overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Name
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Email
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Role
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Created At
+                  </th>
+                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {loading ? (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
+                      Loading...
+                    </td>
+                  </tr>
+                ) : filteredUsers.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
+                      No users found
+                    </td>
+                  </tr>
+                ) : (
+                  filteredUsers.map(user => (
+                    <tr key={user.id}>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="flex items-center">
+                          <div className="text-sm font-medium text-gray-900">
+                            {user.first_name} {user.last_name}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {user.email}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium capitalize
+                          ${user.role === 'admin' ? 'bg-purple-100 text-purple-800' : 
+                            user.role === 'trainer' ? 'bg-blue-100 text-blue-800' : 
+                            'bg-green-100 text-green-800'}`}>
+                          {user.role}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {new Date(user.created_at).toLocaleDateString()}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                        <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-900">
+                          Edit
+                        </Button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
-    </AdminLayout>
+    </div>
   );
 };
 
