@@ -1,8 +1,6 @@
-
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import AdminLayout from "@/components/admin/AdminLayout";
 import { CategoryForm, CategoryFormValues } from "@/components/admin/categories/CategoryForm";
 import { CategoriesTable, Category } from "@/components/admin/categories/CategoriesTable";
 import { Plus } from "lucide-react";
@@ -232,7 +230,7 @@ const Categories = () => {
   };
 
   return (
-    <AdminLayout>
+    <div>
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Categories</h1>
@@ -302,7 +300,7 @@ const Categories = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </AdminLayout>
+    </div>
   );
 };
 
