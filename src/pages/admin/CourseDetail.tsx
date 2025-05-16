@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,7 +9,7 @@ import { toast } from "sonner";
 import { CourseDetailHeader } from "@/components/admin/courses/CourseDetailHeader";
 import { DetailsTab } from "@/components/admin/courses/tabs/DetailsTab";
 import { CurriculumTab } from "@/components/admin/courses/tabs/CurriculumTab";
-import { BatchesTab } from "@/components/admin/courses/tabs/BatchesTab";
+import { BatchesTab, Batch } from "@/components/admin/courses/tabs/BatchesTab";
 import { PricingTab } from "@/components/admin/courses/tabs/PricingTab";
 import { LearnersTab } from "@/components/admin/courses/tabs/LearnersTab";
 import { DripTab } from "@/components/admin/courses/tabs/DripTab";
@@ -24,15 +23,6 @@ interface Course {
   duration_hours: number | null;
   created_at: string;
   updated_at: string;
-}
-
-interface Batch {
-  id: string;
-  name: string;
-  manager: string | null;
-  status: string;
-  start_date: string | null;
-  enrollments: number;
 }
 
 interface Curriculum {
@@ -91,7 +81,7 @@ const CourseDetail = () => {
       // Fetch batches
       const { data: batchesData, error: batchesError } = await supabase
         .from('batches')
-        .select('id, title, start_date')
+        .select('id, title, start_date, end_date, max_students, zoom_meeting_id, zoom_meeting_password, zoom_join_url, zoom_start_url, zoom_recurring_meeting_id, schedule, courses(id, title)')
         .eq('course_id', id);
         
       if (!batchesError && batchesData) {
@@ -105,11 +95,19 @@ const CourseDetail = () => {
           // Create a properly structured batch object
           return {
             id: batch.id,
-            name: batch.title || "Unnamed Batch", // Map title to name to match the interface
-            manager: "Admin", // Default value
-            status: "Active", // Set a default status
-            start_date: batch.start_date,
-            enrollments: count || 0
+            title: batch.title || "Unnamed Batch",
+            courseName: batch.courses?.title || "Unknown Course",
+            courseId: batch.courses?.id || "",
+            startDate: batch.start_date,
+            endDate: batch.end_date,
+            schedule: batch.schedule || "No schedule defined",
+            enrolledStudents: count || 0,
+            maxStudents: batch.max_students,
+            hasZoom: Boolean(batch.zoom_recurring_meeting_id || batch.zoom_meeting_id),
+            zoomId: batch.zoom_meeting_id,
+            zoomPassword: batch.zoom_meeting_password,
+            zoomJoinUrl: batch.zoom_join_url,
+            zoomStartUrl: batch.zoom_start_url
           };
         }));
         

@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-interface Batch {
+export interface Batch {
   id: string;
   title: string;
   courseName: string;
@@ -58,7 +58,6 @@ const batchFormSchema = z.object({
 type BatchFormValues = z.infer<typeof batchFormSchema>;
 
 export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) => {
-  // ... keep existing code (state, constants, etc.)
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
