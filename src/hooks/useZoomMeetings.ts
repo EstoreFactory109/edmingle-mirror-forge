@@ -12,16 +12,19 @@ export interface ZoomMeeting {
   batch_id?: string;
   batch_title?: string;
   course_title?: string;
+  status?: string;
 }
 
 export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
   const [meetings, setMeetings] = useState<ZoomMeeting[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchMeetings = async () => {
       try {
         setLoading(true);
+        setError(null);
         console.log("Fetching meetings for batch:", batchId);
         
         let query = supabase
@@ -35,6 +38,7 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
             password,
             meeting_id,
             batch_id,
+            status,
             batches:batch_id (
               id,
               title,
@@ -64,6 +68,7 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
         
         if (error) {
           console.error("Error fetching zoom meetings:", error);
+          setError(`Error fetching meetings: ${error.message}`);
           setMeetings([]);
         } else if (data) {
           console.log("Zoom meetings data:", data);
@@ -78,13 +83,15 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
             password: item.password,
             batch_id: item.batch_id,
             batch_title: item.batches?.title,
-            course_title: item.batches?.courses?.title
+            course_title: item.batches?.courses?.title,
+            status: item.status
           }));
           
           setMeetings(formattedMeetings);
         }
       } catch (error) {
         console.error("Error in useZoomMeetings hook:", error);
+        setError(`Unexpected error: ${error instanceof Error ? error.message : 'Unknown error'}`);
         setMeetings([]);
       } finally {
         setLoading(false);
@@ -94,5 +101,5 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
     fetchMeetings();
   }, [batchId, includePast]);
 
-  return { meetings, loading };
+  return { meetings, loading, error };
 };

@@ -97,6 +97,7 @@ const batchFormSchema = z.object({
   schedule: z.string().min(1, "Schedule is required"),
   zoomId: z.string().optional(),
   zoomPassword: z.string().optional(),
+  setupZoom: z.boolean().default(false), // Add setupZoom field
 });
 
 type BatchFormValues = z.infer<typeof batchFormSchema>;
@@ -121,6 +122,7 @@ const Batches = () => {
       schedule: "",
       zoomId: "",
       zoomPassword: "",
+      setupZoom: false, // Initialize setupZoom as false by default
     },
   });
 
@@ -283,7 +285,8 @@ const Batches = () => {
       endDate: new Date(batch.endDate),
       schedule: batch.schedule,
       zoomId: batch.zoomId || "",
-      zoomPassword: batch.zoomPassword || ""
+      zoomPassword: batch.zoomPassword || "",
+      setupZoom: batch.hasZoom
     });
     setOpenModal("edit");
   };
@@ -354,28 +357,82 @@ const Batches = () => {
         start_date: values.startDate.toISOString().split('T')[0],
         end_date: values.endDate.toISOString().split('T')[0],
         zoom_meeting_id: values.zoomId || null,
-        zoom_meeting_password: values.zoomPassword || null
+        zoom_meeting_password: values.zoomPassword || null,
+        schedule: values.schedule
       };
+
+      console.log("Creating batch with data:", batchData);
+      console.log("Setup Zoom meetings:", values.setupZoom);
 
       // Determine if creating or updating
       let result;
+      let newBatchId = null;
+      
       if (openModal === "create") {
         result = await supabase
           .from('batches')
           .insert([batchData])
           .select();
+          
+        if (result?.data && result.data.length > 0) {
+          newBatchId = result.data[0].id;
+        }
       } else if (openModal === "edit" && selectedBatch) {
         result = await supabase
           .from('batches')
           .update(batchData)
           .eq('id', selectedBatch.id)
           .select();
+          
+        if (result?.data && result.data.length > 0) {
+          newBatchId = selectedBatch.id;
+        }
       }
 
       if (result?.error) {
         toast.error(openModal === "create" ? "Error creating batch" : "Error updating batch");
         console.error(result.error);
         return;
+      }
+
+      // If setup Zoom is requested and we're creating a new batch or editing
+      if (values.setupZoom && newBatchId && values.schedule) {
+        try {
+          console.log("Setting up Zoom meetings for batch:", newBatchId);
+          
+          // Parse schedule to get days
+          const { days } = ZoomMeetingService.parseScheduleString(values.schedule);
+          
+          if (days.length === 0) {
+            console.error("Could not parse days from schedule string:", values.schedule);
+            toast.error("Could not create Zoom meetings: Invalid schedule format");
+          } else {
+            // Create recurring Zoom meeting
+            const zoomResult = await ZoomMeetingService.createRecurringMeeting({
+              batchId: newBatchId,
+              title: values.title,
+              startDate: values.startDate.toISOString(),
+              schedule: {
+                days: days,
+                endDate: values.endDate.toISOString()
+              },
+              duration: 60, // Default to 1 hour
+              setupZoom: true // Explicitly set setupZoom to true
+            });
+            
+            console.log("Zoom meeting creation result:", zoomResult);
+            
+            if (zoomResult?.success) {
+              toast.success("Zoom meetings created successfully");
+            } else {
+              toast.error("There was an issue creating Zoom meetings");
+              console.error("Zoom meeting creation failed:", zoomResult);
+            }
+          }
+        } catch (zoomError) {
+          console.error("Error creating Zoom meetings:", zoomError);
+          toast.error("Error creating Zoom meetings: " + (zoomError instanceof Error ? zoomError.message : "Unknown error"));
+        }
       }
 
       // Success
@@ -746,6 +803,28 @@ const Batches = () => {
                     )}
                   />
                 </div>
+
+                {/* After the Zoom fields, add a Setup Zoom checkbox */}
+                <FormField
+                  control={form.control}
+                  name="setupZoom"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
+                      <div className="space-y-0.5">
+                        <FormLabel>Setup Zoom Meetings</FormLabel>
+                        <FormDescription>
+                          Automatically create Zoom meetings for this batch
+                        </FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
               </div>
 
               <DialogFooter>

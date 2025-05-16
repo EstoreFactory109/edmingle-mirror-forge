@@ -25,11 +25,37 @@ interface CreateRecurringMeetingParams {
     endDate: string;
   };
   duration?: number;
+  setupZoom?: boolean; // Add explicit flag for Zoom setup
 }
 
 export const ZoomMeetingService = {
   async createRecurringMeeting(params: CreateRecurringMeetingParams): Promise<any> {
     try {
+      // Check if setupZoom is explicitly set to true, otherwise skip Zoom meeting creation
+      if (params.setupZoom !== true) {
+        console.log('Zoom setup not requested, skipping Zoom meeting creation');
+        return { success: false, message: "Zoom setup not requested" };
+      }
+
+      console.log('Creating recurring Zoom meeting with params:', JSON.stringify(params));
+      
+      // First check if Zoom integration is active
+      const { data: zoomConfig, error: configError } = await supabase
+        .from('zoom_integration')
+        .select('*')
+        .eq('active', true)
+        .maybeSingle();
+        
+      if (configError) {
+        console.error('Error checking Zoom integration:', configError);
+        throw new Error('Error checking Zoom integration settings');
+      }
+      
+      if (!zoomConfig) {
+        console.error('Zoom integration is not active or not configured');
+        throw new Error('Zoom integration is not active or not configured');
+      }
+      
       const response = await supabase.functions.invoke('zoom-api', {
         body: {
           action: 'create_recurring_meeting',
@@ -37,8 +63,11 @@ export const ZoomMeetingService = {
         }
       });
       
+      console.log('Zoom API response:', response);
+      
       if (response.error) {
-        throw new Error(response.error.message);
+        console.error('Error from Zoom API:', response.error);
+        throw new Error(response.error.message || 'Unknown error from Zoom API');
       }
       
       return response.data;
@@ -50,6 +79,8 @@ export const ZoomMeetingService = {
   
   async getBatchMeetings(batchId: string): Promise<ZoomMeeting[]> {
     try {
+      console.log('Getting meetings for batch:', batchId);
+      
       const response = await supabase.functions.invoke('zoom-api', {
         body: {
           action: 'get_meetings',
@@ -58,6 +89,7 @@ export const ZoomMeetingService = {
       });
       
       if (response.error) {
+        console.error('Error getting batch meetings:', response.error);
         throw new Error(response.error.message);
       }
       
