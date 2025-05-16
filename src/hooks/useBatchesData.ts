@@ -6,18 +6,19 @@ import { toast } from "sonner";
 export interface Batch {
   id: string;
   title: string;
+  name?: string; // Adding the name property to fix type compatibility
   courseName: string;
   courseId: string;
   startDate: string;
   endDate: string;
-  schedule: string;
+  schedule: string | null;
   enrolledStudents: number;
   maxStudents: number;
   hasZoom: boolean;
-  zoomId: string;
-  zoomPassword: string;
-  zoomJoinUrl: string;
-  zoomStartUrl: string;
+  zoomId: string | null;
+  zoomPassword: string | null;
+  zoomJoinUrl: string | null;
+  zoomStartUrl: string | null;
 }
 
 export const useBatchesData = (courseId: string | undefined) => {
@@ -56,6 +57,7 @@ export const useBatchesData = (courseId: string | undefined) => {
         return {
           id: batch.id,
           title: batch.title || "Unnamed Batch",
+          name: batch.title || "Unnamed Batch", // Adding name property that maps to title
           courseName: batch.courses?.title || "Unknown Course",
           courseId: batch.courses?.id || "",
           startDate: batch.start_date,
