@@ -105,7 +105,7 @@ const Integrations = () => {
             client_id: data.client_id || "",
             client_secret: data.client_secret || "",
             account_id: data.account_id || "",
-            active: data.active || true,
+            active: data.active !== undefined ? data.active : true,
           });
         }
       } catch (error) {
