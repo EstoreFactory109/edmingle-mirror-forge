@@ -6,7 +6,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
 // Import custom hooks
 import { useCourseDetails } from "@/hooks/useCourseDetails";
-import { useBatchesData } from "@/hooks/useBatchesData";
+import { useBatchesData, Batch } from "@/hooks/useBatchesData";
 import { useCurriculumData } from "@/hooks/useCurriculumData";
 import { usePricingPlans } from "@/hooks/usePricingPlans";
 import { useLearnersData } from "@/hooks/useLearnersData";

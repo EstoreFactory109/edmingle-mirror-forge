@@ -20,22 +20,8 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-export interface Batch {
-  id: string;
-  title: string;
-  courseName: string;
-  courseId: string;
-  startDate: string;
-  endDate: string;
-  schedule: string;
-  enrolledStudents: number;
-  maxStudents: number;
-  hasZoom: boolean;
-  zoomId?: string | null;
-  zoomPassword?: string | null;
-  zoomJoinUrl?: string | null;
-  zoomStartUrl?: string | null;
-}
+// Import the type from our hook
+import { Batch } from "@/hooks/useBatchesData";
 
 interface BatchesTabProps {
   batches: Batch[];
@@ -366,6 +352,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
           zoom_join_url,
           zoom_start_url,
           zoom_recurring_meeting_id,
+          schedule,
           courses (
             id,
             title
