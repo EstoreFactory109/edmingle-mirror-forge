@@ -51,6 +51,7 @@ export type Database = {
           end_date: string
           id: string
           max_students: number
+          schedule: string | null
           start_date: string
           title: string
           updated_at: string
@@ -67,6 +68,7 @@ export type Database = {
           end_date: string
           id?: string
           max_students: number
+          schedule?: string | null
           start_date: string
           title: string
           updated_at?: string
@@ -83,6 +85,7 @@ export type Database = {
           end_date?: string
           id?: string
           max_students?: number
+          schedule?: string | null
           start_date?: string
           title?: string
           updated_at?: string

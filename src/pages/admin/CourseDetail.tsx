@@ -85,7 +85,10 @@ const CourseDetail = () => {
         .select('id, title, start_date, end_date, max_students, zoom_meeting_id, zoom_meeting_password, zoom_join_url, zoom_start_url, zoom_recurring_meeting_id, schedule, courses(id, title)')
         .eq('course_id', id);
         
-      if (!batchesError && batchesData) {
+      if (batchesError) {
+        console.error("Error fetching batches:", batchesError);
+        toast.error("Error loading batch data");
+      } else if (batchesData) {
         // Get enrollment counts for each batch
         const batchesWithEnrollments = await Promise.all(batchesData.map(async (batch) => {
           const { count } = await supabase
