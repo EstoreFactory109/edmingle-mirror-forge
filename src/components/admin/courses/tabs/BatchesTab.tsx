@@ -388,7 +388,8 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
           
           return {
             id: batch.id,
-            title: batch.title,
+            title: batch.title || "Unnamed Batch",
+            name: batch.title || "Unnamed Batch", // Adding the required name property
             courseName: batch.courses?.title || "Unknown Course",
             courseId: batch.courses?.id || "",
             startDate: batch.start_date,
