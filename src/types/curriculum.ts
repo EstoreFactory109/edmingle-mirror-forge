@@ -35,11 +35,11 @@ export interface Section {
   order: number;
   isPrerequisite: boolean;
   materials: Material[];
-  // Add properties that were missing from the error message
-  section_order?: number;
-  curriculum_id?: string;
-  created_at?: string;
-  is_prerequisite?: boolean | null;
+  // Add properties to maintain compatibility with CurriculumSection
+  section_order: number;
+  curriculum_id: string;
+  created_at: string;
+  is_prerequisite: boolean | null;
 }
 
 export interface Curriculum {

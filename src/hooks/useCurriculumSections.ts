@@ -83,7 +83,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
           order: section.section_order,
           isPrerequisite: section.is_prerequisite || false,
           materials: sectionMaterials,
-          // Add the missing properties to match the Section and CurriculumSection compatibility
+          // Add the required properties to match the Section type
           section_order: section.section_order,
           is_prerequisite: section.is_prerequisite,
           curriculum_id: section.curriculum_id,
@@ -119,7 +119,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
       order: newSection.section_order,
       isPrerequisite: newSection.is_prerequisite || false,
       materials: [],
-      // Add missing properties for compatibility
+      // Add required properties for compatibility
       section_order: newSection.section_order,
       is_prerequisite: newSection.is_prerequisite,
       curriculum_id: newSection.curriculum_id,
