@@ -1,48 +1,45 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/contexts/AuthContext";
-import { toast } from "sonner";
-import { addDays, isBefore } from "date-fns";
 
-interface ZoomMeeting {
+export interface ZoomMeeting {
   id: string;
   topic: string;
   start_time: string;
+  duration: number;
   join_url: string;
   password: string;
-  batch_title?: string;
   batch_id?: string;
+  batch_title?: string;
   course_title?: string;
 }
 
-export const useZoomMeetings = (batchId?: string, showPastMeetings: boolean = false) => {
+export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
   const [meetings, setMeetings] = useState<ZoomMeeting[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const { user } = useAuth();
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchMeetings = async () => {
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-
       try {
         setLoading(true);
+        console.log("Fetching meetings for batch:", batchId);
         
         let query = supabase
           .from('zoom_meetings')
           .select(`
-            id, 
-            topic, 
-            start_time, 
-            join_url, 
+            id,
+            topic,
+            start_time,
+            duration,
+            join_url,
             password,
-            batches(
+            meeting_id,
+            batch_id,
+            batches:batch_id (
               id,
               title,
-              courses(
+              course_id,
+              courses:course_id (
                 id,
                 title
               )
@@ -55,73 +52,47 @@ export const useZoomMeetings = (batchId?: string, showPastMeetings: boolean = fa
           query = query.eq('batch_id', batchId);
         }
         
-        // Filter by student enrollments if not batch specific
-        if (!batchId) {
-          // Get all batches the student is enrolled in
-          const { data: enrollments, error: enrollmentError } = await supabase
-            .from('enrollments')
-            .select('batch_id')
-            .eq('student_id', user.id)
-            .eq('status', 'active');
+        // Filter out past meetings unless includePast is true
+        if (!includePast) {
+          // Get meetings that start within the last 24 hours or in the future
+          const yesterday = new Date();
+          yesterday.setDate(yesterday.getDate() - 1);
+          query = query.gte('start_time', yesterday.toISOString());
+        }
+        
+        const { data, error } = await query;
+        
+        if (error) {
+          console.error("Error fetching zoom meetings:", error);
+          setMeetings([]);
+        } else if (data) {
+          console.log("Zoom meetings data:", data);
           
-          if (enrollmentError) {
-            console.error("Error fetching enrollments:", enrollmentError);
-            toast.error("Failed to fetch your enrolled batches");
-            setLoading(false);
-            return;
-          }
-          
-          if (enrollments && enrollments.length > 0) {
-            const batchIds = enrollments.map(e => e.batch_id);
-            query = query.in('batch_id', batchIds);
-          } else {
-            // No enrollments found
-            setMeetings([]);
-            setLoading(false);
-            return;
-          }
-        }
-
-        // Skip past meetings if showPastMeetings is false
-        if (!showPastMeetings) {
-          // Show meetings from the last day to handle timezone differences
-          const oneDayAgo = addDays(new Date(), -1).toISOString();
-          query = query.gte('start_time', oneDayAgo);
-        }
-        
-        const { data: meetingsData, error: meetingsError } = await query;
-        
-        if (meetingsError) {
-          console.error("Error fetching Zoom meetings:", meetingsError);
-          toast.error("Failed to load meeting details");
-          setLoading(false);
-          return;
-        }
-        
-        if (meetingsData) {
-          const formattedMeetings = meetingsData.map(meeting => ({
-            id: meeting.id,
-            topic: meeting.topic,
-            start_time: meeting.start_time,
-            join_url: meeting.join_url || "",
-            password: meeting.password || "",
-            batch_id: meeting.batches?.id,
-            batch_title: meeting.batches?.title,
-            course_title: meeting.batches?.courses?.title
+          // Format the meetings data
+          const formattedMeetings = data.map(item => ({
+            id: item.id,
+            topic: item.topic,
+            start_time: item.start_time,
+            duration: item.duration,
+            join_url: item.join_url,
+            password: item.password,
+            batch_id: item.batch_id,
+            batch_title: item.batches?.title,
+            course_title: item.batches?.courses?.title
           }));
           
           setMeetings(formattedMeetings);
         }
       } catch (error) {
-        console.error("Error:", error);
-        toast.error("An error occurred while loading meeting details");
+        console.error("Error in useZoomMeetings hook:", error);
+        setMeetings([]);
       } finally {
         setLoading(false);
       }
     };
 
     fetchMeetings();
-  }, [user, batchId, showPastMeetings]);
+  }, [batchId, includePast]);
 
   return { meetings, loading };
 };

@@ -16,6 +16,7 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true }: UpcomingMeetingsPro
   const { meetings, loading } = useZoomMeetings();
   const navigate = useNavigate();
   
+  console.log('UpcomingMeetings - meetings:', meetings);
   const upcomingMeetings = meetings.slice(0, limit);
 
   if (loading) {

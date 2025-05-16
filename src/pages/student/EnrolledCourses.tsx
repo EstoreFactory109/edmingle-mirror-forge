@@ -53,11 +53,11 @@ const EnrolledCourses = () => {
           batch_id,
           status,
           payment_status,
-          batches(
+          batches!inner(
             id,
             title,
             course_id,
-            courses(
+            courses!inner(
               id,
               title,
               description,

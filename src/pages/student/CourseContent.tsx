@@ -55,15 +55,16 @@ const CourseContent = () => {
       console.log('User ID:', user.id);
       
       // First, validate the course and ensure the user is enrolled
+      // Updated to use .maybeSingle() instead of .single() to handle multiple results
       const { data: enrollment, error: enrollmentError } = await supabase
         .from('enrollments')
         .select(`
           id,
           status,
-          batches(
+          batches!inner(
             id,
             title,
-            courses(
+            courses!inner(
               id,
               title,
               description,
@@ -96,21 +97,27 @@ const CourseContent = () => {
       setBatchId(enrollment.batches.id);
       
       // Fetch curriculum data for the course
+      // Updated to use .maybeSingle() instead of .single()
       const { data: curriculumData, error: curriculumError } = await supabase
         .from('curriculum')
         .select('id, name')
         .eq('course_id', id)
         .maybeSingle();
         
-      if (curriculumError || !curriculumData) {
+      if (curriculumError) {
         console.error('Error fetching curriculum:', curriculumError);
         toast.error('Failed to load course curriculum');
         setLoading(false);
         return;
       }
       
-      console.log('Curriculum data:', curriculumData);
-      setCurriculumId(curriculumData.id);
+      if (!curriculumData) {
+        console.error('No curriculum found for course:', id);
+        setCurriculumId(null);
+      } else {
+        console.log('Curriculum data:', curriculumData);
+        setCurriculumId(curriculumData.id);
+      }
       
       // Format the course data
       const formattedCourse = {
