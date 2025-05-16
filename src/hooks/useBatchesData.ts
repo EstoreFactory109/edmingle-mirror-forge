@@ -6,7 +6,7 @@ import { toast } from "sonner";
 export interface Batch {
   id: string;
   title: string;
-  name?: string; // Adding the name property to fix type compatibility
+  name: string; // Changed from optional to required
   courseName: string;
   courseId: string;
   startDate: string;
@@ -57,7 +57,7 @@ export const useBatchesData = (courseId: string | undefined) => {
         return {
           id: batch.id,
           title: batch.title || "Unnamed Batch",
-          name: batch.title || "Unnamed Batch", // Adding name property that maps to title
+          name: batch.title || "Unnamed Batch", // Now this is always set
           courseName: batch.courses?.title || "Unknown Course",
           courseId: batch.courses?.id || "",
           startDate: batch.start_date,
