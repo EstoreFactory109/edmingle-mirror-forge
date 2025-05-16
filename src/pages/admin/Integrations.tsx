@@ -1,5 +1,7 @@
-import { useState } from "react";
+
+import { useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
+import { supabase } from "@/integrations/supabase/client";
 import {
   Card,
   CardContent,
@@ -40,6 +42,7 @@ const razorpaySchema = z.object({
 const zoomSchema = z.object({
   client_id: z.string().min(1, { message: "Client ID is required" }),
   client_secret: z.string().min(1, { message: "Client Secret is required" }),
+  account_id: z.string().min(1, { message: "Account ID is required" }),
   active: z.boolean().default(true),
 });
 
@@ -51,6 +54,8 @@ const webhookSchema = z.object({
 
 const Integrations = () => {
   const [activeTab, setActiveTab] = useState("razorpay");
+  const [isLoading, setIsLoading] = useState(false);
+  const [zoomConfig, setZoomConfig] = useState(null);
 
   // Initialize the forms
   const razorpayForm = useForm<z.infer<typeof razorpaySchema>>({
@@ -67,6 +72,7 @@ const Integrations = () => {
     defaultValues: {
       client_id: "",
       client_secret: "",
+      account_id: "",
       active: true,
     },
   });
@@ -80,14 +86,87 @@ const Integrations = () => {
     },
   });
 
+  useEffect(() => {
+    const fetchZoomConfig = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("zoom_integration")
+          .select("*")
+          .maybeSingle();
+
+        if (error) {
+          console.error("Error fetching Zoom config:", error);
+          return;
+        }
+
+        if (data) {
+          setZoomConfig(data);
+          zoomForm.reset({
+            client_id: data.client_id || "",
+            client_secret: data.client_secret || "",
+            account_id: data.account_id || "",
+            active: data.active || true,
+          });
+        }
+      } catch (error) {
+        console.error("Error:", error);
+      }
+    };
+
+    fetchZoomConfig();
+  }, []);
+
   const handleRazorpaySubmit = (values: z.infer<typeof razorpaySchema>) => {
     console.log("Razorpay integration values:", values);
     toast.success("Razorpay integration settings saved!");
   };
 
-  const handleZoomSubmit = (values: z.infer<typeof zoomSchema>) => {
-    console.log("Zoom integration values:", values);
-    toast.success("Zoom integration settings saved!");
+  const handleZoomSubmit = async (values: z.infer<typeof zoomSchema>) => {
+    try {
+      setIsLoading(true);
+      const { client_id, client_secret, account_id, active } = values;
+
+      if (zoomConfig) {
+        // Update existing config
+        const { error } = await supabase
+          .from("zoom_integration")
+          .update({
+            client_id,
+            client_secret,
+            account_id,
+            active,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", zoomConfig.id);
+
+        if (error) throw error;
+      } else {
+        // Insert new config
+        const { error } = await supabase.from("zoom_integration").insert({
+          client_id,
+          client_secret,
+          account_id,
+          active,
+        });
+
+        if (error) throw error;
+      }
+
+      toast.success("Zoom integration settings saved!");
+      
+      // Refresh the data
+      const { data } = await supabase
+        .from("zoom_integration")
+        .select("*")
+        .maybeSingle();
+        
+      setZoomConfig(data);
+    } catch (error) {
+      console.error("Error saving Zoom config:", error);
+      toast.error("Failed to save Zoom integration settings");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleWebhookSubmit = (values: z.infer<typeof webhookSchema>) => {
@@ -249,6 +328,25 @@ const Integrations = () => {
                   />
                   <FormField
                     control={zoomForm.control}
+                    name="account_id"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Account ID</FormLabel>
+                        <FormControl>
+                          <Input 
+                            placeholder="Enter your Zoom Account ID" 
+                            {...field} 
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          Your Zoom Account ID from the Zoom Developer Portal
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={zoomForm.control}
                     name="active"
                     render={({ field }) => (
                       <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
@@ -268,7 +366,9 @@ const Integrations = () => {
                       </FormItem>
                     )}
                   />
-                  <Button type="submit">Save Zoom Settings</Button>
+                  <Button type="submit" disabled={isLoading}>
+                    {isLoading ? "Saving..." : "Save Zoom Settings"}
+                  </Button>
                 </form>
               </Form>
             </CardContent>
