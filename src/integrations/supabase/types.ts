@@ -54,8 +54,12 @@ export type Database = {
           start_date: string
           title: string
           updated_at: string
+          zoom_join_url: string | null
           zoom_meeting_id: string | null
           zoom_meeting_password: string | null
+          zoom_recurring_meeting_id: string | null
+          zoom_recurring_meeting_settings: Json | null
+          zoom_start_url: string | null
         }
         Insert: {
           course_id: string
@@ -66,8 +70,12 @@ export type Database = {
           start_date: string
           title: string
           updated_at?: string
+          zoom_join_url?: string | null
           zoom_meeting_id?: string | null
           zoom_meeting_password?: string | null
+          zoom_recurring_meeting_id?: string | null
+          zoom_recurring_meeting_settings?: Json | null
+          zoom_start_url?: string | null
         }
         Update: {
           course_id?: string
@@ -78,8 +86,12 @@ export type Database = {
           start_date?: string
           title?: string
           updated_at?: string
+          zoom_join_url?: string | null
           zoom_meeting_id?: string | null
           zoom_meeting_password?: string | null
+          zoom_recurring_meeting_id?: string | null
+          zoom_recurring_meeting_settings?: Json | null
+          zoom_start_url?: string | null
         }
         Relationships: [
           {
@@ -511,6 +523,98 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      zoom_integration: {
+        Row: {
+          access_token: string | null
+          account_id: string | null
+          client_id: string
+          client_secret: string
+          created_at: string
+          id: string
+          refresh_token: string | null
+          token_expires_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          access_token?: string | null
+          account_id?: string | null
+          client_id: string
+          client_secret: string
+          created_at?: string
+          id?: string
+          refresh_token?: string | null
+          token_expires_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string | null
+          account_id?: string | null
+          client_id?: string
+          client_secret?: string
+          created_at?: string
+          id?: string
+          refresh_token?: string | null
+          token_expires_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      zoom_meetings: {
+        Row: {
+          batch_id: string | null
+          created_at: string
+          duration: number
+          id: string
+          join_url: string | null
+          meeting_id: string
+          password: string | null
+          recurring_meeting_id: string | null
+          start_time: string
+          start_url: string | null
+          status: string | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          batch_id?: string | null
+          created_at?: string
+          duration: number
+          id?: string
+          join_url?: string | null
+          meeting_id: string
+          password?: string | null
+          recurring_meeting_id?: string | null
+          start_time: string
+          start_url?: string | null
+          status?: string | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          batch_id?: string | null
+          created_at?: string
+          duration?: number
+          id?: string
+          join_url?: string | null
+          meeting_id?: string
+          password?: string | null
+          recurring_meeting_id?: string | null
+          start_time?: string
+          start_url?: string | null
+          status?: string | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zoom_meetings_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "batches"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {

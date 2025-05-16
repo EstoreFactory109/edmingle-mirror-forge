@@ -16,7 +16,6 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
   const fetchSections = async () => {
     if (!curriculumId) {
       console.error("No curriculum ID provided");
-      toast.error("Invalid curriculum ID");
       setError("Missing curriculum ID");
       setIsLoading(false);
       return;
@@ -100,5 +99,61 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
     });
   };
 
-  return { sections, isLoading, error, fetchSections, updateSections };
+  const updateMaterial = (sectionId: string, material: Material) => {
+    setSections(prevSections => {
+      return prevSections.map(section => {
+        if (section.id !== sectionId) return section;
+        
+        const existingMaterialIndex = section.materials.findIndex(m => m.id === material.id);
+        
+        if (existingMaterialIndex >= 0) {
+          // Update existing material
+          const updatedMaterials = [...section.materials];
+          updatedMaterials[existingMaterialIndex] = {
+            ...updatedMaterials[existingMaterialIndex],
+            ...material
+          };
+          
+          return {
+            ...section,
+            materials: updatedMaterials
+          };
+        } else {
+          // Add new material
+          return {
+            ...section,
+            materials: [...section.materials, material]
+          };
+        }
+      });
+    });
+  };
+
+  const deleteMaterial = (sectionId: string, materialId: string) => {
+    setSections(prevSections => {
+      return prevSections.map(section => {
+        if (section.id !== sectionId) return section;
+        
+        return {
+          ...section,
+          materials: section.materials.filter(m => m.id !== materialId)
+        };
+      });
+    });
+  };
+
+  const deleteSection = (sectionId: string) => {
+    setSections(prevSections => prevSections.filter(s => s.id !== sectionId));
+  };
+
+  return { 
+    sections, 
+    isLoading, 
+    error, 
+    fetchSections, 
+    updateSections, 
+    updateMaterial, 
+    deleteMaterial,
+    deleteSection 
+  };
 };
