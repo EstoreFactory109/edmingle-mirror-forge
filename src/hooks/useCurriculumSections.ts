@@ -1,7 +1,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Section, Material } from "@/types/curriculum";
+import { Section, Material, CurriculumSection } from "@/types/curriculum";
 import { toast } from "sonner";
 
 export const useCurriculumSections = (curriculumId: string | undefined) => {
@@ -68,7 +68,12 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
                 content: material.content || '',
                 order: material.material_order,
                 isRequired: material.is_required || false,
-              }))
+                // Add the missing properties to match the Material type
+                is_required: material.is_required || false,
+                material_order: material.material_order,
+                created_at: material.created_at,
+                section_id: material.section_id
+              } as Material))
           : [];
 
         return {
@@ -78,6 +83,11 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
           order: section.section_order,
           isPrerequisite: section.is_prerequisite || false,
           materials: sectionMaterials,
+          // Add the missing properties to match the Section and CurriculumSection compatibility
+          section_order: section.section_order,
+          is_prerequisite: section.is_prerequisite,
+          curriculum_id: section.curriculum_id,
+          created_at: section.created_at
         };
       });
 
@@ -98,7 +108,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
   }, [curriculumId]);
 
   // Add a new section to the sections list
-  const updateSections = (newSection: any) => {
+  const updateSections = (newSection: CurriculumSection | any) => {
     if (!newSection) return;
     
     // Create a Section object from the new section data
@@ -108,7 +118,12 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
       description: newSection.description || '',
       order: newSection.section_order,
       isPrerequisite: newSection.is_prerequisite || false,
-      materials: []
+      materials: [],
+      // Add missing properties for compatibility
+      section_order: newSection.section_order,
+      is_prerequisite: newSection.is_prerequisite,
+      curriculum_id: newSection.curriculum_id,
+      created_at: newSection.created_at
     };
     
     setSections(prevSections => [...prevSections, formattedSection]);
