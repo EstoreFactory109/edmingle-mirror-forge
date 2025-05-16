@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -165,8 +166,7 @@ const CourseDetail = () => {
             student_id,
             created_at,
             profiles!inner(first_name, last_name, contact_number)
-          `)
-          .eq('batch_id', batchesData?.[0]?.id);
+          `);
           
         if (!enrollmentsError && enrollmentsData && enrollmentsData.length > 0) {
           const formattedLearners = enrollmentsData.map(enrollment => {
