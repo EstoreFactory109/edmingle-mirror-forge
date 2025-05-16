@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { 
   Calendar, 
   Search, 
@@ -66,6 +67,7 @@ import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
+import { ZoomMeetingService } from "@/services/ZoomMeetingService";
 
 interface Course {
   id: string;
