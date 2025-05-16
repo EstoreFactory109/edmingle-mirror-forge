@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -8,6 +7,7 @@ import { BookOpen, Award, Trophy } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import UpcomingMeetings from '@/components/student/UpcomingMeetings';
 
 const Dashboard = () => {
   const { user } = useAuth();
@@ -136,123 +136,134 @@ const Dashboard = () => {
         </CardContent>
       </Card>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-        <Card className="border-0 shadow-md">
-          <CardContent className="p-6 flex flex-col items-center">
-            <div className="w-16 h-16 bg-edmingle-light rounded-full flex items-center justify-center mb-4">
-              <BookOpen className="h-8 w-8 text-edmingle-primary" />
-            </div>
-            <h2 className="text-4xl font-bold text-edmingle-primary">{courseStats.enrolled}</h2>
-            <p className="text-center text-gray-500">Enrolled Courses</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-0 shadow-md">
-          <CardContent className="p-6 flex flex-col items-center">
-            <div className="w-16 h-16 bg-edmingle-light rounded-full flex items-center justify-center mb-4">
-              <Award className="h-8 w-8 text-edmingle-primary" />
-            </div>
-            <h2 className="text-4xl font-bold text-edmingle-primary">{courseStats.active}</h2>
-            <p className="text-center text-gray-500">Active Courses</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-0 shadow-md">
-          <CardContent className="p-6 flex flex-col items-center">
-            <div className="w-16 h-16 bg-edmingle-light rounded-full flex items-center justify-center mb-4">
-              <Trophy className="h-8 w-8 text-edmingle-primary" />
-            </div>
-            <h2 className="text-4xl font-bold text-edmingle-primary">{courseStats.completed}</h2>
-            <p className="text-center text-gray-500">Completed Courses</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* In Progress Courses */}
-      <h2 className="text-xl font-bold mb-4 text-gray-800">In Progress Courses</h2>
-
-      {loading ? (
-        <div className="flex justify-center p-8">
-          <p>Loading your courses...</p>
-        </div>
-      ) : inProgressCourses.length > 0 ? (
-        <div className="space-y-6">
-          {inProgressCourses.map((course, index) => (
-            <Card key={index} className="overflow-hidden border-0 shadow-md">
-              <div className="grid grid-cols-1 md:grid-cols-3">
-                <div className="bg-gray-100 h-44 md:h-full flex items-center justify-center">
-                  {course.imageUrl ? (
-                    <img 
-                      src={course.imageUrl} 
-                      alt={course.title} 
-                      className="object-cover h-full w-full"
-                    />
-                  ) : (
-                    <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" className="text-gray-300">
-                      <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-                      <polyline points="3.29 7 12 12 20.71 7"/>
-                      <line x1="12" x2="12" y1="22" y2="12"/>
-                    </svg>
-                  )}
+      {/* Dashboard Layout - Two Columns on larger screens */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2">
+          {/* Stats Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+            <Card className="border-0 shadow-md">
+              <CardContent className="p-6 flex flex-col items-center">
+                <div className="w-16 h-16 bg-edmingle-light rounded-full flex items-center justify-center mb-4">
+                  <BookOpen className="h-8 w-8 text-edmingle-primary" />
                 </div>
-                <div className="col-span-2 p-6">
-                  <div className="flex mb-2">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <svg 
-                        key={star}
-                        xmlns="http://www.w3.org/2000/svg" 
-                        width="20" height="20" 
-                        viewBox="0 0 24 24" 
-                        fill="none" 
-                        stroke="currentColor" 
-                        strokeWidth="2" 
-                        strokeLinecap="round" 
-                        strokeLinejoin="round" 
-                        className="text-gray-300"
-                      >
-                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-                      </svg>
-                    ))}
-                    <span className="ml-2 text-sm">0.00</span>
-                  </div>
-                  
-                  <h3 className="text-lg font-bold text-gray-800">{course.title}</h3>
-                  <p className="text-sm text-gray-500 mb-2">
-                    Completed Lessons: {course.completedLessons} of {course.totalLessons} lesson
-                  </p>
+                <h2 className="text-4xl font-bold text-edmingle-primary">{courseStats.enrolled}</h2>
+                <p className="text-center text-gray-500">Enrolled Courses</p>
+              </CardContent>
+            </Card>
 
-                  <Progress value={(course.completedLessons / course.totalLessons) * 100} className="h-2 bg-gray-100 mb-2" />
-                  <div className="flex justify-end mb-4">
-                    <span className="text-sm">{Math.round((course.completedLessons / course.totalLessons) * 100)}% Complete</span>
-                  </div>
-
-                  <div className="flex justify-end">
-                    <Button 
-                      className="bg-edmingle-primary hover:bg-edmingle-dark"
-                      onClick={() => handleContinueLearning(course.id)}
-                    >
-                      Continue Learning
-                    </Button>
-                  </div>
+            <Card className="border-0 shadow-md">
+              <CardContent className="p-6 flex flex-col items-center">
+                <div className="w-16 h-16 bg-edmingle-light rounded-full flex items-center justify-center mb-4">
+                  <Award className="h-8 w-8 text-edmingle-primary" />
                 </div>
+                <h2 className="text-4xl font-bold text-edmingle-primary">{courseStats.active}</h2>
+                <p className="text-center text-gray-500">Active Courses</p>
+              </CardContent>
+            </Card>
+
+            <Card className="border-0 shadow-md">
+              <CardContent className="p-6 flex flex-col items-center">
+                <div className="w-16 h-16 bg-edmingle-light rounded-full flex items-center justify-center mb-4">
+                  <Trophy className="h-8 w-8 text-edmingle-primary" />
+                </div>
+                <h2 className="text-4xl font-bold text-edmingle-primary">{courseStats.completed}</h2>
+                <p className="text-center text-gray-500">Completed Courses</p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* In Progress Courses */}
+          <h2 className="text-xl font-bold mb-4 text-gray-800">In Progress Courses</h2>
+
+          {loading ? (
+            <div className="flex justify-center p-8">
+              <p>Loading your courses...</p>
+            </div>
+          ) : inProgressCourses.length > 0 ? (
+            <div className="space-y-6">
+              {inProgressCourses.map((course, index) => (
+                <Card key={index} className="overflow-hidden border-0 shadow-md">
+                  <div className="grid grid-cols-1 md:grid-cols-3">
+                    <div className="bg-gray-100 h-44 md:h-full flex items-center justify-center">
+                      {course.imageUrl ? (
+                        <img 
+                          src={course.imageUrl} 
+                          alt={course.title} 
+                          className="object-cover h-full w-full"
+                        />
+                      ) : (
+                        <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" className="text-gray-300">
+                          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+                          <polyline points="3.29 7 12 12 20.71 7"/>
+                          <line x1="12" x2="12" y1="22" y2="12"/>
+                        </svg>
+                      )}
+                    </div>
+                    <div className="col-span-2 p-6">
+                      <div className="flex mb-2">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <svg 
+                            key={star}
+                            xmlns="http://www.w3.org/2000/svg" 
+                            width="20" height="20" 
+                            viewBox="0 0 24 24" 
+                            fill="none" 
+                            stroke="currentColor" 
+                            strokeWidth="2" 
+                            strokeLinecap="round" 
+                            strokeLinejoin="round" 
+                            className="text-gray-300"
+                          >
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                          </svg>
+                        ))}
+                        <span className="ml-2 text-sm">0.00</span>
+                      </div>
+                      
+                      <h3 className="text-lg font-bold text-gray-800">{course.title}</h3>
+                      <p className="text-sm text-gray-500 mb-2">
+                        Completed Lessons: {course.completedLessons} of {course.totalLessons} lesson
+                      </p>
+
+                      <Progress value={(course.completedLessons / course.totalLessons) * 100} className="h-2 bg-gray-100 mb-2" />
+                      <div className="flex justify-end mb-4">
+                        <span className="text-sm">{Math.round((course.completedLessons / course.totalLessons) * 100)}% Complete</span>
+                      </div>
+
+                      <div className="flex justify-end">
+                        <Button 
+                          className="bg-edmingle-primary hover:bg-edmingle-dark"
+                          onClick={() => handleContinueLearning(course.id)}
+                        >
+                          Continue Learning
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <Card className="border-0 shadow-md p-8">
+              <div className="text-center">
+                <p className="mb-4 text-gray-500">You haven't enrolled in any courses yet.</p>
+                <Button 
+                  className="bg-edmingle-primary hover:bg-edmingle-dark"
+                  onClick={() => navigate('/courses')}
+                >
+                  Browse Courses
+                </Button>
               </div>
             </Card>
-          ))}
+          )}
         </div>
-      ) : (
-        <Card className="border-0 shadow-md p-8">
-          <div className="text-center">
-            <p className="mb-4 text-gray-500">You haven't enrolled in any courses yet.</p>
-            <Button 
-              className="bg-edmingle-primary hover:bg-edmingle-dark"
-              onClick={() => navigate('/courses')}
-            >
-              Browse Courses
-            </Button>
-          </div>
-        </Card>
-      )}
+        
+        {/* Right Sidebar */}
+        <div className="lg:col-span-1">
+          {/* Upcoming Zoom Meetings */}
+          <UpcomingMeetings />
+        </div>
+      </div>
     </div>
   );
 };

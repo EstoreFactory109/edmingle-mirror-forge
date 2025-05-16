@@ -1,0 +1,86 @@
+
+import React from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useZoomMeetings } from '@/hooks/useZoomMeetings';
+import ZoomMeetingCard from './ZoomMeetingCard';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useNavigate } from 'react-router-dom';
+
+interface UpcomingMeetingsProps {
+  limit?: number;
+  showViewAll?: boolean;
+}
+
+const UpcomingMeetings = ({ limit = 3, showViewAll = true }: UpcomingMeetingsProps) => {
+  const { meetings, loading } = useZoomMeetings();
+  const navigate = useNavigate();
+  
+  const upcomingMeetings = meetings.slice(0, limit);
+
+  if (loading) {
+    return (
+      <Card className="border-0 shadow-md">
+        <CardHeader className="pb-2">
+          <CardTitle>Upcoming Live Classes</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="space-y-4">
+            {[...Array(2)].map((_, i) => (
+              <div key={i} className="flex flex-col space-y-2">
+                <Skeleton className="h-6 w-3/4" />
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-10 w-1/3 ml-auto" />
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (upcomingMeetings.length === 0) {
+    return (
+      <Card className="border-0 shadow-md">
+        <CardHeader className="pb-2">
+          <CardTitle>Upcoming Live Classes</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="text-center p-4">
+            <p className="text-gray-500">No upcoming classes scheduled.</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="border-0 shadow-md">
+      <CardHeader className="pb-2">
+        <CardTitle>Upcoming Live Classes</CardTitle>
+      </CardHeader>
+      <CardContent className="pt-0">
+        <div className="space-y-4">
+          {upcomingMeetings.map(meeting => (
+            <ZoomMeetingCard key={meeting.id} meeting={meeting} isCompact={true} />
+          ))}
+
+          {showViewAll && meetings.length > limit && (
+            <div className="text-center">
+              <Button 
+                variant="outline" 
+                onClick={() => navigate('/student/calendar')}
+                className="mt-2"
+              >
+                View All Classes
+              </Button>
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
+
+export default UpcomingMeetings;

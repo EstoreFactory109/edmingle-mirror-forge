@@ -1,68 +1,98 @@
 
-import { Button } from "@/components/ui/button";
-import React from 'react';
+import React, { useState } from 'react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useZoomMeetings } from '@/hooks/useZoomMeetings';
+import ZoomMeetingCard from '@/components/student/ZoomMeetingCard';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const Calendar = () => {
-  const currentMonth = "May";
-  const currentYear = 2025;
+  const [showPastMeetings, setShowPastMeetings] = useState(false);
+  const { meetings, loading } = useZoomMeetings(undefined, showPastMeetings);
+
+  const upcomingMeetings = meetings.filter(meeting => 
+    new Date(meeting.start_time) >= new Date(Date.now() - 24 * 60 * 60 * 1000)
+  );
   
-  // Generate dates for the month
-  const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  
-  // Mock calendar data - actual implementation would calculate real calendar dates
-  const weeks = [
-    [null, null, 1, 2, 3, 4, 5],
-    [6, 7, 8, 9, 10, 11, 12],
-    [13, 14, 15, 16, 17, 18, null],
-    [19, 20, 21, 22, 23, 24, 25],
-    [26, 27, 28, 29, 30, 31, null],
-  ];
-  
+  const pastMeetings = meetings.filter(meeting => 
+    new Date(meeting.start_time) < new Date(Date.now() - 24 * 60 * 60 * 1000)
+  );
+
   return (
     <div className="container p-6 max-w-6xl">
-      <h1 className="text-2xl font-bold mb-6">Calendar</h1>
-      
-      <div className="bg-white rounded-md shadow-sm border border-gray-100 mb-6">
-        <div className="p-4 flex items-center">
-          <div className="flex space-x-2">
-            <Button variant="ghost" className="text-lg font-medium">{currentMonth} <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="ml-1"><path d="m6 9 6 6 6-6"/></svg></Button>
-            <Button variant="ghost" className="text-lg font-medium">{currentYear} <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="ml-1"><path d="m6 9 6 6 6-6"/></svg></Button>
-          </div>
-        </div>
-
-        <div className="w-full overflow-x-auto">
-          <div className="grid grid-cols-7 min-w-[700px]">
-            {/* Days of week header */}
-            {daysOfWeek.map((day, i) => (
-              <div key={i} className="p-2 text-center text-sm font-medium">
-                {day}
-              </div>
-            ))}
-            
-            {/* Calendar days */}
-            {weeks.map((week, weekIndex) => (
-              React.Children.toArray(
-                week.map((day, dayIndex) => (
-                  <div className={`h-12 border-t p-1 ${day ? 'hover:bg-gray-50' : ''}`}>
-                    {day && (
-                      <span className="h-8 w-8 flex items-center justify-center text-sm rounded-full hover:bg-gray-100">
-                        {day}
-                      </span>
-                    )}
-                  </div>
-                ))
-              )
-            ))}
-          </div>
-        </div>
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-gray-800">Class Calendar</h1>
+        <p className="text-gray-600">View your upcoming and past live classes</p>
       </div>
 
-      <div className="bg-white rounded-md shadow-sm border border-gray-100 p-8 flex flex-col items-center justify-center">
-        <div className="w-64 h-64">
-          <img src="/lovable-uploads/53f8a9f6-9c22-4215-9f4d-ad6105a9e614.png" alt="Empty mailbox" className="w-full h-full object-contain" />
-        </div>
-        <p className="text-gray-500 mt-4">No data found in this section</p>
-      </div>
+      <Tabs defaultValue="upcoming" className="w-full" onValueChange={(value) => setShowPastMeetings(value === 'past')}>
+        <TabsList className="mb-6">
+          <TabsTrigger value="upcoming">Upcoming Classes</TabsTrigger>
+          <TabsTrigger value="past">Past Classes</TabsTrigger>
+        </TabsList>
+        
+        <TabsContent value="upcoming">
+          {loading ? (
+            <div className="space-y-6">
+              {[...Array(3)].map((_, i) => (
+                <Card key={i}>
+                  <CardContent className="p-6">
+                    <div className="flex flex-col space-y-3">
+                      <Skeleton className="h-8 w-3/4" />
+                      <Skeleton className="h-4 w-1/2" />
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="h-10 w-1/4 ml-auto" />
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : upcomingMeetings.length > 0 ? (
+            <div className="space-y-6">
+              {upcomingMeetings.map(meeting => (
+                <ZoomMeetingCard key={meeting.id} meeting={meeting} />
+              ))}
+            </div>
+          ) : (
+            <Card>
+              <CardContent className="p-6 text-center">
+                <p className="text-gray-500">No upcoming classes scheduled.</p>
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        <TabsContent value="past">
+          {loading ? (
+            <div className="space-y-6">
+              {[...Array(2)].map((_, i) => (
+                <Card key={i}>
+                  <CardContent className="p-6">
+                    <div className="flex flex-col space-y-3">
+                      <Skeleton className="h-8 w-3/4" />
+                      <Skeleton className="h-4 w-1/2" />
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="h-10 w-1/4 ml-auto" />
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : pastMeetings.length > 0 ? (
+            <div className="space-y-6">
+              {pastMeetings.map(meeting => (
+                <ZoomMeetingCard key={meeting.id} meeting={meeting} />
+              ))}
+            </div>
+          ) : (
+            <Card>
+              <CardContent className="p-6 text-center">
+                <p className="text-gray-500">No past class records found.</p>
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 };
