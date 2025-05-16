@@ -9,93 +9,110 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
-  useEffect(() => {
-    const fetchSections = async () => {
-      if (!curriculumId) {
+  const fetchSections = async () => {
+    if (!curriculumId) {
+      setSections([]);
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      console.log("Fetching curriculum sections for curriculum ID:", curriculumId);
+
+      // First get all sections
+      const { data: sectionsData, error: sectionsError } = await supabase
+        .from('curriculum_sections')
+        .select('*')
+        .eq('curriculum_id', curriculumId)
+        .order('section_order', { ascending: true });
+
+      if (sectionsError) {
+        throw new Error(`Error fetching curriculum sections: ${sectionsError.message}`);
+      }
+
+      console.log("Curriculum sections data:", sectionsData);
+
+      if (!sectionsData || sectionsData.length === 0) {
         setSections([]);
         setIsLoading(false);
         return;
       }
 
-      try {
-        setIsLoading(true);
-        console.log("Fetching curriculum sections for curriculum ID:", curriculumId);
+      // Then get all materials for these sections
+      const sectionIds = sectionsData.map(section => section.id);
+      
+      const { data: materialsData, error: materialsError } = await supabase
+        .from('curriculum_materials')
+        .select('*')
+        .in('section_id', sectionIds)
+        .order('material_order', { ascending: true });
 
-        // First get all sections
-        const { data: sectionsData, error: sectionsError } = await supabase
-          .from('curriculum_sections')
-          .select('*')
-          .eq('curriculum_id', curriculumId)
-          .order('section_order', { ascending: true });
-
-        if (sectionsError) {
-          throw new Error(`Error fetching curriculum sections: ${sectionsError.message}`);
-        }
-
-        console.log("Curriculum sections data:", sectionsData);
-
-        if (!sectionsData || sectionsData.length === 0) {
-          setSections([]);
-          setIsLoading(false);
-          return;
-        }
-
-        // Then get all materials for these sections
-        const sectionIds = sectionsData.map(section => section.id);
-        
-        const { data: materialsData, error: materialsError } = await supabase
-          .from('curriculum_materials')
-          .select('*')
-          .in('section_id', sectionIds)
-          .order('material_order', { ascending: true });
-
-        if (materialsError) {
-          throw new Error(`Error fetching curriculum materials: ${materialsError.message}`);
-        }
-
-        console.log("Curriculum materials data:", materialsData);
-
-        // Map materials to their sections
-        const formattedSections: Section[] = sectionsData.map(section => {
-          const sectionMaterials = materialsData
-            ? materialsData
-                .filter(material => material.section_id === section.id)
-                .map(material => ({
-                  id: material.id,
-                  title: material.title,
-                  description: material.description || '',
-                  type: material.type,
-                  url: material.url || '',
-                  content: material.content || '',
-                  order: material.material_order,
-                  isRequired: material.is_required || false,
-                }))
-            : [];
-
-          return {
-            id: section.id,
-            name: section.name,
-            description: section.description || '',
-            order: section.section_order,
-            isPrerequisite: section.is_prerequisite || false,
-            materials: sectionMaterials,
-          };
-        });
-
-        setSections(formattedSections);
-        setError(null);
-      } catch (err) {
-        console.error("Error in useCurriculumSections:", err);
-        setError(err instanceof Error ? err : new Error(String(err)));
-        setSections([]);
-        toast.error("Failed to load course content");
-      } finally {
-        setIsLoading(false);
+      if (materialsError) {
+        throw new Error(`Error fetching curriculum materials: ${materialsError.message}`);
       }
-    };
 
+      console.log("Curriculum materials data:", materialsData);
+
+      // Map materials to their sections
+      const formattedSections: Section[] = sectionsData.map(section => {
+        const sectionMaterials = materialsData
+          ? materialsData
+              .filter(material => material.section_id === section.id)
+              .map(material => ({
+                id: material.id,
+                title: material.title,
+                description: material.description || '',
+                type: material.type,
+                url: material.url || '',
+                content: material.content || '',
+                order: material.material_order,
+                isRequired: material.is_required || false,
+              }))
+          : [];
+
+        return {
+          id: section.id,
+          name: section.name,
+          description: section.description || '',
+          order: section.section_order,
+          isPrerequisite: section.is_prerequisite || false,
+          materials: sectionMaterials,
+        };
+      });
+
+      setSections(formattedSections);
+      setError(null);
+    } catch (err) {
+      console.error("Error in useCurriculumSections:", err);
+      setError(err instanceof Error ? err : new Error(String(err)));
+      setSections([]);
+      toast.error("Failed to load course content");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchSections();
   }, [curriculumId]);
 
-  return { sections, isLoading, error };
+  // Add a new section to the sections list
+  const updateSections = (newSection: any) => {
+    if (!newSection) return;
+    
+    // Create a Section object from the new section data
+    const formattedSection: Section = {
+      id: newSection.id,
+      name: newSection.name,
+      description: newSection.description || '',
+      order: newSection.section_order,
+      isPrerequisite: newSection.is_prerequisite || false,
+      materials: []
+    };
+    
+    setSections(prevSections => [...prevSections, formattedSection]);
+  };
+
+  return { sections, isLoading, error, fetchSections, updateSections };
 };

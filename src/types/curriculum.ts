@@ -11,6 +11,9 @@ export interface Material {
   created_at: string;
   updated_at?: string;
   section_id: string;
+  // Format for frontend usage
+  order?: number;
+  isRequired?: boolean;
 }
 
 export interface CurriculumSection {
@@ -22,6 +25,15 @@ export interface CurriculumSection {
   curriculum_id: string;
   created_at: string;
   updated_at?: string;
+}
+
+export interface Section {
+  id: string;
+  name: string;
+  description: string;
+  order: number;
+  isPrerequisite: boolean;
+  materials: Material[];
 }
 
 export interface Curriculum {

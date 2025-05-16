@@ -11,7 +11,7 @@ import { AddSectionForm } from "./AddSectionForm";
 import { CurriculumError } from "./CurriculumError";
 import { MaterialSelector } from "./MaterialSelector";
 import { MaterialForm } from "./MaterialForm";
-import { CurriculumSection } from "@/types/curriculum";
+import { Section, CurriculumSection } from "@/types/curriculum";
 
 export const CurriculumEditor = () => {
   const { id } = useParams<{ id: string }>();
@@ -63,7 +63,7 @@ export const CurriculumEditor = () => {
   };
 
   if (error) {
-    return <CurriculumError errorMessage={error} onNavigateBack={handleNavigateBack} />;
+    return <CurriculumError errorMessage={error.message} onNavigateBack={handleNavigateBack} />;
   }
   
   return (
