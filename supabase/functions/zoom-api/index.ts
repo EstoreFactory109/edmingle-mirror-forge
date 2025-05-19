@@ -143,9 +143,9 @@ serve(async (req) => {
               recurrence: {
                 type: 2, // Weekly
                 repeat_interval: 1, // Every week
-                weekly_days: schedule.days.join(','), // e.g., "1,3,5" for Mon,Wed,Fri
+                weekly_days: schedule.days.map(day => day === 7 ? 1 : day + 1).join(','), // Convert from Monday=1 to Sunday=1 format
                 end_date_time: schedule.endDate
-              },
+             },
               settings: {
                 host_video: true,
                 participant_video: true,
