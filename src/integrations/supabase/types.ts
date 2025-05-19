@@ -527,6 +527,33 @@ export type Database = {
         }
         Relationships: []
       }
+      razorpay_integration: {
+        Row: {
+          active: boolean | null
+          created_at: string
+          id: string
+          key_id: string
+          key_secret: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean | null
+          created_at?: string
+          id?: string
+          key_id: string
+          key_secret: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean | null
+          created_at?: string
+          id?: string
+          key_id?: string
+          key_secret?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       zoom_integration: {
         Row: {
           access_token: string | null

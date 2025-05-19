@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
@@ -33,6 +32,23 @@ import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 
+// Define schema for Razorpay integration settings
+interface RazorpaySettings {
+  id?: string;
+  key_id: string;
+  key_secret: string;
+  active: boolean;
+}
+
+// Define schema for Zoom integration settings
+interface ZoomSettings {
+  id?: string;
+  client_id: string;
+  client_secret: string;
+  account_id: string;
+  active: boolean;
+}
+
 const razorpaySchema = z.object({
   key_id: z.string().min(1, { message: "API Key ID is required" }),
   key_secret: z.string().min(1, { message: "API Key Secret is required" }),
@@ -55,8 +71,8 @@ const webhookSchema = z.object({
 const Integrations = () => {
   const [activeTab, setActiveTab] = useState("razorpay");
   const [isLoading, setIsLoading] = useState(false);
-  const [zoomConfig, setZoomConfig] = useState(null);
-  const [razorpayConfig, setRazorpayConfig] = useState(null);
+  const [zoomConfig, setZoomConfig] = useState<ZoomSettings | null>(null);
+  const [razorpayConfig, setRazorpayConfig] = useState<RazorpaySettings | null>(null);
 
   // Initialize the forms
   const razorpayForm = useForm<z.infer<typeof razorpaySchema>>({
@@ -101,7 +117,7 @@ const Integrations = () => {
         }
 
         if (data) {
-          setZoomConfig(data);
+          setZoomConfig(data as ZoomSettings);
           zoomForm.reset({
             client_id: data.client_id || "",
             client_secret: data.client_secret || "",
@@ -116,6 +132,7 @@ const Integrations = () => {
 
     const fetchRazorpayConfig = async () => {
       try {
+        // Try to fetch from our new razorpay_integration table
         const { data, error } = await supabase
           .from("razorpay_integration")
           .select("*")
@@ -127,7 +144,7 @@ const Integrations = () => {
         }
 
         if (data) {
-          setRazorpayConfig(data);
+          setRazorpayConfig(data as RazorpaySettings);
           razorpayForm.reset({
             key_id: data.key_id || "",
             key_secret: data.key_secret || "",
@@ -148,7 +165,7 @@ const Integrations = () => {
       setIsLoading(true);
       const { key_id, key_secret, active } = values;
 
-      if (razorpayConfig) {
+      if (razorpayConfig?.id) {
         // Update existing config
         const { error } = await supabase
           .from("razorpay_integration")
@@ -163,12 +180,14 @@ const Integrations = () => {
         if (error) throw error;
       } else {
         // Insert new config
-        const { error } = await supabase.from("razorpay_integration").insert({
-          key_id,
-          key_secret,
-          active,
-          updated_at: new Date().toISOString(),
-        });
+        const { error } = await supabase
+          .from("razorpay_integration")
+          .insert({
+            key_id,
+            key_secret,
+            active,
+            updated_at: new Date().toISOString(),
+          });
 
         if (error) throw error;
       }
@@ -181,7 +200,9 @@ const Integrations = () => {
         .select("*")
         .maybeSingle();
         
-      setRazorpayConfig(data);
+      if (data) {
+        setRazorpayConfig(data as RazorpaySettings);
+      }
     } catch (error) {
       console.error("Error saving Razorpay config:", error);
       toast.error("Failed to save Razorpay integration settings");
@@ -195,7 +216,7 @@ const Integrations = () => {
       setIsLoading(true);
       const { client_id, client_secret, account_id, active } = values;
 
-      if (zoomConfig) {
+      if (zoomConfig?.id) {
         // Update existing config
         const { error } = await supabase
           .from("zoom_integration")
@@ -229,7 +250,9 @@ const Integrations = () => {
         .select("*")
         .maybeSingle();
         
-      setZoomConfig(data);
+      if (data) {
+        setZoomConfig(data as ZoomSettings);
+      }
     } catch (error) {
       console.error("Error saving Zoom config:", error);
       toast.error("Failed to save Zoom integration settings");

@@ -5,8 +5,10 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { PaymentService, PaymentDetails } from '@/services/PaymentService';
+import { toast } from 'sonner';
 
-interface Enrollment {
+interface EnrollmentData {
   id: string;
   course: {
     title: string;
@@ -14,12 +16,13 @@ interface Enrollment {
   };
   batch: {
     title: string;
-    start_date: string;
-    end_date: string;
+    start_date: string | null;
+    end_date: string | null;
   };
   pricing_plan: {
     name: string;
     price: number;
+    currency?: string;
   };
   status: string;
   payment_status: string;
@@ -28,7 +31,7 @@ interface Enrollment {
 
 const Subscriptions = () => {
   const { user } = useAuth();
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [enrollments, setEnrollments] = useState<EnrollmentData[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -50,7 +53,7 @@ const Subscriptions = () => {
           created_at,
           courses:batches(title:courses(title), image_url:courses(image_url)),
           batch:batches(title, start_date, end_date),
-          pricing_plan:pricing_plans(name, price)
+          pricing_plan:pricing_plans(name, price, currency)
         `)
         .eq('student_id', user.id)
         .order('created_at', { ascending: false });
@@ -59,18 +62,23 @@ const Subscriptions = () => {
         console.error('Error fetching enrollments:', error);
       } else {
         // Format the data
-        const formattedEnrollments = data.map(item => ({
-          id: item.id,
-          course: {
-            title: item.courses?.title || 'Untitled Course',
-            image_url: item.courses?.image_url || '/placeholder.svg',
-          },
-          batch: item.batch || { title: 'No Batch', start_date: null, end_date: null },
-          pricing_plan: item.pricing_plan || { name: 'Standard Plan', price: 0 },
-          status: item.status,
-          payment_status: item.payment_status,
-          created_at: item.created_at,
-        }));
+        const formattedEnrollments = data.map(item => {
+          const courseTitle = item.courses?.title?.title || 'Untitled Course';
+          const courseImage = item.courses?.image_url?.image_url || '/placeholder.svg';
+
+          return {
+            id: item.id,
+            course: {
+              title: courseTitle,
+              image_url: courseImage,
+            },
+            batch: item.batch || { title: 'No Batch', start_date: null, end_date: null },
+            pricing_plan: item.pricing_plan || { name: 'Standard Plan', price: 0, currency: 'INR' },
+            status: item.status,
+            payment_status: item.payment_status,
+            created_at: item.created_at,
+          };
+        });
 
         setEnrollments(formattedEnrollments);
       }
@@ -78,6 +86,54 @@ const Subscriptions = () => {
       console.error('Error fetching enrollments:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCompletePayment = async (enrollment: EnrollmentData) => {
+    if (!user || !user.email) {
+      toast.error("User information not available");
+      return;
+    }
+
+    try {
+      // Get course information from the batch
+      const { data: batchData, error: batchError } = await supabase
+        .from('batches')
+        .select('courses(id, title)')
+        .eq('id', enrollment.batch.title)
+        .single();
+
+      if (batchError) {
+        console.error('Error fetching course details:', batchError);
+        toast.error("Could not fetch course details");
+        return;
+      }
+
+      const courseId = batchData?.courses?.id || '';
+      const courseName = batchData?.courses?.title || enrollment.course.title;
+
+      const paymentDetails: PaymentDetails = {
+        enrollmentId: enrollment.id,
+        amount: enrollment.pricing_plan.price,
+        currency: enrollment.pricing_plan.currency || 'INR',
+        courseName: courseName,
+        courseId: courseId,
+        name: user.user_metadata?.full_name || user.email,
+        email: user.email,
+        contactNumber: user.user_metadata?.phone || '',
+        pricingPlanId: enrollment.pricing_plan.name
+      };
+
+      const success = await PaymentService.processPayment(paymentDetails);
+      if (success) {
+        toast.success("Payment completed successfully!");
+        fetchEnrollments();
+      } else {
+        toast.error("Payment was not completed");
+      }
+    } catch (error) {
+      console.error('Error processing payment:', error);
+      toast.error("An error occurred while processing payment");
     }
   };
 
@@ -156,7 +212,10 @@ const Subscriptions = () => {
             </CardContent>
             <CardFooter className="pt-0">
               {enrollment.payment_status === 'pending' && (
-                <Button className="w-full bg-pregnancy101-primary hover:bg-pregnancy101-dark">
+                <Button 
+                  className="w-full bg-pregnancy101-primary hover:bg-pregnancy101-dark"
+                  onClick={() => handleCompletePayment(enrollment)}
+                >
                   Complete Payment
                 </Button>
               )}

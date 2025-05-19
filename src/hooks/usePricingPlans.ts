@@ -7,6 +7,7 @@ export interface PricingPlan {
   name: string;
   type: string;
   price: number;
+  currency: string;
   expiry: string | null;
   is_active: boolean;
   course_id: string;
@@ -35,7 +36,8 @@ export const usePricingPlans = (courseId: string | undefined) => {
           name: plan.name || "Standard Plan",
           type: plan.is_active ? "Active" : "Inactive",
           price: plan.price || 0,
-          expiry: null, // We don't have this field in the database, so default to null
+          currency: plan.currency || "INR",
+          expiry: plan.expiry_duration ? `${plan.expiry_duration} ${plan.expiry_unit}` : null,
           is_active: plan.is_active,
           course_id: plan.course_id
         }));

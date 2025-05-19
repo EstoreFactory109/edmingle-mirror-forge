@@ -41,6 +41,7 @@ export class PaymentService {
 
   static async getRazorpayConfig(): Promise<RazorpayConfig | null> {
     try {
+      // Using the correct table name that now exists in the database
       const { data, error } = await supabase
         .from("razorpay_integration")
         .select("key_id, active")
