@@ -142,7 +142,7 @@ const CourseWiseEnrollmentsReport = () => {
               onChange={handleCounsellorChange}
               disabled={isLoadingCounsellors}
             >
-              <option value="">Select Counsellor</option>
+              <option value="">All Counsellors</option>
               {renderCounsellorOptions()}
             </select>
           </div>
