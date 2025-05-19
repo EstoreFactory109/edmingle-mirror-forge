@@ -19,7 +19,7 @@ export const EditUserDialog = ({ user, isOpen, onClose, onUserUpdated }: EditUse
   const [editForm, setEditForm] = useState({
     first_name: user?.first_name || '',
     last_name: user?.last_name || '',
-    role: user?.role || ''
+    role: user?.role || 'student' as 'student' | 'trainer' | 'admin'
   });
 
   // Update form data when user prop changes
@@ -36,7 +36,16 @@ export const EditUserDialog = ({ user, isOpen, onClose, onUserUpdated }: EditUse
   // Handle edit form input changes
   const handleEditFormChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setEditForm(prev => ({ ...prev, [name]: value }));
+    
+    // For the role field, ensure it's one of the allowed values
+    if (name === 'role') {
+      setEditForm(prev => ({ 
+        ...prev, 
+        [name]: value as 'student' | 'trainer' | 'admin' 
+      }));
+    } else {
+      setEditForm(prev => ({ ...prev, [name]: value }));
+    }
   };
 
   // Save edited user
@@ -49,7 +58,7 @@ export const EditUserDialog = ({ user, isOpen, onClose, onUserUpdated }: EditUse
         .update({
           first_name: editForm.first_name,
           last_name: editForm.last_name,
-          role: editForm.role
+          role: editForm.role as 'student' | 'trainer' | 'admin'
         })
         .eq('id', user.id);
 
