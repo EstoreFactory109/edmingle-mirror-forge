@@ -1,4 +1,3 @@
-
 import { supabase } from "@/integrations/supabase/client";
 import { PricingPlan } from "@/hooks/usePricingPlans";
 
@@ -135,10 +134,10 @@ export class PaymentService {
               return;
             }
             
-            // Create payment transaction record
+            // Create payment transaction record - using the correct table name
             const { error: txnError } = await supabase
               .from("payment_transactions")
-              .insert({
+              .insert([{
                 user_id: details.email,
                 amount: details.amount,
                 currency: details.currency,
@@ -146,7 +145,7 @@ export class PaymentService {
                 payment_method: "razorpay",
                 transaction_id: response.razorpay_payment_id,
                 payment_date: new Date().toISOString()
-              });
+              }]);
               
             if (txnError) {
               console.error("Error creating payment transaction:", txnError);
