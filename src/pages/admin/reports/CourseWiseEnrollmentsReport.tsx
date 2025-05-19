@@ -82,7 +82,7 @@ const CourseWiseEnrollmentsReport = () => {
   const displayDateRange = formatDateRange(dateRange);
 
   // Helper function to render counsellor options safely
-  const renderCounsellorOptions = () => {
+  const renderCounsellorOptions = (): React.ReactNode => {
     if (isLoadingCounsellors) {
       return <option value="">Loading counselors...</option>;
     }

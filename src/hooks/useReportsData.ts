@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
@@ -486,6 +487,12 @@ export const useCourseWiseEnrollmentsData = (startDate: Date, endDate: Date, cou
   });
 };
 
+// Interface for counsellor data
+export interface Counsellor {
+  id: string;
+  name: string;
+}
+
 // Hook to fetch counsellors (admin/trainer users)
 export const useCounsellors = () => {
   return useQuery({
@@ -501,7 +508,7 @@ export const useCounsellors = () => {
         throw new Error('Failed to fetch counsellors');
       }
       
-      const counsellors = data.map(user => ({
+      const counsellors: Counsellor[] = data.map(user => ({
         id: user.id,
         name: `${user.first_name} ${user.last_name}`
       }));
