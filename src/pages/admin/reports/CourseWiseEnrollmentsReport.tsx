@@ -82,6 +82,23 @@ const CourseWiseEnrollmentsReport = () => {
   // Format date range for display
   const displayDateRange = formatDateRange(dateRange);
 
+  // Helper function to render counsellor options safely
+  const renderCounsellorOptions = () => {
+    if (isLoadingCounsellors) {
+      return <option value="">Loading counselors...</option>;
+    }
+    
+    if (!counsellors || !Array.isArray(counsellors) || counsellors.length === 0) {
+      return <option value="">No counselors available</option>;
+    }
+    
+    return counsellors.map((counsellor: Counsellor) => (
+      <option key={counsellor.id} value={counsellor.id}>
+        {counsellor.name}
+      </option>
+    ));
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -126,15 +143,7 @@ const CourseWiseEnrollmentsReport = () => {
               onChange={handleCounsellorChange}
               disabled={isLoadingCounsellors}
             >
-              {isLoadingCounsellors ? (
-                <option value="">Loading counselors...</option>
-              ) : (
-                counsellors && Array.isArray(counsellors) ? counsellors.map((counsellor: Counsellor) => (
-                  <option key={counsellor.id} value={counsellor.id}>{counsellor.name}</option>
-                )) : (
-                  <option value="">No counselors available</option>
-                )
-              )}
+              {renderCounsellorOptions()}
             </select>
           </div>
         </div>
