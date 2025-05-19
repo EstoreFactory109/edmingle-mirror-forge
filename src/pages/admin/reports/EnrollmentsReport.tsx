@@ -17,29 +17,85 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
+  Tooltip,
   ResponsiveContainer,
 } from "recharts";
+import { 
+  useEnrollmentsData, 
+  getDateRange, 
+  getNextDateRange, 
+  getPreviousDateRange, 
+  formatDateRange,
+  exportToCSV
+} from '@/hooks/useReportsData';
 
 const EnrollmentsReport = () => {
-  const [startDate] = useState(new Date());
-  const [endDate] = useState(new Date());
-  const [filter] = useState('Day');
+  const [viewMode, setViewMode] = useState<'Day' | 'Week' | 'Month' | 'Year'>('Day');
+  const [dateRange, setDateRange] = useState(() => getDateRange(viewMode, new Date()));
+  const [visibleColumns, setVisibleColumns] = useState({
+    date: true,
+    learnerName: true,
+    email: true,
+    mobile: true,
+    shipping: true,
+    courseName: true,
+    learnerType: true,
+    enrollmentMode: true
+  });
 
-  const formattedDateRange = `${format(startDate, 'dd/MM/yyyy')} - ${format(endDate, 'dd/MM/yyyy')}`;
-  
-  // Dummy data for the summary cards
-  const summaryData = {
+  // Fetch enrollments data using React Query
+  const { data: enrollmentsData, isLoading, error } = useEnrollmentsData(dateRange.startDate, dateRange.endDate);
+
+  // Handle date navigation
+  const handlePrevious = () => {
+    setDateRange(getPreviousDateRange(viewMode, dateRange));
+  };
+
+  const handleNext = () => {
+    setDateRange(getNextDateRange(viewMode, dateRange));
+  };
+
+  // Handle view mode change
+  const handleViewModeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const newViewMode = e.target.value as 'Day' | 'Week' | 'Month' | 'Year';
+    setViewMode(newViewMode);
+    setDateRange(getDateRange(newViewMode, new Date()));
+  };
+
+  // Handle column visibility toggle
+  const handleColumnsClick = () => {
+    // In a real implementation, this would show a dropdown/modal to toggle columns
+    console.log('Columns button clicked');
+  };
+
+  // Handle export click
+  const handleExportClick = () => {
+    if (enrollmentsData?.enrollments && enrollmentsData.enrollments.length > 0) {
+      const exportData = enrollmentsData.enrollments.map((enrollment, index) => ({
+        SrNo: index + 1,
+        Date: format(new Date(enrollment.created_at), 'dd/MM/yyyy'),
+        LearnerName: enrollment.learnerName || 'N/A',
+        Email: enrollment.email || 'N/A',
+        Mobile: enrollment.mobile || 'N/A',
+        CourseName: enrollment.courseName || 'N/A',
+        LearnerType: enrollment.learnerType || 'N/A',
+        EnrollmentMode: enrollment.enrollmentMode || 'N/A'
+      }));
+      exportToCSV(exportData, 'enrollments_report');
+    } else {
+      console.log('No data to export');
+    }
+  };
+
+  // Prepare data for the UI
+  const summaryData = enrollmentsData?.summary || {
     totalEnrollments: 0,
     learnersWithSingleEnrollment: 0,
-    learnersWithMultipleEnrollments: 0, 
-    averageEnrollmentsPerLearner: 0
+    learnersWithMultipleEnrollments: 0,
+    averageEnrollmentsPerLearner: '0'
   };
-  
-  // Dummy data for the chart
-  const chartData = Array.from({ length: 12 }, (_, i) => ({
-    date: `${i + 1}-05-2025`,
-    value: 0,
-  }));
+
+  const chartData = enrollmentsData?.chartData || [];
 
   return (
     <div className="space-y-6">
@@ -49,15 +105,21 @@ const EnrollmentsReport = () => {
           <input 
             type="date" 
             className="border rounded-md px-3 py-1 text-sm"
-            value={format(startDate, 'yyyy-MM-dd')}
-            readOnly
+            value={format(dateRange.startDate, 'yyyy-MM-dd')}
+            onChange={(e) => {
+              const newStartDate = new Date(e.target.value);
+              setDateRange({...dateRange, startDate: newStartDate});
+            }}
           />
           <span className="text-sm">to</span>
           <input 
             type="date"
             className="border rounded-md px-3 py-1 text-sm"
-            value={format(endDate, 'yyyy-MM-dd')}
-            readOnly
+            value={format(dateRange.endDate, 'yyyy-MM-dd')}
+            onChange={(e) => {
+              const newEndDate = new Date(e.target.value);
+              setDateRange({...dateRange, endDate: newEndDate});
+            }}
           />
         </div>
       </div>
@@ -99,19 +161,19 @@ const EnrollmentsReport = () => {
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm text-gray-600">Enrollments over time</h3>
           <div className="flex items-center space-x-2">
-            <Button variant="outline" size="sm" className="text-xs">
+            <Button variant="outline" size="sm" className="text-xs" onClick={handlePrevious}>
               <ChevronLeft className="h-3 w-3 mr-1" />
               Prev
             </Button>
-            <Button variant="outline" size="sm" className="text-xs">
+            <Button variant="outline" size="sm" className="text-xs" onClick={handleNext}>
               Next
               <ChevronRight className="h-3 w-3 ml-1" />
             </Button>
             <div className="relative">
               <select 
                 className="appearance-none bg-white border border-gray-300 rounded-md px-3 py-1 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                value={filter}
-                onChange={(e) => console.log(e.target.value)}
+                value={viewMode}
+                onChange={handleViewModeChange}
               >
                 <option value="Day">Day</option>
                 <option value="Week">Week</option>
@@ -131,8 +193,16 @@ const EnrollmentsReport = () => {
               margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
             >
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="date" tick={{ fontSize: 12 }} tickFormatter={(value) => format(new Date(value), 'dd-MM')} />
+              <XAxis 
+                dataKey="date" 
+                tick={{ fontSize: 12 }} 
+                tickFormatter={(value) => format(new Date(value), 'dd-MM')} 
+              />
               <YAxis tick={{ fontSize: 12 }} />
+              <Tooltip
+                formatter={(value) => [value, 'Enrollments']}
+                labelFormatter={(label) => format(new Date(label), 'dd MMM, yyyy')}
+              />
               <Line
                 type="monotone"
                 dataKey="value"
@@ -150,10 +220,20 @@ const EnrollmentsReport = () => {
         <div className="p-4 border-b flex items-center justify-between">
           <h3 className="text-sm font-medium">All Enrollments</h3>
           <div className="flex items-center space-x-2">
-            <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
+            <Button 
+              variant="outline" 
+              size="sm" 
+              className="text-xs flex items-center gap-1"
+              onClick={handleColumnsClick}
+            >
               <span>Columns</span>
             </Button>
-            <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
+            <Button 
+              variant="outline" 
+              size="sm" 
+              className="text-xs flex items-center gap-1"
+              onClick={handleExportClick}
+            >
               <FileText className="h-3 w-3 mr-1" />
               <span>Export</span>
             </Button>
@@ -165,28 +245,65 @@ const EnrollmentsReport = () => {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[80px]">Sr. No.</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Learner name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Mobile</TableHead>
-                  <TableHead>Shipping</TableHead>
-                  <TableHead>Course Name</TableHead>
-                  <TableHead>Learner Type</TableHead>
-                  <TableHead>Enrollment Mode</TableHead>
+                  {visibleColumns.date && <TableHead>Date</TableHead>}
+                  {visibleColumns.learnerName && <TableHead>Learner name</TableHead>}
+                  {visibleColumns.email && <TableHead>Email</TableHead>}
+                  {visibleColumns.mobile && <TableHead>Mobile</TableHead>}
+                  {visibleColumns.shipping && <TableHead>Shipping</TableHead>}
+                  {visibleColumns.courseName && <TableHead>Course Name</TableHead>}
+                  {visibleColumns.learnerType && <TableHead>Learner Type</TableHead>}
+                  {visibleColumns.enrollmentMode && <TableHead>Enrollment Mode</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {/* No data state */}
-                <TableRow>
-                  <TableCell colSpan={9} className="h-40 text-center">
-                    <div className="flex flex-col items-center justify-center py-8">
-                      <div className="bg-gray-100 p-4 rounded-full mb-2">
-                        <FileText className="h-6 w-6 text-gray-400" />
+                {isLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="h-40 text-center">
+                      <div className="flex flex-col items-center justify-center py-8">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                        <p className="mt-2 text-gray-500">Loading data...</p>
                       </div>
-                      <p className="text-gray-500">No data</p>
-                    </div>
-                  </TableCell>
-                </TableRow>
+                    </TableCell>
+                  </TableRow>
+                ) : error ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="h-40 text-center">
+                      <div className="flex flex-col items-center justify-center py-8">
+                        <div className="bg-red-100 p-4 rounded-full mb-2">
+                          <span className="text-red-600 text-xl">!</span>
+                        </div>
+                        <p className="text-gray-500">Error loading data.</p>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ) : enrollmentsData?.enrollments && enrollmentsData.enrollments.length > 0 ? (
+                  enrollmentsData.enrollments.map((enrollment, index) => (
+                    <TableRow key={enrollment.id}>
+                      <TableCell>{index + 1}</TableCell>
+                      {visibleColumns.date && (
+                        <TableCell>{format(new Date(enrollment.created_at), 'dd/MM/yyyy')}</TableCell>
+                      )}
+                      {visibleColumns.learnerName && <TableCell>{enrollment.learnerName}</TableCell>}
+                      {visibleColumns.email && <TableCell>{enrollment.email}</TableCell>}
+                      {visibleColumns.mobile && <TableCell>{enrollment.mobile}</TableCell>}
+                      {visibleColumns.shipping && <TableCell>N/A</TableCell>}
+                      {visibleColumns.courseName && <TableCell>{enrollment.courseName}</TableCell>}
+                      {visibleColumns.learnerType && <TableCell>{enrollment.learnerType}</TableCell>}
+                      {visibleColumns.enrollmentMode && <TableCell>{enrollment.enrollmentMode}</TableCell>}
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={9} className="h-40 text-center">
+                      <div className="flex flex-col items-center justify-center py-8">
+                        <div className="bg-gray-100 p-4 rounded-full mb-2">
+                          <FileText className="h-6 w-6 text-gray-400" />
+                        </div>
+                        <p className="text-gray-500">No data</p>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </div>
