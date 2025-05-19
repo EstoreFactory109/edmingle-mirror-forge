@@ -6,6 +6,9 @@ import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Label } from '@/components/ui/label';
 
 type User = {
   id: string;
@@ -30,6 +33,15 @@ const Users = () => {
     first_name: '',
     last_name: '',
     role: 'student' as 'student' | 'trainer' | 'admin'
+  });
+  
+  // Edit user state
+  const [isEditingUser, setIsEditingUser] = useState(false);
+  const [editUser, setEditUser] = useState<User | null>(null);
+  const [editForm, setEditForm] = useState({
+    first_name: '',
+    last_name: '',
+    role: ''
   });
 
   useEffect(() => {
@@ -92,6 +104,53 @@ const Users = () => {
     } catch (error) {
       console.error('Error creating user:', error);
       toast.error('Error creating user');
+    }
+  };
+
+  // Open edit user dialog
+  const handleEditClick = (user: User) => {
+    setEditUser(user);
+    setEditForm({
+      first_name: user.first_name,
+      last_name: user.last_name,
+      role: user.role
+    });
+    setIsEditingUser(true);
+  };
+
+  // Handle edit form input changes
+  const handleEditFormChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    setEditForm(prev => ({ ...prev, [name]: value }));
+  };
+
+  // Save edited user
+  const handleSaveUser = async () => {
+    if (!editUser) return;
+    
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          first_name: editForm.first_name,
+          last_name: editForm.last_name,
+          role: editForm.role
+        })
+        .eq('id', editUser.id);
+
+      if (error) {
+        toast.error('Failed to update user');
+        console.error('Error updating user:', error);
+        return;
+      }
+
+      toast.success('User updated successfully');
+      fetchUsers();
+      setIsEditingUser(false);
+      setEditUser(null);
+    } catch (error) {
+      console.error('Unexpected error:', error);
+      toast.error('An unexpected error occurred');
     }
   };
 
@@ -256,9 +315,18 @@ const Users = () => {
                         {new Date(user.created_at).toLocaleDateString()}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                        <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-900">
-                          Edit
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-900">
+                              Actions
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent>
+                            <DropdownMenuItem onClick={() => handleEditClick(user)}>
+                              Edit
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </td>
                     </tr>
                   ))
@@ -268,6 +336,58 @@ const Users = () => {
           </div>
         </div>
       </div>
+
+      {/* Edit User Dialog */}
+      <Dialog open={isEditingUser} onOpenChange={setIsEditingUser}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit User</DialogTitle>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-firstName">First Name</Label>
+                <Input 
+                  id="edit-firstName" 
+                  name="first_name" 
+                  value={editForm.first_name} 
+                  onChange={handleEditFormChange} 
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-lastName">Last Name</Label>
+                <Input 
+                  id="edit-lastName" 
+                  name="last_name" 
+                  value={editForm.last_name} 
+                  onChange={handleEditFormChange} 
+                />
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="edit-role">Role</Label>
+              <select
+                id="edit-role"
+                name="role"
+                value={editForm.role}
+                onChange={handleEditFormChange}
+                className="w-full p-2 border border-gray-300 rounded"
+              >
+                <option value="student">Student</option>
+                <option value="trainer">Trainer</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditingUser(false)}>Cancel</Button>
+            <Button onClick={handleSaveUser}>Save Changes</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

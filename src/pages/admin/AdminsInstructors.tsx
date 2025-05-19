@@ -1,9 +1,15 @@
 
 import * as React from 'react';
 import { useState, useEffect } from 'react';
-import { ChevronDown, Search, Download, MoreVertical, UserPlus } from 'lucide-react';
+import { ChevronDown, Search, Download, MoreVertical, UserPlus, Plus } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { toast } from '@/components/ui/use-toast';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 type Instructor = {
   id: string;
@@ -20,6 +26,20 @@ const AdminsInstructors: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [adminInstructors, setAdminInstructors] = useState<Instructor[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showAddDialog, setShowAddDialog] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<string | null>(null);
+
+  // Form state
+  const [formState, setFormState] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    password: '',
+    contactNumber: '',
+    role: 'trainer',
+    branch: ''
+  });
 
   useEffect(() => {
     fetchAdminInstructors();
@@ -36,17 +56,14 @@ const AdminsInstructors: React.FC = () => {
 
       if (error) {
         console.error('Error fetching admins and instructors:', error);
-        toast({
-          title: "Error",
-          description: "Could not load admins and instructors",
-          variant: "destructive",
-        });
+        toast('Could not load admins and instructors');
         return;
       }
 
       setAdminInstructors(data || []);
     } catch (error) {
       console.error('Error:', error);
+      toast('An unexpected error occurred');
     } finally {
       setLoading(false);
     }
@@ -60,6 +77,124 @@ const AdminsInstructors: React.FC = () => {
       person.contact_number?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  // Handle form input changes
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setFormState(prev => ({ ...prev, [name]: value }));
+  };
+
+  // Handle select changes
+  const handleSelectChange = (name: string, value: string) => {
+    setFormState(prev => ({ ...prev, [name]: value }));
+  };
+
+  // Handle add user submit
+  const handleAddUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    try {
+      // First, create the auth user
+      const { data, error } = await supabase.auth.signUp({
+        email: formState.email,
+        password: formState.password,
+        options: {
+          data: {
+            first_name: formState.firstName,
+            last_name: formState.lastName,
+            role: formState.role,
+            contact_number: formState.contactNumber,
+            branch: formState.branch
+          }
+        }
+      });
+
+      if (error) {
+        toast(`Error creating user: ${error.message}`);
+        return;
+      }
+
+      toast('User created successfully!');
+      fetchAdminInstructors();
+      setShowAddDialog(false);
+      // Reset form
+      setFormState({
+        firstName: '',
+        lastName: '',
+        email: '',
+        password: '',
+        contactNumber: '',
+        role: 'trainer',
+        branch: ''
+      });
+    } catch (error) {
+      console.error('Error creating user:', error);
+      toast('Error creating user');
+    }
+  };
+
+  // Handle delete user
+  const handleDeleteUser = (userId: string) => {
+    setUserToDelete(userId);
+    setShowDeleteDialog(true);
+  };
+
+  // Execute delete
+  const executeDelete = async () => {
+    if (!userToDelete) return;
+
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .delete()
+        .eq('id', userToDelete);
+
+      if (error) {
+        toast('Failed to delete user');
+        console.error('Error deleting user:', error);
+        return;
+      }
+
+      toast('User deleted successfully');
+      fetchAdminInstructors();
+    } catch (error) {
+      console.error('Unexpected error:', error);
+      toast('An unexpected error occurred');
+    } finally {
+      setShowDeleteDialog(false);
+      setUserToDelete(null);
+    }
+  };
+
+  // Export data as CSV
+  const exportToCSV = () => {
+    const headers = ['Name', 'Role', 'Email', 'Contact Number', 'Date Added', 'Branch'];
+    const data = filteredAdminInstructors.map(person => ([
+      `${person.first_name} ${person.last_name}`,
+      person.role.toUpperCase(),
+      person.email,
+      person.contact_number || '',
+      new Date(person.created_at).toLocaleDateString(),
+      person.branch || ''
+    ]));
+    
+    const csvContent = [
+      headers.join(','),
+      ...data.map(row => row.join(','))
+    ].join('\n');
+    
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    
+    link.setAttribute('href', url);
+    link.setAttribute('download', `admins-instructors_${new Date().toISOString().split('T')[0]}.csv`);
+    link.style.visibility = 'hidden';
+    
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-6 py-8">
       {/* Header */}
@@ -67,6 +202,7 @@ const AdminsInstructors: React.FC = () => {
         <h1 className="text-2xl font-bold text-gray-900">Admins & Instructors</h1>
         <p className="text-gray-500 mt-1 text-base">Create and manage users with different roles on the platform</p>
       </div>
+      
       {/* Action Bar */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div className="flex items-center gap-2">
@@ -77,6 +213,7 @@ const AdminsInstructors: React.FC = () => {
             {filteredAdminInstructors.length}
           </span>
         </div>
+        
         <div className="flex items-center gap-2 ml-auto">
           <div className="relative">
             <span className="absolute left-3 top-2.5 text-gray-400"><Search className="h-4 w-4" /></span>
@@ -88,14 +225,23 @@ const AdminsInstructors: React.FC = () => {
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-          <button className="flex items-center bg-blue-600 text-white px-4 py-2 rounded-md shadow hover:bg-blue-700 transition ml-2">
+          
+          <button 
+            className="flex items-center bg-blue-600 text-white px-4 py-2 rounded-md shadow hover:bg-blue-700 transition ml-2"
+            onClick={() => setShowAddDialog(true)}
+          >
             <UserPlus className="h-4 w-4 mr-2" /> Add Instructor
           </button>
-          <button className="flex items-center px-3 py-2 rounded-md border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 ml-2">
+          
+          <button 
+            className="flex items-center px-3 py-2 rounded-md border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 ml-2"
+            onClick={exportToCSV}
+          >
             <Download className="h-4 w-4 mr-2" /> Export
           </button>
         </div>
       </div>
+      
       {/* Table */}
       <div className="bg-white rounded-lg shadow p-0 overflow-x-auto border border-gray-100">
         <table className="min-w-full divide-y divide-gray-200">
@@ -148,9 +294,19 @@ const AdminsInstructors: React.FC = () => {
                     {person.branch || '-'}
                   </td>
                   <td className="px-4 py-3">
-                    <button className="p-2 rounded hover:bg-gray-100">
-                      <MoreVertical className="h-4 w-4 text-gray-500" />
-                    </button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button className="p-2 rounded hover:bg-gray-100">
+                          <MoreVertical className="h-4 w-4 text-gray-500" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent>
+                        <DropdownMenuItem>Edit</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleDeleteUser(person.id)} className="text-red-600">
+                          Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </td>
                 </tr>
               ))
@@ -158,6 +314,119 @@ const AdminsInstructors: React.FC = () => {
           </tbody>
         </table>
       </div>
+
+      {/* Add User Dialog */}
+      <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Add New Admin/Instructor</DialogTitle>
+          </DialogHeader>
+          
+          <form onSubmit={handleAddUser} className="space-y-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="firstName">First Name</Label>
+                <Input 
+                  id="firstName"
+                  name="firstName"
+                  value={formState.firstName}
+                  onChange={handleInputChange}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="lastName">Last Name</Label>
+                <Input 
+                  id="lastName"
+                  name="lastName"
+                  value={formState.lastName}
+                  onChange={handleInputChange}
+                  required
+                />
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <Input 
+                id="email"
+                name="email"
+                type="email"
+                value={formState.email}
+                onChange={handleInputChange}
+                required
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input 
+                id="password"
+                name="password"
+                type="password"
+                value={formState.password}
+                onChange={handleInputChange}
+                required
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="contactNumber">Contact Number</Label>
+              <Input 
+                id="contactNumber"
+                name="contactNumber"
+                value={formState.contactNumber}
+                onChange={handleInputChange}
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="role">Role</Label>
+              <Select 
+                value={formState.role} 
+                onValueChange={(value) => handleSelectChange('role', value)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select role" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="trainer">Trainer</SelectItem>
+                  <SelectItem value="admin">Admin</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="branch">Branch</Label>
+              <Input 
+                id="branch"
+                name="branch"
+                value={formState.branch}
+                onChange={handleInputChange}
+              />
+            </div>
+            
+            <DialogFooter className="pt-4">
+              <Button variant="outline" type="button" onClick={() => setShowAddDialog(false)}>Cancel</Button>
+              <Button type="submit">Add User</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete User</DialogTitle>
+          </DialogHeader>
+          <p className="py-4">Are you sure you want to delete this user? This action cannot be undone.</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDeleteDialog(false)}>Cancel</Button>
+            <Button variant="destructive" onClick={executeDelete}>Delete</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
