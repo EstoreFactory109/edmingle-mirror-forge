@@ -21,6 +21,11 @@ import {
   exportToCSV
 } from '@/hooks/useReportsData';
 
+interface Counsellor {
+  id: string;
+  name: string;
+}
+
 const CourseWiseEnrollmentsReport = () => {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<'Day' | 'Week' | 'Month'>('Day');
@@ -124,9 +129,11 @@ const CourseWiseEnrollmentsReport = () => {
               {isLoadingCounsellors ? (
                 <option value="">Loading counselors...</option>
               ) : (
-                counsellors?.map(counsellor => (
+                counsellors && Array.isArray(counsellors) ? counsellors.map((counsellor: Counsellor) => (
                   <option key={counsellor.id} value={counsellor.id}>{counsellor.name}</option>
-                ))
+                )) : (
+                  <option value="">No counselors available</option>
+                )
               )}
             </select>
           </div>
