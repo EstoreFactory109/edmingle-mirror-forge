@@ -1,4 +1,3 @@
-
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.23.0";
 
@@ -75,7 +74,12 @@ serve(async (req) => {
         });
 
         if (!tokenResponse.ok) {
-          const errorData = await tokenResponse.json();
+          let errorData;
+          try {
+            errorData = await tokenResponse.json();
+          } catch (e) {
+            errorData = await tokenResponse.text();
+          }
           console.error("Token refresh failed:", errorData);
           return new Response(
             JSON.stringify({ error: 'Failed to get Zoom access token', details: errorData }),
@@ -123,44 +127,66 @@ serve(async (req) => {
           );
         }
         
-        console.log("Creating recurring meeting with params:", 
-                    { batchId, title, startDate, schedule, duration });
+        console.log("Creating recurring meeting with params:", { batchId, title, startDate, schedule, duration });
         
         try {
-          // Create a recurring meeting
+          // Ensure dates are properly formatted
+          const formattedStartDate = new Date(startDate).toISOString();
+          const formattedEndDate = new Date(schedule.endDate).toISOString();
+          
+          console.log("Formatted dates - Start:", formattedStartDate, "End:", formattedEndDate);
+          console.log("Days before conversion:", schedule.days);
+          
+          // Convert day numbers from Monday=1 format to Zoom's Sunday=1 format
+          const convertedDays = schedule.days.map(day => day === 7 ? 1 : day + 1);
+          console.log("Days after conversion:", convertedDays);
+          
+          // Create a recurring meeting with properly formatted dates
+          const meetingPayload = {
+            topic: title,
+            type: 8, // 8 is for recurring meeting with fixed time
+            start_time: formattedStartDate,
+            duration: duration || 60, // Default to 60 minutes
+            timezone: "Asia/Kolkata", // Use Indian time zone explicitly
+            recurrence: {
+              type: 2, // Weekly
+              repeat_interval: 1, // Every week
+              weekly_days: convertedDays.join(','), // e.g., "2,4,6" for Mon,Wed,Fri in Zoom format
+              end_date_time: formattedEndDate
+            },
+            settings: {
+              host_video: true,
+              participant_video: true,
+              join_before_host: true,
+              mute_upon_entry: false,
+              watermark: false,
+              audio: 'both',
+              auto_recording: 'none',
+              waiting_room: false
+            }
+          };
+          
+          // Log the complete payload for debugging
+          console.log("Zoom API request payload:", JSON.stringify(meetingPayload));
+          
+          // Make the API call
           const meetingResponse = await fetch(`${ZOOM_API_BASE_URL}/users/me/meetings`, {
             method: 'POST',
             headers: {
               'Authorization': `Bearer ${accessToken}`,
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify({
-              topic: title,
-              type: 8, // 8 is for recurring meeting with fixed time
-              start_time: startDate,
-              duration: duration || 60, // Default to 60 minutes
-              timezone: 'UTC',
-              recurrence: {
-                type: 2, // Weekly
-                repeat_interval: 1, // Every week
-                weekly_days: schedule.days.map(day => day === 7 ? 1 : day + 1).join(','), // Convert from Monday=1 to Sunday=1 format
-                end_date_time: schedule.endDate
-             },
-              settings: {
-                host_video: true,
-                participant_video: true,
-                join_before_host: true,
-                mute_upon_entry: false,
-                watermark: false,
-                audio: 'both',
-                auto_recording: 'none',
-                waiting_room: false
-              }
-            }),
+            body: JSON.stringify(meetingPayload),
           });
           
+          // Enhanced error handling
           if (!meetingResponse.ok) {
-            const errorData = await meetingResponse.json();
+            let errorData;
+            try {
+              errorData = await meetingResponse.json();
+            } catch (e) {
+              errorData = await meetingResponse.text();
+            }
             console.error("Zoom API error creating meeting:", errorData);
             return new Response(
               JSON.stringify({ error: 'Failed to create Zoom meeting', details: errorData }),
@@ -287,4 +313,5 @@ serve(async (req) => {
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
     );
   }
-});
+}
+);

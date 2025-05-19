@@ -1,4 +1,3 @@
-
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 
@@ -56,14 +55,29 @@ export const ZoomMeetingService = {
         throw new Error('Zoom integration is not active or not configured');
       }
       
+      // Make sure dates are in proper format
+      const formattedStartDate = new Date(params.startDate).toISOString();
+      const formattedEndDate = new Date(params.schedule.endDate).toISOString();
+      
+      const updatedParams = {
+        ...params,
+        startDate: formattedStartDate,
+        schedule: {
+          ...params.schedule,
+          endDate: formattedEndDate
+        }
+      };
+      
+      console.log('Sending formatted Zoom meeting params:', JSON.stringify(updatedParams));
+      
       const response = await supabase.functions.invoke('zoom-api', {
         body: {
           action: 'create_recurring_meeting',
-          data: params
+          data: updatedParams
         }
       });
       
-      console.log('Zoom API response:', response);
+      console.log('Zoom API response:', JSON.stringify(response));
       
       if (response.error) {
         console.error('Error from Zoom API:', response.error);
@@ -73,7 +87,8 @@ export const ZoomMeetingService = {
       return response.data;
     } catch (error) {
       console.error('Error creating recurring meeting:', error);
-      throw error;
+      // Include more details in the error message
+      throw new Error(`Failed to create Zoom meeting: ${error.message || 'Unknown error'}`);
     }
   },
   
@@ -126,6 +141,7 @@ export const ZoomMeetingService = {
   parseScheduleString(scheduleString: string): { days: number[], times: string[] } {
     // Example: "Mon, Wed, Fri - 7:00 PM to 9:00 PM"
     try {
+      console.log("Parsing schedule string:", scheduleString);
       const [daysString, timeString] = scheduleString.split('-').map(s => s.trim());
       
       // Parse days
@@ -146,10 +162,14 @@ export const ZoomMeetingService = {
         .map(day => dayAbbreviations[day])
         .filter(day => day);
       
+      console.log("Parsed days:", days);
+      
       // Parse times (e.g., "7:00 PM to 9:00 PM")
       const times = timeString ? 
         timeString.split('to').map(t => t.trim()) : 
         [];
+      
+      console.log("Parsed times:", times);
       
       return { days, times };
     } catch (error) {
