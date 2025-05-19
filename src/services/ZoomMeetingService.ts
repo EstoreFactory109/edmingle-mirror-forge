@@ -1,4 +1,3 @@
-
 import { supabase } from '@/integrations/supabase/client';
 
 interface ZoomMeetingDetails {
@@ -105,7 +104,7 @@ interface CreateRecurringMeetingParams {
     endDate: string;
   };
   duration: number;
-  setupZoom: boolean;
+  setupZoom?: boolean; // Make this property optional since it's not used in the implementation
 }
 
 export class ZoomMeetingService {
