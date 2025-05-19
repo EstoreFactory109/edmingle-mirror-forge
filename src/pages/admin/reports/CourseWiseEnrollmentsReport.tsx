@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import AdminLayout from '@/components/admin/AdminLayout';
-import { useReportsData } from '@/hooks/useReportsData';
+import { useCourseWiseEnrollmentsData } from '@/hooks/useReportsData';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { supabase } from '@/integrations/supabase/client';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -64,20 +64,24 @@ const renderCounsellorOptions = (counsellors: Counsellor[] | null): React.ReactN
 };
 
 const CourseWiseEnrollmentsReport = () => {
-  const { courseWiseEnrollments, isLoading, refreshCourseWiseEnrollments } = useReportsData();
   const [fromDate, setFromDate] = useState<Date | undefined>(new Date(new Date().setDate(new Date().getDate() - 30)));
   const [toDate, setToDate] = useState<Date | undefined>(new Date());
   const [counsellorId, setCounsellorId] = useState<string | undefined>();
   const [counsellors, setCounsellors] = useState<Counsellor[] | null>(null);
   const [chartData, setChartData] = useState<ChartData[]>([]);
+  
+  // Use the correct hook
+  const { data: courseWiseEnrollments, isLoading, refetch: refreshCourseWiseEnrollments } = 
+    useCourseWiseEnrollmentsData(fromDate || new Date(), toDate || new Date(), counsellorId);
 
   useEffect(() => {
     const fetchCounsellors = async () => {
       try {
+        // Fixed: Changed 'counsellor' to 'admin' and 'trainer'
         const { data, error } = await supabase
           .from('profiles')
           .select('id, first_name, last_name')
-          .eq('role', 'counsellor');
+          .in('role', ['admin', 'trainer']);
 
         if (error) {
           console.error('Error fetching counsellors:', error);
@@ -99,10 +103,10 @@ const CourseWiseEnrollmentsReport = () => {
   }, []);
 
   useEffect(() => {
-    if (courseWiseEnrollments) {
-      const newData = courseWiseEnrollments.map((item) => ({
+    if (courseWiseEnrollments?.courseEnrollments) {
+      const newData = courseWiseEnrollments.courseEnrollments.map((item: any) => ({
         courseName: item.courseName,
-        enrollments: item.enrollments,
+        enrollments: item.enrollmentsCount,
         color: randomColorGenerator(),
       }));
       
@@ -111,7 +115,9 @@ const CourseWiseEnrollmentsReport = () => {
   }, [courseWiseEnrollments]);
 
   useEffect(() => {
-    refreshCourseWiseEnrollments(fromDate, toDate, counsellorId);
+    if (fromDate && toDate) {
+      refreshCourseWiseEnrollments();
+    }
   }, [fromDate, toDate, counsellorId, refreshCourseWiseEnrollments]);
 
   const handleDownload = () => {
