@@ -95,6 +95,19 @@ interface BatchSchedule {
   endDate: string;
 }
 
+// Updated interface to match what's being used in other components
+interface CreateRecurringMeetingParams {
+  batchId: string;
+  title: string;
+  startDate: string;
+  schedule: {
+    days: number[];
+    endDate: string;
+  };
+  duration: number;
+  setupZoom: boolean;
+}
+
 export class ZoomMeetingService {
   static async createMeeting(params: CreateZoomMeetingParams): Promise<ZoomMeetingDetails | null> {
     try {
@@ -160,6 +173,89 @@ export class ZoomMeetingService {
     }
   }
 
+  // Add a method to parse schedule strings (like "Mon, Wed, Fri - 7:00 PM to 9:00 PM")
+  static parseScheduleString(scheduleStr: string): { days: number[]; times?: { start: string; end: string } } {
+    try {
+      const days: number[] = [];
+      const dayMap: Record<string, number> = {
+        'mon': 1, 'monday': 1,
+        'tue': 2, 'tuesday': 2, 
+        'wed': 3, 'wednesday': 3,
+        'thu': 4, 'thursday': 4,
+        'fri': 5, 'friday': 5,
+        'sat': 6, 'saturday': 6,
+        'sun': 7, 'sunday': 7
+      };
+      
+      // Try to parse the day part (usually before the dash)
+      const parts = scheduleStr.toLowerCase().split('-');
+      const dayPart = parts[0].trim();
+      
+      // Split by commas and common separators
+      const dayTokens = dayPart.split(/[,;&\s]+/).filter(token => token.length > 0);
+      
+      // Extract days from tokens
+      dayTokens.forEach(token => {
+        const day = token.trim().toLowerCase();
+        if (dayMap[day]) {
+          days.push(dayMap[day]);
+        }
+      });
+      
+      // Try to extract time information if available
+      let times;
+      if (parts.length > 1) {
+        const timePart = parts[1].trim();
+        const timeMatches = timePart.match(/(\d+:\d+\s*(?:AM|PM))\s+to\s+(\d+:\d+\s*(?:AM|PM))/i);
+        
+        if (timeMatches && timeMatches.length >= 3) {
+          times = {
+            start: timeMatches[1].trim(),
+            end: timeMatches[2].trim()
+          };
+        }
+      }
+      
+      return { days, times };
+    } catch (error) {
+      console.error('Error parsing schedule string:', error);
+      return { days: [] };
+    }
+  }
+
+  // Add a method to format dates for Zoom API
+  static formatZoomDate(date: Date | string): string {
+    try {
+      const d = typeof date === 'string' ? new Date(date) : date;
+      // Format as ISO string without milliseconds and with Z timezone
+      return d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+    } catch (error) {
+      console.error('Error formatting Zoom date:', error);
+      return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    }
+  }
+
+  // Alias for createRecurringMeetings to match the usage in BatchesTab
+  static async createRecurringMeeting(params: CreateRecurringMeetingParams): Promise<{ success: boolean; meeting?: any }> {
+    try {
+      const result = await ZoomMeetingService.createRecurringMeetings(
+        params.batchId,
+        params.title,
+        params.schedule,
+        params.startDate,
+        params.duration
+      );
+      
+      if (result) {
+        return { success: true };
+      }
+      return { success: false };
+    } catch (error) {
+      console.error('Error in createRecurringMeeting:', error);
+      return { success: false };
+    }
+  }
+
   static async createRecurringMeetings(
     batchId: string,
     topic: string,
@@ -199,6 +295,11 @@ export class ZoomMeetingService {
       console.error('Error in createRecurringMeetings:', error);
       return false;
     }
+  }
+
+  // Add method to get meetings for a specific batch
+  static async getBatchMeetings(batchId: string): Promise<ZoomMeetingDetails[]> {
+    return ZoomMeetingService.getMeetingsByBatchId(batchId);
   }
 
   static async getMeetingsByBatchId(batchId: string): Promise<ZoomMeetingDetails[]> {
