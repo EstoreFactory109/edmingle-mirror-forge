@@ -1,10 +1,10 @@
-
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { PaymentService } from '@/services/PaymentService';
 
 interface CourseCardProps {
   id: string;
@@ -47,15 +47,24 @@ const CourseCard = ({
   
   const navigate = useNavigate();
   const [enrolling, setEnrolling] = useState(false);
+  const [paymentProcessing, setPaymentProcessing] = useState(false);
   
   const handleEnrollment = async () => {
     try {
       setEnrolling(true);
       
+      // Check if user is logged in
+      if (!user) {
+        toast.error("Please login to enroll in this course");
+        navigate('/auth/login');
+        setEnrolling(false);
+        return;
+      }
+      
       // First, check if pricing plans exist for this course
       const { data: pricingData, error: pricingError } = await supabase
         .from('pricing_plans')
-        .select('id')
+        .select('id, price, is_active')
         .eq('course_id', id)
         .eq('is_active', true)
         .maybeSingle();
@@ -63,17 +72,17 @@ const CourseCard = ({
       if (pricingError) {
         console.error("Error fetching pricing plan:", pricingError);
         toast.error("Could not retrieve course pricing information. Please try again.");
-        setEnrolling(false); // Reset enrolling state
+        setEnrolling(false);
         return;
       }
       
       let pricingPlanId = pricingData?.id;
+      let coursePrice = pricingData?.price || 0;
       
       if (!pricingPlanId) {
-        // MODIFICATION: Instead of creating, show error and return
         console.error("No active pricing plan found for course:", id);
         toast.error("This course is not currently available for enrollment (missing pricing information). Please contact support.");
-        setEnrolling(false); // Reset enrolling state
+        setEnrolling(false);
         return;
       }
       
@@ -83,7 +92,6 @@ const CourseCard = ({
         .select('id')
         .eq('course_id', id)
         // Add a filter for batches that are not full or have a start date in the future if applicable
-        // For now, just gets the latest by start_date
         .order('start_date', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -91,25 +99,16 @@ const CourseCard = ({
       if (batchError) {
         console.error("Error fetching batch:", batchError);
         toast.error("Could not retrieve batch information. Please try again.");
-        setEnrolling(false); // Reset enrolling state
+        setEnrolling(false);
         return;
       }
       
       let batchId = batchData?.id;
       
       if (!batchId) {
-        // MODIFICATION: Instead of creating, show error and return
         console.error("No active batch found for course:", id);
         toast.error("This course is not currently available for enrollment (no active batches found). Please contact support.");
-        setEnrolling(false); // Reset enrolling state
-        return;
-      }
-      
-      // Check if user is logged in
-      if (!user) {
-        toast.error("Please login to enroll in this course");
-        navigate('/auth/login');
-        setEnrolling(false); // Reset enrolling state
+        setEnrolling(false);
         return;
       }
       
@@ -124,14 +123,14 @@ const CourseCard = ({
       if (enrollmentCheckError) {
         console.error("Error checking enrollment:", enrollmentCheckError);
         toast.error("Could not verify your enrollment status. Please try again.");
-        setEnrolling(false); // Reset enrolling state
+        setEnrolling(false);
         return;
       }
       
       if (existingEnrollment) {
         toast.info("You are already enrolled in this course");
         navigate('/student/courses');
-        setEnrolling(false); // Reset enrolling state
+        setEnrolling(false);
         return;
       }
       
@@ -153,18 +152,70 @@ const CourseCard = ({
       if (enrollmentError) {
         console.error("Enrollment error:", enrollmentError);
         toast.error("Failed to enroll in the course. Please try again later.");
-        setEnrolling(false); // Reset enrolling state
+        setEnrolling(false);
         return;
       }
       
-      toast.success("You've been successfully enrolled in the course!");
-      navigate('/student/courses');
+      // Get user details for payment
+      const { data: userData, error: userError } = await supabase
+        .from('profiles')
+        .select('first_name, last_name, email, contact_number')
+        .eq('id', user.id)
+        .single();
+        
+      if (userError) {
+        console.error("Error fetching user data:", userError);
+        // Continue with limited data
+      }
+      
+      // Check if Razorpay payment is required
+      const razorpayConfig = await PaymentService.getRazorpayConfig();
+      
+      if (razorpayConfig && razorpayConfig.active && coursePrice > 0) {
+        setPaymentProcessing(true);
+        
+        // Process payment
+        const paymentResult = await PaymentService.processPayment({
+          enrollmentId: enrollment.id,
+          amount: coursePrice,
+          currency: "INR",
+          courseName: title,
+          courseId: id,
+          name: userData ? `${userData.first_name} ${userData.last_name}` : "Student",
+          email: userData?.email || user.email || "",
+          contactNumber: userData?.contact_number,
+          pricingPlanId: pricingPlanId
+        });
+        
+        setPaymentProcessing(false);
+        
+        if (paymentResult) {
+          toast.success("Payment successful! You've been enrolled in the course.");
+          navigate('/student/courses');
+        } else {
+          toast.error("Payment was not completed. Your enrollment is pending payment.");
+          navigate('/student/courses');
+        }
+      } else {
+        // Free course or payment not configured
+        // Update enrollment status to paid for free courses
+        if (coursePrice === 0) {
+          await supabase
+            .from('enrollments')
+            .update({ payment_status: 'paid' })
+            .eq('id', enrollment.id);
+        }
+        
+        toast.success("You've been successfully enrolled in the course!");
+        navigate('/student/courses');
+      }
       
     } catch (error) {
       console.error("Enrollment error:", error);
       toast.error("An unexpected error occurred during enrollment. Please try again.");
     } finally {
       setEnrolling(false);
+      setPaymentProcessing(false);
     }
   };
 
@@ -209,9 +260,9 @@ const CourseCard = ({
         <div className="flex items-center justify-between mt-auto">
           <div className="flex items-center">
             {originalPrice && (
-              <span className="text-gray-400 line-through mr-2">${originalPrice}</span>
+              <span className="text-gray-400 line-through mr-2">₹{originalPrice}</span>
             )}
-            <span className="text-lg font-bold">${price}</span>
+            <span className="text-lg font-bold">₹{price}</span>
           </div>
           <div className="flex gap-2">
             <Button 
@@ -222,10 +273,10 @@ const CourseCard = ({
             </Button>
             <Button 
               onClick={handleEnrollment} 
-              disabled={enrolling}
+              disabled={enrolling || paymentProcessing}
               className="bg-edmingle-primary hover:bg-edmingle-dark text-white"
             >
-              {enrolling ? 'Enrolling...' : 'Enroll Now'}
+              {paymentProcessing ? 'Processing...' : enrolling ? 'Enrolling...' : 'Enroll Now'}
             </Button>
           </div>
         </div>
@@ -235,4 +286,3 @@ const CourseCard = ({
 };
 
 export default CourseCard;
-

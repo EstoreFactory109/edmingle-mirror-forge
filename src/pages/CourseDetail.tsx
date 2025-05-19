@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -9,6 +8,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import { PaymentService } from '@/services/PaymentService';
 
 interface Instructor {
   id: string;
@@ -56,6 +56,7 @@ const CourseDetail = () => {
   const [course, setCourse] = useState<CourseData | null>(null);
   const [loading, setLoading] = useState(true);
   const [enrolling, setEnrolling] = useState(false);
+  const [paymentProcessing, setPaymentProcessing] = useState(false);
   
   useEffect(() => {
     if (id) {
@@ -224,7 +225,7 @@ const CourseDetail = () => {
       // First, get the active pricing plan for this course
       const { data: pricingData, error: pricingError } = await supabase
         .from('pricing_plans')
-        .select('id')
+        .select('id, price, is_active')
         .eq('course_id', course.id)
         .eq('is_active', true)
         .single();
@@ -255,15 +256,67 @@ const CourseDetail = () => {
         toast.error("Failed to enroll in the course. Please try again later.");
         return;
       }
+
+      // Get user details for payment
+      const { data: userData, error: userError } = await supabase
+        .from('profiles')
+        .select('first_name, last_name, email, contact_number')
+        .eq('id', user.id)
+        .single();
+        
+      if (userError) {
+        console.error("Error fetching user data:", userError);
+        // Continue with limited data
+      }
       
-      toast.success("You've been successfully enrolled in the course!");
-      navigate('/student/courses');
+      // Check if Razorpay payment is required
+      const razorpayConfig = await PaymentService.getRazorpayConfig();
+      
+      if (razorpayConfig && razorpayConfig.active && pricingData.price > 0) {
+        setPaymentProcessing(true);
+        
+        // Process payment
+        const paymentResult = await PaymentService.processPayment({
+          enrollmentId: enrollment.id,
+          amount: pricingData.price,
+          currency: "INR",
+          courseName: course.title,
+          courseId: course.id,
+          name: userData ? `${userData.first_name} ${userData.last_name}` : "Student",
+          email: userData?.email || user.email || "",
+          contactNumber: userData?.contact_number,
+          pricingPlanId: pricingData.id
+        });
+        
+        setPaymentProcessing(false);
+        
+        if (paymentResult) {
+          toast.success("Payment successful! You've been enrolled in the course.");
+          navigate('/student/courses');
+        } else {
+          toast.error("Payment was not completed. Your enrollment is pending payment.");
+          navigate('/student/courses');
+        }
+      } else {
+        // Free course or payment not configured
+        // Update enrollment status to paid for free courses
+        if (pricingData.price === 0) {
+          await supabase
+            .from('enrollments')
+            .update({ payment_status: 'paid' })
+            .eq('id', enrollment.id);
+        }
+        
+        toast.success("You've been successfully enrolled in the course!");
+        navigate('/student/courses');
+      }
       
     } catch (error) {
       console.error("Enrollment error:", error);
       toast.error("An error occurred during enrollment");
     } finally {
       setEnrolling(false);
+      setPaymentProcessing(false);
     }
   };
   
@@ -343,9 +396,9 @@ const CourseDetail = () => {
                   <Button 
                     className="bg-pregnancy101-primary hover:bg-pregnancy101-dark"
                     onClick={handleEnroll}
-                    disabled={enrolling}
+                    disabled={enrolling || paymentProcessing}
                   >
-                    {enrolling ? 'Enrolling...' : 'Enroll Now'}
+                    {paymentProcessing ? 'Processing Payment...' : enrolling ? 'Enrolling...' : `Enroll Now (${course.price ? `₹${course.price}` : 'Free'})`}
                   </Button>
                   <Button className="ml-2 bg-white text-pregnancy101-primary border border-pregnancy101-primary hover:bg-pregnancy101-light">
                     Add to Wishlist

@@ -56,6 +56,7 @@ const Integrations = () => {
   const [activeTab, setActiveTab] = useState("razorpay");
   const [isLoading, setIsLoading] = useState(false);
   const [zoomConfig, setZoomConfig] = useState(null);
+  const [razorpayConfig, setRazorpayConfig] = useState(null);
 
   // Initialize the forms
   const razorpayForm = useForm<z.infer<typeof razorpaySchema>>({
@@ -113,12 +114,80 @@ const Integrations = () => {
       }
     };
 
+    const fetchRazorpayConfig = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("razorpay_integration")
+          .select("*")
+          .maybeSingle();
+
+        if (error && error.code !== 'PGRST116') {  // PGRST116 is "no rows returned" which is fine for a first-time setup
+          console.error("Error fetching Razorpay config:", error);
+          return;
+        }
+
+        if (data) {
+          setRazorpayConfig(data);
+          razorpayForm.reset({
+            key_id: data.key_id || "",
+            key_secret: data.key_secret || "",
+            active: data.active !== undefined ? data.active : true,
+          });
+        }
+      } catch (error) {
+        console.error("Error:", error);
+      }
+    };
+
     fetchZoomConfig();
+    fetchRazorpayConfig();
   }, []);
 
-  const handleRazorpaySubmit = (values: z.infer<typeof razorpaySchema>) => {
-    console.log("Razorpay integration values:", values);
-    toast.success("Razorpay integration settings saved!");
+  const handleRazorpaySubmit = async (values: z.infer<typeof razorpaySchema>) => {
+    try {
+      setIsLoading(true);
+      const { key_id, key_secret, active } = values;
+
+      if (razorpayConfig) {
+        // Update existing config
+        const { error } = await supabase
+          .from("razorpay_integration")
+          .update({
+            key_id,
+            key_secret,
+            active,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", razorpayConfig.id);
+
+        if (error) throw error;
+      } else {
+        // Insert new config
+        const { error } = await supabase.from("razorpay_integration").insert({
+          key_id,
+          key_secret,
+          active,
+          updated_at: new Date().toISOString(),
+        });
+
+        if (error) throw error;
+      }
+
+      toast.success("Razorpay integration settings saved!");
+      
+      // Refresh the data
+      const { data } = await supabase
+        .from("razorpay_integration")
+        .select("*")
+        .maybeSingle();
+        
+      setRazorpayConfig(data);
+    } catch (error) {
+      console.error("Error saving Razorpay config:", error);
+      toast.error("Failed to save Razorpay integration settings");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleZoomSubmit = async (values: z.infer<typeof zoomSchema>) => {
@@ -266,7 +335,9 @@ const Integrations = () => {
                       </FormItem>
                     )}
                   />
-                  <Button type="submit">Save Razorpay Settings</Button>
+                  <Button type="submit" disabled={isLoading}>
+                    {isLoading ? "Saving..." : "Save Razorpay Settings"}
+                  </Button>
                 </form>
               </Form>
             </CardContent>
