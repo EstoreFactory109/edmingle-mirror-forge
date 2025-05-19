@@ -55,40 +55,79 @@ export const ZoomMeetingService = {
         throw new Error('Zoom integration is not active or not configured');
       }
       
-      // Make sure dates are in proper format
-      const formattedStartDate = new Date(params.startDate).toISOString();
-      const formattedEndDate = new Date(params.schedule.endDate).toISOString();
+      // Extract time from schedule string to set correct start time
+      const { days, times } = this.parseScheduleString(params.schedule.stringValue || "");
+      console.log("Parsed schedule - Days:", days, "Times:", times);
       
-      const updatedParams = {
-        ...params,
-        startDate: formattedStartDate,
-        schedule: {
-          ...params.schedule,
-          endDate: formattedEndDate
+      let startTime = params.startDate;
+      if (times && times.length > 0 && times[0]) {
+        // Try to extract the correct time from the schedule
+        try {
+          const date = new Date(params.startDate);
+          const timeParts = times[0].match(/(\d+):(\d+)\s*(AM|PM)/i);
+          
+          if (timeParts) {
+            let hours = parseInt(timeParts[1]);
+            const minutes = parseInt(timeParts[2]);
+            const ampm = timeParts[3].toUpperCase();
+            
+            if (ampm === 'PM' && hours < 12) hours += 12;
+            if (ampm === 'AM' && hours === 12) hours = 0;
+            
+            date.setHours(hours, minutes, 0, 0);
+            startTime = date.toISOString();
+            console.log("Adjusted start time based on schedule:", startTime);
+          }
+        } catch (timeError) {
+          console.error("Error parsing time from schedule:", timeError);
+          // Continue with original startDate if there's an error
         }
+      }
+      
+      // Ensure we have valid day numbers
+      const dayNumbers = days && days.length > 0 ? days : (params.schedule.days || []);
+      
+      console.log("Final day numbers to be used:", dayNumbers);
+      
+      const apiParams = {
+        batchId: params.batchId,
+        title: params.title,
+        startDate: startTime,
+        schedule: {
+          days: dayNumbers,
+          endDate: params.schedule.endDate
+        },
+        duration: params.duration || 60,
+        setupZoom: true
       };
       
-      console.log('Sending formatted Zoom meeting params:', JSON.stringify(updatedParams));
+      console.log('Sending Zoom meeting API params:', JSON.stringify(apiParams));
       
       const response = await supabase.functions.invoke('zoom-api', {
         body: {
           action: 'create_recurring_meeting',
-          data: updatedParams
+          data: apiParams
         }
       });
       
-      console.log('Zoom API response:', JSON.stringify(response));
-      
+      // Enhanced error handling
       if (response.error) {
         console.error('Error from Zoom API:', response.error);
-        throw new Error(response.error.message || 'Unknown error from Zoom API');
+        let errorMessage = response.error.message || 'Unknown Zoom API error';
+        
+        if (response.error.details) {
+          console.error('Error details:', response.error.details);
+          errorMessage += ` - Details: ${JSON.stringify(response.error.details)}`;
+        }
+        
+        throw new Error(errorMessage);
       }
       
+      console.log('Successful Zoom API response:', JSON.stringify(response.data));
       return response.data;
     } catch (error) {
       console.error('Error creating recurring meeting:', error);
-      // Include more details in the error message
-      throw new Error(`Failed to create Zoom meeting: ${error.message || 'Unknown error'}`);
+      throw error;
     }
   },
   
@@ -142,7 +181,17 @@ export const ZoomMeetingService = {
     // Example: "Mon, Wed, Fri - 7:00 PM to 9:00 PM"
     try {
       console.log("Parsing schedule string:", scheduleString);
-      const [daysString, timeString] = scheduleString.split('-').map(s => s.trim());
+      if (!scheduleString) {
+        return { days: [], times: [] };
+      }
+      
+      const parts = scheduleString.split('-').map(s => s.trim());
+      if (parts.length < 2) {
+        return { days: [], times: [] };
+      }
+      
+      const daysString = parts[0];
+      const timeString = parts[1];
       
       // Parse days
       const dayAbbreviations: Record<string, number> = {
@@ -159,8 +208,14 @@ export const ZoomMeetingService = {
         .toLowerCase()
         .split(',')
         .map(day => day.trim())
-        .map(day => dayAbbreviations[day])
-        .filter(day => day);
+        .map(day => {
+          // Handle different format variations
+          for (const [key, value] of Object.entries(dayAbbreviations)) {
+            if (day.includes(key)) return value;
+          }
+          return null;
+        })
+        .filter(day => day !== null) as number[];
       
       console.log("Parsed days:", days);
       

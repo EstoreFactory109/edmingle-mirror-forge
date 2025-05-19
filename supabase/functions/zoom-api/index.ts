@@ -73,37 +73,47 @@ serve(async (req) => {
           }),
         });
 
+        // Log full token response for debugging
+        const tokenResponseText = await tokenResponse.text();
+        console.log("Token response status:", tokenResponse.status);
+        console.log("Token response body:", tokenResponseText);
+        
         if (!tokenResponse.ok) {
-          let errorData;
-          try {
-            errorData = await tokenResponse.json();
-          } catch (e) {
-            errorData = await tokenResponse.text();
-          }
-          console.error("Token refresh failed:", errorData);
           return new Response(
-            JSON.stringify({ error: 'Failed to get Zoom access token', details: errorData }),
+            JSON.stringify({ 
+              error: 'Failed to get Zoom access token',
+              status: tokenResponse.status,
+              details: tokenResponseText
+            }),
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: tokenResponse.status }
           );
         }
 
-        const tokenData = await tokenResponse.json();
-        accessToken = tokenData.access_token;
-        
-        console.log("Successfully obtained new access token");
-        
-        // Update token in database
-        const { error: updateError } = await supabase
-          .from('zoom_integration')
-          .update({
-            access_token: tokenData.access_token,
-            token_expires_at: new Date(Date.now() + tokenData.expires_in * 1000).toISOString(),
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', zoomConfig.id);
+        try {
+          const tokenData = JSON.parse(tokenResponseText);
+          accessToken = tokenData.access_token;
           
-        if (updateError) {
-          console.error("Error updating token in database:", updateError);
+          console.log("Successfully obtained new access token");
+          
+          // Update token in database
+          const { error: updateError } = await supabase
+            .from('zoom_integration')
+            .update({
+              access_token: tokenData.access_token,
+              token_expires_at: new Date(Date.now() + tokenData.expires_in * 1000).toISOString(),
+              updated_at: new Date().toISOString()
+            })
+            .eq('id', zoomConfig.id);
+            
+          if (updateError) {
+            console.error("Error updating token in database:", updateError);
+          }
+        } catch (parseError) {
+          console.error("Error parsing token response:", parseError);
+          return new Response(
+            JSON.stringify({ error: 'Invalid token response format', details: tokenResponseText }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+          );
         }
       } catch (tokenError) {
         console.error("Token refresh error:", tokenError);
@@ -130,72 +140,78 @@ serve(async (req) => {
         console.log("Creating recurring meeting with params:", { batchId, title, startDate, schedule, duration });
         
         try {
-          // Ensure dates are properly formatted
-          const formattedStartDate = new Date(startDate).toISOString();
-          const formattedEndDate = new Date(schedule.endDate).toISOString();
+          // Parse dates and convert to proper format
+          const startDateTime = new Date(startDate);
+          const endDateTime = new Date(schedule.endDate);
           
-          console.log("Formatted dates - Start:", formattedStartDate, "End:", formattedEndDate);
-          console.log("Days before conversion:", schedule.days);
+          // Format in standard ISO format
+          const formattedStartDate = startDateTime.toISOString();
+          const formattedEndDate = endDateTime.toISOString();
           
-          // Convert day numbers from Monday=1 format to Zoom's Sunday=1 format
-          const convertedDays = schedule.days.map(day => day === 7 ? 1 : day + 1);
-          console.log("Days after conversion:", convertedDays);
+          console.log("Original days:", schedule.days);
+          // Convert days from Monday=1 format to Zoom's Sunday=1 format
+          const convertedDays = schedule.days.map(day => {
+            // Handle day 7 (Sunday in your system) to day 1 (Sunday in Zoom's system)
+            if (day === 7) return 1;
+            // Other days are just offset by 1
+            return day + 1;
+          });
+          console.log("Converted days for Zoom:", convertedDays);
           
-          // Create a recurring meeting with properly formatted dates
-          const meetingPayload = {
+          // Create a simplified meeting payload to start with
+          const simplePayload = {
             topic: title,
-            type: 8, // 8 is for recurring meeting with fixed time
+            type: 8, // 8 for recurring meeting with fixed time
             start_time: formattedStartDate,
-            duration: duration || 60, // Default to 60 minutes
-            timezone: "Asia/Kolkata", // Use Indian time zone explicitly
+            timezone: "Asia/Kolkata", // Indian Standard Time
+            duration: duration || 60,
             recurrence: {
-              type: 2, // Weekly
+              type: 2, // Weekly recurrence
               repeat_interval: 1, // Every week
-              weekly_days: convertedDays.join(','), // e.g., "2,4,6" for Mon,Wed,Fri in Zoom format
+              weekly_days: convertedDays.join(','), // Days of week
               end_date_time: formattedEndDate
-            },
-            settings: {
-              host_video: true,
-              participant_video: true,
-              join_before_host: true,
-              mute_upon_entry: false,
-              watermark: false,
-              audio: 'both',
-              auto_recording: 'none',
-              waiting_room: false
             }
           };
           
-          // Log the complete payload for debugging
-          console.log("Zoom API request payload:", JSON.stringify(meetingPayload));
+          console.log("Simplified meeting payload:", JSON.stringify(simplePayload));
           
-          // Make the API call
+          // Try a simplified request first
           const meetingResponse = await fetch(`${ZOOM_API_BASE_URL}/users/me/meetings`, {
             method: 'POST',
             headers: {
               'Authorization': `Bearer ${accessToken}`,
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify(meetingPayload),
+            body: JSON.stringify(simplePayload),
           });
           
-          // Enhanced error handling
+          // Capture full response for detailed error information
+          const responseText = await meetingResponse.text();
+          console.log("Zoom API response status:", meetingResponse.status);
+          console.log("Zoom API response body:", responseText);
+          
           if (!meetingResponse.ok) {
-            let errorData;
-            try {
-              errorData = await meetingResponse.json();
-            } catch (e) {
-              errorData = await meetingResponse.text();
-            }
-            console.error("Zoom API error creating meeting:", errorData);
             return new Response(
-              JSON.stringify({ error: 'Failed to create Zoom meeting', details: errorData }),
+              JSON.stringify({ 
+                error: 'Failed to create Zoom meeting', 
+                status: meetingResponse.status,
+                details: responseText
+              }),
               { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: meetingResponse.status }
             );
           }
 
-          const meetingData = await meetingResponse.json();
-          console.log("Meeting created successfully:", meetingData);
+          let meetingData;
+          try {
+            meetingData = JSON.parse(responseText);
+            console.log("Meeting created successfully:", meetingData);
+          } catch (e) {
+            console.error("Error parsing meeting response:", e);
+            return new Response(
+              JSON.stringify({ error: 'Invalid meeting response format', details: responseText }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+            );
+          }
           
           // Update batch with recurring meeting info
           const { error: batchUpdateError } = await supabase
@@ -313,5 +329,4 @@ serve(async (req) => {
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
     );
   }
-}
-);
+});
