@@ -344,6 +344,8 @@ export type Database = {
           batch_id: string
           created_at: string
           id: string
+          payment_id: string | null
+          payment_intent_id: string | null
           payment_status: string
           pricing_plan_id: string
           status: string
@@ -354,6 +356,8 @@ export type Database = {
           batch_id: string
           created_at?: string
           id?: string
+          payment_id?: string | null
+          payment_intent_id?: string | null
           payment_status?: string
           pricing_plan_id: string
           status?: string
@@ -364,6 +368,8 @@ export type Database = {
           batch_id?: string
           created_at?: string
           id?: string
+          payment_id?: string | null
+          payment_intent_id?: string | null
           payment_status?: string
           pricing_plan_id?: string
           status?: string

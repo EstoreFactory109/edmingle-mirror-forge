@@ -1,3 +1,4 @@
+
 import { supabase } from "@/integrations/supabase/client";
 import { PricingPlan } from "@/hooks/usePricingPlans";
 
@@ -62,12 +63,14 @@ export class PaymentService {
     try {
       console.log("Creating payment intent with details:", details);
       
-      // In a real implementation, we'd call a serverless function to create a payment intent
-      // For now, we'll simulate this with a direct update to the enrollment
+      // Generate a unique payment intent ID
+      const paymentIntentId = `intent_${new Date().getTime()}`;
+      
+      // Update the enrollment with the payment intent ID
       const { data, error } = await supabase
         .from("enrollments")
         .update({
-          payment_intent_id: `intent_${new Date().getTime()}`,
+          payment_intent_id: paymentIntentId,
           payment_status: "pending"
         })
         .eq("id", details.enrollmentId)
@@ -79,7 +82,7 @@ export class PaymentService {
         return null;
       }
 
-      return data.id;
+      return paymentIntentId;
     } catch (error) {
       console.error("Error in createPaymentIntent:", error);
       return null;
@@ -134,10 +137,10 @@ export class PaymentService {
               return;
             }
             
-            // Create payment transaction record - using the correct table name
+            // Create payment transaction record
             const { error: txnError } = await supabase
               .from("payment_transactions")
-              .insert([{
+              .insert({
                 user_id: details.email,
                 amount: details.amount,
                 currency: details.currency,
@@ -145,7 +148,7 @@ export class PaymentService {
                 payment_method: "razorpay",
                 transaction_id: response.razorpay_payment_id,
                 payment_date: new Date().toISOString()
-              }]);
+              });
               
             if (txnError) {
               console.error("Error creating payment transaction:", txnError);
