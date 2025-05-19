@@ -31,6 +31,7 @@ import { Webhook, ChevronDown, ChevronRight } from "lucide-react";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { PaymentService } from "@/services/PaymentService";
 
 // Define schema for Razorpay integration settings
 interface RazorpaySettings {
@@ -132,7 +133,8 @@ const Integrations = () => {
 
     const fetchRazorpayConfig = async () => {
       try {
-        // Try to fetch from our new razorpay_integration table
+        console.log("Fetching Razorpay configuration...");
+        // Try to fetch from our razorpay_integration table
         const { data, error } = await supabase
           .from("razorpay_integration")
           .select("*")
@@ -143,6 +145,8 @@ const Integrations = () => {
           return;
         }
 
+        console.log("Razorpay data from database:", data);
+
         if (data) {
           setRazorpayConfig(data as RazorpaySettings);
           razorpayForm.reset({
@@ -152,7 +156,7 @@ const Integrations = () => {
           });
         }
       } catch (error) {
-        console.error("Error:", error);
+        console.error("Error fetching Razorpay config:", error);
       }
     };
 
@@ -164,6 +168,9 @@ const Integrations = () => {
     try {
       setIsLoading(true);
       const { key_id, key_secret, active } = values;
+
+      // Clear any cached configuration
+      await PaymentService.clearRazorpayConfigCache();
 
       if (razorpayConfig?.id) {
         // Update existing config

@@ -4,6 +4,7 @@ import { PricingPlan } from "@/hooks/usePricingPlans";
 
 export interface RazorpayConfig {
   key_id: string;
+  key_secret?: string;
   active: boolean;
 }
 
@@ -18,6 +19,8 @@ export interface PaymentDetails {
   contactNumber?: string;
   pricingPlanId: string;
 }
+
+const RAZORPAY_CONFIG_KEY = 'razorpay_config';
 
 export class PaymentService {
   static async loadRazorpayScript(): Promise<boolean> {
@@ -41,22 +44,53 @@ export class PaymentService {
 
   static async getRazorpayConfig(): Promise<RazorpayConfig | null> {
     try {
-      // Using the correct table name that now exists in the database
+      // First check local storage cache for improved performance
+      const cachedConfig = localStorage.getItem(RAZORPAY_CONFIG_KEY);
+      if (cachedConfig) {
+        try {
+          const parsedConfig = JSON.parse(cachedConfig);
+          // Only use cache if it has the required fields and is active
+          if (parsedConfig.key_id && typeof parsedConfig.active === 'boolean') {
+            console.log("Using cached Razorpay config");
+            return parsedConfig;
+          }
+        } catch (e) {
+          console.warn("Invalid cached Razorpay config, fetching from database");
+          localStorage.removeItem(RAZORPAY_CONFIG_KEY);
+        }
+      }
+
+      // Fetch from database if no valid cache
       const { data, error } = await supabase
         .from("razorpay_integration")
-        .select("key_id, active")
-        .single();
+        .select("key_id, key_secret, active")
+        .maybeSingle();
 
       if (error) {
         console.error("Error fetching Razorpay config:", error);
         return null;
       }
 
-      return data as RazorpayConfig;
+      if (data) {
+        // Cache the config for future use (omit key_secret for security)
+        const configToCache = {
+          key_id: data.key_id,
+          active: data.active
+        };
+        localStorage.setItem(RAZORPAY_CONFIG_KEY, JSON.stringify(configToCache));
+        
+        return data as RazorpayConfig;
+      }
+      
+      return null;
     } catch (error) {
       console.error("Error in getRazorpayConfig:", error);
       return null;
     }
+  }
+
+  static async clearRazorpayConfigCache(): Promise<void> {
+    localStorage.removeItem(RAZORPAY_CONFIG_KEY);
   }
 
   static async createPaymentIntent(details: PaymentDetails): Promise<string | null> {
@@ -92,7 +126,7 @@ export class PaymentService {
   static async processPayment(details: PaymentDetails): Promise<boolean> {
     try {
       const config = await this.getRazorpayConfig();
-      if (!config || !config.active) {
+      if (!config || !config.active || !config.key_id) {
         console.error("Razorpay is not configured or not active");
         return false;
       }

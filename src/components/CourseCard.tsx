@@ -1,3 +1,4 @@
+
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
@@ -64,7 +65,7 @@ const CourseCard = ({
       // First, check if pricing plans exist for this course
       const { data: pricingData, error: pricingError } = await supabase
         .from('pricing_plans')
-        .select('id, price, is_active')
+        .select('id, price, is_active, currency')
         .eq('course_id', id)
         .eq('is_active', true)
         .maybeSingle();
@@ -78,6 +79,7 @@ const CourseCard = ({
       
       let pricingPlanId = pricingData?.id;
       let coursePrice = pricingData?.price || 0;
+      let currency = pricingData?.currency || 'INR';
       
       if (!pricingPlanId) {
         console.error("No active pricing plan found for course:", id);
@@ -115,7 +117,7 @@ const CourseCard = ({
       // Check if user is already enrolled
       const { data: existingEnrollment, error: enrollmentCheckError } = await supabase
         .from('enrollments')
-        .select('id')
+        .select('id, payment_status')
         .eq('student_id', user.id)
         .eq('batch_id', batchId)
         .maybeSingle();
@@ -128,13 +130,18 @@ const CourseCard = ({
       }
       
       if (existingEnrollment) {
-        toast.info("You are already enrolled in this course");
-        navigate('/student/courses');
+        if (existingEnrollment.payment_status === 'paid') {
+          toast.info("You are already enrolled in this course");
+          navigate('/student/courses');
+        } else {
+          toast.info("You have a pending enrollment. Redirecting to complete payment.");
+          navigate('/student/subscriptions');
+        }
         setEnrolling(false);
         return;
       }
       
-      // Create enrollment
+      // Create enrollment with pending payment status
       const { data: enrollment, error: enrollmentError } = await supabase
         .from('enrollments')
         .insert([
@@ -142,8 +149,8 @@ const CourseCard = ({
             student_id: user.id, 
             batch_id: batchId,
             pricing_plan_id: pricingPlanId,
-            status: 'active',
-            payment_status: 'pending'
+            status: coursePrice > 0 ? 'pending' : 'active', // Only active immediately if free
+            payment_status: coursePrice > 0 ? 'pending' : 'paid' // Mark as paid if free
           }
         ])
         .select()
@@ -168,17 +175,24 @@ const CourseCard = ({
         // Continue with limited data
       }
       
-      // Check if Razorpay payment is required
-      const razorpayConfig = await PaymentService.getRazorpayConfig();
-      
-      if (razorpayConfig && razorpayConfig.active && coursePrice > 0) {
+      // If course has a price, process payment
+      if (coursePrice > 0) {
+        // Check if Razorpay is configured and active
+        const razorpayConfig = await PaymentService.getRazorpayConfig();
+        
+        if (!razorpayConfig || !razorpayConfig.active) {
+          toast.error("Payment processing is not currently available. Please try again later or contact support.");
+          setEnrolling(false);
+          return;
+        }
+        
         setPaymentProcessing(true);
         
         // Process payment
         const paymentResult = await PaymentService.processPayment({
           enrollmentId: enrollment.id,
           amount: coursePrice,
-          currency: "INR",
+          currency: currency,
           courseName: title,
           courseId: id,
           name: userData ? `${userData.first_name} ${userData.last_name}` : "Student",
@@ -194,18 +208,10 @@ const CourseCard = ({
           navigate('/student/courses');
         } else {
           toast.error("Payment was not completed. Your enrollment is pending payment.");
-          navigate('/student/courses');
+          navigate('/student/subscriptions');
         }
       } else {
-        // Free course or payment not configured
-        // Update enrollment status to paid for free courses
-        if (coursePrice === 0) {
-          await supabase
-            .from('enrollments')
-            .update({ payment_status: 'paid' })
-            .eq('id', enrollment.id);
-        }
-        
+        // Free course - no payment needed
         toast.success("You've been successfully enrolled in the course!");
         navigate('/student/courses');
       }

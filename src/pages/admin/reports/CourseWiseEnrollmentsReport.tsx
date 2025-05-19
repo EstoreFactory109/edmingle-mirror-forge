@@ -1,233 +1,224 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DateRangePicker } from '@/components/ui/date-range-picker';
+import AdminLayout from '@/components/admin/AdminLayout';
+import { useReportsData } from '@/hooks/useReportsData';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { supabase } from '@/integrations/supabase/client';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight, Download, BarChart } from 'lucide-react';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { 
-  useCourseWiseEnrollmentsData, 
-  useCounsellors, 
-  getDateRange, 
-  getNextDateRange, 
-  getPreviousDateRange, 
-  formatDateRange,
-  exportToCSV,
-  Counsellor
-} from '@/hooks/useReportsData';
-import { useToast } from '@/hooks/use-toast';
+import { DataGrid } from '@/components/ui/data-grid';
+import { GridColDef } from '@/components/ui/data-grid';
+import { Download } from 'lucide-react';
+
+interface ChartData {
+  courseName: string;
+  enrollments: number;
+  color: string;
+}
+
+interface Counsellor {
+  id: string;
+  name: string;
+}
+
+const randomColorGenerator = () => {
+  const letters = '0123456789ABCDEF';
+  let color = '#';
+  for (let i = 0; i < 6; i++) {
+    color += letters[Math.floor(Math.random() * 16)];
+  }
+  return color;
+};
+
+const getDataGrid = (data: ChartData[]) => {
+  const columns: GridColDef[] = [
+    { field: 'courseName', headerName: 'Course Name', width: 300 },
+    { field: 'enrollments', headerName: 'Enrollments', width: 150 },
+  ];
+
+  return {
+    rows: data.map((item, index) => ({
+      id: index,
+      ...item,
+    })),
+    columns,
+  };
+};
+
+const renderCounsellorOptions = (counsellors: Counsellor[] | null): React.ReactNode => {
+  if (!counsellors || counsellors.length === 0) {
+    return (
+      <SelectItem key="no-counsellors" value="none">
+        No counsellors available
+      </SelectItem>
+    );
+  }
+
+  return counsellors.map((counsellor) => (
+    <SelectItem key={counsellor.id} value={counsellor.id}>
+      {counsellor.name}
+    </SelectItem>
+  ));
+};
 
 const CourseWiseEnrollmentsReport = () => {
-  const [selectedDate, setSelectedDate] = useState(new Date());
-  const [viewMode, setViewMode] = useState<'Day' | 'Week' | 'Month'>('Day');
-  const [selectedCounsellor, setSelectedCounsellor] = useState('');
-  const [dateRange, setDateRange] = useState(() => getDateRange(viewMode, selectedDate));
-  const { toast } = useToast();
+  const { courseWiseEnrollments, isLoading, refreshCourseWiseEnrollments } = useReportsData();
+  const [fromDate, setFromDate] = useState<Date | undefined>(new Date(new Date().setDate(new Date().getDate() - 30)));
+  const [toDate, setToDate] = useState<Date | undefined>(new Date());
+  const [counsellorId, setCounsellorId] = useState<string | undefined>();
+  const [counsellors, setCounsellors] = useState<Counsellor[] | null>(null);
+  const [chartData, setChartData] = useState<ChartData[]>([]);
 
-  // Fetch course-wise enrollments data
-  const { data: courseData, isLoading: isLoadingCourses, error: coursesError } = 
-    useCourseWiseEnrollmentsData(dateRange.startDate, dateRange.endDate, selectedCounsellor);
-  
-  // Fetch counsellors (admin/trainer users)
-  const { data: counsellors, isLoading: isLoadingCounsellors } = useCounsellors();
+  useEffect(() => {
+    const fetchCounsellors = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('id, first_name, last_name')
+          .eq('role', 'counsellor');
 
-  // Handle date navigation
-  const handleDateChange = (direction: 'prev' | 'next') => {
-    if (direction === 'prev') {
-      const newDateRange = getPreviousDateRange(viewMode, dateRange);
-      setDateRange(newDateRange);
-      setSelectedDate(newDateRange.startDate);
-    } else {
-      const newDateRange = getNextDateRange(viewMode, dateRange);
-      setDateRange(newDateRange);
-      setSelectedDate(newDateRange.startDate);
-    }
-  };
+        if (error) {
+          console.error('Error fetching counsellors:', error);
+          return;
+        }
 
-  // Handle view mode change
-  const handleViewModeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newViewMode = e.target.value as 'Day' | 'Week' | 'Month';
-    setViewMode(newViewMode);
-    setDateRange(getDateRange(newViewMode, selectedDate));
-  };
+        setCounsellors(
+          data.map((item) => ({
+            id: item.id,
+            name: `${item.first_name} ${item.last_name}`,
+          }))
+        );
+      } catch (error) {
+        console.error('Error fetching counsellors:', error);
+      }
+    };
 
-  // Handle counsellor selection change
-  const handleCounsellorChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedCounsellor(e.target.value);
-  };
+    fetchCounsellors();
+  }, []);
 
-  // Handle export action
-  const handleExportClick = () => {
-    if (courseData?.courseEnrollments && courseData.courseEnrollments.length > 0) {
-      const exportData = courseData.courseEnrollments.map((course: any, index: number) => ({
-        SrNo: index + 1,
-        CourseName: course.courseName,
-        EnrollmentsCount: course.enrollmentsCount,
-        BatchesCount: course.batchesData.length
+  useEffect(() => {
+    if (courseWiseEnrollments) {
+      const newData = courseWiseEnrollments.map((item) => ({
+        courseName: item.courseName,
+        enrollments: item.enrollments,
+        color: randomColorGenerator(),
       }));
-      exportToCSV(exportData, 'course_wise_enrollments');
-      toast({
-        title: "Export Successful",
-        description: "Course enrollments data has been exported to CSV",
-      });
-    } else {
-      toast({
-        title: "Export Failed",
-        description: "No data available to export",
-        variant: "destructive",
-      });
+      
+      setChartData(newData);
     }
-  };
-  
-  // Format date range for display
-  const displayDateRange = formatDateRange(dateRange);
+  }, [courseWiseEnrollments]);
 
-  // Helper function to render counsellor options safely with proper type annotation
-  const renderCounsellorOptions = (): React.ReactNode => {
-    if (isLoadingCounsellors) {
-      return <option value="">Loading counselors...</option>;
-    }
-    
-    if (!counsellors || !Array.isArray(counsellors) || counsellors.length === 0) {
-      return <option value="">No counselors available</option>;
-    }
-    
-    return counsellors.map((counsellor: Counsellor) => (
-      <option key={counsellor.id} value={counsellor.id}>
-        {counsellor.name}
-      </option>
-    ));
+  useEffect(() => {
+    refreshCourseWiseEnrollments(fromDate, toDate, counsellorId);
+  }, [fromDate, toDate, counsellorId, refreshCourseWiseEnrollments]);
+
+  const handleDownload = () => {
+    if (!chartData.length) return;
+
+    let csvContent = 'Course Name,Enrollments\n';
+    chartData.forEach(item => {
+      csvContent += `"${item.courseName}",${item.enrollments}\n`;
+    });
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', 'course_wise_enrollments.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const customTickFormatter = (value: any) => {
+    const maxLength = 20; // Max characters to show
+    const str = String(value);
+    return str.length > maxLength ? `${str.substring(0, maxLength)}...` : str;
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Course wise Enrollments</h1>
-        
-        <div className="flex items-center space-x-2">
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => handleDateChange('prev')}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <span className="text-sm whitespace-nowrap">
-            {displayDateRange}
-          </span>
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => handleDateChange('next')}
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-        
-        <div className="flex items-center space-x-2">
-          <div className="relative">
-            <select 
-              className="appearance-none bg-white border border-gray-300 rounded-md px-3 py-1 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              value={viewMode}
-              onChange={handleViewModeChange}
+    <Card className="w-full">
+      <CardHeader>
+        <CardTitle>Course-wise Enrollments Report</CardTitle>
+        <CardDescription>View enrollment counts for each course</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-col md:flex-row gap-4 mb-6">
+          <div className="flex-1">
+            <label className="block text-sm font-medium text-gray-700 mb-1">Date Range</label>
+            <DateRangePicker
+              from={fromDate}
+              to={toDate}
+              onFromChange={setFromDate}
+              onToChange={setToDate}
+            />
+          </div>
+          <div className="w-full md:w-48">
+            <label className="block text-sm font-medium text-gray-700 mb-1">Counsellor</label>
+            <Select
+              value={counsellorId}
+              onValueChange={(value) => setCounsellorId(value !== 'none' ? value : undefined)}
             >
-              <option value="Day">Day</option>
-              <option value="Week">Week</option>
-              <option value="Month">Month</option>
-            </select>
+              <SelectTrigger>
+                <SelectValue placeholder="Select Counsellor" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">All Counsellors</SelectItem>
+                {renderCounsellorOptions(counsellors)}
+              </SelectContent>
+            </Select>
           </div>
-          <div className="relative">
-            <select 
-              className="appearance-none bg-white border border-gray-300 rounded-md px-3 py-1 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              value={selectedCounsellor}
-              onChange={handleCounsellorChange}
-              disabled={isLoadingCounsellors}
+          <div className="w-full md:w-auto self-end">
+            <Button
+              variant="outline"
+              onClick={handleDownload}
+              disabled={!chartData.length}
+              className="w-full md:w-auto"
             >
-              <option value="">All Counsellors</option>
-              {renderCounsellorOptions()}
-            </select>
+              <Download className="mr-2 h-4 w-4" />
+              Export CSV
+            </Button>
           </div>
         </div>
-        
-        <Button 
-          variant="default" 
-          className="bg-blue-600 hover:bg-blue-700"
-          onClick={handleExportClick}
-        >
-          <Download className="h-4 w-4 mr-2" />
-          Export
-        </Button>
-      </div>
-      
-      {/* Course Enrollments Table */}
-      {isLoadingCourses ? (
-        <div className="flex items-center justify-center h-96 bg-white rounded-lg border">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
-            <p className="text-gray-500">Loading data...</p>
+
+        {isLoading ? (
+          <div className="h-72 flex items-center justify-center">
+            <p className="text-gray-500">Loading report data...</p>
           </div>
-        </div>
-      ) : coursesError ? (
-        <div className="flex items-center justify-center h-96 bg-white rounded-lg border">
-          <div className="text-center">
-            <div className="bg-red-100 p-4 rounded-full mb-4 mx-auto inline-block">
-              <span className="text-red-600 text-xl">!</span>
+        ) : chartData.length > 0 ? (
+          <>
+            <div className="h-72 mb-6">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 60 }}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="courseName"
+                    angle={-45}
+                    textAnchor="end"
+                    height={80}
+                    tickFormatter={customTickFormatter}
+                  />
+                  <YAxis />
+                  <Tooltip />
+                  <Legend />
+                  <Bar dataKey="enrollments" fill="#8884d8" name="Enrollments" />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-            <p className="text-gray-500">Error loading data.</p>
-          </div>
-        </div>
-      ) : courseData?.courseEnrollments && courseData.courseEnrollments.length > 0 ? (
-        <div className="bg-white rounded-lg border">
-          <div className="p-4 border-b">
-            <h3 className="text-sm font-medium">
-              Course Enrollments ({courseData.totalCourses} courses, {courseData.totalEnrollments} total enrollments)
-            </h3>
-          </div>
-          <div className="p-4">
-            <div className="border rounded-md overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[80px]">Sr. No.</TableHead>
-                    <TableHead>Course Name</TableHead>
-                    <TableHead>Enrollments</TableHead>
-                    <TableHead>Batches</TableHead>
-                    <TableHead>Details</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {courseData.courseEnrollments.map((course: any, index: number) => (
-                    <TableRow key={course.courseId || index}>
-                      <TableCell>{index + 1}</TableCell>
-                      <TableCell>{course.courseName}</TableCell>
-                      <TableCell>{course.enrollmentsCount}</TableCell>
-                      <TableCell>{course.batchesData?.length || 0}</TableCell>
-                      <TableCell>
-                        <Button variant="ghost" size="sm">
-                          <BarChart className="h-4 w-4 mr-1" />
-                          View Details
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+
+            <div className="mt-6">
+              <DataGrid {...getDataGrid(chartData)} />
             </div>
+          </>
+        ) : (
+          <div className="h-72 flex items-center justify-center">
+            <p className="text-gray-500">No enrollment data available for the selected filters.</p>
           </div>
-        </div>
-      ) : (
-        <div className="flex items-center justify-center h-96 bg-white rounded-lg border">
-          <div className="text-center">
-            <p className="text-xl text-gray-400">There are no records.</p>
-          </div>
-        </div>
-      )}
-    </div>
+        )}
+      </CardContent>
+    </Card>
   );
 };
 
