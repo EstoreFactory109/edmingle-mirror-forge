@@ -17,19 +17,17 @@ import {
   getNextDateRange, 
   getPreviousDateRange, 
   formatDateRange,
-  exportToCSV
+  exportToCSV,
+  Counsellor
 } from '@/hooks/useReportsData';
-
-interface Counsellor {
-  id: string;
-  name: string;
-}
+import { useToast } from '@/hooks/use-toast';
 
 const CourseWiseEnrollmentsReport = () => {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<'Day' | 'Week' | 'Month'>('Day');
   const [selectedCounsellor, setSelectedCounsellor] = useState('');
   const [dateRange, setDateRange] = useState(() => getDateRange(viewMode, selectedDate));
+  const { toast } = useToast();
 
   // Fetch course-wise enrollments data
   const { data: courseData, isLoading: isLoadingCourses, error: coursesError } = 
@@ -73,8 +71,16 @@ const CourseWiseEnrollmentsReport = () => {
         BatchesCount: course.batchesData.length
       }));
       exportToCSV(exportData, 'course_wise_enrollments');
+      toast({
+        title: "Export Successful",
+        description: "Course enrollments data has been exported to CSV",
+      });
     } else {
-      console.log('No data to export');
+      toast({
+        title: "Export Failed",
+        description: "No data available to export",
+        variant: "destructive",
+      });
     }
   };
   
