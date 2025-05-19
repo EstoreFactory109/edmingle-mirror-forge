@@ -187,11 +187,11 @@ const CourseWiseEnrollmentsReport = () => {
                 </TableHeader>
                 <TableBody>
                   {courseData.courseEnrollments.map((course: any, index: number) => (
-                    <TableRow key={course.courseId}>
+                    <TableRow key={course.courseId || index}>
                       <TableCell>{index + 1}</TableCell>
                       <TableCell>{course.courseName}</TableCell>
                       <TableCell>{course.enrollmentsCount}</TableCell>
-                      <TableCell>{course.batchesData.length}</TableCell>
+                      <TableCell>{course.batchesData?.length || 0}</TableCell>
                       <TableCell>
                         <Button variant="ghost" size="sm">
                           <BarChart className="h-4 w-4 mr-1" />
