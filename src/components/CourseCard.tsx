@@ -179,7 +179,53 @@ const CourseCard = ({
       if (coursePrice > 0) {
         // Check if Razorpay is configured and active
         const razorpayConfig = await PaymentService.getRazorpayConfig();
-        
+        // In src/components/CourseCard.tsx, modify around line 181 (in handleEnrollment function)
+// Replace the existing payment processing block with:
+
+        if (coursePrice > 0) {
+          // Check if Razorpay is configured and active
+          const razorpayConfig = await PaymentService.getRazorpayConfig();
+          
+          if (!razorpayConfig || !razorpayConfig.active) {
+            toast.error("Payment processing is not currently available. Please try again later or contact support.");
+            setEnrolling(false);
+            return;
+          }
+          
+          setPaymentProcessing(true);
+          
+          try {
+            // Process payment
+            const paymentResult = await PaymentService.processPayment({
+              enrollmentId: enrollment.id,
+              amount: coursePrice,
+              currency: currency,
+              courseName: title,
+              courseId: id,
+              name: userData ? `${userData.first_name} ${userData.last_name}` : "Student",
+              email: userData?.email || user.email || "",
+              contactNumber: userData?.contact_number,
+              pricingPlanId: pricingPlanId
+            });
+            
+            if (paymentResult) {
+              toast.success("Payment successful! You've been enrolled in the course.");
+              navigate('/student/courses');
+            } else {
+              toast.error("Payment was not completed. Your enrollment is pending payment.");
+              navigate('/student/subscriptions');
+            }
+          } catch (error) {
+            console.error("Payment processing error:", error);
+            toast.error("An error occurred during payment processing. Please try again later.");
+          } finally {
+            setPaymentProcessing(false);
+          }
+        } else {
+          // Free course - no payment needed
+          toast.success("You've been successfully enrolled in the course!");
+          navigate('/student/courses');
+        }
         if (!razorpayConfig || !razorpayConfig.active) {
           toast.error("Payment processing is not currently available. Please try again later or contact support.");
           setEnrolling(false);

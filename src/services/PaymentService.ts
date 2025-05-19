@@ -1,10 +1,8 @@
-
 import { supabase } from "@/integrations/supabase/client";
 import { PricingPlan } from "@/hooks/usePricingPlans";
 
 export interface RazorpayConfig {
   key_id: string;
-  key_secret?: string;
   active: boolean;
 }
 
@@ -63,7 +61,8 @@ export class PaymentService {
       // Fetch from database if no valid cache
       const { data, error } = await supabase
         .from("razorpay_integration")
-        .select("key_id, key_secret, active")
+        .select("key_id, active")
+        .eq("active", true)
         .maybeSingle();
 
       if (error) {
@@ -72,7 +71,7 @@ export class PaymentService {
       }
 
       if (data) {
-        // Cache the config for future use (omit key_secret for security)
+        // Cache the config for future use
         const configToCache = {
           key_id: data.key_id,
           active: data.active
@@ -93,103 +92,103 @@ export class PaymentService {
     localStorage.removeItem(RAZORPAY_CONFIG_KEY);
   }
 
-  static async createPaymentIntent(details: PaymentDetails): Promise<string | null> {
+  static async createOrder(details: PaymentDetails): Promise<any> {
     try {
-      console.log("Creating payment intent with details:", details);
+      console.log("Creating Razorpay order with details:", details);
       
-      // Generate a unique payment intent ID
-      const paymentIntentId = `intent_${new Date().getTime()}`;
+      // Call our secure edge function to create a Razorpay order
+      const response = await supabase.functions.invoke('payment-api', {
+        body: {
+          action: 'create_order',
+          data: {
+            enrollmentId: details.enrollmentId,
+            amount: details.amount,
+            currency: details.currency,
+            courseName: details.courseName,
+            email: details.email,
+            name: details.name
+          }
+        }
+      });
       
-      // Update the enrollment with the payment intent ID
-      const { data, error } = await supabase
-        .from("enrollments")
-        .update({
-          payment_intent_id: paymentIntentId,
-          payment_status: "pending"
-        })
-        .eq("id", details.enrollmentId)
-        .select()
-        .single();
-
-      if (error) {
-        console.error("Error creating payment intent:", error);
+      if (response.error) {
+        console.error("Error creating Razorpay order:", response.error);
         return null;
       }
-
-      return paymentIntentId;
+      
+      return response.data;
     } catch (error) {
-      console.error("Error in createPaymentIntent:", error);
+      console.error("Error in createOrder:", error);
       return null;
+    }
+  }
+
+  static async verifyPayment(data: any): Promise<boolean> {
+    try {
+      const response = await supabase.functions.invoke('payment-api', {
+        body: {
+          action: 'verify_payment',
+          data
+        }
+      });
+      
+      if (response.error) {
+        console.error("Error verifying payment:", response.error);
+        return false;
+      }
+      
+      return response.data.success === true;
+    } catch (error) {
+      console.error("Error in verifyPayment:", error);
+      return false;
     }
   }
 
   static async processPayment(details: PaymentDetails): Promise<boolean> {
     try {
+      // Verify Razorpay is configured
       const config = await this.getRazorpayConfig();
       if (!config || !config.active || !config.key_id) {
         console.error("Razorpay is not configured or not active");
         return false;
       }
 
+      // Load Razorpay script
       const scriptLoaded = await this.loadRazorpayScript();
       if (!scriptLoaded) {
         console.error("Could not load Razorpay script");
         return false;
       }
 
-      // Create a payment intent (would typically be done server-side)
-      const paymentIntentId = await this.createPaymentIntent(details);
-      if (!paymentIntentId) {
+      // Create order through our server-side function
+      const orderData = await this.createOrder(details);
+      if (!orderData || !orderData.order_id) {
+        console.error("Failed to create Razorpay order");
         return false;
       }
 
       // Open Razorpay checkout
       return new Promise((resolve) => {
         const options = {
-          key: config.key_id,
-          amount: details.amount * 100, // Razorpay amount is in paise
-          currency: details.currency,
+          key: orderData.key_id,
+          amount: orderData.amount, // Already in paise
+          currency: orderData.currency,
           name: "Pregnancy 101",
           description: `Enrollment for ${details.courseName}`,
-          order_id: paymentIntentId,
-          handler: async (response: any) => {
+          order_id: orderData.order_id,
+          handler: async function(response: any) {
             console.log("Payment successful:", response);
             
-            // Update enrollment status
-            const { error } = await supabase
-              .from("enrollments")
-              .update({
-                payment_status: "paid",
-                payment_id: response.razorpay_payment_id,
-                updated_at: new Date().toISOString()
-              })
-              .eq("id", details.enrollmentId);
-              
-            if (error) {
-              console.error("Error updating enrollment after payment:", error);
-              resolve(false);
-              return;
-            }
+            // Verify payment
+            const verified = await PaymentService.verifyPayment({
+              enrollmentId: details.enrollmentId,
+              paymentId: response.razorpay_payment_id,
+              orderId: response.razorpay_order_id,
+              signature: response.razorpay_signature,
+              amount: orderData.amount
+            });
             
-            // Create payment transaction record
-            const { error: txnError } = await supabase
-              .from("payment_transactions")
-              .insert({
-                user_id: details.email,
-                amount: details.amount,
-                currency: details.currency,
-                status: "completed",
-                payment_method: "razorpay",
-                transaction_id: response.razorpay_payment_id,
-                payment_date: new Date().toISOString()
-              });
-              
-            if (txnError) {
-              console.error("Error creating payment transaction:", txnError);
-              // Still consider payment successful even if transaction record fails
-            }
-            
-            resolve(true);
+            resolve(verified);
           },
           prefill: {
             name: details.name,
@@ -200,7 +199,7 @@ export class PaymentService {
             color: "#E57598" // Pregnancy101 primary color
           },
           modal: {
-            ondismiss: () => {
+            ondismiss: function() {
               console.log("Payment cancelled by user");
               resolve(false);
             }
@@ -208,6 +207,11 @@ export class PaymentService {
         };
 
         const razorpay = new window.Razorpay(options);
+        razorpay.on('payment.failed', function(response: any) {
+          console.error('Payment failed:', response.error);
+          resolve(false);
+        });
+        
         razorpay.open();
       });
     } catch (error) {
