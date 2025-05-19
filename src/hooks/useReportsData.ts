@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
@@ -507,7 +506,7 @@ export const useCounsellors = () => {
         name: `${user.first_name} ${user.last_name}`
       }));
       
-      return [{ id: '', name: 'Select Counsellor' }, ...counsellors];
+      return [{ id: '', name: 'All Counsellors' }, ...counsellors];
     }
   });
 };

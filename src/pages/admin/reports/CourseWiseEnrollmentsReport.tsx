@@ -2,7 +2,6 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ChevronLeft, ChevronRight, Download, BarChart } from 'lucide-react';
-import { format } from 'date-fns';
 import {
   Table,
   TableBody,
@@ -143,6 +142,7 @@ const CourseWiseEnrollmentsReport = () => {
               onChange={handleCounsellorChange}
               disabled={isLoadingCounsellors}
             >
+              <option value="">Select Counsellor</option>
               {renderCounsellorOptions()}
             </select>
           </div>
