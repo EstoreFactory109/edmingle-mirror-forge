@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,6 +12,8 @@ interface EnrollmentPaymentProps {
   courseName: string;
   courseId: string;
   pricingPlanId: string;
+  batchId?: string;
+  userId?: string;
   studentName: string;
   studentEmail: string;
   studentPhone?: string;
@@ -24,6 +27,8 @@ const EnrollmentPayment: React.FC<EnrollmentPaymentProps> = ({
   courseName,
   courseId,
   pricingPlanId,
+  batchId,
+  userId,
   studentName,
   studentEmail,
   studentPhone,
@@ -45,7 +50,9 @@ const EnrollmentPayment: React.FC<EnrollmentPaymentProps> = ({
         name: studentName,
         email: studentEmail,
         contactNumber: studentPhone,
-        pricingPlanId
+        pricingPlanId,
+        batchId,
+        userId
       };
       
       console.log('Processing payment with details:', paymentDetails);

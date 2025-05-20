@@ -5,19 +5,20 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 export interface GridColDef {
   field: string;
   headerName: string;
+  accessorKey: string;
   width?: number;
   flex?: number;
-  renderCell?: (params: any) => React.ReactNode;
+  cell?: (row: any) => React.ReactNode;
 }
 
 export interface DataGridProps {
-  rows: any[];
   columns: GridColDef[];
+  data: any[];
   loading?: boolean;
   getRowId?: (row: any) => string | number;
 }
 
-export function DataGrid({ rows, columns, loading, getRowId }: DataGridProps) {
+export function DataGrid({ columns, data, loading, getRowId }: DataGridProps) {
   return (
     <div className="border rounded-md">
       <Table>
@@ -40,19 +41,19 @@ export function DataGrid({ rows, columns, loading, getRowId }: DataGridProps) {
                 Loading...
               </TableCell>
             </TableRow>
-          ) : rows.length === 0 ? (
+          ) : data.length === 0 ? (
             <TableRow>
               <TableCell colSpan={columns.length} className="h-24 text-center">
                 No results.
               </TableCell>
             </TableRow>
           ) : (
-            rows.map((row) => (
+            data.map((row) => (
               <TableRow key={getRowId ? getRowId(row) : row.id}>
                 {columns.map((column) => (
                   <TableCell key={`${row.id}-${column.field}`}>
-                    {column.renderCell
-                      ? column.renderCell(row)
+                    {column.cell
+                      ? column.cell(row)
                       : row[column.field]}
                   </TableCell>
                 ))}

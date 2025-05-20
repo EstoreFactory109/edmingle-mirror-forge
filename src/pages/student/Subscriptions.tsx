@@ -151,7 +151,9 @@ const Subscriptions = () => {
         name: profileData ? `${profileData.first_name} ${profileData.last_name}` : user.email,
         email: user.email,
         contactNumber: profileData?.contact_number || '',
-        pricingPlanId: enrollment.pricing_plan.id
+        pricingPlanId: enrollment.pricing_plan.id,
+        batchId: enrollment.batch.id,
+        userId: user.id
       };
 
       const success = await PaymentService.processPayment(paymentDetails);

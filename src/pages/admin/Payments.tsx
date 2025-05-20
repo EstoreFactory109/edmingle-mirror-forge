@@ -34,27 +34,21 @@ const Payments = () => {
         setLoading(true);
         setError(null);
 
-        // Modified query to use specific relationship hints
+        // Fixed query to use proper relationship hints
         const { data, error } = await supabase
           .from('payments')
           .select(`
-            *,
-            enrollments:enrollment_id (
-              students:student_id (
-                first_name, 
-                last_name
-              ),
-              batches:batch_id (
-                title,
-                courses:course_id (
-                  title
-                )
-              ),
-              pricing_plans:pricing_plan_id (
-                name,
-                price
-              )
-            )
+            id,
+            amount,
+            status,
+            payment_method,
+            created_at,
+            razorpay_payment_id,
+            razorpay_order_id,
+            student_id,
+            enrollment_id,
+            batch_id,
+            pricing_plan_id
           `)
           .order('created_at', { ascending: false });
 
@@ -69,25 +63,79 @@ const Payments = () => {
           return;
         }
 
-        // Format the data to match the Payment interface
-        const formattedPayments = data.map(payment => ({
-          id: payment.id,
-          amount: payment.amount,
-          status: payment.status,
-          payment_method: payment.payment_method,
-          date: new Date(payment.created_at).toLocaleDateString(),
-          student_name: payment.enrollments?.students ? 
-            `${payment.enrollments.students.first_name} ${payment.enrollments.students.last_name}` : 
-            'Unknown',
-          course_name: payment.enrollments?.batches?.courses?.title || 'Unknown',
-          razorpay_payment_id: payment.razorpay_payment_id || '',
-          razorpay_order_id: payment.razorpay_order_id || '',
-          batch_title: payment.enrollments?.batches?.title || 'Unknown',
-          plan_name: payment.enrollments?.pricing_plans?.name || 'Unknown',
-          plan_price: payment.enrollments?.pricing_plans?.price || 0
-        }));
+        // Get additional related data in separate queries for better reliability
+        const payments: Payment[] = [];
 
-        setPayments(formattedPayments);
+        for (const payment of data) {
+          // Get student details
+          let studentName = 'Unknown';
+          if (payment.student_id) {
+            const { data: studentData } = await supabase
+              .from('profiles')
+              .select('first_name, last_name')
+              .eq('id', payment.student_id)
+              .single();
+            
+            if (studentData) {
+              studentName = `${studentData.first_name} ${studentData.last_name}`;
+            }
+          }
+
+          // Get batch and course details
+          let courseName = 'Unknown';
+          let batchTitle = 'Unknown';
+          if (payment.batch_id) {
+            const { data: batchData } = await supabase
+              .from('batches')
+              .select(`
+                title, 
+                courses:course_id (title)
+              `)
+              .eq('id', payment.batch_id)
+              .single();
+            
+            if (batchData) {
+              batchTitle = batchData.title;
+              if (batchData.courses) {
+                courseName = batchData.courses.title;
+              }
+            }
+          }
+
+          // Get pricing plan details
+          let planName = 'Unknown';
+          let planPrice = 0;
+          if (payment.pricing_plan_id) {
+            const { data: planData } = await supabase
+              .from('pricing_plans')
+              .select('name, price')
+              .eq('id', payment.pricing_plan_id)
+              .single();
+            
+            if (planData) {
+              planName = planData.name;
+              planPrice = planData.price;
+            }
+          }
+
+          // Format the payment object
+          payments.push({
+            id: payment.id,
+            amount: payment.amount,
+            status: payment.status,
+            payment_method: payment.payment_method,
+            date: new Date(payment.created_at).toLocaleDateString(),
+            student_name: studentName,
+            course_name: courseName,
+            razorpay_payment_id: payment.razorpay_payment_id || '',
+            razorpay_order_id: payment.razorpay_order_id || '',
+            batch_title: batchTitle,
+            plan_name: planName,
+            plan_price: planPrice
+          });
+        }
+
+        setPayments(payments);
       } catch (error) {
         console.error("Error in fetchPayments:", error);
         setError('An unexpected error occurred');

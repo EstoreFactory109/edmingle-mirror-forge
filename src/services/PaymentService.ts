@@ -1,4 +1,3 @@
-
 import { supabase } from "@/integrations/supabase/client";
 
 export interface RazorpayConfig {
@@ -15,8 +14,8 @@ export interface PaymentDetails {
   email: string;
   contactNumber?: string;
   pricingPlanId: string;
-  batchId: string;
-  userId: string;
+  batchId?: string;
+  userId?: string;
   enrollmentId?: string;
 }
 
@@ -110,7 +109,8 @@ export class PaymentService {
             currency: details.currency,
             courseName: details.courseName,
             email: details.email,
-            name: details.name
+            name: details.name,
+            enrollmentId: details.enrollmentId
           }
         }
       });
@@ -188,6 +188,7 @@ export class PaymentService {
               userId: details.userId,
               batchId: details.batchId,
               pricingPlanId: details.pricingPlanId,
+              enrollmentId: details.enrollmentId,
               paymentId: response.razorpay_payment_id,
               orderId: response.razorpay_order_id,
               signature: response.razorpay_signature,
