@@ -34,16 +34,26 @@ const randomColorGenerator = () => {
 
 const getDataGrid = (data: ChartData[]) => {
   const columns: GridColDef[] = [
-    { field: 'courseName', headerName: 'Course Name', width: 300 },
-    { field: 'enrollments', headerName: 'Enrollments', width: 150 },
+    { 
+      field: 'courseName', 
+      headerName: 'Course Name', 
+      width: 300,
+      accessorKey: 'courseName' 
+    },
+    { 
+      field: 'enrollments', 
+      headerName: 'Enrollments', 
+      width: 150,
+      accessorKey: 'enrollments' 
+    },
   ];
 
   return {
-    rows: data.map((item, index) => ({
+    columns,
+    data: data.map((item, index) => ({
       id: index,
       ...item,
     })),
-    columns,
   };
 };
 
@@ -215,7 +225,12 @@ const CourseWiseEnrollmentsReport = () => {
             </div>
 
             <div className="mt-6">
-              <DataGrid {...getDataGrid(chartData)} />
+              {chartData.length > 0 && (
+                <DataGrid
+                  columns={getDataGrid(chartData).columns}
+                  data={getDataGrid(chartData).data}
+                />
+              )}
             </div>
           </>
         ) : (

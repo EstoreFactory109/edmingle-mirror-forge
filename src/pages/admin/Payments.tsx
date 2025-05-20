@@ -34,8 +34,8 @@ const Payments = () => {
         setLoading(true);
         setError(null);
 
-        // Fixed query to use proper relationship hints
-        const { data, error } = await supabase
+        // Get basic payment data
+        const { data: paymentData, error: paymentError } = await supabase
           .from('payments')
           .select(`
             id,
@@ -46,19 +46,17 @@ const Payments = () => {
             razorpay_payment_id,
             razorpay_order_id,
             student_id,
-            enrollment_id,
-            batch_id,
-            pricing_plan_id
+            enrollment_id
           `)
           .order('created_at', { ascending: false });
 
-        if (error) {
-          console.error("Error fetching payments:", error);
-          setError(error.message);
+        if (paymentError) {
+          console.error("Error fetching payments:", paymentError);
+          setError(paymentError.message);
           return;
         }
 
-        if (!data || data.length === 0) {
+        if (!paymentData || paymentData.length === 0) {
           setPayments([]);
           return;
         }
@@ -66,9 +64,14 @@ const Payments = () => {
         // Get additional related data in separate queries for better reliability
         const payments: Payment[] = [];
 
-        for (const payment of data) {
-          // Get student details
+        for (const payment of paymentData) {
           let studentName = 'Unknown';
+          let courseName = 'Unknown';
+          let batchTitle = 'Unknown';
+          let planName = 'Unknown';
+          let planPrice = 0;
+          
+          // Get student details
           if (payment.student_id) {
             const { data: studentData } = await supabase
               .from('profiles')
@@ -81,40 +84,50 @@ const Payments = () => {
             }
           }
 
-          // Get batch and course details
-          let courseName = 'Unknown';
-          let batchTitle = 'Unknown';
-          if (payment.batch_id) {
-            const { data: batchData } = await supabase
-              .from('batches')
+          // Get enrollment details to access batch and pricing plan
+          if (payment.enrollment_id) {
+            const { data: enrollmentData } = await supabase
+              .from('enrollments')
               .select(`
-                title, 
-                courses:course_id (title)
+                batch_id,
+                pricing_plan_id
               `)
-              .eq('id', payment.batch_id)
+              .eq('id', payment.enrollment_id)
               .single();
             
-            if (batchData) {
-              batchTitle = batchData.title;
-              if (batchData.courses) {
-                courseName = batchData.courses.title;
+            if (enrollmentData) {
+              // Get batch and course details
+              if (enrollmentData.batch_id) {
+                const { data: batchData } = await supabase
+                  .from('batches')
+                  .select(`
+                    title, 
+                    courses:course_id (title)
+                  `)
+                  .eq('id', enrollmentData.batch_id)
+                  .single();
+                
+                if (batchData) {
+                  batchTitle = batchData.title;
+                  if (batchData.courses) {
+                    courseName = batchData.courses.title;
+                  }
+                }
               }
-            }
-          }
 
-          // Get pricing plan details
-          let planName = 'Unknown';
-          let planPrice = 0;
-          if (payment.pricing_plan_id) {
-            const { data: planData } = await supabase
-              .from('pricing_plans')
-              .select('name, price')
-              .eq('id', payment.pricing_plan_id)
-              .single();
-            
-            if (planData) {
-              planName = planData.name;
-              planPrice = planData.price;
+              // Get pricing plan details
+              if (enrollmentData.pricing_plan_id) {
+                const { data: planData } = await supabase
+                  .from('pricing_plans')
+                  .select('name, price')
+                  .eq('id', enrollmentData.pricing_plan_id)
+                  .single();
+                
+                if (planData) {
+                  planName = planData.name;
+                  planPrice = planData.price;
+                }
+              }
             }
           }
 
