@@ -110,28 +110,25 @@ interface CreateRecurringMeetingParams {
 export class ZoomMeetingService {
   static async createMeeting(params: CreateZoomMeetingParams): Promise<ZoomMeetingDetails | null> {
     try {
+      // Convert weekly_days string to array of numbers if needed
+      const daysArray = params.recurrence?.weekly_days ? 
+        params.recurrence.weekly_days.split(',').map(Number) : [];
+      
       const { data, error } = await supabase.functions.invoke('zoom-api', {
         body: {
-          action: 'create',
-          meetingData: {
-            topic: params.topic,
-            type: 2, // Scheduled meeting
-            start_time: params.startTime,
-            duration: params.duration,
-            agenda: params.agenda || '',
-            settings: {
-              host_video: params.settings?.host_video || false,
-              participant_video: params.settings?.participant_video || false,
-              join_before_host: params.settings?.join_before_host || false,
-              mute_upon_entry: params.settings?.mute_upon_entry || true,
-              waiting_room: params.settings?.waiting_room || true,
-              auto_recording: params.settings?.auto_recording || 'none',
-            },
-            recurrence: params.recurrence,
+          action: 'create_recurring_meeting', // CHANGED from 'create'
+          // Match the structure expected by Edge Function
+          batchId: params.batchId,
+          title: params.topic,
+          startDate: params.startTime,
+          schedule: {
+            days: daysArray,
+            endDate: params.recurrence?.end_date_time || ''
           },
+          duration: params.duration
         },
       });
-
+  
       if (error) {
         console.error('Error creating Zoom meeting:', error);
         return null;
