@@ -61,10 +61,39 @@ serve(async (req) => {
       .eq('active', true)
       .maybeSingle();
 
-    if (configError || !zoomConfig) {
-      console.error("Zoom integration error:", configError || "No active configuration found");
+    if (configError) {
+      console.error("Error fetching Zoom configuration:", configError);
       return new Response(
-        JSON.stringify({ error: 'Zoom integration not configured or not active' }),
+        JSON.stringify({ error: 'Failed to fetch Zoom configuration', details: configError.message }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+      );
+    }
+
+    if (!zoomConfig) {
+      console.error("No active Zoom configuration found");
+      return new Response(
+        JSON.stringify({ 
+          error: 'Zoom integration not configured or not active',
+          hint: 'Please configure your Zoom integration in the admin panel and ensure it is set to active.'
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      );
+    }
+
+    // Check if required credentials are present
+    if (!zoomConfig.client_id || !zoomConfig.client_secret || !zoomConfig.account_id) {
+      console.error("Incomplete Zoom configuration", {
+        hasClientId: Boolean(zoomConfig.client_id),
+        hasClientSecret: Boolean(zoomConfig.client_secret),
+        hasAccountId: Boolean(zoomConfig.account_id)
+      });
+      
+      return new Response(
+        JSON.stringify({ 
+          error: 'Incomplete Zoom configuration',
+          details: 'Client ID, Client Secret, and Account ID are all required.',
+          hint: 'Please update your Zoom integration in the admin panel with all required credentials.'
+        }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
       );
     }
@@ -91,7 +120,7 @@ serve(async (req) => {
             'Authorization': `Basic ${btoa(`${zoomConfig.client_id}:${zoomConfig.client_secret}`)}`,
           },
           body: new URLSearchParams({
-            'grant_type': 'client_credentials',
+            'grant_type': 'account_credentials',
             'account_id': zoomConfig.account_id || '',
           }),
         });
@@ -102,6 +131,19 @@ serve(async (req) => {
         console.log("Token response body:", tokenResponseText);
         
         if (!tokenResponse.ok) {
+          // Check if the error is about client credentials
+          if (tokenResponseText.includes("This API does not support client credentials")) {
+            return new Response(
+              JSON.stringify({ 
+                error: 'Zoom OAuth configuration error',
+                message: 'This API does not support client credentials for authorization.',
+                details: tokenResponseText,
+                hint: 'Make sure your Zoom app is configured as Server-to-Server OAuth with the correct scopes (meeting:write and user:read at minimum).'
+              }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+            );
+          }
+          
           return new Response(
             JSON.stringify({ 
               error: 'Failed to get Zoom access token',
@@ -164,9 +206,29 @@ serve(async (req) => {
           console.log("Zoom API auth test response status:", testResponse.status);
           console.log("Zoom API auth test response body:", responseText);
           
+          if (!testResponse.ok) {
+            let parsedResponse;
+            try {
+              parsedResponse = JSON.parse(responseText);
+            } catch (e) {
+              parsedResponse = { message: responseText };
+            }
+            
+            return new Response(
+              JSON.stringify({ 
+                success: false,
+                status: testResponse.status,
+                error: parsedResponse?.message || 'API authentication failed',
+                body: responseText,
+                hint: 'Check that your Zoom app has the correct scopes (meeting:write and user:read at minimum)'
+              }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+          
           return new Response(
             JSON.stringify({ 
-              success: testResponse.ok,
+              success: true,
               status: testResponse.status,
               body: responseText
             }),

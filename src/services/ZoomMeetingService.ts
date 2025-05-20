@@ -1,4 +1,3 @@
-
 import { supabase } from '@/integrations/supabase/client';
 
 interface ZoomMeetingDetails {
@@ -258,6 +257,21 @@ export class ZoomMeetingService {
         return { success: false, error: 'Schedule days are required' };
       }
       
+      // Test the Zoom API connection first
+      const testResult = await supabase.functions.invoke('zoom-api', {
+        body: {
+          action: 'test_auth',
+        }
+      });
+      
+      if (testResult.error || !testResult.data?.success) {
+        console.error('Zoom API authentication test failed:', testResult.error || testResult.data);
+        return { 
+          success: false, 
+          error: `Zoom API authentication failed: ${testResult.error?.message || testResult.data?.body || 'Check your Zoom credentials and scopes'}` 
+        };
+      }
+      
       // Create batch schedules in the database if they don't exist
       try {
         const scheduleEntries = params.schedule.days.map(day => ({
@@ -309,6 +323,20 @@ export class ZoomMeetingService {
       
       if (data && data.success) {
         return { success: true, meeting: data.meeting };
+      } else if (data && data.error) {
+        // Handle specific error messages
+        if (data.error.includes('This API does not support client credentials')) {
+          return { 
+            success: false, 
+            error: 'Your Zoom app is not properly configured. Please ensure you have a Server-to-Server OAuth app with proper scopes (meeting:write and user:read at minimum).' 
+          };
+        }
+        
+        console.error('Zoom meeting creation failed:', data);
+        return { 
+          success: false, 
+          error: data.error || 'Unknown error creating meeting' 
+        };
       } else {
         console.error('Zoom meeting creation failed:', data);
         return { 

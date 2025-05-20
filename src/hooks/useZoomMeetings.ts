@@ -1,6 +1,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 export interface ZoomMeeting {
   id: string;
@@ -62,30 +63,39 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
           console.error("Error fetching zoom meetings:", error);
           setError(`Error fetching meetings: ${error.message}`);
           setMeetings([]);
-        } else if (data) {
-          console.log("Zoom meetings data:", data);
-          
-          // Format the meetings data
-          const formattedMeetings = data.map(item => ({
-            id: item.id,
-            meeting_id: item.meeting_id,
-            topic: item.topic,
-            start_time: item.start_time,
-            duration: item.duration,
-            join_url: item.join_url,
-            password: item.password,
-            batch_id: item.batch_id,
-            batch_title: item.batches?.title,
-            course_title: item.batches?.courses?.title,
-            status: item.status
-          }));
-          
-          setMeetings(formattedMeetings);
+          toast.error("Failed to load Zoom meetings");
+          return;
+        } 
+        
+        if (!data || data.length === 0) {
+          console.log("No Zoom meetings found for criteria");
+          setMeetings([]);
+          return;
         }
+        
+        console.log("Zoom meetings data:", data);
+        
+        // Format the meetings data
+        const formattedMeetings = data.map(item => ({
+          id: item.id,
+          meeting_id: item.meeting_id,
+          topic: item.topic,
+          start_time: item.start_time,
+          duration: item.duration,
+          join_url: item.join_url,
+          password: item.password,
+          batch_id: item.batch_id,
+          batch_title: item.batches?.title,
+          course_title: item.batches?.courses?.title,
+          status: item.status
+        }));
+        
+        setMeetings(formattedMeetings);
       } catch (error) {
         console.error("Error in useZoomMeetings hook:", error);
         setError(`Unexpected error: ${error instanceof Error ? error.message : 'Unknown error'}`);
         setMeetings([]);
+        toast.error("An unexpected error occurred while loading meetings");
       } finally {
         setLoading(false);
       }

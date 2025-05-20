@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import AdminLayout from "@/components/admin/AdminLayout";
@@ -101,94 +100,50 @@ const Payments = () => {
   const fetchPayments = async () => {
     try {
       setLoading(true);
-
-      // Prepare date range for query
-      const fromDate = dateRange?.from ? format(dateRange.from, "yyyy-MM-dd") : undefined;
-      const toDate = dateRange?.to ? format(dateRange.to, "yyyy-MM-dd") : undefined;
-
-      // Get payments with joined data
-      let query = supabase
+      
+      const { data, error } = await supabase
         .from('payments')
         .select(`
-          id,
-          amount,
-          status,
-          payment_method,
-          created_at,
-          enrollments!inner (
-            id,
+          *,
+          enrollments(
             student_id,
             batch_id,
-            pricing_plan_id
+            pricing_plan_id,
+            students:student_id(first_name, last_name),
+            batches:batch_id(title, course_id, courses:course_id(title)),
+            pricing_plans:pricing_plan_id(name, price)
           )
-        `).order('created_at', { ascending: false });
-
-      // Apply date filter if dates are selected
-      if (fromDate) {
-        query = query.gte('created_at', `${fromDate}T00:00:00`);
-      }
-      if (toDate) {
-        query = query.lte('created_at', `${toDate}T23:59:59`);
-      }
-
-      const { data: paymentsData, error } = await query;
-
+        `)
+        .order('created_at', { ascending: false });
+      
       if (error) {
-        toast.error("Error fetching payments data");
+        toast.error("Error loading payments");
         console.error(error);
         return;
       }
-
-      // Get additional data for each payment
-      const enhancedPayments = await Promise.all(paymentsData.map(async (payment) => {
-        // Get student info
-        const { data: studentData } = await supabase
-          .from('profiles')
-          .select('first_name, last_name')
-          .eq('id', payment.enrollments.student_id)
-          .single();
-
-        // Get course info through batch and pricing plan
-        let courseName = "Unknown Course";
-        
-        // First try to get it through the batch
-        const { data: batchData } = await supabase
-          .from('batches')
-          .select('courses(title)')
-          .eq('id', payment.enrollments.batch_id)
-          .maybeSingle();
-          
-        if (batchData?.courses?.title) {
-          courseName = batchData.courses.title;
-        } else {
-          // Try through pricing plan
-          const { data: pricingData } = await supabase
-            .from('pricing_plans')
-            .select('courses(title)')
-            .eq('id', payment.enrollments.pricing_plan_id)
-            .maybeSingle();
-            
-          if (pricingData?.courses?.title) {
-            courseName = pricingData.courses.title;
-          }
-        }
-        
+      
+      // Process the data
+      const formattedPayments = data.map(payment => {
+        const enrollment = payment.enrollments;
         return {
           id: payment.id,
-          date: payment.created_at,
           amount: payment.amount,
           status: payment.status,
-          student_name: studentData ? `${studentData.first_name} ${studentData.last_name}` : "Unknown Student",
-          course_name: courseName,
-          payment_method: payment.payment_method || "Unknown Method"
+          paymentMethod: payment.payment_method,
+          paymentDate: payment.created_at,
+          razorpayPaymentId: payment.razorpay_payment_id || 'N/A',
+          razorpayOrderId: payment.razorpay_order_id || 'N/A',
+          studentName: enrollment?.students?.first_name 
+            ? `${enrollment.students.first_name} ${enrollment.students.last_name || ''}`
+            : 'Unknown',
+          batchTitle: enrollment?.batches?.title || 'Unknown',
+          courseName: enrollment?.batches?.courses?.title || 'Unknown',
+          planName: enrollment?.pricing_plans?.name || 'Unknown',
+          planPrice: enrollment?.pricing_plans?.price || 0,
         };
-      }));
-
-      setPayments(enhancedPayments);
+      });
       
-      // Calculate dashboard data
-      calculateDashboardData(enhancedPayments);
-      
+      setPayments(formattedPayments);
     } catch (error) {
       toast.error("Error fetching payments data");
       console.error(error);
