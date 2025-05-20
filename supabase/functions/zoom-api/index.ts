@@ -28,7 +28,30 @@ serve(async (req) => {
       }
     );
 
-    const { action, data } = await req.json();
+    // Parse request body
+    let requestBody;
+    try {
+      requestBody = await req.json();
+      console.log("Request body received:", JSON.stringify(requestBody, null, 2));
+    } catch (parseError) {
+      console.error("Error parsing request body:", parseError);
+      return new Response(
+        JSON.stringify({ error: 'Invalid request format', details: 'Could not parse JSON body' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      );
+    }
+
+    // Extract action and data
+    const { action, ...data } = requestBody;
+    
+    if (!action) {
+      console.error("Missing action parameter");
+      return new Response(
+        JSON.stringify({ error: 'Missing required parameter: action' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      );
+    }
+    
     console.log("Action:", action, "Data:", JSON.stringify(data, null, 2));
 
     // Get Zoom integration settings
@@ -159,18 +182,43 @@ serve(async (req) => {
       }
       
       case 'create_recurring_meeting': {
+        // Validate required fields
+        if (!data.batchId) {
+          console.error("Missing batchId in request");
+          return new Response(
+            JSON.stringify({ error: 'Missing required parameter: batchId' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+          );
+        }
+        
+        if (!data.title) {
+          console.error("Missing title in request");
+          return new Response(
+            JSON.stringify({ error: 'Missing required parameter: title' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+          );
+        }
+        
+        if (!data.startDate) {
+          console.error("Missing startDate in request");
+          return new Response(
+            JSON.stringify({ error: 'Missing required parameter: startDate' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+          );
+        }
+        
+        if (!data.schedule) {
+          console.error("Missing schedule in request");
+          return new Response(
+            JSON.stringify({ error: 'Missing required parameter: schedule' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+          );
+        }
+        
         const { batchId, title, startDate, schedule, duration } = data;
         
         // More detailed logging to debug the incoming data
         console.log("Received data for recurring meeting:", JSON.stringify(data, null, 2));
-        
-        if (!batchId || !title || !startDate || !schedule) {
-          console.error("Missing required parameters:", { batchId, title, startDate, schedule });
-          return new Response(
-            JSON.stringify({ error: 'Missing required parameters for meeting creation' }),
-            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
-          );
-        }
         
         // Handle case where schedule.days might be missing or empty
         if (!schedule.days || schedule.days.length === 0) {

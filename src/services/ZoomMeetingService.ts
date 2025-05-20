@@ -1,3 +1,4 @@
+
 import { supabase } from '@/integrations/supabase/client';
 
 interface ZoomMeetingDetails {
@@ -104,7 +105,7 @@ interface CreateRecurringMeetingParams {
     endDate: string;
   };
   duration: number;
-  setupZoom?: boolean; // Make this property optional since it's not used in the implementation
+  setupZoom?: boolean; // This is now optional
 }
 
 export class ZoomMeetingService {
@@ -136,43 +137,48 @@ export class ZoomMeetingService {
         return null;
       }
   
-      if (data.success) {
-        // Store the meeting in our database
-        const { error: dbError } = await supabase.from('zoom_meetings').insert({
-          meeting_id: data.meeting.id,
-          batch_id: params.batchId,
-          topic: data.meeting.topic,
-          start_time: data.meeting.start_time,
-          duration: data.meeting.duration,
-          join_url: data.meeting.join_url,
-          start_url: data.meeting.start_url,
-          password: data.meeting.password,
-          created_at: new Date().toISOString(),
-        });
-  
-        if (dbError) {
-          console.error('Error storing Zoom meeting in database:', dbError);
+      if (data && data.success) {
+        try {
+          // Store the meeting in our database
+          const { error: dbError } = await supabase.from('zoom_meetings').insert({
+            meeting_id: data.meeting.id,
+            batch_id: params.batchId,
+            topic: data.meeting.topic,
+            start_time: data.meeting.start_time,
+            duration: data.meeting.duration,
+            join_url: data.meeting.join_url,
+            start_url: data.meeting.start_url,
+            password: data.meeting.password,
+            created_at: new Date().toISOString(),
+          });
+    
+          if (dbError) {
+            console.error('Error storing Zoom meeting in database:', dbError);
+          }
+    
+          return {
+            id: data.meeting.id,
+            topic: data.meeting.topic,
+            start_time: data.meeting.start_time,
+            duration: data.meeting.duration,
+            join_url: data.meeting.join_url,
+            password: data.meeting.password,
+          };
+        } catch (dbError) {
+          console.error('Error in database operation:', dbError);
+          return null;
         }
-  
-        return {
-          id: data.meeting.id,
-          topic: data.meeting.topic,
-          start_time: data.meeting.start_time,
-          duration: data.meeting.duration,
-          join_url: data.meeting.join_url,
-          password: data.meeting.password,
-        };
+      } else {
+        console.error('Zoom meeting creation failed:', data);
+        return null;
       }
-  
-      console.error('Zoom meeting creation failed:', data);
-      return null;
     } catch (error) {
       console.error('Exception in createMeeting:', error);
       return null;
     }
   }
 
-  // Add a method to parse schedule strings (like "Mon, Wed, Fri - 7:00 PM to 9:00 PM")
+  // Parse schedule strings (like "Mon, Wed, Fri - 7:00 PM to 9:00 PM")
   static parseScheduleString(scheduleStr: string): { days: number[]; times?: { start: string; end: string } } {
     try {
       const days: number[] = [];
@@ -222,7 +228,7 @@ export class ZoomMeetingService {
     }
   }
 
-  // Add a method to format dates for Zoom API
+  // Format dates for Zoom API
   static formatZoomDate(date: Date | string): string {
     try {
       const d = typeof date === 'string' ? new Date(date) : date;
@@ -234,24 +240,88 @@ export class ZoomMeetingService {
     }
   }
 
-  // Alias for createRecurringMeetings to match the usage in BatchesTab
-  static async createRecurringMeeting(params: CreateRecurringMeetingParams): Promise<{ success: boolean; meeting?: any }> {
+  // Method to create recurring meetings with proper data structure
+  static async createRecurringMeeting(params: CreateRecurringMeetingParams): Promise<{ success: boolean; meeting?: any; error?: string }> {
     try {
-      const result = await ZoomMeetingService.createRecurringMeetings(
-        params.batchId,
-        params.title,
-        params.schedule,
-        params.startDate,
-        params.duration
-      );
+      console.log("Creating recurring meeting with params:", JSON.stringify(params, null, 2));
       
-      if (result) {
-        return { success: true };
+      // Validate required fields
+      if (!params.batchId) {
+        return { success: false, error: 'Batch ID is required' };
       }
-      return { success: false };
+      
+      if (!params.title) {
+        return { success: false, error: 'Meeting title is required' };
+      }
+      
+      if (!params.schedule || !params.schedule.days || params.schedule.days.length === 0) {
+        return { success: false, error: 'Schedule days are required' };
+      }
+      
+      // Create batch schedules in the database if they don't exist
+      try {
+        const scheduleEntries = params.schedule.days.map(day => ({
+          batch_id: params.batchId,
+          day_of_week: day,
+          start_time: '09:00', // Default start time if not provided
+          end_time: '10:00'    // Default end time if not provided
+        }));
+        
+        // Only insert if we have valid schedule entries
+        if (scheduleEntries.length > 0) {
+          const { error: scheduleError } = await supabase
+            .from('batch_schedules')
+            .upsert(scheduleEntries, { onConflict: 'batch_id,day_of_week' });
+          
+          if (scheduleError) {
+            console.error('Error creating batch schedules:', scheduleError);
+          }
+        }
+      } catch (scheduleError) {
+        console.error('Error handling batch schedules:', scheduleError);
+        // Continue even if schedule insertion fails
+      }
+      
+      // Directly call the edge function with the required structure
+      const { data, error } = await supabase.functions.invoke('zoom-api', {
+        body: {
+          action: 'create_recurring_meeting',
+          batchId: params.batchId,
+          title: params.title,
+          startDate: params.startDate,
+          duration: params.duration || 60,
+          schedule: {
+            days: params.schedule.days,
+            endDate: params.schedule.endDate
+          }
+        },
+      });
+      
+      console.log("Zoom API response:", data, error);
+      
+      if (error) {
+        console.error('Error from edge function:', error);
+        return { 
+          success: false, 
+          error: `Edge function error: ${error.message || JSON.stringify(error)}` 
+        };
+      }
+      
+      if (data && data.success) {
+        return { success: true, meeting: data.meeting };
+      } else {
+        console.error('Zoom meeting creation failed:', data);
+        return { 
+          success: false, 
+          error: data?.error || 'Unknown error creating meeting' 
+        };
+      }
     } catch (error) {
-      console.error('Error in createRecurringMeeting:', error);
-      return { success: false };
+      console.error('Exception in createRecurringMeeting:', error);
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      };
     }
   }
 
@@ -296,7 +366,7 @@ export class ZoomMeetingService {
     }
   }
 
-  // Add method to get meetings for a specific batch
+  // Get meetings for a specific batch
   static async getBatchMeetings(batchId: string): Promise<ZoomMeetingDetails[]> {
     return ZoomMeetingService.getMeetingsByBatchId(batchId);
   }

@@ -42,6 +42,13 @@ export type Database = {
             referencedRelation: "batches"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "batch_schedules_id_fkey"
+            columns: ["id"]
+            isOneToOne: true
+            referencedRelation: "zoom_meetings"
+            referencedColumns: ["id"]
+          },
         ]
       }
       batches: {
@@ -450,6 +457,7 @@ export type Database = {
           razorpay_order_id: string | null
           razorpay_payment_id: string | null
           status: string
+          student_id: string | null
           updated_at: string
         }
         Insert: {
@@ -462,6 +470,7 @@ export type Database = {
           razorpay_order_id?: string | null
           razorpay_payment_id?: string | null
           status: string
+          student_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -474,9 +483,24 @@ export type Database = {
           razorpay_order_id?: string | null
           razorpay_payment_id?: string | null
           status?: string
+          student_id?: string | null
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "fk_payments_enrollment"
+            columns: ["enrollment_id"]
+            isOneToOne: false
+            referencedRelation: "enrollments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_payments_student"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "payments_enrollment_id_fkey"
             columns: ["enrollment_id"]

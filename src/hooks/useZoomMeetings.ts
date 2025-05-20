@@ -30,15 +30,7 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
         let query = supabase
           .from('zoom_meetings')
           .select(`
-            id,
-            topic,
-            start_time,
-            duration,
-            join_url,
-            password,
-            meeting_id,
-            batch_id,
-            status,
+            *,
             batches:batch_id (
               id,
               title,
@@ -76,6 +68,7 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
           // Format the meetings data
           const formattedMeetings = data.map(item => ({
             id: item.id,
+            meeting_id: item.meeting_id,
             topic: item.topic,
             start_time: item.start_time,
             duration: item.duration,
