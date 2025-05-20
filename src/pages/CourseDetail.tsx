@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
-import { PaymentService } from '@/services/PaymentService';
+import { EnrollmentService, EnrollmentDetails } from '@/services/EnrollmentService';
 
 interface Instructor {
   id: string;
@@ -56,7 +56,6 @@ const CourseDetail = () => {
   const [course, setCourse] = useState<CourseData | null>(null);
   const [loading, setLoading] = useState(true);
   const [enrolling, setEnrolling] = useState(false);
-  const [paymentProcessing, setPaymentProcessing] = useState(false);
   
   useEffect(() => {
     if (id) {
@@ -236,24 +235,37 @@ const CourseDetail = () => {
         return;
       }
       
-      // Create enrollment
-      const { data: enrollment, error: enrollmentError } = await supabase
+      let pricingPlanId = pricingData?.id;
+      let coursePrice = pricingData?.price || 0;
+      
+      if (!pricingPlanId) {
+        console.error("No active pricing plan found for course:", id);
+        toast.error("This course is not currently available for enrollment. Please contact support.");
+        return;
+      }
+      
+      // Check if user is already enrolled
+      const { data: existingEnrollment, error: enrollmentCheckError } = await supabase
         .from('enrollments')
-        .insert([
-          { 
-            student_id: user.id, 
-            batch_id: course.batchId,
-            pricing_plan_id: pricingData.id,
-            status: 'active',
-            payment_status: 'pending'
-          }
-        ])
-        .select()
-        .single();
+        .select('id, payment_status')
+        .eq('student_id', user.id)
+        .eq('batch_id', course.batchId)
+        .maybeSingle();
         
-      if (enrollmentError) {
-        console.error("Enrollment error:", enrollmentError);
-        toast.error("Failed to enroll in the course. Please try again later.");
+      if (enrollmentCheckError) {
+        console.error("Error checking enrollment:", enrollmentCheckError);
+        toast.error("Could not verify your enrollment status. Please try again.");
+        return;
+      }
+      
+      if (existingEnrollment) {
+        if (existingEnrollment.payment_status === 'paid') {
+          toast.info("You are already enrolled in this course");
+          navigate('/student/courses');
+        } else {
+          toast.info("You have a pending enrollment. Redirecting to complete payment.");
+          navigate('/student/subscriptions');
+        }
         return;
       }
 
@@ -269,45 +281,23 @@ const CourseDetail = () => {
         // Continue with limited data
       }
       
-      // Check if Razorpay payment is required
-      const razorpayConfig = await PaymentService.getRazorpayConfig();
+      // Prepare enrollment details
+      const enrollmentDetails: EnrollmentDetails = {
+        userId: user.id,
+        courseId: course.id,
+        batchId: course.batchId,
+        pricingPlanId: pricingPlanId,
+        price: coursePrice,
+        courseName: course.title,
+        userName: userData ? `${userData.first_name} ${userData.last_name}` : "Student",
+        userEmail: userData?.email || user.email || "",
+        userPhone: userData?.contact_number
+      };
       
-      if (razorpayConfig && razorpayConfig.active && pricingData.price > 0) {
-        setPaymentProcessing(true);
-        
-        // Process payment
-        const paymentResult = await PaymentService.processPayment({
-          enrollmentId: enrollment.id,
-          amount: pricingData.price,
-          currency: "INR",
-          courseName: course.title,
-          courseId: course.id,
-          name: userData ? `${userData.first_name} ${userData.last_name}` : "Student",
-          email: userData?.email || user.email || "",
-          contactNumber: userData?.contact_number,
-          pricingPlanId: pricingData.id
-        });
-        
-        setPaymentProcessing(false);
-        
-        if (paymentResult) {
-          toast.success("Payment successful! You've been enrolled in the course.");
-          navigate('/student/courses');
-        } else {
-          toast.error("Payment was not completed. Your enrollment is pending payment.");
-          navigate('/student/courses');
-        }
-      } else {
-        // Free course or payment not configured
-        // Update enrollment status to paid for free courses
-        if (pricingData.price === 0) {
-          await supabase
-            .from('enrollments')
-            .update({ payment_status: 'paid' })
-            .eq('id', enrollment.id);
-        }
-        
-        toast.success("You've been successfully enrolled in the course!");
+      // Enroll in course (handles payment if needed)
+      const enrollmentResult = await EnrollmentService.enrollInCourse(enrollmentDetails);
+      
+      if (enrollmentResult) {
         navigate('/student/courses');
       }
       
@@ -316,7 +306,6 @@ const CourseDetail = () => {
       toast.error("An error occurred during enrollment");
     } finally {
       setEnrolling(false);
-      setPaymentProcessing(false);
     }
   };
   
@@ -396,9 +385,9 @@ const CourseDetail = () => {
                   <Button 
                     className="bg-pregnancy101-primary hover:bg-pregnancy101-dark"
                     onClick={handleEnroll}
-                    disabled={enrolling || paymentProcessing}
+                    disabled={enrolling}
                   >
-                    {paymentProcessing ? 'Processing Payment...' : enrolling ? 'Enrolling...' : `Enroll Now (${course.price ? `₹${course.price}` : 'Free'})`}
+                    {enrolling ? 'Enrolling...' : `Enroll Now (${course.price ? `₹${course.price}` : 'Free'})`}
                   </Button>
                   <Button className="ml-2 bg-white text-pregnancy101-primary border border-pregnancy101-primary hover:bg-pregnancy101-light">
                     Add to Wishlist

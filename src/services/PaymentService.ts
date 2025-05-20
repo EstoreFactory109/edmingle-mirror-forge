@@ -1,5 +1,5 @@
+
 import { supabase } from "@/integrations/supabase/client";
-import { PricingPlan } from "@/hooks/usePricingPlans";
 
 export interface RazorpayConfig {
   key_id: string;
@@ -7,7 +7,6 @@ export interface RazorpayConfig {
 }
 
 export interface PaymentDetails {
-  enrollmentId: string;
   amount: number;
   currency: string;
   courseName: string;
@@ -16,6 +15,9 @@ export interface PaymentDetails {
   email: string;
   contactNumber?: string;
   pricingPlanId: string;
+  batchId: string;
+  userId: string;
+  enrollmentId?: string;
 }
 
 const RAZORPAY_CONFIG_KEY = 'razorpay_config';
@@ -101,7 +103,9 @@ export class PaymentService {
         body: {
           action: 'create_order',
           data: {
-            enrollmentId: details.enrollmentId,
+            userId: details.userId,
+            batchId: details.batchId,
+            pricingPlanId: details.pricingPlanId,
             amount: details.amount,
             currency: details.currency,
             courseName: details.courseName,
@@ -181,7 +185,9 @@ export class PaymentService {
             
             // Verify payment
             const verified = await PaymentService.verifyPayment({
-              enrollmentId: details.enrollmentId,
+              userId: details.userId,
+              batchId: details.batchId,
+              pricingPlanId: details.pricingPlanId,
               paymentId: response.razorpay_payment_id,
               orderId: response.razorpay_order_id,
               signature: response.razorpay_signature,

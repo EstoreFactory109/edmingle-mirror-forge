@@ -34,23 +34,23 @@ const Payments = () => {
         setLoading(true);
         setError(null);
 
-        // Fetch payments with proper relationship hints
+        // Modified query to use specific relationship hints
         const { data, error } = await supabase
           .from('payments')
           .select(`
             *,
-            enrollment:enrollment_id (
-              student:student_id (
+            enrollments:enrollment_id (
+              students:student_id (
                 first_name, 
                 last_name
               ),
-              batch:batch_id (
+              batches:batch_id (
                 title,
-                course:course_id (
+                courses:course_id (
                   title
                 )
               ),
-              pricing_plan:pricing_plan_id (
+              pricing_plans:pricing_plan_id (
                 name,
                 price
               )
@@ -76,15 +76,15 @@ const Payments = () => {
           status: payment.status,
           payment_method: payment.payment_method,
           date: new Date(payment.created_at).toLocaleDateString(),
-          student_name: payment.enrollment?.student ? 
-            `${payment.enrollment.student.first_name} ${payment.enrollment.student.last_name}` : 
+          student_name: payment.enrollments?.students ? 
+            `${payment.enrollments.students.first_name} ${payment.enrollments.students.last_name}` : 
             'Unknown',
-          course_name: payment.enrollment?.batch?.course?.title || 'Unknown',
+          course_name: payment.enrollments?.batches?.courses?.title || 'Unknown',
           razorpay_payment_id: payment.razorpay_payment_id || '',
           razorpay_order_id: payment.razorpay_order_id || '',
-          batch_title: payment.enrollment?.batch?.title || 'Unknown',
-          plan_name: payment.enrollment?.pricing_plan?.name || 'Unknown',
-          plan_price: payment.enrollment?.pricing_plan?.price || 0
+          batch_title: payment.enrollments?.batches?.title || 'Unknown',
+          plan_name: payment.enrollments?.pricing_plans?.name || 'Unknown',
+          plan_price: payment.enrollments?.pricing_plans?.price || 0
         }));
 
         setPayments(formattedPayments);
@@ -99,30 +99,37 @@ const Payments = () => {
     fetchPayments();
   }, []);
 
+  // Define columns properly for the DataGrid component
   const columns = [
     {
-      header: "Student",
+      field: "student_name",
+      headerName: "Student",
       accessorKey: "student_name",
     },
     {
-      header: "Course",
+      field: "course_name",
+      headerName: "Course",
       accessorKey: "course_name",
     },
     {
-      header: "Batch",
+      field: "batch_title",
+      headerName: "Batch",
       accessorKey: "batch_title",
     },
     {
-      header: "Plan",
+      field: "plan_name",
+      headerName: "Plan",
       accessorKey: "plan_name",
     },
     {
-      header: "Amount",
+      field: "amount",
+      headerName: "Amount",
       accessorKey: "amount",
       cell: (row: any) => `₹${row.getValue()}`,
     },
     {
-      header: "Status",
+      field: "status",
+      headerName: "Status",
       accessorKey: "status",
       cell: (row: any) => {
         const status = row.getValue();
@@ -140,15 +147,18 @@ const Payments = () => {
       },
     },
     {
-      header: "Payment Method",
+      field: "payment_method",
+      headerName: "Payment Method",
       accessorKey: "payment_method",
     },
     {
-      header: "Date",
+      field: "date",
+      headerName: "Date",
       accessorKey: "date",
     },
     {
-      header: "Payment ID",
+      field: "razorpay_payment_id",
+      headerName: "Payment ID",
       accessorKey: "razorpay_payment_id",
       cell: (row: any) => {
         const id = row.getValue() || 'N/A';

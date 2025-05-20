@@ -1,3 +1,4 @@
+
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.23.0";
 
@@ -52,9 +53,9 @@ serve(async (req) => {
     // Process different actions
     switch (action) {
       case 'create_order': {
-        const { enrollmentId, amount, currency, courseName, email, name } = data;
+        const { userId, batchId, pricingPlanId, amount, currency, courseName, email, name } = data;
         
-        if (!enrollmentId || !amount || !currency || !courseName) {
+        if (!userId || !batchId || !pricingPlanId || !amount || !currency || !courseName) {
           return new Response(
             JSON.stringify({ error: 'Missing required parameters for order creation' }),
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
@@ -65,9 +66,11 @@ serve(async (req) => {
         const orderPayload = {
           amount: Math.round(amount * 100), // Convert to paise
           currency: currency,
-          receipt: `receipt_${enrollmentId}`,
+          receipt: `receipt_${userId}_${batchId}`,
           notes: {
-            enrollmentId: enrollmentId,
+            userId: userId,
+            batchId: batchId,
+            pricingPlanId: pricingPlanId,
             courseName: courseName,
             customerEmail: email,
             customerName: name
@@ -102,20 +105,6 @@ serve(async (req) => {
           const orderData = await razorpayResponse.json();
           console.log("Razorpay order created:", orderData);
           
-          // Update enrollment with order info
-          const { error: updateError } = await supabase
-            .from('enrollments')
-            .update({
-              payment_intent_id: orderData.id,
-              payment_status: 'pending',
-              updated_at: new Date().toISOString()
-            })
-            .eq('id', enrollmentId);
-            
-          if (updateError) {
-            console.error("Error updating enrollment with order info:", updateError);
-          }
-          
           // Return order details to client
           return new Response(
             JSON.stringify({
@@ -136,9 +125,9 @@ serve(async (req) => {
       }
       
       case 'verify_payment': {
-        const { enrollmentId, paymentId, orderId, signature, amount } = data;
+        const { userId, batchId, pricingPlanId, paymentId, orderId, signature, amount } = data;
         
-        if (!enrollmentId || !paymentId || !orderId || !signature) {
+        if (!userId || !batchId || !pricingPlanId || !paymentId || !orderId || !signature) {
           return new Response(
             JSON.stringify({ error: 'Missing required parameters for payment verification' }),
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
@@ -149,44 +138,47 @@ serve(async (req) => {
         // For this simplified example, we'll trust the client-provided values
         
         try {
-          // Update enrollment status
-          const { error: enrollmentError } = await supabase
+          // Create enrollment after successful payment
+          const { data: enrollment, error: enrollmentError } = await supabase
             .from('enrollments')
-            .update({
+            .insert({
+              student_id: userId,
+              batch_id: batchId,
+              pricing_plan_id: pricingPlanId,
+              status: 'active',
               payment_status: 'paid',
               payment_id: paymentId,
               updated_at: new Date().toISOString()
             })
-            .eq('id', enrollmentId);
+            .select('id')
+            .single();
             
           if (enrollmentError) {
-            console.error("Error updating enrollment after payment:", enrollmentError);
+            console.error("Error creating enrollment after payment:", enrollmentError);
             return new Response(
-              JSON.stringify({ error: 'Failed to update enrollment', details: enrollmentError }),
+              JSON.stringify({ error: 'Failed to create enrollment', details: enrollmentError }),
               { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
             );
           }
           
-          // Get enrollment details for payment record
-          const { data: enrollment } = await supabase
-            .from('enrollments')
+          // Get batch and course details for payment record
+          const { data: batchData, error: batchError } = await supabase
+            .from('batches')
             .select(`
               id,
-              student_id,
-              batch_id,
-              pricing_plan_id,
-              batches:batch_id (
+              title,
+              course_id,
+              courses:course_id (
                 id,
-                title,
-                course_id,
-                courses:course_id (
-                  id,
-                  title
-                )
+                title
               )
             `)
-            .eq('id', enrollmentId)
+            .eq('id', batchId)
             .single();
+          
+          if (batchError) {
+            console.error("Error getting batch data:", batchError);
+          }
           
           // Create payment record in the payments table (for admin dashboard)
           const { error: paymentError } = await supabase
@@ -195,23 +187,23 @@ serve(async (req) => {
               amount: amount / 100, // Convert from paise to rupees
               status: 'successful',
               payment_method: 'razorpay',
-              payment_id: paymentId,
-              order_id: orderId,
-              student_id: enrollment?.student_id,
-              enrollment_id: enrollmentId,
-              batch_id: enrollment?.batch_id,
-              pricing_plan_id: enrollment?.pricing_plan_id,
-              course_id: enrollment?.batches?.course_id,
+              razorpay_payment_id: paymentId,
+              razorpay_order_id: orderId,
+              student_id: userId,
+              enrollment_id: enrollment.id,
+              batch_id: batchId,
+              pricing_plan_id: pricingPlanId,
+              course_id: batchData?.courses?.id,
               signature: signature
             });
             
           if (paymentError) {
             console.error("Error creating payment record:", paymentError);
-            // Continue even if payment record creation fails, as the enrollment is already updated
+            // Continue even if payment record creation fails, as the enrollment is already created
           }
           
           return new Response(
-            JSON.stringify({ success: true }),
+            JSON.stringify({ success: true, enrollmentId: enrollment.id }),
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
           );
         } catch (error) {

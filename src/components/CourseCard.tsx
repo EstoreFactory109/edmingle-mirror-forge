@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { PaymentService } from '@/services/PaymentService';
+import { EnrollmentService, EnrollmentDetails } from '@/services/EnrollmentService';
 
 interface CourseCardProps {
   id: string;
@@ -48,7 +48,6 @@ const CourseCard = ({
   
   const navigate = useNavigate();
   const [enrolling, setEnrolling] = useState(false);
-  const [paymentProcessing, setPaymentProcessing] = useState(false);
   
   const handleEnrollment = async () => {
     try {
@@ -62,7 +61,7 @@ const CourseCard = ({
         return;
       }
       
-      // First, check if pricing plans exist for this course
+      // First, get the active pricing plan for this course
       const { data: pricingData, error: pricingError } = await supabase
         .from('pricing_plans')
         .select('id, price, is_active, currency')
@@ -79,11 +78,10 @@ const CourseCard = ({
       
       let pricingPlanId = pricingData?.id;
       let coursePrice = pricingData?.price || 0;
-      let currency = pricingData?.currency || 'INR';
       
       if (!pricingPlanId) {
         console.error("No active pricing plan found for course:", id);
-        toast.error("This course is not currently available for enrollment (missing pricing information). Please contact support.");
+        toast.error("This course is not currently available for enrollment. Please contact support.");
         setEnrolling(false);
         return;
       }
@@ -93,7 +91,6 @@ const CourseCard = ({
         .from('batches')
         .select('id')
         .eq('course_id', id)
-        // Add a filter for batches that are not full or have a start date in the future if applicable
         .order('start_date', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -109,7 +106,7 @@ const CourseCard = ({
       
       if (!batchId) {
         console.error("No active batch found for course:", id);
-        toast.error("This course is not currently available for enrollment (no active batches found). Please contact support.");
+        toast.error("This course is not currently available for enrollment. Please contact support.");
         setEnrolling(false);
         return;
       }
@@ -141,28 +138,6 @@ const CourseCard = ({
         return;
       }
       
-      // Create enrollment with pending payment status
-      const { data: enrollment, error: enrollmentError } = await supabase
-        .from('enrollments')
-        .insert([
-          { 
-            student_id: user.id, 
-            batch_id: batchId,
-            pricing_plan_id: pricingPlanId,
-            status: coursePrice > 0 ? 'pending' : 'active', // Only active immediately if free
-            payment_status: coursePrice > 0 ? 'pending' : 'paid' // Mark as paid if free
-          }
-        ])
-        .select()
-        .single();
-        
-      if (enrollmentError) {
-        console.error("Enrollment error:", enrollmentError);
-        toast.error("Failed to enroll in the course. Please try again later.");
-        setEnrolling(false);
-        return;
-      }
-      
       // Get user details for payment
       const { data: userData, error: userError } = await supabase
         .from('profiles')
@@ -175,99 +150,30 @@ const CourseCard = ({
         // Continue with limited data
       }
       
-      // If course has a price, process payment
-      if (coursePrice > 0) {
-        // Check if Razorpay is configured and active
-        const razorpayConfig = await PaymentService.getRazorpayConfig();
-        // In src/components/CourseCard.tsx, modify around line 181 (in handleEnrollment function)
-// Replace the existing payment processing block with:
-
-        if (coursePrice > 0) {
-          // Check if Razorpay is configured and active
-          const razorpayConfig = await PaymentService.getRazorpayConfig();
-          
-          if (!razorpayConfig || !razorpayConfig.active) {
-            toast.error("Payment processing is not currently available. Please try again later or contact support.");
-            setEnrolling(false);
-            return;
-          }
-          
-          setPaymentProcessing(true);
-          
-          try {
-            // Process payment
-            const paymentResult = await PaymentService.processPayment({
-              enrollmentId: enrollment.id,
-              amount: coursePrice,
-              currency: currency,
-              courseName: title,
-              courseId: id,
-              name: userData ? `${userData.first_name} ${userData.last_name}` : "Student",
-              email: userData?.email || user.email || "",
-              contactNumber: userData?.contact_number,
-              pricingPlanId: pricingPlanId
-            });
-            
-            if (paymentResult) {
-              toast.success("Payment successful! You've been enrolled in the course.");
-              navigate('/student/courses');
-            } else {
-              toast.error("Payment was not completed. Your enrollment is pending payment.");
-              navigate('/student/subscriptions');
-            }
-          } catch (error) {
-            console.error("Payment processing error:", error);
-            toast.error("An error occurred during payment processing. Please try again later.");
-          } finally {
-            setPaymentProcessing(false);
-          }
-        } else {
-          // Free course - no payment needed
-          toast.success("You've been successfully enrolled in the course!");
-          navigate('/student/courses');
-        }
-        if (!razorpayConfig || !razorpayConfig.active) {
-          toast.error("Payment processing is not currently available. Please try again later or contact support.");
-          setEnrolling(false);
-          return;
-        }
-        
-        setPaymentProcessing(true);
-        
-        // Process payment
-        const paymentResult = await PaymentService.processPayment({
-          enrollmentId: enrollment.id,
-          amount: coursePrice,
-          currency: currency,
-          courseName: title,
-          courseId: id,
-          name: userData ? `${userData.first_name} ${userData.last_name}` : "Student",
-          email: userData?.email || user.email || "",
-          contactNumber: userData?.contact_number,
-          pricingPlanId: pricingPlanId
-        });
-        
-        setPaymentProcessing(false);
-        
-        if (paymentResult) {
-          toast.success("Payment successful! You've been enrolled in the course.");
-          navigate('/student/courses');
-        } else {
-          toast.error("Payment was not completed. Your enrollment is pending payment.");
-          navigate('/student/subscriptions');
-        }
-      } else {
-        // Free course - no payment needed
-        toast.success("You've been successfully enrolled in the course!");
+      // Prepare enrollment details
+      const enrollmentDetails: EnrollmentDetails = {
+        userId: user.id,
+        courseId: id,
+        batchId: batchId,
+        pricingPlanId: pricingPlanId,
+        price: coursePrice,
+        courseName: title,
+        userName: userData ? `${userData.first_name} ${userData.last_name}` : "Student",
+        userEmail: userData?.email || user.email || "",
+        userPhone: userData?.contact_number
+      };
+      
+      // Enroll in course (handles payment if needed)
+      const enrollmentResult = await EnrollmentService.enrollInCourse(enrollmentDetails);
+      
+      if (enrollmentResult) {
         navigate('/student/courses');
       }
-      
     } catch (error) {
       console.error("Enrollment error:", error);
       toast.error("An unexpected error occurred during enrollment. Please try again.");
     } finally {
       setEnrolling(false);
-      setPaymentProcessing(false);
     }
   };
 
@@ -325,10 +231,10 @@ const CourseCard = ({
             </Button>
             <Button 
               onClick={handleEnrollment} 
-              disabled={enrolling || paymentProcessing}
+              disabled={enrolling}
               className="bg-edmingle-primary hover:bg-edmingle-dark text-white"
             >
-              {paymentProcessing ? 'Processing...' : enrolling ? 'Enrolling...' : 'Enroll Now'}
+              {enrolling ? 'Processing...' : 'Enroll Now'}
             </Button>
           </div>
         </div>
