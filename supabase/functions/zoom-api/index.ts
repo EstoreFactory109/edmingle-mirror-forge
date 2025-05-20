@@ -314,6 +314,152 @@ serve(async (req) => {
         }
       }
       
+      // Add the new 'create' case here
+      case 'create': {
+        const { meetingData } = data;
+        
+        if (!meetingData || !meetingData.topic || !meetingData.start_time) {
+          console.error("Missing required meeting data:", meetingData);
+          return new Response(
+            JSON.stringify({ error: 'Missing required parameters for meeting creation' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+          );
+        }
+        
+        // Extract batch ID from the request data
+        const batchId = data.batchId || meetingData.batchId;
+        if (!batchId) {
+          console.error("Missing batch ID");
+          return new Response(
+            JSON.stringify({ error: 'Batch ID is required' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+          );
+        }
+        
+        console.log("Creating meeting with data:", JSON.stringify(meetingData));
+        
+        try {
+          // Make the request to Zoom API
+          const meetingResponse = await fetch(`${ZOOM_API_BASE_URL}/users/me/meetings`, {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(meetingData),
+          });
+          
+          // Capture full response for detailed error information
+          const responseText = await meetingResponse.text();
+          console.log("Zoom API response status:", meetingResponse.status);
+          console.log("Zoom API response body:", responseText);
+          
+          if (!meetingResponse.ok) {
+            return new Response(
+              JSON.stringify({ 
+                error: 'Failed to create Zoom meeting', 
+                status: meetingResponse.status,
+                details: responseText
+              }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: meetingResponse.status }
+            );
+          }
+
+          let meetingData;
+          try {
+            meetingData = JSON.parse(responseText);
+            console.log("Meeting created successfully:", meetingData);
+          } catch (e) {
+            console.error("Error parsing meeting response:", e);
+            return new Response(
+              JSON.stringify({ error: 'Invalid meeting response format', details: responseText }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+            );
+          }
+          
+          // Update batch with meeting info if we have a recurring meeting
+          if (meetingData.type === 8) {
+            const { error: batchUpdateError } = await supabase
+              .from('batches')
+              .update({
+                zoom_recurring_meeting_id: meetingData.id,
+                zoom_recurring_meeting_settings: meetingData,
+                zoom_join_url: meetingData.join_url,
+                zoom_start_url: meetingData.start_url,
+                zoom_meeting_password: meetingData.password,
+                updated_at: new Date().toISOString()
+              })
+              .eq('id', batchId);
+              
+            if (batchUpdateError) {
+              console.error("Error updating batch with meeting info:", batchUpdateError);
+            }
+          }
+          
+          // Store the meeting in the database
+          const { error: dbError } = await supabase
+            .from('zoom_meetings')
+            .insert({
+              meeting_id: meetingData.id,
+              batch_id: batchId,
+              topic: meetingData.topic,
+              start_time: meetingData.start_time,
+              duration: meetingData.duration,
+              join_url: meetingData.join_url,
+              start_url: meetingData.start_url,
+              password: meetingData.password,
+              created_at: new Date().toISOString(),
+              status: 'scheduled'
+            });
+            
+          if (dbError) {
+            console.error("Error storing meeting in database:", dbError);
+          }
+          
+          // If we have a recurring meeting with occurrences, store each occurrence
+          if (meetingData.type === 8 && meetingData.occurrences && meetingData.occurrences.length > 0) {
+            console.log(`Storing ${meetingData.occurrences.length} meeting occurrences`);
+            
+            const meetings = meetingData.occurrences.map(occurrence => ({
+              batch_id: batchId,
+              meeting_id: occurrence.occurrence_id,
+              recurring_meeting_id: meetingData.id,
+              topic: meetingData.topic,
+              start_time: occurrence.start_time,
+              duration: meetingData.duration,
+              join_url: meetingData.join_url,
+              start_url: meetingData.start_url,
+              password: meetingData.password,
+              status: 'scheduled'
+            }));
+            
+            const { error: meetingsInsertError } = await supabase
+              .from('zoom_meetings')
+              .insert(meetings);
+              
+            if (meetingsInsertError) {
+              console.error("Error storing meeting occurrences:", meetingsInsertError);
+            } else {
+              console.log(`Successfully stored ${meetings.length} meeting occurrences`);
+            }
+          }
+          
+          return new Response(
+            JSON.stringify({ 
+              success: true,
+              meeting: meetingData
+            }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        } catch (meetingError) {
+          console.error("Error in create action:", meetingError);
+          return new Response(
+            JSON.stringify({ error: 'Error creating meeting', details: meetingError.message }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+          );
+        }
+      }
+      
       default:
         console.error("Invalid action requested:", action);
         return new Response(

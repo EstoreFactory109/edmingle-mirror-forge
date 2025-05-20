@@ -110,30 +110,32 @@ interface CreateRecurringMeetingParams {
 export class ZoomMeetingService {
   static async createMeeting(params: CreateZoomMeetingParams): Promise<ZoomMeetingDetails | null> {
     try {
-      // Convert weekly_days string to array of numbers if needed
-      const daysArray = params.recurrence?.weekly_days ? 
-        params.recurrence.weekly_days.split(',').map(Number) : [];
+      console.log("Creating meeting with params:", JSON.stringify(params, null, 2));
       
+      // Call the Edge Function with the structure it expects
       const { data, error } = await supabase.functions.invoke('zoom-api', {
         body: {
-          action: 'create_recurring_meeting', // CHANGED from 'create'
-          // Match the structure expected by Edge Function
+          action: 'create_recurring_meeting', // Changed from 'create' to match what the Edge Function expects
           batchId: params.batchId,
           title: params.topic,
           startDate: params.startTime,
+          duration: params.duration,
           schedule: {
-            days: daysArray,
-            endDate: params.recurrence?.end_date_time || ''
-          },
-          duration: params.duration
+            // Convert weekly_days string to the array format expected by the function
+            days: params.recurrence?.weekly_days ? 
+              params.recurrence.weekly_days.split(',').map(Number) : [],
+            endDate: params.recurrence?.end_date_time || new Date().toISOString()
+          }
         },
       });
+  
+      console.log("Zoom API response:", data, error);
   
       if (error) {
         console.error('Error creating Zoom meeting:', error);
         return null;
       }
-
+  
       if (data.success) {
         // Store the meeting in our database
         const { error: dbError } = await supabase.from('zoom_meetings').insert({
@@ -147,11 +149,11 @@ export class ZoomMeetingService {
           password: data.meeting.password,
           created_at: new Date().toISOString(),
         });
-
+  
         if (dbError) {
           console.error('Error storing Zoom meeting in database:', dbError);
         }
-
+  
         return {
           id: data.meeting.id,
           topic: data.meeting.topic,
@@ -161,10 +163,11 @@ export class ZoomMeetingService {
           password: data.meeting.password,
         };
       }
-
+  
+      console.error('Zoom meeting creation failed:', data);
       return null;
     } catch (error) {
-      console.error('Error in createMeeting:', error);
+      console.error('Exception in createMeeting:', error);
       return null;
     }
   }
