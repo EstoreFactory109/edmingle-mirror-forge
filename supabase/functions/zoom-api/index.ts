@@ -29,7 +29,7 @@ serve(async (req) => {
     );
 
     const { action, data } = await req.json();
-    console.log("Action:", action, "Data:", JSON.stringify(data));
+    console.log("Action:", action, "Data:", JSON.stringify(data, null, 2));
 
     // Get Zoom integration settings
     const { data: zoomConfig, error: configError } = await supabase
@@ -129,10 +129,30 @@ serve(async (req) => {
       case 'create_recurring_meeting': {
         const { batchId, title, startDate, schedule, duration } = data;
         
-        if (!batchId || !title || !startDate || !schedule || !schedule.days || !schedule.endDate) {
+        // More detailed logging to debug the incoming data
+        console.log("Received data:", JSON.stringify(data, null, 2));
+        
+        if (!batchId || !title || !startDate || !schedule) {
           console.error("Missing required parameters:", { batchId, title, startDate, schedule });
           return new Response(
             JSON.stringify({ error: 'Missing required parameters for meeting creation' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+          );
+        }
+        
+        // Handle case where schedule.days might be missing or empty
+        if (!schedule.days || schedule.days.length === 0) {
+          console.error("Missing days in schedule:", schedule);
+          return new Response(
+            JSON.stringify({ error: 'Schedule must include at least one day of the week' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+          );
+        }
+        
+        if (!schedule.endDate) {
+          console.error("Missing end date in schedule:", schedule);
+          return new Response(
+            JSON.stringify({ error: 'Schedule must include an end date' }),
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
           );
         }
@@ -143,6 +163,15 @@ serve(async (req) => {
           // Parse dates and convert to proper format
           const startDateTime = new Date(startDate);
           const endDateTime = new Date(schedule.endDate);
+          
+          // Check if end date is after start date and by at least 7 days for weekly recurrence
+          const daysDiff = Math.ceil((endDateTime.getTime() - startDateTime.getTime()) / (1000 * 60 * 60 * 24));
+          if (daysDiff < 7) {
+            console.log("Warning: End date is less than 7 days from start date. Zoom may not create occurrences for weekly meetings.");
+            // Adjust the end date to be at least 14 days later to ensure we get occurrences
+            endDateTime.setDate(startDateTime.getDate() + 14);
+            console.log("Adjusted end date to:", endDateTime.toISOString());
+          }
           
           // Format in standard ISO format
           const formattedStartDate = startDateTime.toISOString();
@@ -170,10 +199,17 @@ serve(async (req) => {
               repeat_interval: 1, // Every week
               weekly_days: convertedDays.join(','), // Days of week
               end_date_time: formattedEndDate
+            },
+            settings: {
+              host_video: true,
+              participant_video: true,
+              join_before_host: true,
+              mute_upon_entry: true,
+              waiting_room: false
             }
           };
           
-          console.log("Simplified meeting payload:", JSON.stringify(simplePayload));
+          console.log("Meeting payload:", JSON.stringify(simplePayload, null, 2));
           
           // Try a simplified request first
           const meetingResponse = await fetch(`${ZOOM_API_BASE_URL}/users/me/meetings`, {
@@ -258,6 +294,25 @@ serve(async (req) => {
             }
           } else {
             console.warn("No meeting occurrences found in the response");
+            // Create at least one meeting entry even without occurrences
+            const { error: meetingInsertError } = await supabase
+              .from('zoom_meetings')
+              .insert({
+                batch_id: batchId,
+                meeting_id: meetingData.id,
+                recurring_meeting_id: meetingData.id,
+                topic: title,
+                start_time: formattedStartDate,
+                duration: duration || 60,
+                join_url: meetingData.join_url,
+                start_url: meetingData.start_url,
+                password: meetingData.password,
+                status: 'scheduled'
+              });
+              
+            if (meetingInsertError) {
+              console.error("Error creating default meeting entry:", meetingInsertError);
+            }
           }
             
           return new Response(
@@ -314,7 +369,6 @@ serve(async (req) => {
         }
       }
       
-      // Add the new 'create' case here
       case 'create': {
         const { meetingData } = data;
         
@@ -463,7 +517,7 @@ serve(async (req) => {
       default:
         console.error("Invalid action requested:", action);
         return new Response(
-          JSON.stringify({ error: 'Invalid action' }),
+          JSON.stringify({ error: `Invalid action: ${action}` }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
         );
     }
