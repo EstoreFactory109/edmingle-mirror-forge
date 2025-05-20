@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 
 interface ZoomMeetingDetails {
   id: string;
@@ -258,17 +259,21 @@ export class ZoomMeetingService {
       }
       
       // Test the Zoom API connection first
-      const testResult = await supabase.functions.invoke('zoom-api', {
-        body: {
-          action: 'test_auth',
-        }
-      });
+      const testResult = await this.testZoomConnection();
       
-      if (testResult.error || !testResult.data?.success) {
-        console.error('Zoom API authentication test failed:', testResult.error || testResult.data);
+      if (!testResult.success) {
+        console.error('Zoom API connection test failed:', testResult.message);
+        
+        if (testResult.message.includes("This API does not support client credentials for authorization")) {
+          return { 
+            success: false, 
+            error: `Your Zoom app is not properly configured. Please ensure you have a Server-to-Server OAuth app with proper scopes (meeting:write and user:read at minimum).`
+          };
+        }
+        
         return { 
           success: false, 
-          error: `Zoom API authentication failed: ${testResult.error?.message || testResult.data?.body || 'Check your Zoom credentials and scopes'}` 
+          error: `Zoom API connection failed: ${testResult.message}` 
         };
       }
       
@@ -325,7 +330,10 @@ export class ZoomMeetingService {
         return { success: true, meeting: data.meeting };
       } else if (data && data.error) {
         // Handle specific error messages
-        if (data.error.includes('This API does not support client credentials')) {
+        const errorMsg = data.error || 'Unknown error creating meeting';
+        
+        if (errorMsg.includes('This API does not support client credentials')) {
+          toast.error('Zoom OAuth configuration error. Please check application setup.');
           return { 
             success: false, 
             error: 'Your Zoom app is not properly configured. Please ensure you have a Server-to-Server OAuth app with proper scopes (meeting:write and user:read at minimum).' 
@@ -335,7 +343,7 @@ export class ZoomMeetingService {
         console.error('Zoom meeting creation failed:', data);
         return { 
           success: false, 
-          error: data.error || 'Unknown error creating meeting' 
+          error: errorMsg
         };
       } else {
         console.error('Zoom meeting creation failed:', data);
@@ -498,6 +506,42 @@ export class ZoomMeetingService {
     } catch (error) {
       console.error('Error in deleteMeeting:', error);
       return false;
+    }
+  }
+
+  static async testZoomConnection(): Promise<{ success: boolean, message: string }> {
+    try {
+      console.log("Testing Zoom API connection...");
+      const { data, error } = await supabase.functions.invoke('zoom-api', {
+        body: {
+          action: 'test_auth',
+        },
+      });
+      
+      console.log("Zoom connection test response:", data, error);
+      
+      if (error) {
+        console.error('Error testing Zoom connection:', error);
+        return { 
+          success: false, 
+          message: `Connection error: ${error.message || 'Unknown error'}` 
+        };
+      }
+      
+      if (data && data.success) {
+        return { success: true, message: 'Zoom connection successful' };
+      } else {
+        return { 
+          success: false, 
+          message: data?.error || 'Unknown error. Check edge function logs for details.' 
+        };
+      }
+    } catch (error) {
+      console.error('Exception testing Zoom connection:', error);
+      return { 
+        success: false, 
+        message: `Exception: ${error instanceof Error ? error.message : 'Unknown error'}` 
+      };
     }
   }
 }

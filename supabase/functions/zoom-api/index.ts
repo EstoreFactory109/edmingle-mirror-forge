@@ -226,11 +226,20 @@ serve(async (req) => {
             );
           }
           
+          // Try parsing the response
+          let userData;
+          try {
+            userData = JSON.parse(responseText);
+          } catch (e) {
+            userData = { raw: responseText };
+          }
+          
           return new Response(
             JSON.stringify({ 
               success: true,
               status: testResponse.status,
-              body: responseText
+              user: userData,
+              message: 'Authentication successful. Your Zoom integration is working properly.'
             }),
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
           );
