@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,11 +28,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Webhook, ChevronDown, ChevronRight } from "lucide-react";
+import { Webhook, ChevronDown, ChevronRight, AlertCircle } from "lucide-react";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { PaymentService } from "@/services/PaymentService";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 // Define schema for Razorpay integration settings
 interface RazorpaySettings {
@@ -72,6 +74,7 @@ const webhookSchema = z.object({
 const Integrations = () => {
   const [activeTab, setActiveTab] = useState("razorpay");
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [zoomConfig, setZoomConfig] = useState<ZoomSettings | null>(null);
   const [razorpayConfig, setRazorpayConfig] = useState<RazorpaySettings | null>(null);
 
@@ -133,6 +136,7 @@ const Integrations = () => {
 
     const fetchRazorpayConfig = async () => {
       try {
+        setError(null);
         console.log("Fetching Razorpay configuration...");
         // Try to fetch from our razorpay_integration table
         const { data, error } = await supabase
@@ -167,14 +171,16 @@ const Integrations = () => {
   const handleRazorpaySubmit = async (values: z.infer<typeof razorpaySchema>) => {
     try {
       setIsLoading(true);
+      setError(null);
       const { key_id, key_secret, active } = values;
 
       // Clear any cached configuration
       await PaymentService.clearRazorpayConfigCache();
 
+      let result;
       if (razorpayConfig?.id) {
         // Update existing config
-        const { error } = await supabase
+        result = await supabase
           .from("razorpay_integration")
           .update({
             key_id,
@@ -183,11 +189,9 @@ const Integrations = () => {
             updated_at: new Date().toISOString(),
           })
           .eq("id", razorpayConfig.id);
-
-        if (error) throw error;
       } else {
         // Insert new config
-        const { error } = await supabase
+        result = await supabase
           .from("razorpay_integration")
           .insert({
             key_id,
@@ -195,23 +199,31 @@ const Integrations = () => {
             active,
             updated_at: new Date().toISOString(),
           });
-
-        if (error) throw error;
       }
 
-      toast.success("Razorpay integration settings saved!");
+      if (result.error) {
+        console.error("Error saving Razorpay config:", result.error);
+        setError(`Failed to save Razorpay settings: ${result.error.message}`);
+        toast.error("Failed to save Razorpay integration settings");
+        return;
+      }
+
+      toast.success("Razorpay integration settings saved successfully!");
       
       // Refresh the data
-      const { data } = await supabase
+      const { data, error: fetchError } = await supabase
         .from("razorpay_integration")
         .select("*")
         .maybeSingle();
         
-      if (data) {
+      if (fetchError) {
+        console.error("Error fetching updated Razorpay config:", fetchError);
+      } else if (data) {
         setRazorpayConfig(data as RazorpaySettings);
       }
     } catch (error) {
       console.error("Error saving Razorpay config:", error);
+      setError(`An unexpected error occurred: ${error instanceof Error ? error.message : String(error)}`);
       toast.error("Failed to save Razorpay integration settings");
     } finally {
       setIsLoading(false);
@@ -221,11 +233,13 @@ const Integrations = () => {
   const handleZoomSubmit = async (values: z.infer<typeof zoomSchema>) => {
     try {
       setIsLoading(true);
+      setError(null);
       const { client_id, client_secret, account_id, active } = values;
 
+      let result;
       if (zoomConfig?.id) {
         // Update existing config
-        const { error } = await supabase
+        result = await supabase
           .from("zoom_integration")
           .update({
             client_id,
@@ -235,33 +249,39 @@ const Integrations = () => {
             updated_at: new Date().toISOString(),
           })
           .eq("id", zoomConfig.id);
-
-        if (error) throw error;
       } else {
         // Insert new config
-        const { error } = await supabase.from("zoom_integration").insert({
+        result = await supabase.from("zoom_integration").insert({
           client_id,
           client_secret,
           account_id,
           active,
         });
+      }
 
-        if (error) throw error;
+      if (result.error) {
+        console.error("Error saving Zoom config:", result.error);
+        setError(`Failed to save Zoom settings: ${result.error.message}`);
+        toast.error("Failed to save Zoom integration settings");
+        return;
       }
 
       toast.success("Zoom integration settings saved!");
       
       // Refresh the data
-      const { data } = await supabase
+      const { data, error: fetchError } = await supabase
         .from("zoom_integration")
         .select("*")
         .maybeSingle();
         
-      if (data) {
+      if (fetchError) {
+        console.error("Error fetching updated Zoom config:", fetchError);
+      } else if (data) {
         setZoomConfig(data as ZoomSettings);
       }
     } catch (error) {
       console.error("Error saving Zoom config:", error);
+      setError(`An unexpected error occurred: ${error instanceof Error ? error.message : String(error)}`);
       toast.error("Failed to save Zoom integration settings");
     } finally {
       setIsLoading(false);
@@ -283,6 +303,14 @@ const Integrations = () => {
           </p>
         </div>
       </div>
+
+      {error && (
+        <Alert variant="destructive" className="mb-6">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Error</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="grid w-full grid-cols-3">

@@ -74,7 +74,7 @@ export class PaymentService {
         .maybeSingle();
 
       if (error) {
-        console.error("Error fetching Razorpay config:", error);
+        console.error("Error fetching Razorpay config from database:", error);
         return null;
       }
 
@@ -90,7 +90,7 @@ export class PaymentService {
         return data as RazorpayConfig;
       }
       
-      console.warn("No active Razorpay configuration found");
+      console.warn("No active Razorpay configuration found in database");
       return null;
     } catch (error) {
       console.error("Error in getRazorpayConfig:", error);
