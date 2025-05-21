@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -171,6 +172,28 @@ const CourseContent = () => {
     setActiveMaterial(material);
   };
 
+  // Helper function to extract YouTube video ID
+  const getYoutubeVideoId = (url: string): string | null => {
+    if (!url) return null;
+    
+    // Try to match various YouTube URL formats
+    const regExp = /^(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:embed\/|watch\?v=|v\/)|youtu\.be\/)([\w-]{11})(?:\S+)?$/;
+    const match = url.match(regExp);
+    
+    return match ? match[1] : null;
+  };
+
+  // Helper function to get full YouTube embed URL
+  const getYoutubeEmbedUrl = (url: string): string | null => {
+    const videoId = getYoutubeVideoId(url);
+    return videoId ? `https://www.youtube.com/embed/${videoId}` : null;
+  };
+
+  // Helper function to check if URL is a YouTube URL
+  const isYoutubeUrl = (url: string): boolean => {
+    return !!getYoutubeVideoId(url);
+  };
+
   const renderMaterialContent = () => {
     if (!activeMaterial) {
       return (
@@ -180,19 +203,68 @@ const CourseContent = () => {
       );
     }
 
-    switch (activeMaterial.type) {
+    switch (activeMaterial.type.toLowerCase()) {
+      case 'youtube':
+        return (
+          <div className="mb-4">
+            <h3 className="text-xl font-bold mb-2">{activeMaterial.title}</h3>
+            {activeMaterial.url ? (
+              <div className="relative w-full rounded-lg overflow-hidden">
+                <AspectRatio ratio={16 / 9}>
+                  <iframe 
+                    src={getYoutubeEmbedUrl(activeMaterial.url) || ''}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                    allowFullScreen
+                    className="absolute top-0 left-0 w-full h-full"
+                  ></iframe>
+                </AspectRatio>
+              </div>
+            ) : (
+              <div className="bg-gray-200 p-8 text-center rounded-md">
+                <p>YouTube video URL not available</p>
+              </div>
+            )}
+            {activeMaterial.description && (
+              <div className="mt-4">
+                <h4 className="font-semibold mb-2">Description</h4>
+                <p className="text-gray-700">{activeMaterial.description}</p>
+              </div>
+            )}
+          </div>
+        );
+      
       case 'video':
         return (
           <div className="mb-4">
             <h3 className="text-xl font-bold mb-2">{activeMaterial.title}</h3>
             {activeMaterial.url ? (
-              <div className="relative w-full pt-[56.25%]">
-                <iframe 
-                  src={activeMaterial.url}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
-                  allowFullScreen
-                  className="absolute top-0 left-0 w-full h-full rounded-md"
-                ></iframe>
+              <div>
+                {isYoutubeUrl(activeMaterial.url) ? (
+                  // YouTube video embedded as iframe
+                  <div className="relative w-full rounded-lg overflow-hidden">
+                    <AspectRatio ratio={16 / 9}>
+                      <iframe 
+                        src={getYoutubeEmbedUrl(activeMaterial.url) || ''}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                        allowFullScreen
+                        className="absolute top-0 left-0 w-full h-full"
+                      ></iframe>
+                    </AspectRatio>
+                  </div>
+                ) : (
+                  // Regular video player
+                  <div className="relative w-full rounded-lg overflow-hidden">
+                    <AspectRatio ratio={16 / 9}>
+                      <video 
+                        controls 
+                        className="absolute top-0 left-0 w-full h-full"
+                      >
+                        <source src={activeMaterial.url} type="video/mp4" />
+                        Your browser does not support the video tag.
+                      </video>
+                    </AspectRatio>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="bg-gray-200 p-8 text-center rounded-md">
@@ -209,6 +281,31 @@ const CourseContent = () => {
         );
       
       case 'document':
+      case 'pdf':
+        return (
+          <div className="mb-4">
+            <h3 className="text-xl font-bold mb-4">{activeMaterial.title}</h3>
+            {activeMaterial.url ? (
+              <div className="border rounded-lg overflow-hidden">
+                <iframe 
+                  src={`${activeMaterial.url}#toolbar=0&navpanes=0`}
+                  className="w-full h-[600px]"
+                ></iframe>
+              </div>
+            ) : (
+              <div className="bg-gray-200 p-8 text-center rounded-md">
+                <p>Document not available</p>
+              </div>
+            )}
+            {activeMaterial.description && (
+              <div className="mt-4">
+                <h4 className="font-semibold mb-2">Description</h4>
+                <p className="text-gray-700">{activeMaterial.description}</p>
+              </div>
+            )}
+          </div>
+        );
+      
       case 'text':
         return (
           <div className="mb-4">
