@@ -102,12 +102,15 @@ const Courses = () => {
         }
         
         // Format for display
+        // Use the actual course image if available, otherwise use a placeholder image
+        const defaultImage = "https://images.unsplash.com/photo-1498050108023-c5249f4df085?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=1172&q=80";
+        
         return {
           id: course.id,
           title: course.title,
           instructor: instructorName,
           description: course.description || "No description available",
-          image: course.image_url || "https://images.unsplash.com/photo-1498050108023-c5249f4df085?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=1172&q=80",
+          image: course.image_url || defaultImage,
           rating: 4.5, // Default value
           students: enrollmentCount,
           price: pricingData?.price || 0,

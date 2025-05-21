@@ -16,6 +16,9 @@ export const useStorageSetup = () => {
           await supabase.storage.createBucket('course-assets', {
             public: true
           });
+          console.log("Created course-assets bucket successfully");
+        } else {
+          console.log("course-assets bucket already exists");
         }
       } catch (error) {
         console.error("Error setting up storage bucket:", error);

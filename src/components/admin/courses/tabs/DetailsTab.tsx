@@ -52,6 +52,21 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
   const [isUploading, setIsUploading] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(courseData.image_url);
 
+  useEffect(() => {
+    // Update the form data when courseData changes
+    if (courseData) {
+      setFormData(prev => ({
+        ...prev,
+        title: courseData.title || prev.title,
+        description: courseData.description || prev.description,
+        prettyName: courseData.title || prev.prettyName,
+        courseType: courseData.duration_hours && courseData.duration_hours > 0 ? "online" : "classroom",
+        image_url: courseData.image_url || prev.image_url
+      }));
+      setPreviewUrl(courseData.image_url);
+    }
+  }, [courseData]);
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
@@ -98,19 +113,34 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     setIsUploading(true);
     
     try {
+      // Validate file size
+      if (file.size > 5 * 1024 * 1024) { // 5MB limit
+        throw new Error("File size should be less than 5MB");
+      }
+      
+      // Validate file type
+      if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+        throw new Error("Only JPEG, PNG, WebP, and GIF files are allowed");
+      }
+      
       // Create a unique file path for the image
       const fileExt = file.name.split('.').pop();
       const fileName = `${courseId}-${Math.random().toString(36).substring(2)}.${fileExt}`;
       const filePath = `course-thumbnails/${fileName}`;
       
+      console.log("Uploading file to:", filePath);
+      
       // Upload the file to Supabase Storage
-      const { error: uploadError } = await supabase.storage
+      const { error: uploadError, data: uploadData } = await supabase.storage
         .from('course-assets')
         .upload(filePath, file);
 
       if (uploadError) {
+        console.error("Upload error:", uploadError);
         throw uploadError;
       }
+      
+      console.log("File uploaded successfully:", uploadData);
       
       // Get the public URL for the uploaded file
       const { data: publicUrlData } = supabase.storage
@@ -118,6 +148,8 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
         .getPublicUrl(filePath);
 
       if (publicUrlData) {
+        console.log("Public URL:", publicUrlData.publicUrl);
+        
         // Update the form data with the new image URL
         setFormData(prev => ({ ...prev, image_url: publicUrlData.publicUrl }));
         setPreviewUrl(publicUrlData.publicUrl);
@@ -125,7 +157,7 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
       }
     } catch (error) {
       console.error("Error uploading image:", error);
-      toast.error("Error uploading image");
+      toast.error(error instanceof Error ? error.message : "Error uploading image");
     } finally {
       setIsUploading(false);
     }
@@ -155,7 +187,7 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
                   <div className="flex flex-col items-center">
                     <Upload className="h-10 w-10 text-gray-300 mb-2" />
                     <p className="text-sm font-medium mb-1">{isUploading ? "Uploading..." : "Click or drag file to this area to upload"}</p>
-                    <p className="text-xs text-gray-500">Max. file size supported is 1MB. Preferred dimensions for upload is 1080px x 720px</p>
+                    <p className="text-xs text-gray-500">Max. file size supported is 5MB. Preferred dimensions for upload is 1080px x 720px</p>
                   </div>
                 )}
               </div>
@@ -165,6 +197,7 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
                 accept="image/*" 
                 className="hidden"
                 onChange={handleFileUpload} 
+                disabled={isUploading}
               />
             </label>
           </div>
