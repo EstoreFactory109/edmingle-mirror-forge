@@ -1,3 +1,4 @@
+
 import { supabase } from "@/integrations/supabase/client";
 
 export interface RazorpayConfig {
@@ -23,16 +24,21 @@ const RAZORPAY_CONFIG_KEY = 'razorpay_config';
 
 export class PaymentService {
   static async loadRazorpayScript(): Promise<boolean> {
+    console.log("Loading Razorpay script...");
     return new Promise((resolve) => {
       // Check if already loaded
       if (window.Razorpay) {
+        console.log("Razorpay script already loaded");
         resolve(true);
         return;
       }
 
       const script = document.createElement("script");
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.onload = () => resolve(true);
+      script.onload = () => {
+        console.log("Razorpay script loaded successfully");
+        resolve(true);
+      };
       script.onerror = () => {
         console.error("Failed to load Razorpay script");
         resolve(false);
@@ -43,6 +49,7 @@ export class PaymentService {
 
   static async getRazorpayConfig(): Promise<RazorpayConfig | null> {
     try {
+      console.log("Fetching Razorpay configuration");
       // First check local storage cache for improved performance
       const cachedConfig = localStorage.getItem(RAZORPAY_CONFIG_KEY);
       if (cachedConfig) {
@@ -50,7 +57,7 @@ export class PaymentService {
           const parsedConfig = JSON.parse(cachedConfig);
           // Only use cache if it has the required fields and is active
           if (parsedConfig.key_id && typeof parsedConfig.active === 'boolean') {
-            console.log("Using cached Razorpay config");
+            console.log("Using cached Razorpay config:", parsedConfig);
             return parsedConfig;
           }
         } catch (e) {
@@ -79,9 +86,11 @@ export class PaymentService {
         };
         localStorage.setItem(RAZORPAY_CONFIG_KEY, JSON.stringify(configToCache));
         
+        console.log("Fetched Razorpay config from database:", configToCache);
         return data as RazorpayConfig;
       }
       
+      console.warn("No active Razorpay configuration found");
       return null;
     } catch (error) {
       console.error("Error in getRazorpayConfig:", error);
@@ -91,6 +100,7 @@ export class PaymentService {
 
   static async clearRazorpayConfigCache(): Promise<void> {
     localStorage.removeItem(RAZORPAY_CONFIG_KEY);
+    console.log("Razorpay config cache cleared");
   }
 
   static async createOrder(details: PaymentDetails): Promise<any> {
@@ -120,6 +130,7 @@ export class PaymentService {
         return null;
       }
       
+      console.log("Razorpay order created successfully:", response.data);
       return response.data;
     } catch (error) {
       console.error("Error in createOrder:", error);
@@ -129,6 +140,7 @@ export class PaymentService {
 
   static async verifyPayment(data: any): Promise<boolean> {
     try {
+      console.log("Verifying payment with data:", data);
       const response = await supabase.functions.invoke('payment-api', {
         body: {
           action: 'verify_payment',
@@ -141,6 +153,7 @@ export class PaymentService {
         return false;
       }
       
+      console.log("Payment verification response:", response.data);
       return response.data.success === true;
     } catch (error) {
       console.error("Error in verifyPayment:", error);
@@ -150,12 +163,14 @@ export class PaymentService {
 
   static async processPayment(details: PaymentDetails): Promise<boolean> {
     try {
+      console.log("Starting payment process for:", details.courseName);
       // Verify Razorpay is configured
       const config = await this.getRazorpayConfig();
       if (!config || !config.active || !config.key_id) {
         console.error("Razorpay is not configured or not active");
         return false;
       }
+      console.log("Razorpay configuration verified");
 
       // Load Razorpay script
       const scriptLoaded = await this.loadRazorpayScript();
@@ -163,6 +178,7 @@ export class PaymentService {
         console.error("Could not load Razorpay script");
         return false;
       }
+      console.log("Razorpay script loaded successfully");
 
       // Create order through our server-side function
       const orderData = await this.createOrder(details);
@@ -170,9 +186,11 @@ export class PaymentService {
         console.error("Failed to create Razorpay order");
         return false;
       }
+      console.log("Razorpay order created:", orderData);
 
       // Open Razorpay checkout
       return new Promise((resolve) => {
+        console.log("Opening Razorpay checkout window");
         const options = {
           key: orderData.key_id,
           amount: orderData.amount, // Already in paise
@@ -181,10 +199,10 @@ export class PaymentService {
           description: `Enrollment for ${details.courseName}`,
           order_id: orderData.order_id,
           handler: async function(response: any) {
-            console.log("Payment successful:", response);
+            console.log("Payment successful, Razorpay response:", response);
             
             // Verify payment
-            const verified = await PaymentService.verifyPayment({
+            const verificationData = {
               userId: details.userId,
               batchId: details.batchId,
               pricingPlanId: details.pricingPlanId,
@@ -193,8 +211,12 @@ export class PaymentService {
               orderId: response.razorpay_order_id,
               signature: response.razorpay_signature,
               amount: orderData.amount
-            });
+            };
             
+            console.log("Verifying payment with data:", verificationData);
+            const verified = await PaymentService.verifyPayment(verificationData);
+            
+            console.log("Payment verification result:", verified);
             resolve(verified);
           },
           prefill: {
@@ -213,13 +235,28 @@ export class PaymentService {
           }
         };
 
-        const razorpay = new window.Razorpay(options);
-        razorpay.on('payment.failed', function(response: any) {
-          console.error('Payment failed:', response.error);
+        try {
+          const razorpay = new window.Razorpay(options);
+          razorpay.on('payment.failed', function(response: any) {
+            console.error('Payment failed:', response.error);
+            console.log('Payment failure details:', {
+              code: response.error.code,
+              description: response.error.description,
+              source: response.error.source,
+              step: response.error.step,
+              reason: response.error.reason,
+              orderId: response.error.metadata.order_id,
+              paymentId: response.error.metadata.payment_id
+            });
+            resolve(false);
+          });
+          
+          razorpay.open();
+          console.log("Razorpay checkout opened");
+        } catch (error) {
+          console.error("Error opening Razorpay checkout:", error);
           resolve(false);
-        });
-        
-        razorpay.open();
+        }
       });
     } catch (error) {
       console.error("Error processing payment:", error);

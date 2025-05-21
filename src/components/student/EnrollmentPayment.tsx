@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2 } from 'lucide-react';
+import { Loader2, AlertCircle } from 'lucide-react';
 import { PaymentService, PaymentDetails } from '@/services/PaymentService';
 import { toast } from 'sonner';
 
@@ -36,10 +36,12 @@ const EnrollmentPayment: React.FC<EnrollmentPaymentProps> = ({
   onCancel
 }) => {
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   
   const handlePayment = async () => {
     try {
       setLoading(true);
+      setError(null);
       
       const paymentDetails: PaymentDetails = {
         enrollmentId,
@@ -59,15 +61,20 @@ const EnrollmentPayment: React.FC<EnrollmentPaymentProps> = ({
       const result = await PaymentService.processPayment(paymentDetails);
       
       if (result) {
+        console.log("Payment successful, triggering onSuccess callback");
         toast.success('Payment successful! You are now enrolled in the course.');
         if (onSuccess) onSuccess();
       } else {
-        toast.error('Payment was not completed.');
+        console.log("Payment failed or was cancelled");
+        setError('Your payment was not completed. Please try again or contact support if the issue persists.');
+        toast.error('Payment was not completed. Please try again.');
         if (onCancel) onCancel();
       }
     } catch (error) {
       console.error('Payment error:', error);
+      setError('An unexpected error occurred. Please try again later or contact support.');
       toast.error('An error occurred during payment processing.');
+      if (onCancel) onCancel();
     } finally {
       setLoading(false);
     }
@@ -101,6 +108,13 @@ const EnrollmentPayment: React.FC<EnrollmentPaymentProps> = ({
               ₹{amount.toLocaleString('en-IN')}
             </span>
           </div>
+          
+          {error && (
+            <div className="p-3 mt-2 bg-red-50 border border-red-200 rounded-md flex items-start">
+              <AlertCircle className="text-red-500 mr-2 shrink-0 h-4 w-4 mt-0.5" />
+              <p className="text-sm text-red-700">{error}</p>
+            </div>
+          )}
         </div>
       </CardContent>
       <CardFooter className="flex justify-between">
