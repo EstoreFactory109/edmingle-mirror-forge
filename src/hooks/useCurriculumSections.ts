@@ -11,6 +11,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
 
   const fetchSections = async () => {
     if (!curriculumId) {
+      console.log("No curriculum ID provided, returning empty sections");
       setSections([]);
       setIsLoading(false);
       return;
@@ -28,12 +29,14 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
         .order('section_order', { ascending: true });
 
       if (sectionsError) {
+        console.error(`Error fetching curriculum sections:`, sectionsError);
         throw new Error(`Error fetching curriculum sections: ${sectionsError.message}`);
       }
 
       console.log("Curriculum sections data:", sectionsData);
 
       if (!sectionsData || sectionsData.length === 0) {
+        console.log("No sections found for curriculum:", curriculumId);
         setSections([]);
         setIsLoading(false);
         return;
@@ -49,6 +52,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
         .order('material_order', { ascending: true });
 
       if (materialsError) {
+        console.error(`Error fetching curriculum materials:`, materialsError);
         throw new Error(`Error fetching curriculum materials: ${materialsError.message}`);
       }
 
@@ -91,6 +95,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
         };
       });
 
+      console.log("Formatted sections:", formattedSections);
       setSections(formattedSections);
       setError(null);
     } catch (err) {
@@ -104,6 +109,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
   };
 
   useEffect(() => {
+    console.log("useCurriculumSections hook called with curriculum ID:", curriculumId);
     fetchSections();
   }, [curriculumId]);
 

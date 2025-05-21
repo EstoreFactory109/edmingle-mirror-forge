@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -104,6 +105,7 @@ const Dashboard = () => {
 
   const handleContinueLearning = (courseId: string) => {
     console.log('Dashboard: Navigating to course content:', courseId);
+    // Make sure we're using the correct path format that matches the route in App.tsx
     navigate(`/student/courses/${courseId}`);
   };
 

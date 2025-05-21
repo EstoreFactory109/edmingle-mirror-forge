@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -43,9 +42,15 @@ const CourseContent = () => {
   // Get zoom meetings for this course's batch
   const { meetings, loading: meetingsLoading } = useZoomMeetings(batchId || undefined);
 
+  console.log('CourseContent rendered with id:', id);
+  console.log('Current user:', user);
+
   useEffect(() => {
     if (id && user) {
+      console.log('CourseContent: Verifying enrollment for course ID:', id);
       verifyEnrollmentAndFetchCourse();
+    } else {
+      console.log('CourseContent: Missing id or user', { id, userId: user?.id });
     }
   }, [id, user]);
 
@@ -54,6 +59,7 @@ const CourseContent = () => {
       setLoading(true);
       
       if (!user || !id) {
+        console.error('Authentication required or missing course ID');
         toast.error('Authentication required');
         navigate('/auth/login');
         return;
@@ -93,6 +99,7 @@ const CourseContent = () => {
       console.log('Enrollment data:', enrollment);
       
       if (!enrollment) {
+        console.error('User not enrolled in this course');
         toast.error('You are not enrolled in this course');
         navigate('/student/courses');
         setLoading(false);
@@ -147,6 +154,7 @@ const CourseContent = () => {
 
   useEffect(() => {
     // Set the first material as active if available when sections load
+    console.log('Sections updated:', sections);
     if (sections.length > 0) {
       // Initialize expanded sections state
       const initialExpandedState: Record<string, boolean> = {};
@@ -159,6 +167,7 @@ const CourseContent = () => {
         initialExpandedState[sections[0].id] = true;
         setActiveMaterialId(sections[0].materials[0].id);
         setActiveMaterial(sections[0].materials[0]);
+        console.log('Setting active material:', sections[0].materials[0]);
       }
       
       setExpandedSections(initialExpandedState);
@@ -173,6 +182,7 @@ const CourseContent = () => {
   };
 
   const handleMaterialSelect = (material: Material) => {
+    console.log('Material selected:', material);
     setActiveMaterialId(material.id);
     setActiveMaterial(material);
   };
@@ -202,6 +212,9 @@ const CourseContent = () => {
         </div>
       );
     }
+
+    console.log('Rendering material type:', activeMaterial.type);
+    console.log('Material URL:', activeMaterial.url);
 
     switch (activeMaterial.type.toLowerCase()) {
       case 'youtube':
@@ -558,45 +571,51 @@ const CourseContent = () => {
             </div>
 
             <div className="divide-y">
-              {sections.map((section) => (
-                <Collapsible 
-                  key={section.id} 
-                  open={expandedSections[section.id]} 
-                  onOpenChange={() => handleSectionToggle(section.id)}
-                >
-                  <CollapsibleTrigger className="w-full p-4 flex items-center justify-between hover:bg-gray-50 cursor-pointer">
-                    <div className="flex flex-col items-start text-left">
-                      <span className="font-medium">{section.name}</span>
-                      <span className="text-xs text-gray-500">
-                        {section.materials.length} lessons
-                      </span>
-                    </div>
-                    <ChevronDown 
-                      className={`h-5 w-5 transition-transform ${
-                        expandedSections[section.id] ? "transform rotate-180" : ""
-                      }`} 
-                    />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <div className="py-1 px-2 bg-gray-50">
-                      {section.materials.map((material) => (
-                        <button
-                          key={material.id}
-                          className={`flex items-center w-full px-4 py-3 text-left text-sm rounded-md ${
-                            activeMaterialId === material.id 
-                              ? "bg-edmingle-light text-edmingle-primary" 
-                              : "hover:bg-gray-100"
-                          }`}
-                          onClick={() => handleMaterialSelect(material)}
-                        >
-                          {getMaterialIcon(material.type)}
-                          <span className="line-clamp-1">{material.title}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </CollapsibleContent>
-                </Collapsible>
-              ))}
+              {sections.length > 0 ? (
+                sections.map((section) => (
+                  <Collapsible 
+                    key={section.id} 
+                    open={expandedSections[section.id]} 
+                    onOpenChange={() => handleSectionToggle(section.id)}
+                  >
+                    <CollapsibleTrigger className="w-full p-4 flex items-center justify-between hover:bg-gray-50 cursor-pointer">
+                      <div className="flex flex-col items-start text-left">
+                        <span className="font-medium">{section.name}</span>
+                        <span className="text-xs text-gray-500">
+                          {section.materials.length} lessons
+                        </span>
+                      </div>
+                      <ChevronDown 
+                        className={`h-5 w-5 transition-transform ${
+                          expandedSections[section.id] ? "transform rotate-180" : ""
+                        }`} 
+                      />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <div className="py-1 px-2 bg-gray-50">
+                        {section.materials.map((material) => (
+                          <button
+                            key={material.id}
+                            className={`flex items-center w-full px-4 py-3 text-left text-sm rounded-md ${
+                              activeMaterialId === material.id 
+                                ? "bg-edmingle-light text-edmingle-primary" 
+                                : "hover:bg-gray-100"
+                            }`}
+                            onClick={() => handleMaterialSelect(material)}
+                          >
+                            {getMaterialIcon(material.type)}
+                            <span className="line-clamp-1">{material.title}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                ))
+              ) : (
+                <div className="p-6 text-center text-gray-500">
+                  No course content available.
+                </div>
+              )}
             </div>
           </div>
         </div>

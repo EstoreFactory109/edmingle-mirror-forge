@@ -1,18 +1,29 @@
-
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import HeroSection from "@/components/HeroSection";
 import FeatureCard from "@/components/FeatureCard";
+import { useAuth } from "@/contexts/AuthContext";
 
 const Index = () => {
+  const { user } = useAuth();
+  
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar />
       
       <main className="flex-grow">
         <HeroSection />
+        
+        {/* Student Dashboard Link for Logged In Users */}
+        {user && (
+          <div className="container text-center py-8">
+            <Button asChild size="lg" className="bg-edmingle-primary hover:bg-edmingle-dark">
+              <Link to="/student/dashboard">Go to Student Dashboard</Link>
+            </Button>
+          </div>
+        )}
         
         {/* Features Section */}
         <section className="section bg-white">
