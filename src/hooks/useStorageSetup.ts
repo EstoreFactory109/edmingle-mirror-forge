@@ -15,18 +15,11 @@ export const useStorageSetup = () => {
           console.log("Creating course-assets bucket");
           // Create the bucket
           await supabase.storage.createBucket('course-assets', {
-            public: true,
-            fileSizeLimit: 50 * 1024 * 1024 // 50MB limit
+            public: true
           });
           console.log("Created course-assets bucket successfully");
         } else {
           console.log("course-assets bucket already exists");
-          
-          // Make sure public access is enabled
-          await supabase.storage.updateBucket('course-assets', {
-            public: true,
-            fileSizeLimit: 50 * 1024 * 1024 // 50MB limit
-          });
         }
         
         // Setup course-materials bucket
@@ -35,18 +28,11 @@ export const useStorageSetup = () => {
           console.log("Creating course-materials bucket");
           // Create the bucket
           await supabase.storage.createBucket('course-materials', {
-            public: true,
-            fileSizeLimit: 100 * 1024 * 1024 // 100MB limit for larger files like videos/audio
+            public: true
           });
           console.log("Created course-materials bucket successfully");
         } else {
           console.log("course-materials bucket already exists");
-          
-          // Make sure public access is enabled
-          await supabase.storage.updateBucket('course-materials', {
-            public: true,
-            fileSizeLimit: 100 * 1024 * 1024 // 100MB limit
-          });
         }
       } catch (error) {
         console.error("Error setting up storage buckets:", error);
