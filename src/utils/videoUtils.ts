@@ -52,3 +52,39 @@ export const detectMaterialTypeFromUrl = (url: string, currentType: string): str
   }
   return currentType;
 };
+
+/**
+ * Determines if a URL points to an image based on file extension
+ */
+export const isImageUrl = (url: string): boolean => {
+  if (!url) return false;
+  const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg'];
+  return imageExtensions.some(ext => url.toLowerCase().endsWith(ext));
+};
+
+/**
+ * Determines if a URL points to an audio file based on file extension
+ */
+export const isAudioUrl = (url: string): boolean => {
+  if (!url) return false;
+  const audioExtensions = ['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac'];
+  return audioExtensions.some(ext => url.toLowerCase().endsWith(ext));
+};
+
+/**
+ * Determines the material type from a URL if it's not explicitly set
+ */
+export const getMaterialTypeFromUrl = (url: string): string | null => {
+  if (!url) return null;
+  
+  if (isYoutubeUrl(url)) return 'youtube';
+  if (isImageUrl(url)) return 'image';
+  if (isAudioUrl(url)) return 'audio';
+  
+  // For other file types
+  const fileExtension = url.split('.').pop()?.toLowerCase();
+  if (fileExtension === 'pdf') return 'pdf';
+  if (['mp4', 'webm', 'mov'].includes(fileExtension || '')) return 'video';
+  
+  return null;
+};

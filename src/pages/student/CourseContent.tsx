@@ -10,11 +10,18 @@ import { AspectRatio } from '@/components/ui/aspect-ratio';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-import { ChevronDown, BookOpen } from 'lucide-react';
+import { ChevronDown, BookOpen, AudioLines, Image } from 'lucide-react';
 import { useCurriculumSections } from '@/hooks/useCurriculumSections';
 import { Material } from '@/types/curriculum';
 import { useZoomMeetings } from '@/hooks/useZoomMeetings';
 import ZoomMeetingCard from '@/components/student/ZoomMeetingCard';
+import { 
+  getYoutubeVideoId, 
+  getYoutubeEmbedUrl, 
+  isYoutubeUrl, 
+  isImageUrl,
+  isAudioUrl 
+} from '@/utils/videoUtils';
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
@@ -172,26 +179,19 @@ const CourseContent = () => {
     setActiveMaterial(material);
   };
 
-  // Helper function to extract YouTube video ID
-  const getYoutubeVideoId = (url: string): string | null => {
-    if (!url) return null;
-    
-    // Try to match various YouTube URL formats
-    const regExp = /^(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:embed\/|watch\?v=|v\/)|youtu\.be\/)([\w-]{11})(?:\S+)?$/;
-    const match = url.match(regExp);
-    
-    return match ? match[1] : null;
-  };
-
-  // Helper function to get full YouTube embed URL
-  const getYoutubeEmbedUrl = (url: string): string | null => {
-    const videoId = getYoutubeVideoId(url);
-    return videoId ? `https://www.youtube.com/embed/${videoId}` : null;
-  };
-
-  // Helper function to check if URL is a YouTube URL
-  const isYoutubeUrl = (url: string): boolean => {
-    return !!getYoutubeVideoId(url);
+  // Helper function to get material type icon
+  const getMaterialIcon = (type: string) => {
+    switch (type.toLowerCase()) {
+      case 'youtube':
+      case 'video':
+        return <BookOpen className="h-4 w-4 mr-2 flex-shrink-0" />;
+      case 'audio':
+        return <AudioLines className="h-4 w-4 mr-2 flex-shrink-0" />;
+      case 'image':
+        return <Image className="h-4 w-4 mr-2 flex-shrink-0" />;
+      default:
+        return <BookOpen className="h-4 w-4 mr-2 flex-shrink-0" />;
+    }
   };
 
   const renderMaterialContent = () => {
@@ -269,6 +269,65 @@ const CourseContent = () => {
             ) : (
               <div className="bg-gray-200 p-8 text-center rounded-md">
                 <p>Video URL not available</p>
+              </div>
+            )}
+            {activeMaterial.description && (
+              <div className="mt-4">
+                <h4 className="font-semibold mb-2">Description</h4>
+                <p className="text-gray-700">{activeMaterial.description}</p>
+              </div>
+            )}
+          </div>
+        );
+      
+      case 'image':
+        return (
+          <div className="mb-4">
+            <h3 className="text-xl font-bold mb-2">{activeMaterial.title}</h3>
+            {activeMaterial.url ? (
+              <div className="w-full rounded-lg overflow-hidden border border-gray-200">
+                <div className="max-h-[600px] overflow-auto flex justify-center bg-gray-100 p-2">
+                  <img 
+                    src={activeMaterial.url} 
+                    alt={activeMaterial.title} 
+                    className="max-w-full h-auto object-contain"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="bg-gray-200 p-8 text-center rounded-md">
+                <p>Image not available</p>
+              </div>
+            )}
+            {activeMaterial.description && (
+              <div className="mt-4">
+                <h4 className="font-semibold mb-2">Description</h4>
+                <p className="text-gray-700">{activeMaterial.description}</p>
+              </div>
+            )}
+          </div>
+        );
+      
+      case 'audio':
+        return (
+          <div className="mb-4">
+            <h3 className="text-xl font-bold mb-2">{activeMaterial.title}</h3>
+            {activeMaterial.url ? (
+              <div className="bg-gray-100 p-6 rounded-lg border border-gray-200">
+                <div className="w-full flex justify-center mb-4">
+                  <AudioLines className="h-24 w-24 text-edmingle-primary opacity-75" />
+                </div>
+                <audio 
+                  controls 
+                  className="w-full"
+                >
+                  <source src={activeMaterial.url} type={`audio/${activeMaterial.url.split('.').pop()}`} />
+                  Your browser does not support the audio element.
+                </audio>
+              </div>
+            ) : (
+              <div className="bg-gray-200 p-8 text-center rounded-md">
+                <p>Audio not available</p>
               </div>
             )}
             {activeMaterial.description && (
@@ -530,7 +589,7 @@ const CourseContent = () => {
                           }`}
                           onClick={() => handleMaterialSelect(material)}
                         >
-                          <BookOpen className="h-4 w-4 mr-2 flex-shrink-0" />
+                          {getMaterialIcon(material.type)}
                           <span className="line-clamp-1">{material.title}</span>
                         </button>
                       ))}
