@@ -10,7 +10,7 @@ import { AspectRatio } from '@/components/ui/aspect-ratio';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-import { ChevronDown, BookOpen, AudioLines, Image } from 'lucide-react';
+import { ChevronDown, BookOpen, AudioLines, Image, FileText } from 'lucide-react';
 import { useCurriculumSections } from '@/hooks/useCurriculumSections';
 import { Material } from '@/types/curriculum';
 import { useZoomMeetings } from '@/hooks/useZoomMeetings';
@@ -63,7 +63,6 @@ const CourseContent = () => {
       console.log('User ID:', user.id);
       
       // First, validate the course and ensure the user is enrolled
-      // Updated to use .maybeSingle() instead of .single() to handle multiple results
       const { data: enrollment, error: enrollmentError } = await supabase
         .from('enrollments')
         .select(`
@@ -105,7 +104,6 @@ const CourseContent = () => {
       setBatchId(enrollment.batches.id);
       
       // Fetch curriculum data for the course
-      // Updated to use .maybeSingle() instead of .single()
       const { data: curriculumData, error: curriculumError } = await supabase
         .from('curriculum')
         .select('id, name')
@@ -189,6 +187,8 @@ const CourseContent = () => {
         return <AudioLines className="h-4 w-4 mr-2 flex-shrink-0" />;
       case 'image':
         return <Image className="h-4 w-4 mr-2 flex-shrink-0" />;
+      case 'text':
+        return <FileText className="h-4 w-4 mr-2 flex-shrink-0" />;
       default:
         return <BookOpen className="h-4 w-4 mr-2 flex-shrink-0" />;
     }
