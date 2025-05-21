@@ -1,5 +1,5 @@
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -11,11 +11,16 @@ import { useCourseEnrollment } from '@/hooks/useCourseEnrollment';
 import { useCourseContent } from '@/hooks/useCourseContent';
 import CourseContentSidebar from '@/components/student/course-content/CourseContentSidebar';
 import CourseContentTabs from '@/components/student/course-content/CourseContentTabs';
+import { toast } from 'sonner';
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  
+  useEffect(() => {
+    console.log('CourseContent mounted with ID:', id);
+  }, [id]);
   
   // Use the custom hooks for data fetching and state management
   const { 
@@ -38,10 +43,16 @@ const CourseContent = () => {
     setActiveTab,
     handleSectionToggle,
     handleMaterialSelect
-  } = useCourseContent(sections);
+  } = useCourseContent(sections || []);
   
   // Get zoom meetings for this course's batch
   const { meetings, loading: meetingsLoading } = useZoomMeetings(batchId || undefined);
+
+  useEffect(() => {
+    if (!loading && !sectionsLoading && sections.length === 0 && curriculumId) {
+      toast.info('No content available for this course yet');
+    }
+  }, [loading, sectionsLoading, sections, curriculumId]);
 
   if (loading || sectionsLoading) {
     return (
@@ -94,13 +105,13 @@ const CourseContent = () => {
           setActiveTab={setActiveTab}
           activeMaterial={activeMaterial}
           course={course}
-          meetings={meetings}
+          meetings={meetings || []}
           meetingsLoading={meetingsLoading}
         />
 
         {/* Curriculum Sidebar */}
         <CourseContentSidebar 
-          sections={sections}
+          sections={sections || []}
           expandedSections={expandedSections}
           activeMaterialId={activeMaterialId}
           course={course}

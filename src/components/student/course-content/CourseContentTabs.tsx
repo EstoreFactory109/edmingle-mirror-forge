@@ -6,6 +6,7 @@ import { AspectRatio } from '@/components/ui/aspect-ratio';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Material } from '@/types/curriculum';
 import MaterialContent from './MaterialContent';
+import ZoomMeetingCard from '@/components/student/ZoomMeetingCard';
 
 interface CourseContentTabsProps {
   activeTab: string;
@@ -91,7 +92,7 @@ const CourseContentTabs: React.FC<CourseContentTabsProps> = ({
               </div>
             ) : meetings.length > 0 ? (
               <div className="space-y-4">
-                {meetings.map(meeting => (
+                {meetings.map((meeting) => (
                   <ZoomMeetingCard key={meeting.id} meeting={meeting} />
                 ))}
               </div>
@@ -116,8 +117,5 @@ const CourseContentTabs: React.FC<CourseContentTabsProps> = ({
     </div>
   );
 };
-
-// Import at the top level instead of dynamically
-import ZoomMeetingCard from '@/components/student/ZoomMeetingCard';
 
 export default CourseContentTabs;

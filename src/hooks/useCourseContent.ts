@@ -1,8 +1,8 @@
 
 import { useState, useEffect } from 'react';
-import { Material } from '@/types/curriculum';
+import { Material, Section } from '@/types/curriculum';
 
-export const useCourseContent = (sections: any[]) => {
+export const useCourseContent = (sections: Section[]) => {
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null);
   const [activeMaterial, setActiveMaterial] = useState<Material | null>(null);
@@ -10,7 +10,9 @@ export const useCourseContent = (sections: any[]) => {
 
   useEffect(() => {
     // Set the first material as active if available when sections load
-    if (sections.length > 0) {
+    if (sections && sections.length > 0) {
+      console.log('Initializing course content with sections:', sections);
+      
       // Initialize expanded sections state
       const initialExpandedState: Record<string, boolean> = {};
       sections.forEach((section) => {
@@ -22,6 +24,7 @@ export const useCourseContent = (sections: any[]) => {
         initialExpandedState[sections[0].id] = true;
         setActiveMaterialId(sections[0].materials[0].id);
         setActiveMaterial(sections[0].materials[0]);
+        console.log('Setting first material as active:', sections[0].materials[0]);
       }
       
       setExpandedSections(initialExpandedState);
@@ -29,6 +32,7 @@ export const useCourseContent = (sections: any[]) => {
   }, [sections]);
 
   const handleSectionToggle = (sectionId: string) => {
+    console.log('Toggling section:', sectionId);
     setExpandedSections({
       ...expandedSections,
       [sectionId]: !expandedSections[sectionId]
@@ -36,6 +40,7 @@ export const useCourseContent = (sections: any[]) => {
   };
 
   const handleMaterialSelect = (material: Material) => {
+    console.log('Selecting material:', material);
     setActiveMaterialId(material.id);
     setActiveMaterial(material);
   };

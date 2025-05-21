@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { AspectRatio } from '@/components/ui/aspect-ratio';
-import { AudioLines, Image } from 'lucide-react';
+import { AudioLines } from 'lucide-react';
 import { Material } from '@/types/curriculum';
 import { getYoutubeEmbedUrl, isYoutubeUrl } from '@/utils/videoUtils';
 
@@ -31,6 +31,7 @@ const MaterialContent: React.FC<MaterialContentProps> = ({ material }) => {
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
                   allowFullScreen
                   className="absolute top-0 left-0 w-full h-full"
+                  title={material.title}
                 ></iframe>
               </AspectRatio>
             </div>
@@ -57,6 +58,7 @@ const MaterialContent: React.FC<MaterialContentProps> = ({ material }) => {
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
                       allowFullScreen
                       className="absolute top-0 left-0 w-full h-full"
+                      title={material.title}
                     ></iframe>
                   </AspectRatio>
                 </div>
@@ -142,6 +144,7 @@ const MaterialContent: React.FC<MaterialContentProps> = ({ material }) => {
               <iframe 
                 src={`${material.url}#toolbar=0&navpanes=0`}
                 className="w-full h-[600px]"
+                title={material.title}
               ></iframe>
             </div>
           ) : (
