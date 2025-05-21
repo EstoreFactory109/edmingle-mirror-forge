@@ -4,9 +4,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { useAuth } from '@/contexts/AuthContext';
-import { BookOpen, Award, Trophy } from 'lucide-react';
+import { BookOpen, Award, Trophy, ExternalLink } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import UpcomingMeetings from '@/components/student/UpcomingMeetings';
 
@@ -105,8 +105,9 @@ const Dashboard = () => {
 
   const handleContinueLearning = (courseId: string) => {
     console.log('Dashboard: Navigating to course content:', courseId);
-    // Make sure we're using the correct path format that matches the route in App.tsx
-    navigate(`/student/courses/${courseId}`);
+    const courseUrl = `/student/courses/${courseId}`;
+    console.log('Navigation URL:', courseUrl);
+    navigate(courseUrl);
   };
 
   const handleUpdateProfile = () => {
@@ -234,11 +235,18 @@ const Dashboard = () => {
 
                       <div className="flex justify-end">
                         <Button 
-                          className="bg-edmingle-primary hover:bg-edmingle-dark"
+                          className="bg-edmingle-primary hover:bg-edmingle-dark gap-2"
                           onClick={() => handleContinueLearning(course.id)}
                         >
                           Continue Learning
+                          <ExternalLink className="h-4 w-4" />
                         </Button>
+                      </div>
+                      
+                      <div className="mt-2 text-xs text-gray-500">
+                        Direct link: <Link className="text-edmingle-primary hover:underline" to={`/student/courses/${course.id}`}>
+                          /student/courses/{course.id}
+                        </Link>
                       </div>
                     </div>
                   </div>

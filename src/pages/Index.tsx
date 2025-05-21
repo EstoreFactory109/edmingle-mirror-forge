@@ -1,3 +1,4 @@
+
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
@@ -19,9 +20,15 @@ const Index = () => {
         {/* Student Dashboard Link for Logged In Users */}
         {user && (
           <div className="container text-center py-8">
-            <Button asChild size="lg" className="bg-edmingle-primary hover:bg-edmingle-dark">
-              <Link to="/student/dashboard">Go to Student Dashboard</Link>
-            </Button>
+            <div className="flex flex-col items-center gap-4">
+              <Button asChild size="lg" className="bg-edmingle-primary hover:bg-edmingle-dark">
+                <Link to="/student/dashboard">Go to Student Dashboard</Link>
+              </Button>
+              
+              <p className="text-gray-600">
+                Visit your dashboard to view enrolled courses and continue learning
+              </p>
+            </div>
           </div>
         )}
         

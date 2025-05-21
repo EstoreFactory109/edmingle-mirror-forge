@@ -102,7 +102,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
       console.error("Error in useCurriculumSections:", err);
       setError(err instanceof Error ? err : new Error(String(err)));
       setSections([]);
-      toast.error("Failed to load course content");
+      toast.error("Failed to load course content. Please try refreshing the page.");
     } finally {
       setIsLoading(false);
     }
