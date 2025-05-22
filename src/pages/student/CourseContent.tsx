@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -15,6 +14,7 @@ import { useCurriculumSections } from '@/hooks/useCurriculumSections';
 import { Material } from '@/types/curriculum';
 import { useZoomMeetings } from '@/hooks/useZoomMeetings';
 import ZoomMeetingCard from '@/components/student/ZoomMeetingCard';
+import YouTubeVideoDisplay from '@/components/student/YouTubeVideoDisplay';
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
@@ -210,14 +210,7 @@ const CourseContent = () => {
             <h3 className="text-xl font-bold mb-2">{activeMaterial.title}</h3>
             {activeMaterial.url ? (
               <div className="relative w-full rounded-lg overflow-hidden">
-                <AspectRatio ratio={16 / 9}>
-                  <iframe 
-                    src={getYoutubeEmbedUrl(activeMaterial.url) || ''}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
-                    allowFullScreen
-                    className="absolute top-0 left-0 w-full h-full"
-                  ></iframe>
-                </AspectRatio>
+                <YouTubeVideoDisplay videoId={getYoutubeVideoId(activeMaterial.url) || ''} />
               </div>
             ) : (
               <div className="bg-gray-200 p-8 text-center rounded-md">
@@ -240,19 +233,12 @@ const CourseContent = () => {
             {activeMaterial.url ? (
               <div>
                 {isYoutubeUrl(activeMaterial.url) ? (
-                  // YouTube video embedded as iframe
+                  // Use our custom component for YouTube videos
                   <div className="relative w-full rounded-lg overflow-hidden">
-                    <AspectRatio ratio={16 / 9}>
-                      <iframe 
-                        src={getYoutubeEmbedUrl(activeMaterial.url) || ''}
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
-                        allowFullScreen
-                        className="absolute top-0 left-0 w-full h-full"
-                      ></iframe>
-                    </AspectRatio>
+                    <YouTubeVideoDisplay videoId={getYoutubeVideoId(activeMaterial.url) || ''} />
                   </div>
                 ) : (
-                  // Regular video player
+                  // Regular video player for non-YouTube videos
                   <div className="relative w-full rounded-lg overflow-hidden">
                     <AspectRatio ratio={16 / 9}>
                       <video 
