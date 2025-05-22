@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ChevronLeft, ChevronRight, ChevronDown, FileText } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, parseISO, isValid } from 'date-fns';
 import {
   Table,
   TableBody,
@@ -35,11 +35,28 @@ const PaymentsReport = () => {
     averageTransactionValue: '₹ 0',
   };
   
-  // Dummy data for the chart
-  const chartData = Array.from({ length: 30 }, (_, i) => ({
-    date: `${i + 1}-05-2025`,
-    value: 0,
-  }));
+  // Improved dummy data for the chart with proper date objects
+  const chartData = Array.from({ length: 30 }, (_, i) => {
+    const date = new Date();
+    date.setDate(date.getDate() - 30 + i + 1);
+    return {
+      date: format(date, 'yyyy-MM-dd'),
+      value: Math.floor(Math.random() * 1000),
+    };
+  });
+
+  // Safe date formatter function for the chart
+  const safeDateFormatter = (dateStr) => {
+    try {
+      if (!dateStr) return '';
+      const date = typeof dateStr === 'string' ? parseISO(dateStr) : dateStr;
+      if (!isValid(date)) return '';
+      return format(date, 'dd-MM');
+    } catch (error) {
+      console.error("Date formatting error:", error);
+      return '';
+    }
+  };
 
   // Course options
   const courseOptions = ['All Courses', 'Course 1', 'Course 2', 'Course 3'];
@@ -132,7 +149,11 @@ const PaymentsReport = () => {
               margin={{ top: 10, right: 30, left: 0, bottom: 0 }}
             >
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="date" tick={{ fontSize: 12 }} tickFormatter={(value) => format(new Date(value), 'dd-MM')} />
+              <XAxis 
+                dataKey="date" 
+                tick={{ fontSize: 12 }} 
+                tickFormatter={safeDateFormatter}
+              />
               <YAxis tick={{ fontSize: 12 }} />
               <Line
                 type="monotone"
