@@ -17,7 +17,6 @@ import {
   ChevronRight,
   RefreshCw
 } from 'lucide-react';
-import AdminLayout from '@/components/admin/AdminLayout';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { 
@@ -186,246 +185,244 @@ const Dashboard = () => {
   ];
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
-        {/* Welcome section */}
-        <div className="flex justify-between items-center">
-          <div className="flex items-center gap-3">
-            <div className="bg-yellow-100 p-2 rounded-full">
-              <span className="text-yellow-500 text-xl">👋</span>
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold">Welcome {firstName}!</h1>
-              <p className="text-gray-500">Let's begin your journey to training excellence.</p>
-            </div>
+    <div className="space-y-6">
+      {/* Welcome section */}
+      <div className="flex justify-between items-center">
+        <div className="flex items-center gap-3">
+          <div className="bg-yellow-100 p-2 rounded-full">
+            <span className="text-yellow-500 text-xl">👋</span>
           </div>
-          <Button>
-            <Calendar className="mr-2 h-4 w-4" /> Schedule session
-          </Button>
-        </div>
-        
-        {/* Weekly Performance */}
-        <div className="space-y-4">
-          <h2 className="text-lg font-medium">Weekly Performance (Last 7 Days)</h2>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {performanceMetrics.map((metric, index) => (
-              <Card key={index} className="overflow-hidden">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm text-gray-500 flex items-center">
-                      {metric.title} 
-                      <AlertCircle className="ml-1 h-3 w-3 text-gray-400" />
-                    </h3>
-                  </div>
-                  <div className="mt-2">
-                    <div className="flex items-center">
-                      <span className="text-xl font-semibold">{metric.value}</span>
-                      <span className="ml-2 text-sm text-gray-500">{metric.percentage}</span>
-                    </div>
-                    <p className="text-xs text-gray-500">{metric.comparison}</p>
-                  </div>
-                  <div className="mt-4">
-                    <div className="h-1 w-full bg-gray-100 rounded-full overflow-hidden">
-                      <div className="bg-green-500 h-full" style={{ width: '0%' }}></div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+          <div>
+            <h1 className="text-2xl font-bold">Welcome {firstName}!</h1>
+            <p className="text-gray-500">Let's begin your journey to training excellence.</p>
           </div>
         </div>
-
-        {/* Activity Charts */}
-        <div className="grid gap-6 md:grid-cols-3">
-          {/* Daily active users */}
-          <Card className="md:col-span-1">
-            <CardContent className="p-4">
-              <h3 className="text-base font-medium">Daily active users</h3>
-              <div className="mt-2">
-                <div className="flex items-baseline">
-                  <span className="text-3xl font-bold">0</span>
-                  <span className="ml-2 text-sm text-gray-500">Avg of last 10 days</span>
+        <Button>
+          <Calendar className="mr-2 h-4 w-4" /> Schedule session
+        </Button>
+      </div>
+      
+      {/* Weekly Performance */}
+      <div className="space-y-4">
+        <h2 className="text-lg font-medium">Weekly Performance (Last 7 Days)</h2>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {performanceMetrics.map((metric, index) => (
+            <Card key={index} className="overflow-hidden">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm text-gray-500 flex items-center">
+                    {metric.title} 
+                    <AlertCircle className="ml-1 h-3 w-3 text-gray-400" />
+                  </h3>
                 </div>
-              </div>
-              <div className="h-40 mt-4">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={usersData}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="name" axisLine={false} tickLine={false} />
-                    <YAxis hide={true} />
-                    <Line 
-                      type="monotone" 
-                      dataKey="value" 
-                      stroke="#8884d8" 
-                      dot={false}
-                      activeDot={{ r: 6 }} 
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Enrollments Chart */}
-          <Card className="md:col-span-2">
-            <CardContent className="p-4">
-              <div className="flex justify-between">
-                <h3 className="text-base font-medium">Enrollments</h3>
-                <div className="flex gap-2">
-                  <Button 
-                    size="sm" 
-                    variant={activeTab === 'enrollments' ? 'default' : 'outline'}
-                    onClick={() => setActiveTab('enrollments')}
-                  >
-                    Enrollments
-                  </Button>
-                  <Button 
-                    size="sm" 
-                    variant={activeTab === 'sales' ? 'default' : 'outline'}
-                    onClick={() => setActiveTab('sales')}
-                  >
-                    Sales
-                  </Button>
-                </div>
-              </div>
-              <div className="mt-2">
-                <div className="flex items-baseline">
-                  <span className="text-3xl font-bold">0</span>
-                  <span className="ml-2 text-sm text-gray-500">Last 30 days</span>
-                </div>
-              </div>
-              <div className="h-64 mt-4">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={enrollmentData} margin={{ left: -10 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis 
-                      dataKey="name" 
-                      axisLine={false} 
-                      tickLine={false}
-                      tick={{ fontSize: 10 }}
-                    />
-                    <YAxis
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 10 }}
-                    />
-                    <Tooltip 
-                      formatter={(value, name) => [value, name]}
-                      content={({ active, payload, label }) => {
-                        if (active && payload && payload.length) {
-                          return (
-                            <div className="bg-white p-2 border border-gray-200 rounded shadow text-xs">
-                              <p className="font-medium">{label}</p>
-                              <p className="text-blue-600">{`Value: ${payload[0].value}`}</p>
-                            </div>
-                          );
-                        }
-                        return null;
-                      }} 
-                    />
-                    <Line 
-                      type="monotone" 
-                      dataKey="value" 
-                      name="enrollments" 
-                      stroke="#8884d8" 
-                      strokeWidth={2}
-                      dot={false}
-                      activeDot={{ r: 6 }} 
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Today's Sessions */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-medium">Today's Sessions <span className="text-sm bg-gray-100 px-2 py-1 rounded-full">0</span></h2>
-            
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="icon">
-                <span className="sr-only">Previous day</span>
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <div className="flex items-center border rounded px-3 py-1">
-                <span className="text-sm">{currentDate}</span>
-                <Calendar className="ml-2 h-4 w-4" />
-              </div>
-              <Button variant="outline" size="icon">
-                <span className="sr-only">Next day</span>
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-              <Button variant="outline" size="icon">
-                <span className="sr-only">Refresh</span>
-                <RefreshCw className="h-4 w-4" />
-              </Button>
-              <Button variant="outline" className="flex items-center gap-2">
-                <CalendarDays className="h-4 w-4" />
-                <span>View Calendar</span>
-              </Button>
-              <Button variant="outline" className="flex items-center gap-2">
-                <CalendarCheck className="h-4 w-4" />
-                <span>Mark as holiday</span>
-              </Button>
-            </div>
-          </div>
-
-          {/* Session Statistics */}
-          <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
-            {sessionStats.map((stat, index) => (
-              <Card key={index}>
-                <CardContent className="p-4 flex flex-col items-center">
-                  <div className={`${stat.bgColor} p-2 rounded-full mb-2`}>
-                    {stat.icon}
+                <div className="mt-2">
+                  <div className="flex items-center">
+                    <span className="text-xl font-semibold">{metric.value}</span>
+                    <span className="ml-2 text-sm text-gray-500">{metric.percentage}</span>
                   </div>
-                  <h3 className="text-sm text-center text-gray-500">{stat.title}</h3>
-                  <span className="text-lg font-semibold">{stat.value}</span>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-
-          {/* Sessions Table */}
-          <Card>
-            <CardContent className="p-0">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b">
-                    <th className="text-left py-3 px-4 text-sm">#</th>
-                    <th className="text-left py-3 px-4 text-sm">Sessions</th>
-                    <th className="text-left py-3 px-4 text-sm">
-                      Attendance 
-                      <AlertCircle className="inline-block ml-1 h-3 w-3" />
-                    </th>
-                    <th className="text-left py-3 px-4 text-sm">Status</th>
-                    <th className="text-left py-3 px-4 text-sm">Topics</th>
-                    <th className="text-left py-3 px-4 text-sm">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td colSpan={6} className="text-center py-8 text-gray-400">
-                      <div className="flex flex-col items-center">
-                        <MailIcon className="h-16 w-16 text-gray-200 mb-2" />
-                        <p>No data</p>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Footer with Edmingle Logo */}
-        <div className="flex justify-end items-center mt-8 text-xs text-gray-400">
-          <span>Powered by</span>
-          <span className="ml-1 font-semibold text-blue-600">edmingle</span>
+                  <p className="text-xs text-gray-500">{metric.comparison}</p>
+                </div>
+                <div className="mt-4">
+                  <div className="h-1 w-full bg-gray-100 rounded-full overflow-hidden">
+                    <div className="bg-green-500 h-full" style={{ width: '0%' }}></div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       </div>
-    </AdminLayout>
+
+      {/* Activity Charts */}
+      <div className="grid gap-6 md:grid-cols-3">
+        {/* Daily active users */}
+        <Card className="md:col-span-1">
+          <CardContent className="p-4">
+            <h3 className="text-base font-medium">Daily active users</h3>
+            <div className="mt-2">
+              <div className="flex items-baseline">
+                <span className="text-3xl font-bold">0</span>
+                <span className="ml-2 text-sm text-gray-500">Avg of last 10 days</span>
+              </div>
+            </div>
+            <div className="h-40 mt-4">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={usersData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} />
+                  <YAxis hide={true} />
+                  <Line 
+                    type="monotone" 
+                    dataKey="value" 
+                    stroke="#8884d8" 
+                    dot={false}
+                    activeDot={{ r: 6 }} 
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Enrollments Chart */}
+        <Card className="md:col-span-2">
+          <CardContent className="p-4">
+            <div className="flex justify-between">
+              <h3 className="text-base font-medium">Enrollments</h3>
+              <div className="flex gap-2">
+                <Button 
+                  size="sm" 
+                  variant={activeTab === 'enrollments' ? 'default' : 'outline'}
+                  onClick={() => setActiveTab('enrollments')}
+                >
+                  Enrollments
+                </Button>
+                <Button 
+                  size="sm" 
+                  variant={activeTab === 'sales' ? 'default' : 'outline'}
+                  onClick={() => setActiveTab('sales')}
+                >
+                  Sales
+                </Button>
+              </div>
+            </div>
+            <div className="mt-2">
+              <div className="flex items-baseline">
+                <span className="text-3xl font-bold">0</span>
+                <span className="ml-2 text-sm text-gray-500">Last 30 days</span>
+              </div>
+            </div>
+            <div className="h-64 mt-4">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={enrollmentData} margin={{ left: -10 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis 
+                    dataKey="name" 
+                    axisLine={false} 
+                    tickLine={false}
+                    tick={{ fontSize: 10 }}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 10 }}
+                  />
+                  <Tooltip 
+                    formatter={(value, name) => [value, name]}
+                    content={({ active, payload, label }) => {
+                      if (active && payload && payload.length) {
+                        return (
+                          <div className="bg-white p-2 border border-gray-200 rounded shadow text-xs">
+                            <p className="font-medium">{label}</p>
+                            <p className="text-blue-600">{`Value: ${payload[0].value}`}</p>
+                          </div>
+                        );
+                      }
+                      return null;
+                    }} 
+                  />
+                  <Line 
+                    type="monotone" 
+                    dataKey="value" 
+                    name="enrollments" 
+                    stroke="#8884d8" 
+                    strokeWidth={2}
+                    dot={false}
+                    activeDot={{ r: 6 }} 
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Today's Sessions */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-medium">Today's Sessions <span className="text-sm bg-gray-100 px-2 py-1 rounded-full">0</span></h2>
+          
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="icon">
+              <span className="sr-only">Previous day</span>
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <div className="flex items-center border rounded px-3 py-1">
+              <span className="text-sm">{currentDate}</span>
+              <Calendar className="ml-2 h-4 w-4" />
+            </div>
+            <Button variant="outline" size="icon">
+              <span className="sr-only">Next day</span>
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" size="icon">
+              <span className="sr-only">Refresh</span>
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4" />
+              <span>View Calendar</span>
+            </Button>
+            <Button variant="outline" className="flex items-center gap-2">
+              <CalendarCheck className="h-4 w-4" />
+              <span>Mark as holiday</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* Session Statistics */}
+        <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+          {sessionStats.map((stat, index) => (
+            <Card key={index}>
+              <CardContent className="p-4 flex flex-col items-center">
+                <div className={`${stat.bgColor} p-2 rounded-full mb-2`}>
+                  {stat.icon}
+                </div>
+                <h3 className="text-sm text-center text-gray-500">{stat.title}</h3>
+                <span className="text-lg font-semibold">{stat.value}</span>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        {/* Sessions Table */}
+        <Card>
+          <CardContent className="p-0">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b">
+                  <th className="text-left py-3 px-4 text-sm">#</th>
+                  <th className="text-left py-3 px-4 text-sm">Sessions</th>
+                  <th className="text-left py-3 px-4 text-sm">
+                    Attendance 
+                    <AlertCircle className="inline-block ml-1 h-3 w-3" />
+                  </th>
+                  <th className="text-left py-3 px-4 text-sm">Status</th>
+                  <th className="text-left py-3 px-4 text-sm">Topics</th>
+                  <th className="text-left py-3 px-4 text-sm">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td colSpan={6} className="text-center py-8 text-gray-400">
+                    <div className="flex flex-col items-center">
+                      <MailIcon className="h-16 w-16 text-gray-200 mb-2" />
+                      <p>No data</p>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Footer */}
+      <div className="flex justify-end items-center mt-8 text-xs text-gray-400">
+        <span>Powered by</span>
+        <span className="ml-1 font-semibold text-blue-600">edmingle</span>
+      </div>
+    </div>
   );
 };
 
