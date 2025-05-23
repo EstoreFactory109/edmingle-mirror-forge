@@ -1,5 +1,6 @@
+
 // src/components/student/YouTubeVideoDisplay.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, CSSProperties } from 'react';
 
 interface YouTubeVideoDisplayProps {
   videoId: string;
@@ -22,21 +23,25 @@ const YouTubeVideoDisplay: React.FC<YouTubeVideoDisplayProps> = ({ videoId }) =>
     return () => window.removeEventListener('resize', handleResize);
   }, []);
   
-  // Define styles based on screen size
-  const desktopStyles = {
+  // Define styles based on screen size with proper TypeScript types
+  const desktopStyles: {
+    ytWrapper: CSSProperties;
+    ytFrameContainer: CSSProperties;
+    ytFrameContainerIframe: CSSProperties;
+  } = {
     ytWrapper: {
       overflow: 'hidden',
       maxWidth: '100%'
     },
     ytFrameContainer: {
-      position: 'relative',
+      position: 'relative' as const,
       paddingBottom: '56.25%', 
       paddingTop: '25px',
       width: '300%',
       left: '-100%'
     },
     ytFrameContainerIframe: {
-      position: 'absolute', 
+      position: 'absolute' as const, 
       top: 0, 
       left: 0, 
       width: '100%', 
@@ -44,7 +49,11 @@ const YouTubeVideoDisplay: React.FC<YouTubeVideoDisplayProps> = ({ videoId }) =>
     }
   };
   
-  const mobileStyles = {
+  const mobileStyles: {
+    ytWrapper: CSSProperties;
+    ytFrameContainer: CSSProperties;
+    ytFrameContainerIframe: CSSProperties;
+  } = {
     ytWrapper: {
       maxWidth: '100%'
     },
