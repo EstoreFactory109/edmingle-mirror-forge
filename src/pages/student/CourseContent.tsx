@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -97,13 +98,12 @@ const CourseContent = () => {
       const courseData = enrollment.batches.courses;
       setBatchId(enrollment.batches.id);
       
-      // Fetch curriculum data for the course
-      // Updated to use .maybeSingle() instead of .single()
+      // Fixed: Fetch all curriculum data for the course instead of just one
       const { data: curriculumData, error: curriculumError } = await supabase
         .from('curriculum')
-        .select('id, name')
+        .select('id, name, created_at')
         .eq('course_id', id)
-        .maybeSingle();
+        .order('created_at', { ascending: false });
         
       if (curriculumError) {
         console.error('Error fetching curriculum:', curriculumError);
@@ -112,12 +112,14 @@ const CourseContent = () => {
         return;
       }
       
-      if (!curriculumData) {
+      if (!curriculumData || curriculumData.length === 0) {
         console.error('No curriculum found for course:', id);
         setCurriculumId(null);
       } else {
-        console.log('Curriculum data:', curriculumData);
-        setCurriculumId(curriculumData.id);
+        // Use the most recently created curriculum (first in the ordered list)
+        console.log('Curriculum data found:', curriculumData.length, 'curricula');
+        console.log('Using curriculum:', curriculumData[0]);
+        setCurriculumId(curriculumData[0].id);
       }
       
       // Format the course data
