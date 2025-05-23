@@ -28,11 +28,12 @@ const CourseContent = () => {
   const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null);
   const [activeMaterial, setActiveMaterial] = useState<Material | null>(null);
   const [enrollmentVerified, setEnrollmentVerified] = useState(false);
-  const [curriculumId, setCurriculumId] = useState<string | null>(null);
+  const [curriculums, setCurriculums] = useState<any[]>([]);
+  const [activeCurriculumId, setActiveCurriculumId] = useState<string | null>(null);
   const [batchId, setBatchId] = useState<string | null>(null);
   
   // Use the improved curriculum sections hook
-  const { sections, isLoading: sectionsLoading } = useCurriculumSections(curriculumId || undefined);
+  const { sections, isLoading: sectionsLoading } = useCurriculumSections(activeCurriculumId || undefined);
   
   // Get zoom meetings for this course's batch
   const { meetings, loading: meetingsLoading } = useZoomMeetings(batchId || undefined);
@@ -98,7 +99,7 @@ const CourseContent = () => {
       const courseData = enrollment.batches.courses;
       setBatchId(enrollment.batches.id);
       
-      // Fixed: Fetch all curriculum data for the course instead of just one
+      // Fetch ALL curriculum data for the course
       const { data: curriculumData, error: curriculumError } = await supabase
         .from('curriculum')
         .select('id, name, created_at')
@@ -114,12 +115,14 @@ const CourseContent = () => {
       
       if (!curriculumData || curriculumData.length === 0) {
         console.error('No curriculum found for course:', id);
-        setCurriculumId(null);
+        setCurriculums([]);
       } else {
-        // Use the most recently created curriculum (first in the ordered list)
+        // Set all available curriculums
         console.log('Curriculum data found:', curriculumData.length, 'curricula');
-        console.log('Using curriculum:', curriculumData[0]);
-        setCurriculumId(curriculumData[0].id);
+        setCurriculums(curriculumData);
+        
+        // Set the first curriculum as active
+        setActiveCurriculumId(curriculumData[0].id);
       }
       
       // Format the course data
@@ -172,6 +175,13 @@ const CourseContent = () => {
   const handleMaterialSelect = (material: Material) => {
     setActiveMaterialId(material.id);
     setActiveMaterial(material);
+  };
+
+  const handleCurriculumChange = (curriculumId: string) => {
+    setActiveCurriculumId(curriculumId);
+    // Reset active material when changing curriculum
+    setActiveMaterial(null);
+    setActiveMaterialId(null);
   };
 
   // Helper function to extract YouTube video ID
@@ -373,6 +383,26 @@ const CourseContent = () => {
           <span>Instructor: {course.instructor}</span>
         </div>
       </div>
+
+      {/* Curriculum Selector */}
+      {curriculums.length > 1 && (
+        <div className="mb-4 p-4 bg-gray-50 rounded-lg">
+          <h3 className="text-sm font-medium mb-2 text-gray-600">Select Curriculum</h3>
+          <div className="flex flex-wrap gap-2">
+            {curriculums.map((curriculum) => (
+              <Button
+                key={curriculum.id}
+                variant={activeCurriculumId === curriculum.id ? "default" : "outline"}
+                size="sm"
+                onClick={() => handleCurriculumChange(curriculum.id)}
+                className="text-sm"
+              >
+                {curriculum.name}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-col md:flex-row gap-6">
         {/* Main Content Area */}
