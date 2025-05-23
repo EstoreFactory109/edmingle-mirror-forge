@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -8,6 +9,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import UpcomingMeetings from '@/components/student/UpcomingMeetings';
+import JoinMeetingButton from '@/components/student/JoinMeetingButton';
+import { useZoomMeetings } from '@/hooks/useZoomMeetings';
 
 const Dashboard = () => {
   const { user } = useAuth();
@@ -20,6 +23,15 @@ const Dashboard = () => {
     completed: 0
   });
   const [inProgressCourses, setInProgressCourses] = useState<any[]>([]);
+  
+  // Get upcoming zoom meetings for the student
+  const { meetings, loading: meetingsLoading } = useZoomMeetings();
+  
+  // Get the next upcoming meeting (closest to current time)
+  const nextMeeting = meetings.length > 0 ? 
+    meetings.sort((a, b) => 
+      new Date(a.start_time).getTime() - new Date(b.start_time).getTime()
+    )[0] : null;
 
   // Fetch user's enrolled courses from database
   useEffect(() => {
@@ -115,7 +127,38 @@ const Dashboard = () => {
     <div className="container p-6 max-w-6xl">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold text-gray-800">Welcome back, {firstName}!</h1>
+        
+        {/* Add prominent next meeting button if available */}
+        {nextMeeting && !meetingsLoading && (
+          <div className="hidden sm:block">
+            <JoinMeetingButton 
+              joinUrl={nextMeeting.join_url} 
+              className="ml-2"
+            />
+          </div>
+        )}
       </div>
+
+      {/* Next Meeting Banner (mobile only) */}
+      {nextMeeting && !meetingsLoading && (
+        <div className="sm:hidden mb-4">
+          <Card className="bg-edmingle-light border-edmingle-light">
+            <CardContent className="p-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-medium">Next Class:</h3>
+                <p className="text-sm">{nextMeeting.topic}</p>
+                <p className="text-xs text-edmingle-primary">
+                  {new Date(nextMeeting.start_time).toLocaleString()}
+                </p>
+              </div>
+              <JoinMeetingButton 
+                joinUrl={nextMeeting.join_url} 
+                size="sm"
+              />
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Profile Completion Banner */}
       <Card className="mb-6 border border-edmingle-light bg-edmingle-light">

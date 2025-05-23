@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { ExternalLink, Video } from 'lucide-react';
 import { formatDistanceToNow, isPast, parseISO } from 'date-fns';
 import { useAuth } from '@/contexts/AuthContext';
+import JoinMeetingButton from './JoinMeetingButton';
 
 interface ZoomMeeting {
   id: string;
@@ -27,10 +28,6 @@ const ZoomMeetingCard = ({ meeting, isCompact = false }: ZoomMeetingCardProps) =
   const isInstructor = user?.user_metadata?.role === 'admin' || user?.user_metadata?.role === 'instructor';
   const meetingDate = parseISO(meeting.start_time);
   const isPastMeeting = isPast(meetingDate);
-  
-  const handleJoin = (url: string) => {
-    window.open(url, '_blank');
-  };
 
   return (
     <Card className={`border shadow-sm ${isPastMeeting ? 'bg-gray-50' : 'border-edmingle-light'}`}>
@@ -66,13 +63,10 @@ const ZoomMeetingCard = ({ meeting, isCompact = false }: ZoomMeetingCardProps) =
 
         <div className="flex justify-end space-x-2">
           {!isPastMeeting && (
-            <Button 
-              onClick={() => handleJoin(meeting.join_url)}
-              className="bg-edmingle-primary hover:bg-edmingle-dark"
+            <JoinMeetingButton 
+              joinUrl={meeting.join_url} 
               size={isCompact ? "sm" : "default"}
-            >
-              <ExternalLink className="h-4 w-4 mr-1" /> Join Meeting
-            </Button>
+            />
           )}
         </div>
       </CardContent>
