@@ -375,6 +375,9 @@ const CourseContent = () => {
     );
   }
 
+  // Find active curriculum name
+  const activeCurriculumName = curriculums.find(c => c.id === activeCurriculumId)?.name || 'Curriculum';
+
   return (
     <div className="container max-w-7xl p-6">
       <div className="mb-6">
@@ -383,26 +386,6 @@ const CourseContent = () => {
           <span>Instructor: {course.instructor}</span>
         </div>
       </div>
-
-      {/* Curriculum Selector */}
-      {curriculums.length > 1 && (
-        <div className="mb-4 p-4 bg-gray-50 rounded-lg">
-          <h3 className="text-sm font-medium mb-2 text-gray-600">Select Curriculum</h3>
-          <div className="flex flex-wrap gap-2">
-            {curriculums.map((curriculum) => (
-              <Button
-                key={curriculum.id}
-                variant={activeCurriculumId === curriculum.id ? "default" : "outline"}
-                size="sm"
-                onClick={() => handleCurriculumChange(curriculum.id)}
-                className="text-sm"
-              >
-                {curriculum.name}
-              </Button>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="flex flex-col md:flex-row gap-6">
         {/* Main Content Area */}
@@ -515,6 +498,35 @@ const CourseContent = () => {
                 {course.progress}% complete
               </div>
             </div>
+
+            {/* Curriculum Selector - Moved here from top of page */}
+            {curriculums.length > 0 && (
+              <div className="px-4 py-3 bg-gray-50 border-t border-b">
+                <h4 className="text-xs font-medium text-gray-500 uppercase mb-2">Select Curriculum</h4>
+                <div className="flex flex-wrap gap-2">
+                  {curriculums.map((curriculum) => (
+                    <Button
+                      key={curriculum.id}
+                      variant={activeCurriculumId === curriculum.id ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => handleCurriculumChange(curriculum.id)}
+                      className="text-xs"
+                    >
+                      {curriculum.name}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Active Curriculum Name Display */}
+            {activeCurriculumId && (
+              <div className="px-4 py-2 bg-edmingle-light">
+                <h3 className="font-medium text-edmingle-primary text-sm">
+                  {activeCurriculumName}
+                </h3>
+              </div>
+            )}
 
             <div className="divide-y">
               {sections.map((section) => (
