@@ -44,6 +44,7 @@ export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string
         setError(null);
         console.log("Fetching meetings for authenticated user:", user.id, "filter:", filterBy, "includePast:", includePast);
         
+        // Build the query with proper joins
         let query = supabase
           .from('zoom_meetings')
           .select(`
@@ -99,19 +100,6 @@ export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string
         if (!data || data.length === 0) {
           console.log("No Zoom meetings found for criteria");
           setMeetings([]);
-          
-          // If we're looking for a specific course/batch and no meetings found, show helpful message
-          if (filterBy?.courseId) {
-            console.log(`No meetings found for course ${filterBy.courseId}. This could mean:
-              1. No meetings have been created for this course yet
-              2. Meetings were created but failed to be stored in the database
-              3. The course schedule is not properly configured`);
-          } else if (filterBy?.batchId) {
-            console.log(`No meetings found for batch ${filterBy.batchId}. This could mean:
-              1. No meetings have been created for this batch yet
-              2. Meetings were created but failed to be stored in the database
-              3. The batch schedule is not properly configured`);
-          }
           return;
         }
         
