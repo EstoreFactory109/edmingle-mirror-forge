@@ -13,7 +13,7 @@ import JoinMeetingButton from '@/components/student/JoinMeetingButton';
 import { useZoomMeetings } from '@/hooks/useZoomMeetings';
 
 const Dashboard = () => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const firstName = user?.user_metadata?.first_name || 'Student';
   const [loading, setLoading] = useState(true);
@@ -24,7 +24,7 @@ const Dashboard = () => {
   });
   const [inProgressCourses, setInProgressCourses] = useState<any[]>([]);
   
-  // Get upcoming zoom meetings for the student
+  // Get upcoming zoom meetings for the student (only fetch when user is authenticated)
   const { meetings, loading: meetingsLoading } = useZoomMeetings();
   
   // Get the next upcoming meeting (closest to current time)
@@ -35,9 +35,13 @@ const Dashboard = () => {
 
   // Fetch user's enrolled courses from database
   useEffect(() => {
+    // Don't fetch if auth is still loading or user is not authenticated
+    if (authLoading || !user) {
+      setLoading(false);
+      return;
+    }
+
     const fetchStudentData = async () => {
-      if (!user) return;
-      
       try {
         setLoading(true);
         
@@ -112,7 +116,29 @@ const Dashboard = () => {
     };
 
     fetchStudentData();
-  }, [user]);
+  }, [user, authLoading]);
+
+  // Show loading state while auth is loading
+  if (authLoading) {
+    return (
+      <div className="container p-6 max-w-6xl">
+        <div className="flex items-center justify-center h-64">
+          <p>Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show message if user is not authenticated (shouldn't happen due to layout protection)
+  if (!user) {
+    return (
+      <div className="container p-6 max-w-6xl">
+        <div className="flex items-center justify-center h-64">
+          <p>Please log in to view your dashboard.</p>
+        </div>
+      </div>
+    );
+  }
 
   const handleContinueLearning = (courseId: string) => {
     console.log('Dashboard: Navigating to course content:', courseId);

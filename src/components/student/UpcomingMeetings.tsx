@@ -6,6 +6,7 @@ import ZoomMeetingCard from './ZoomMeetingCard';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface UpcomingMeetingsProps {
   limit?: number;
@@ -13,13 +14,15 @@ interface UpcomingMeetingsProps {
 }
 
 const UpcomingMeetings = ({ limit = 3, showViewAll = true }: UpcomingMeetingsProps) => {
+  const { user, loading: authLoading } = useAuth();
   const { meetings, loading } = useZoomMeetings();
   const navigate = useNavigate();
   
-  console.log('UpcomingMeetings - meetings:', meetings);
+  console.log('UpcomingMeetings - user:', user?.id, 'authLoading:', authLoading, 'meetings:', meetings);
   const upcomingMeetings = meetings.slice(0, limit);
 
-  if (loading) {
+  // Show loading state while auth is loading or meetings are loading
+  if (authLoading || loading) {
     return (
       <Card className="border-0 shadow-md">
         <CardHeader className="pb-2">
@@ -35,6 +38,22 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true }: UpcomingMeetingsPro
                 <Skeleton className="h-10 w-1/3 ml-auto" />
               </div>
             ))}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // Show message if user is not authenticated
+  if (!user) {
+    return (
+      <Card className="border-0 shadow-md">
+        <CardHeader className="pb-2">
+          <CardTitle>Upcoming Live Classes</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="text-center p-4">
+            <p className="text-gray-500">Please log in to view your upcoming classes.</p>
           </div>
         </CardContent>
       </Card>

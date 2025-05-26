@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 
 export interface ZoomMeeting {
   id: string;
@@ -18,16 +19,29 @@ export interface ZoomMeeting {
 }
 
 export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
+  const { user, loading: authLoading } = useAuth();
   const [meetings, setMeetings] = useState<ZoomMeeting[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // Don't fetch if auth is still loading or user is not authenticated
+    if (authLoading) {
+      return;
+    }
+
+    if (!user) {
+      console.log("No authenticated user, skipping meetings fetch");
+      setMeetings([]);
+      setLoading(false);
+      return;
+    }
+
     const fetchMeetings = async () => {
       try {
         setLoading(true);
         setError(null);
-        console.log("Fetching meetings for batch:", batchId, "includePast:", includePast);
+        console.log("Fetching meetings for authenticated user:", user.id, "batch:", batchId, "includePast:", includePast);
         
         let query = supabase
           .from('zoom_meetings')
@@ -117,7 +131,7 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
     };
 
     fetchMeetings();
-  }, [batchId, includePast]);
+  }, [user, authLoading, batchId, includePast]);
 
-  return { meetings, loading, error };
+  return { meetings, loading: loading || authLoading, error };
 };
