@@ -160,8 +160,8 @@ const QuickBatchActions = () => {
           ))}
         </div>
       </CardContent>
-    );
-  }
+    </Card>
+  );
 };
 
 export default QuickBatchActions;
