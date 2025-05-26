@@ -32,7 +32,7 @@ export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string
     }
 
     if (!user) {
-      console.log("No authenticated user, skipping meetings fetch");
+      console.log("useZoomMeetings: No authenticated user, skipping meetings fetch");
       setMeetings([]);
       setLoading(false);
       return;
@@ -42,67 +42,33 @@ export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string
       try {
         setLoading(true);
         setError(null);
-        console.log("Fetching meetings for user:", user.id, "role:", userRole, "filter:", filterBy, "includePast:", includePast);
+        console.log("useZoomMeetings: Fetching meetings for user:", user.id, "role:", userRole, "filter:", filterBy, "includePast:", includePast);
         
-        let query;
-        
-        // If user is admin, fetch all meetings
-        if (userRole === 'admin') {
-          query = supabase
-            .from('zoom_meetings')
-            .select(`
-              id,
-              meeting_id,
-              topic,
-              start_time,
-              duration,
-              join_url,
-              password,
-              batch_id,
-              course_id,
-              status,
-              batches:batch_id (
-                title,
-                courses:course_id (
-                  title
-                )
-              ),
+        // Build the query - RLS will automatically filter based on user permissions
+        let query = supabase
+          .from('zoom_meetings')
+          .select(`
+            id,
+            meeting_id,
+            topic,
+            start_time,
+            duration,
+            join_url,
+            password,
+            batch_id,
+            course_id,
+            status,
+            batches:batch_id (
+              title,
               courses:course_id (
                 title
               )
-            `)
-            .order('start_time', { ascending: true });
-        } else {
-          // For students, fetch meetings for batches they are enrolled in with Approved status
-          query = supabase
-            .from('zoom_meetings')
-            .select(`
-              id,
-              meeting_id,
-              topic,
-              start_time,
-              duration,
-              join_url,
-              password,
-              batch_id,
-              course_id,
-              status,
-              batches!inner (
-                id,
-                title,
-                courses:course_id (
-                  title
-                ),
-                enrollments!inner (
-                  student_id,
-                  status
-                )
-              )
-            `)
-            .eq('batches.enrollments.student_id', user.id)
-            .in('batches.enrollments.status', ['Approved', 'active'])
-            .order('start_time', { ascending: true });
-        }
+            ),
+            courses:course_id (
+              title
+            )
+          `)
+          .order('start_time', { ascending: true });
         
         // Apply additional filters
         if (filterBy?.courseId) {
@@ -122,17 +88,17 @@ export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string
         const { data, error } = await query;
         
         if (error) {
-          console.error("Error fetching zoom meetings:", error);
+          console.error("useZoomMeetings: Error fetching zoom meetings:", error);
           setError(`Error fetching meetings: ${error.message}`);
           setMeetings([]);
           toast.error("Failed to load Zoom meetings");
           return;
         } 
         
-        console.log("Raw meetings data:", data);
+        console.log("useZoomMeetings: Raw meetings data:", data);
         
         if (!data || data.length === 0) {
-          console.log("No Zoom meetings found for criteria");
+          console.log("useZoomMeetings: No Zoom meetings found for user");
           setMeetings([]);
           return;
         }
@@ -143,7 +109,7 @@ export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string
           meeting_id: item.meeting_id,
           topic: item.topic,
           start_time: item.start_time,
-          duration: item.duration || 60, // Provide default duration
+          duration: item.duration || 60,
           join_url: item.join_url,
           password: item.password,
           batch_id: item.batch_id,
@@ -153,10 +119,10 @@ export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string
           status: item.status
         }));
         
-        console.log("Formatted meetings:", formattedMeetings);
+        console.log("useZoomMeetings: Formatted meetings:", formattedMeetings);
         setMeetings(formattedMeetings);
       } catch (error) {
-        console.error("Error in useZoomMeetings hook:", error);
+        console.error("useZoomMeetings: Error in hook:", error);
         setError(`Unexpected error: ${error instanceof Error ? error.message : 'Unknown error'}`);
         setMeetings([]);
         toast.error("An unexpected error occurred while loading meetings");

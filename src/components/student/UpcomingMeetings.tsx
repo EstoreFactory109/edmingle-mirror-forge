@@ -16,13 +16,27 @@ interface UpcomingMeetingsProps {
 
 const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingMeetingsProps) => {
   const { user, loading: authLoading, userRole } = useAuth();
-  // Fetch all upcoming meetings if no courseId specified, or course-specific meetings if courseId provided
   const { meetings, loading, error } = useZoomMeetings(
     courseId ? { courseId } : undefined
   );
   const navigate = useNavigate();
   
-  console.log('UpcomingMeetings - user:', user?.id, 'role:', userRole, 'authLoading:', authLoading, 'meetings:', meetings, 'error:', error);
+  console.log('UpcomingMeetings - Debug Info:', {
+    user: user?.id,
+    userRole,
+    authLoading,
+    meetingsLoading: loading,
+    meetingsCount: meetings.length,
+    meetings: meetings.map(m => ({
+      id: m.id,
+      topic: m.topic,
+      start_time: m.start_time,
+      batch_id: m.batch_id,
+      batch_title: m.batch_title
+    })),
+    error
+  });
+  
   const upcomingMeetings = meetings.slice(0, limit);
 
   // Show loading state while auth is loading or meetings are loading
@@ -66,6 +80,7 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
 
   // Show error state if there's an error
   if (error) {
+    console.error('UpcomingMeetings - Error details:', error);
     return (
       <Card className="border-0 shadow-md">
         <CardHeader className="pb-2">
@@ -75,6 +90,11 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
           <div className="text-center p-4">
             <p className="text-red-500 mb-2">Error loading meetings</p>
             <p className="text-sm text-gray-500">{error}</p>
+            {userRole === 'student' && (
+              <p className="text-xs text-gray-400 mt-2">
+                Make sure you are enrolled in courses with scheduled meetings.
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -97,7 +117,7 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
             </p>
             {userRole === 'student' && (
               <p className="text-xs text-gray-400 mt-2">
-                Make sure you are enrolled in courses with scheduled meetings.
+                Make sure you are enrolled in courses with 'Approved' status and that meetings are scheduled for your batches.
               </p>
             )}
           </div>
