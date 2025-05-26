@@ -11,11 +11,15 @@ import { useAuth } from '@/contexts/AuthContext';
 interface UpcomingMeetingsProps {
   limit?: number;
   showViewAll?: boolean;
+  courseId?: string;
 }
 
-const UpcomingMeetings = ({ limit = 3, showViewAll = true }: UpcomingMeetingsProps) => {
+const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingMeetingsProps) => {
   const { user, loading: authLoading } = useAuth();
-  const { meetings, loading } = useZoomMeetings();
+  // Fetch all upcoming meetings if no courseId specified, or course-specific meetings if courseId provided
+  const { meetings, loading } = useZoomMeetings(
+    courseId ? { courseId } : undefined
+  );
   const navigate = useNavigate();
   
   console.log('UpcomingMeetings - user:', user?.id, 'authLoading:', authLoading, 'meetings:', meetings);

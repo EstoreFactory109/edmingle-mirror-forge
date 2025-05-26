@@ -13,12 +13,13 @@ export interface ZoomMeeting {
   join_url: string;
   password: string;
   batch_id?: string;
+  course_id?: string;
   batch_title?: string;
   course_title?: string;
   status?: string;
 }
 
-export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
+export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string }, includePast?: boolean) => {
   const { user, loading: authLoading } = useAuth();
   const [meetings, setMeetings] = useState<ZoomMeeting[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,7 +42,7 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
       try {
         setLoading(true);
         setError(null);
-        console.log("Fetching meetings for authenticated user:", user.id, "batch:", batchId, "includePast:", includePast);
+        console.log("Fetching meetings for authenticated user:", user.id, "filter:", filterBy, "includePast:", includePast);
         
         let query = supabase
           .from('zoom_meetings')
@@ -54,19 +55,25 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
             join_url,
             password,
             batch_id,
+            course_id,
             status,
             batches:batch_id (
               title,
               courses:course_id (
                 title
               )
+            ),
+            courses:course_id (
+              title
             )
           `)
           .order('start_time', { ascending: true });
         
-        // Filter by batch if provided
-        if (batchId) {
-          query = query.eq('batch_id', batchId);
+        // Filter by course or batch if provided
+        if (filterBy?.courseId) {
+          query = query.eq('course_id', filterBy.courseId);
+        } else if (filterBy?.batchId) {
+          query = query.eq('batch_id', filterBy.batchId);
         }
         
         // Filter out past meetings unless includePast is true
@@ -93,9 +100,14 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
           console.log("No Zoom meetings found for criteria");
           setMeetings([]);
           
-          // If we're looking for a specific batch and no meetings found, show helpful message
-          if (batchId) {
-            console.log(`No meetings found for batch ${batchId}. This could mean:
+          // If we're looking for a specific course/batch and no meetings found, show helpful message
+          if (filterBy?.courseId) {
+            console.log(`No meetings found for course ${filterBy.courseId}. This could mean:
+              1. No meetings have been created for this course yet
+              2. Meetings were created but failed to be stored in the database
+              3. The course schedule is not properly configured`);
+          } else if (filterBy?.batchId) {
+            console.log(`No meetings found for batch ${filterBy.batchId}. This could mean:
               1. No meetings have been created for this batch yet
               2. Meetings were created but failed to be stored in the database
               3. The batch schedule is not properly configured`);
@@ -113,8 +125,9 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
           join_url: item.join_url,
           password: item.password,
           batch_id: item.batch_id,
+          course_id: item.course_id,
           batch_title: item.batches?.title,
-          course_title: item.batches?.courses?.title,
+          course_title: item.courses?.title || item.batches?.courses?.title,
           status: item.status
         }));
         
@@ -131,7 +144,7 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
     };
 
     fetchMeetings();
-  }, [user, authLoading, batchId, includePast]);
+  }, [user, authLoading, filterBy?.batchId, filterBy?.courseId, includePast]);
 
   return { meetings, loading: loading || authLoading, error };
 };

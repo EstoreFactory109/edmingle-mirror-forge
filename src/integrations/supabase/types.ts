@@ -665,6 +665,7 @@ export type Database = {
       zoom_meetings: {
         Row: {
           batch_id: string | null
+          course_id: string | null
           created_at: string
           duration: number | null
           id: string
@@ -680,6 +681,7 @@ export type Database = {
         }
         Insert: {
           batch_id?: string | null
+          course_id?: string | null
           created_at?: string
           duration?: number | null
           id?: string
@@ -695,6 +697,7 @@ export type Database = {
         }
         Update: {
           batch_id?: string | null
+          course_id?: string | null
           created_at?: string
           duration?: number | null
           id?: string
@@ -709,6 +712,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "fk_zoom_meetings_course"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "zoom_meetings_batch_id_fkey"
             columns: ["batch_id"]

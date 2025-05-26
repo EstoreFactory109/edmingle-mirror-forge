@@ -98,6 +98,7 @@ interface BatchSchedule {
 // Updated interface to match what's being used in other components
 interface CreateRecurringMeetingParams {
   batchId: string;
+  courseId?: string;
   title: string;
   startDate: string;
   schedule: {
@@ -306,6 +307,7 @@ export class ZoomMeetingService {
         body: {
           action: 'create_recurring_meeting',
           batchId: params.batchId,
+          courseId: params.courseId, // Include course ID
           title: params.title,
           startDate: params.startDate,
           duration: params.duration || 60,

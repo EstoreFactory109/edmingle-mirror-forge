@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -35,8 +34,10 @@ const CourseContent = () => {
   // Use the improved curriculum sections hook
   const { sections, isLoading: sectionsLoading } = useCurriculumSections(activeCurriculumId || undefined);
   
-  // Get zoom meetings for this course's batch
-  const { meetings, loading: meetingsLoading } = useZoomMeetings(batchId || undefined);
+  // Get zoom meetings for this course directly by course ID
+  const { meetings, loading: meetingsLoading } = useZoomMeetings(
+    id ? { courseId: id } : undefined
+  );
 
   useEffect(() => {
     if (id && user) {
@@ -381,9 +382,9 @@ const CourseContent = () => {
   return (
     <div className="container max-w-7xl p-6">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-800">{course.title}</h1>
+        <h1 className="text-2xl font-bold text-gray-800">{course?.title}</h1>
         <div className="text-sm text-gray-500 mt-1">
-          <span>Instructor: {course.instructor}</span>
+          <span>Instructor: {course?.instructor}</span>
         </div>
       </div>
 

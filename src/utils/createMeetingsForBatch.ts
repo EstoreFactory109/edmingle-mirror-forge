@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 
 export const createMeetingsForBatch = async (batchId: string) => {
   try {
-    // Get batch details
+    // Get batch details including course information
     const { data: batch, error: batchError } = await supabase
       .from('batches')
       .select(`
@@ -14,7 +14,11 @@ export const createMeetingsForBatch = async (batchId: string) => {
         start_date,
         end_date,
         schedule,
-        courses(title)
+        course_id,
+        courses(
+          id,
+          title
+        )
       `)
       .eq('id', batchId)
       .single();
@@ -61,15 +65,17 @@ export const createMeetingsForBatch = async (batchId: string) => {
 
     console.log('Creating meetings for batch:', {
       batchId,
+      courseId: batch.course_id,
       title: meetingTitle,
       startDate: startDate.toISOString(),
       endDate: endDate.toISOString(),
       days: schedule.days
     });
 
-    // Create recurring meetings
+    // Create recurring meetings with both batch and course information
     const result = await ZoomMeetingService.createRecurringMeeting({
       batchId,
+      courseId: batch.course_id, // Include course ID
       title: meetingTitle,
       startDate: startDate.toISOString(),
       duration: 60,
