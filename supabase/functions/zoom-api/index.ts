@@ -674,7 +674,7 @@ serve(async (req) => {
                 recurring_meeting_id: meetingData.id,
                 topic: meetingData.topic,
                 start_time: occurrence.start_time,
-                duration: meetingData.duration,
+                duration: occurrence.duration || meetingData.duration,
                 join_url: meetingData.join_url,
                 start_url: meetingData.start_url,
                 password: meetingData.password,
