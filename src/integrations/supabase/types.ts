@@ -666,7 +666,7 @@ export type Database = {
         Row: {
           batch_id: string | null
           created_at: string
-          duration: number
+          duration: number | null
           id: string
           join_url: string | null
           meeting_id: string
@@ -681,7 +681,7 @@ export type Database = {
         Insert: {
           batch_id?: string | null
           created_at?: string
-          duration: number
+          duration?: number | null
           id?: string
           join_url?: string | null
           meeting_id: string
@@ -696,7 +696,7 @@ export type Database = {
         Update: {
           batch_id?: string | null
           created_at?: string
-          duration?: number
+          duration?: number | null
           id?: string
           join_url?: string | null
           meeting_id?: string

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 export interface ZoomMeeting {
   id: string;
+  meeting_id: string;
   topic: string;
   start_time: string;
   duration: number;
@@ -26,7 +27,7 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
       try {
         setLoading(true);
         setError(null);
-        console.log("Fetching meetings for batch:", batchId);
+        console.log("Fetching meetings for batch:", batchId, "includePast:", includePast);
         
         let query = supabase
           .from('zoom_meetings')
@@ -72,13 +73,21 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
           return;
         } 
         
+        console.log("Raw meetings data:", data);
+        
         if (!data || data.length === 0) {
           console.log("No Zoom meetings found for criteria");
           setMeetings([]);
+          
+          // If we're looking for a specific batch and no meetings found, show helpful message
+          if (batchId) {
+            console.log(`No meetings found for batch ${batchId}. This could mean:
+              1. No meetings have been created for this batch yet
+              2. Meetings were created but failed to be stored in the database
+              3. The batch schedule is not properly configured`);
+          }
           return;
         }
-        
-        console.log("Zoom meetings data:", data);
         
         // Format the meetings data
         const formattedMeetings = data.map(item => ({
@@ -86,7 +95,7 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
           meeting_id: item.meeting_id,
           topic: item.topic,
           start_time: item.start_time,
-          duration: item.duration,
+          duration: item.duration || 60, // Provide default duration
           join_url: item.join_url,
           password: item.password,
           batch_id: item.batch_id,
@@ -95,6 +104,7 @@ export const useZoomMeetings = (batchId?: string, includePast?: boolean) => {
           status: item.status
         }));
         
+        console.log("Formatted meetings:", formattedMeetings);
         setMeetings(formattedMeetings);
       } catch (error) {
         console.error("Error in useZoomMeetings hook:", error);
