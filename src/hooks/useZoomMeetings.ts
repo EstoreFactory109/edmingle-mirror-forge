@@ -20,7 +20,7 @@ export interface ZoomMeeting {
 }
 
 export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string }, includePast?: boolean) => {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, userRole } = useAuth();
   const [meetings, setMeetings] = useState<ZoomMeeting[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,35 +42,69 @@ export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string
       try {
         setLoading(true);
         setError(null);
-        console.log("Fetching meetings for authenticated user:", user.id, "filter:", filterBy, "includePast:", includePast);
+        console.log("Fetching meetings for user:", user.id, "role:", userRole, "filter:", filterBy, "includePast:", includePast);
         
-        // Build the query with proper joins
-        let query = supabase
-          .from('zoom_meetings')
-          .select(`
-            id,
-            meeting_id,
-            topic,
-            start_time,
-            duration,
-            join_url,
-            password,
-            batch_id,
-            course_id,
-            status,
-            batches:batch_id (
-              title,
+        let query;
+        
+        // If user is admin, fetch all meetings
+        if (userRole === 'admin') {
+          query = supabase
+            .from('zoom_meetings')
+            .select(`
+              id,
+              meeting_id,
+              topic,
+              start_time,
+              duration,
+              join_url,
+              password,
+              batch_id,
+              course_id,
+              status,
+              batches:batch_id (
+                title,
+                courses:course_id (
+                  title
+                )
+              ),
               courses:course_id (
                 title
               )
-            ),
-            courses:course_id (
-              title
-            )
-          `)
-          .order('start_time', { ascending: true });
+            `)
+            .order('start_time', { ascending: true });
+        } else {
+          // For students, fetch meetings for batches they are enrolled in with Approved status
+          query = supabase
+            .from('zoom_meetings')
+            .select(`
+              id,
+              meeting_id,
+              topic,
+              start_time,
+              duration,
+              join_url,
+              password,
+              batch_id,
+              course_id,
+              status,
+              batches!inner (
+                id,
+                title,
+                courses:course_id (
+                  title
+                ),
+                enrollments!inner (
+                  student_id,
+                  status
+                )
+              )
+            `)
+            .eq('batches.enrollments.student_id', user.id)
+            .in('batches.enrollments.status', ['Approved', 'active'])
+            .order('start_time', { ascending: true });
+        }
         
-        // Filter by course or batch if provided
+        // Apply additional filters
         if (filterBy?.courseId) {
           query = query.eq('course_id', filterBy.courseId);
         } else if (filterBy?.batchId) {
@@ -132,7 +166,7 @@ export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string
     };
 
     fetchMeetings();
-  }, [user, authLoading, filterBy?.batchId, filterBy?.courseId, includePast]);
+  }, [user, authLoading, userRole, filterBy?.batchId, filterBy?.courseId, includePast]);
 
   return { meetings, loading: loading || authLoading, error };
 };

@@ -15,14 +15,14 @@ interface UpcomingMeetingsProps {
 }
 
 const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingMeetingsProps) => {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, userRole } = useAuth();
   // Fetch all upcoming meetings if no courseId specified, or course-specific meetings if courseId provided
-  const { meetings, loading } = useZoomMeetings(
+  const { meetings, loading, error } = useZoomMeetings(
     courseId ? { courseId } : undefined
   );
   const navigate = useNavigate();
   
-  console.log('UpcomingMeetings - user:', user?.id, 'authLoading:', authLoading, 'meetings:', meetings);
+  console.log('UpcomingMeetings - user:', user?.id, 'role:', userRole, 'authLoading:', authLoading, 'meetings:', meetings, 'error:', error);
   const upcomingMeetings = meetings.slice(0, limit);
 
   // Show loading state while auth is loading or meetings are loading
@@ -64,6 +64,23 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
     );
   }
 
+  // Show error state if there's an error
+  if (error) {
+    return (
+      <Card className="border-0 shadow-md">
+        <CardHeader className="pb-2">
+          <CardTitle>Upcoming Live Classes</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="text-center p-4">
+            <p className="text-red-500 mb-2">Error loading meetings</p>
+            <p className="text-sm text-gray-500">{error}</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
   if (upcomingMeetings.length === 0) {
     return (
       <Card className="border-0 shadow-md">
@@ -72,7 +89,17 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
         </CardHeader>
         <CardContent className="pt-0">
           <div className="text-center p-4">
-            <p className="text-gray-500">No upcoming classes scheduled.</p>
+            <p className="text-gray-500">
+              {userRole === 'student' 
+                ? "No upcoming classes scheduled for your enrolled courses." 
+                : "No upcoming classes scheduled."
+              }
+            </p>
+            {userRole === 'student' && (
+              <p className="text-xs text-gray-400 mt-2">
+                Make sure you are enrolled in courses with scheduled meetings.
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
