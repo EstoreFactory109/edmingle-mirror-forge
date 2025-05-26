@@ -6,46 +6,83 @@ import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
 
 const QuickBatchActions = () => {
-  const { data: batches, isLoading, refetch } = useQuery({
+  const { data: batches, isLoading, error, refetch } = useQuery({
     queryKey: ['batches-without-meetings'],
     queryFn: async () => {
-      // Get batches that don't have any meetings
-      const { data: batchesData, error } = await supabase
-        .from('batches')
-        .select(`
-          id,
-          title,
-          start_date,
-          end_date,
-          schedule,
-          courses(title)
-        `)
-        .order('created_at', { ascending: false });
+      console.log("QuickBatchActions - Fetching batches");
+      try {
+        // Get batches that don't have any meetings
+        const { data: batchesData, error } = await supabase
+          .from('batches')
+          .select(`
+            id,
+            title,
+            start_date,
+            end_date,
+            schedule,
+            courses(title)
+          `)
+          .order('created_at', { ascending: false });
 
-      if (error) {
-        console.error('Error fetching batches:', error);
-        return [];
+        if (error) {
+          console.error('QuickBatchActions - Error fetching batches:', error);
+          throw error;
+        }
+
+        console.log("QuickBatchActions - Fetched batches:", batchesData?.length);
+
+        if (!batchesData || batchesData.length === 0) {
+          console.log("QuickBatchActions - No batches found");
+          return [];
+        }
+
+        // Check which batches have meetings
+        const batchesWithMeetingStatus = await Promise.all(
+          batchesData.map(async (batch) => {
+            try {
+              const { data: meetings, error: meetingsError } = await supabase
+                .from('zoom_meetings')
+                .select('id')
+                .eq('batch_id', batch.id)
+                .limit(1);
+
+              if (meetingsError) {
+                console.error(`QuickBatchActions - Error checking meetings for batch ${batch.id}:`, meetingsError);
+                // Don't fail the entire query for one batch
+                return {
+                  ...batch,
+                  hasMeetings: false
+                };
+              }
+
+              return {
+                ...batch,
+                hasMeetings: meetings && meetings.length > 0
+              };
+            } catch (err) {
+              console.error(`QuickBatchActions - Exception checking meetings for batch ${batch.id}:`, err);
+              return {
+                ...batch,
+                hasMeetings: false
+              };
+            }
+          })
+        );
+
+        const batchesWithoutMeetings = batchesWithMeetingStatus.filter(batch => !batch.hasMeetings);
+        console.log("QuickBatchActions - Batches without meetings:", batchesWithoutMeetings.length);
+        
+        return batchesWithoutMeetings;
+      } catch (err) {
+        console.error("QuickBatchActions - Exception in queryFn:", err);
+        throw err;
       }
-
-      // Check which batches have meetings
-      const batchesWithMeetingStatus = await Promise.all(
-        (batchesData || []).map(async (batch) => {
-          const { data: meetings } = await supabase
-            .from('zoom_meetings')
-            .select('id')
-            .eq('batch_id', batch.id)
-            .limit(1);
-
-          return {
-            ...batch,
-            hasMeetings: meetings && meetings.length > 0
-          };
-        })
-      );
-
-      return batchesWithMeetingStatus.filter(batch => !batch.hasMeetings);
-    }
+    },
+    retry: 1,
+    retryDelay: 1000,
   });
+
+  console.log("QuickBatchActions - Render state:", { isLoading, error: !!error, batchesCount: batches?.length });
 
   if (isLoading) {
     return (
@@ -54,7 +91,33 @@ const QuickBatchActions = () => {
           <CardTitle>Quick Actions</CardTitle>
         </CardHeader>
         <CardContent>
-          <p>Loading batches...</p>
+          <div className="flex items-center space-x-2">
+            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+            <p>Loading batches...</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (error) {
+    console.error("QuickBatchActions - Rendering error state:", error);
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Quick Actions</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="text-center p-4">
+            <p className="text-red-500 mb-2">Error loading batches</p>
+            <p className="text-sm text-gray-500 mb-4">{error.message}</p>
+            <button 
+              onClick={() => refetch()} 
+              className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+            >
+              Retry
+            </button>
+          </div>
         </CardContent>
       </Card>
     );
@@ -97,8 +160,8 @@ const QuickBatchActions = () => {
           ))}
         </div>
       </CardContent>
-    </Card>
-  );
+    );
+  }
 };
 
 export default QuickBatchActions;
