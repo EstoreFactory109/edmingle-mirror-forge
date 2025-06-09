@@ -28,7 +28,8 @@ import {
   Clock,
   Pencil, 
   Trash2,
-  X
+  X,
+  UserCheck
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
@@ -68,6 +69,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { ZoomMeetingService } from "@/services/ZoomMeetingService";
+import { useTrainers } from "@/hooks/useTrainers";
 
 interface Course {
   id: string;
@@ -87,6 +89,8 @@ interface Batch {
   hasZoom: boolean;
   zoomId: string | null;
   zoomPassword?: string | null;
+  trainerId: string | null;
+  trainerName: string | null;
 }
 
 // Form schema for batch creation and editing
@@ -99,7 +103,8 @@ const batchFormSchema = z.object({
   schedule: z.string().min(1, "Schedule is required"),
   zoomId: z.string().optional(),
   zoomPassword: z.string().optional(),
-  setupZoom: z.boolean().default(false), // Add setupZoom field
+  setupZoom: z.boolean().default(false),
+  trainerId: z.string().optional(),
 });
 
 type BatchFormValues = z.infer<typeof batchFormSchema>;
@@ -111,6 +116,7 @@ const Batches = () => {
   const [loading, setLoading] = useState(true);
   const [openModal, setOpenModal] = useState<"create" | "edit" | "delete" | "view" | null>(null);
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
+  const { trainers, loading: trainersLoading } = useTrainers();
 
   // Define form
   const form = useForm<BatchFormValues>({
@@ -124,7 +130,8 @@ const Batches = () => {
       schedule: "",
       zoomId: "",
       zoomPassword: "",
-      setupZoom: false, // Initialize setupZoom as false by default
+      setupZoom: false,
+      trainerId: "",
     },
   });
 
@@ -150,9 +157,15 @@ const Batches = () => {
           max_students,
           zoom_meeting_id,
           zoom_meeting_password,
+          trainer_id,
           courses (
             id,
             title
+          ),
+          trainer:trainer_id (
+            id,
+            first_name,
+            last_name
           )
         `);
       
@@ -198,7 +211,9 @@ const Batches = () => {
           maxStudents: batch.max_students,
           hasZoom: Boolean(batch.zoom_meeting_id),
           zoomId: batch.zoom_meeting_id,
-          zoomPassword: batch.zoom_meeting_password
+          zoomPassword: batch.zoom_meeting_password,
+          trainerId: batch.trainer_id,
+          trainerName: batch.trainer ? `${batch.trainer.first_name} ${batch.trainer.last_name}` : null
         };
       }));
 
@@ -246,6 +261,7 @@ const Batches = () => {
   const filteredBatches = batches.filter(batch => 
     batch.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
     batch.courseName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (batch.trainerName && batch.trainerName.toLowerCase().includes(searchTerm.toLowerCase())) ||
     searchTerm === ""
   );
 
@@ -288,7 +304,8 @@ const Batches = () => {
       schedule: batch.schedule,
       zoomId: batch.zoomId || "",
       zoomPassword: batch.zoomPassword || "",
-      setupZoom: batch.hasZoom
+      setupZoom: batch.hasZoom,
+      trainerId: batch.trainerId || ""
     });
     setOpenModal("edit");
   };
@@ -360,7 +377,8 @@ const Batches = () => {
         end_date: values.endDate.toISOString().split('T')[0],
         zoom_meeting_id: values.zoomId || null,
         zoom_meeting_password: values.zoomPassword || null,
-        schedule: values.schedule
+        schedule: values.schedule,
+        trainer_id: values.trainerId || null
       };
 
       console.log("Creating batch with data:", batchData);
@@ -455,7 +473,7 @@ const Batches = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Batches</h1>
           <p className="text-sm text-gray-500">
-            Create and manage course batches and schedules
+            Create and manage course batches with trainer assignments
           </p>
         </div>
         <Button className="flex items-center gap-2" onClick={handleCreateBatch}>
@@ -468,14 +486,14 @@ const Batches = () => {
         <CardHeader>
           <CardTitle className="text-xl">Batch Management</CardTitle>
           <CardDescription>
-            View and manage your course batches and schedules
+            View and manage your course batches with trainer assignments
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="relative w-full md:w-72 mb-6">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
             <Input 
-              placeholder="Search batches..." 
+              placeholder="Search batches, courses, trainers..." 
               className="pl-9" 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -487,6 +505,7 @@ const Batches = () => {
               <TableRow>
                 <TableHead>Batch</TableHead>
                 <TableHead>Course</TableHead>
+                <TableHead>Trainer</TableHead>
                 <TableHead>Duration</TableHead>
                 <TableHead>Schedule</TableHead>
                 <TableHead>Enrollments</TableHead>
@@ -497,7 +516,7 @@ const Batches = () => {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8">
+                  <TableCell colSpan={8} className="text-center py-8">
                     Loading batches...
                   </TableCell>
                 </TableRow>
@@ -514,6 +533,16 @@ const Batches = () => {
                         </div>
                       </TableCell>
                       <TableCell>{batch.courseName}</TableCell>
+                      <TableCell>
+                        {batch.trainerName ? (
+                          <div className="flex items-center gap-1">
+                            <UserCheck className="h-3 w-3 text-green-500" />
+                            {batch.trainerName}
+                          </div>
+                        ) : (
+                          <span className="text-gray-400">Not assigned</span>
+                        )}
+                      </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-1">
                           <div className="text-xs text-gray-500">
@@ -600,7 +629,7 @@ const Batches = () => {
                 })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-gray-500">
+                  <TableCell colSpan={8} className="text-center py-8 text-gray-500">
                     No batches found. 
                     {searchTerm && (
                       <span> Try adjusting your search.</span>
@@ -661,6 +690,39 @@ const Batches = () => {
                           ))}
                         </SelectContent>
                       </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="trainerId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Assign Trainer</FormLabel>
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        disabled={trainersLoading}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select trainer (optional)" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="">No trainer assigned</SelectItem>
+                          {trainers.map(trainer => (
+                            <SelectItem key={trainer.id} value={trainer.id}>
+                              {trainer.first_name} {trainer.last_name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>
+                        Assign a trainer to this batch. Only the assigned trainer will see this batch.
+                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}

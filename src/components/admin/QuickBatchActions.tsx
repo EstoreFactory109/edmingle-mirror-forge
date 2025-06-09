@@ -20,7 +20,9 @@ const QuickBatchActions = () => {
             start_date,
             end_date,
             schedule,
-            courses(title)
+            trainer_id,
+            courses(title),
+            trainer:trainer_id(first_name, last_name)
           `)
           .order('created_at', { ascending: false });
 
@@ -57,13 +59,15 @@ const QuickBatchActions = () => {
 
               return {
                 ...batch,
-                hasMeetings: meetings && meetings.length > 0
+                hasMeetings: meetings && meetings.length > 0,
+                trainerName: batch.trainer ? `${batch.trainer.first_name} ${batch.trainer.last_name}` : null
               };
             } catch (err) {
               console.error(`QuickBatchActions - Exception checking meetings for batch ${batch.id}:`, err);
               return {
                 ...batch,
-                hasMeetings: false
+                hasMeetings: false,
+                trainerName: batch.trainer ? `${batch.trainer.first_name} ${batch.trainer.last_name}` : null
               };
             }
           })
@@ -150,6 +154,11 @@ const QuickBatchActions = () => {
                 <p className="text-sm text-gray-500">
                   {batch.courses?.title} • Schedule: {batch.schedule || 'Not set'}
                 </p>
+                {batch.trainerName && (
+                  <p className="text-xs text-blue-600">
+                    Trainer: {batch.trainerName}
+                  </p>
+                )}
               </div>
               <CreateMeetingsButton
                 batchId={batch.id}

@@ -95,6 +95,11 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
                 Make sure you are enrolled in courses with scheduled meetings.
               </p>
             )}
+            {userRole === 'trainer' && (
+              <p className="text-xs text-gray-400 mt-2">
+                Make sure you have batches assigned to you with scheduled meetings.
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -112,12 +117,19 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
             <p className="text-gray-500">
               {userRole === 'student' 
                 ? "No upcoming classes scheduled for your enrolled courses." 
+                : userRole === 'trainer'
+                ? "No upcoming classes scheduled for your assigned batches."
                 : "No upcoming classes scheduled."
               }
             </p>
             {userRole === 'student' && (
               <p className="text-xs text-gray-400 mt-2">
                 Make sure you are enrolled in courses with 'Approved' status and that meetings are scheduled for your batches.
+              </p>
+            )}
+            {userRole === 'trainer' && (
+              <p className="text-xs text-gray-400 mt-2">
+                Contact admin to get batches assigned to you.
               </p>
             )}
           </div>

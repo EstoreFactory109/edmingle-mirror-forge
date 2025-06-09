@@ -6,7 +6,7 @@ import { toast } from "sonner";
 export interface Batch {
   id: string;
   title: string;
-  name: string; // Changed from optional to required
+  name: string;
   courseName: string;
   courseId: string;
   startDate: string;
@@ -19,6 +19,8 @@ export interface Batch {
   zoomPassword: string | null;
   zoomJoinUrl: string | null;
   zoomStartUrl: string | null;
+  trainerId: string | null;
+  trainerName: string | null;
 }
 
 export const useBatchesData = (courseId: string | undefined) => {
@@ -35,7 +37,22 @@ export const useBatchesData = (courseId: string | undefined) => {
     try {
       const { data: batchesData, error: batchesError } = await supabase
         .from('batches')
-        .select('id, title, start_date, end_date, max_students, zoom_meeting_id, zoom_meeting_password, zoom_join_url, zoom_start_url, zoom_recurring_meeting_id, schedule, courses(id, title)')
+        .select(`
+          id, 
+          title, 
+          start_date, 
+          end_date, 
+          max_students, 
+          zoom_meeting_id, 
+          zoom_meeting_password, 
+          zoom_join_url, 
+          zoom_start_url, 
+          zoom_recurring_meeting_id, 
+          schedule,
+          trainer_id,
+          courses(id, title),
+          trainer:trainer_id(id, first_name, last_name)
+        `)
         .eq('course_id', courseId);
         
       if (batchesError) {
@@ -57,7 +74,7 @@ export const useBatchesData = (courseId: string | undefined) => {
         return {
           id: batch.id,
           title: batch.title || "Unnamed Batch",
-          name: batch.title || "Unnamed Batch", // Now this is always set
+          name: batch.title || "Unnamed Batch",
           courseName: batch.courses?.title || "Unknown Course",
           courseId: batch.courses?.id || "",
           startDate: batch.start_date,
@@ -69,7 +86,9 @@ export const useBatchesData = (courseId: string | undefined) => {
           zoomId: batch.zoom_meeting_id,
           zoomPassword: batch.zoom_meeting_password,
           zoomJoinUrl: batch.zoom_join_url,
-          zoomStartUrl: batch.zoom_start_url
+          zoomStartUrl: batch.zoom_start_url,
+          trainerId: batch.trainer_id,
+          trainerName: batch.trainer ? `${batch.trainer.first_name} ${batch.trainer.last_name}` : null
         };
       }));
       

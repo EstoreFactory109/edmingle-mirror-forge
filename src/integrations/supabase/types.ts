@@ -61,6 +61,7 @@ export type Database = {
           schedule: string | null
           start_date: string
           title: string
+          trainer_id: string | null
           updated_at: string
           zoom_join_url: string | null
           zoom_meeting_id: string | null
@@ -78,6 +79,7 @@ export type Database = {
           schedule?: string | null
           start_date: string
           title: string
+          trainer_id?: string | null
           updated_at?: string
           zoom_join_url?: string | null
           zoom_meeting_id?: string | null
@@ -95,6 +97,7 @@ export type Database = {
           schedule?: string | null
           start_date?: string
           title?: string
+          trainer_id?: string | null
           updated_at?: string
           zoom_join_url?: string | null
           zoom_meeting_id?: string | null
@@ -109,6 +112,13 @@ export type Database = {
             columns: ["course_id"]
             isOneToOne: false
             referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "batches_trainer_id_fkey"
+            columns: ["trainer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
