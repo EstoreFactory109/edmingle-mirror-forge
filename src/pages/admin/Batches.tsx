@@ -69,7 +69,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { ZoomMeetingService } from "@/services/ZoomMeetingService";
-import { useTrainers };
+import { useTrainers } from "@/hooks/useTrainers";
 
 interface Course {
   id: string;
