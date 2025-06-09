@@ -24,24 +24,30 @@ export const useTrainers = () => {
       setLoading(true);
       setError(null);
       
+      console.log("useTrainers - Starting to fetch trainers");
+      
       const { data, error } = await supabase
         .from('profiles')
         .select('id, first_name, last_name, email')
         .eq('role', 'trainer')
         .order('first_name');
 
+      console.log("useTrainers - Query result:", { data, error });
+
       if (error) {
-        console.error("Error fetching trainers:", error);
+        console.error("useTrainers - Error fetching trainers:", error);
         setError(`Error fetching trainers: ${error.message}`);
-        toast.error("Failed to load trainers");
+        // Don't show toast error immediately, let the UI handle it gracefully
+        setTrainers([]); // Set empty array as fallback
         return;
       }
 
+      console.log("useTrainers - Successfully fetched trainers:", data?.length || 0);
       setTrainers(data || []);
     } catch (error) {
-      console.error("Error in useTrainers:", error);
+      console.error("useTrainers - Exception in fetchTrainers:", error);
       setError(`Unexpected error: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      toast.error("An unexpected error occurred while loading trainers");
+      setTrainers([]); // Set empty array as fallback
     } finally {
       setLoading(false);
     }

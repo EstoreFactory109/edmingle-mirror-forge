@@ -116,7 +116,7 @@ const Batches = () => {
   const [loading, setLoading] = useState(true);
   const [openModal, setOpenModal] = useState<"create" | "edit" | "delete" | "view" | null>(null);
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
-  const { trainers, loading: trainersLoading } = useTrainers();
+  const { trainers, loading: trainersLoading, error: trainersError } = useTrainers();
 
   // Define form
   const form = useForm<BatchFormValues>({
@@ -140,6 +140,11 @@ const Batches = () => {
     fetchBatches();
     fetchCourses();
   }, []);
+
+  // Add debugging for trainers
+  useEffect(() => {
+    console.log("Batches - Trainers state:", { trainers, trainersLoading, trainersError });
+  }, [trainers, trainersLoading, trainersError]);
 
   // Fetch batches
   const fetchBatches = async () => {
@@ -288,6 +293,7 @@ const Batches = () => {
 
   // Open batch create modal
   const handleCreateBatch = () => {
+    console.log("Batches - Opening create modal");
     form.reset();
     setOpenModal("create");
   };
@@ -708,7 +714,13 @@ const Batches = () => {
                       >
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select trainer (optional)" />
+                            <SelectValue placeholder={
+                              trainersLoading 
+                                ? "Loading trainers..." 
+                                : trainersError 
+                                ? "Error loading trainers" 
+                                : "Select trainer (optional)"
+                            } />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -721,7 +733,13 @@ const Batches = () => {
                         </SelectContent>
                       </Select>
                       <FormDescription>
-                        Assign a trainer to this batch. Only the assigned trainer will see this batch.
+                        {trainersError ? (
+                          <span className="text-red-500">
+                            Error loading trainers: {trainersError}. You can still create the batch without assigning a trainer.
+                          </span>
+                        ) : (
+                          "Assign a trainer to this batch. Only the assigned trainer will see this batch."
+                        )}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
