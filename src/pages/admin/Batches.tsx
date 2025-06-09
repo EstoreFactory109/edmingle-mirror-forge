@@ -69,7 +69,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { ZoomMeetingService } from "@/services/ZoomMeetingService";
-import { useTrainers } from "@/hooks/useTrainers";
+import { useTrainers };
 
 interface Course {
   id: string;
@@ -131,7 +131,7 @@ const Batches = () => {
       zoomId: "",
       zoomPassword: "",
       setupZoom: false,
-      trainerId: "",
+      trainerId: "none", // Changed from "" to "none"
     },
   });
 
@@ -294,7 +294,18 @@ const Batches = () => {
   // Open batch create modal
   const handleCreateBatch = () => {
     console.log("Batches - Opening create modal");
-    form.reset();
+    form.reset({
+      title: "",
+      courseId: "",
+      maxStudents: 30,
+      startDate: new Date(),
+      endDate: new Date(new Date().setMonth(new Date().getMonth() + 3)),
+      schedule: "",
+      zoomId: "",
+      zoomPassword: "",
+      setupZoom: false,
+      trainerId: "none", // Changed from "" to "none"
+    });
     setOpenModal("create");
   };
 
@@ -311,7 +322,7 @@ const Batches = () => {
       zoomId: batch.zoomId || "",
       zoomPassword: batch.zoomPassword || "",
       setupZoom: batch.hasZoom,
-      trainerId: batch.trainerId || ""
+      trainerId: batch.trainerId || "none" // Changed from "" to "none"
     });
     setOpenModal("edit");
   };
@@ -374,7 +385,7 @@ const Batches = () => {
     try {
       setLoading(true);
 
-      // Format for database
+      // Format for database - convert "none" back to null
       const batchData = {
         title: values.title,
         course_id: values.courseId,
@@ -384,7 +395,7 @@ const Batches = () => {
         zoom_meeting_id: values.zoomId || null,
         zoom_meeting_password: values.zoomPassword || null,
         schedule: values.schedule,
-        trainer_id: values.trainerId || null
+        trainer_id: values.trainerId === "none" ? null : values.trainerId // Convert "none" to null
       };
 
       console.log("Creating batch with data:", batchData);
@@ -724,7 +735,7 @@ const Batches = () => {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="">No trainer assigned</SelectItem>
+                          <SelectItem value="none">No trainer assigned</SelectItem>
                           {trainers.map(trainer => (
                             <SelectItem key={trainer.id} value={trainer.id}>
                               {trainer.first_name} {trainer.last_name}
