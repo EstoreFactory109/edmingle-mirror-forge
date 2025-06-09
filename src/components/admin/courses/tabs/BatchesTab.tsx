@@ -19,6 +19,7 @@ import { ZoomMeetingService } from "@/services/ZoomMeetingService";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTrainers } from "@/hooks/useTrainers";
 
 // Import the type from our hook
 import { Batch } from "@/hooks/useBatchesData";
@@ -37,6 +38,7 @@ const batchFormSchema = z.object({
   startDate: z.date(),
   endDate: z.date(),
   schedule: z.string().min(1, "Schedule is required"),
+  trainerId: z.string().optional(),
   setupZoom: z.boolean().default(false),
   zoomDuration: z.number().min(15, "Minimum duration is 15 minutes").optional(),
 });
@@ -55,6 +57,9 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
   const [meetings, setMeetings] = useState<any[]>([]);
   const [activeViewTab, setActiveViewTab] = useState("details");
 
+  // Get trainers list
+  const { trainers, loading: trainersLoading } = useTrainers();
+
   // Define form
   const form = useForm<BatchFormValues>({
     resolver: zodResolver(batchFormSchema),
@@ -65,6 +70,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
       startDate: new Date(),
       endDate: new Date(new Date().setMonth(new Date().getMonth() + 3)),
       schedule: "Mon, Wed, Fri - 7:00 PM to 9:00 PM",
+      trainerId: "",
       setupZoom: false,
       zoomDuration: 60,
     },
@@ -122,6 +128,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
   const filteredBatches = batchList.filter(batch => 
     batch.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
     batch.courseName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (batch.trainerName && batch.trainerName.toLowerCase().includes(searchTerm.toLowerCase())) ||
     searchTerm === ""
   );
 
@@ -169,6 +176,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
       startDate: new Date(),
       endDate: new Date(new Date().setMonth(new Date().getMonth() + 3)),
       schedule: "Mon, Wed, Fri - 7:00 PM to 9:00 PM",
+      trainerId: "",
       setupZoom: false,
       zoomDuration: 60,
     });
@@ -185,6 +193,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
       startDate: new Date(batch.startDate),
       endDate: new Date(batch.endDate),
       schedule: batch.schedule,
+      trainerId: batch.trainerId || "",
       setupZoom: batch.hasZoom,
       zoomDuration: 60, // Default to 60 minutes
     });
@@ -274,6 +283,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
         start_date: values.startDate.toISOString().split('T')[0],
         end_date: values.endDate.toISOString().split('T')[0],
         schedule: values.schedule,
+        trainer_id: values.trainerId || null,
       };
 
       // Determine if creating or updating
@@ -353,10 +363,12 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
           zoom_start_url,
           zoom_recurring_meeting_id,
           schedule,
+          trainer_id,
           courses (
             id,
             title
-          )
+          ),
+          trainer:trainer_id(first_name, last_name)
         `);
 
       if (!batchError && updatedBatches) {
@@ -389,7 +401,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
           return {
             id: batch.id,
             title: batch.title || "Unnamed Batch",
-            name: batch.title || "Unnamed Batch", // Adding the required name property
+            name: batch.title || "Unnamed Batch",
             courseName: batch.courses?.title || "Unknown Course",
             courseId: batch.courses?.id || "",
             startDate: batch.start_date,
@@ -401,7 +413,9 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
             zoomId: batch.zoom_meeting_id,
             zoomPassword: batch.zoom_meeting_password,
             zoomJoinUrl: batch.zoom_join_url,
-            zoomStartUrl: batch.zoom_start_url
+            zoomStartUrl: batch.zoom_start_url,
+            trainerId: batch.trainer_id,
+            trainerName: batch.trainer ? `${batch.trainer.first_name} ${batch.trainer.last_name}` : null
           };
         }));
 
@@ -458,6 +472,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
             <TableHead>Course</TableHead>
             <TableHead>Duration</TableHead>
             <TableHead>Schedule</TableHead>
+            <TableHead>Trainer</TableHead>
             <TableHead>Enrollments</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="text-right">Actions</TableHead>
@@ -466,7 +481,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
         <TableBody>
           {isLoading ? (
             <TableRow>
-              <TableCell colSpan={7} className="text-center py-8">
+              <TableCell colSpan={8} className="text-center py-8">
                 Loading batches...
               </TableCell>
             </TableRow>
@@ -500,6 +515,13 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                         {batch.schedule}
                       </span>
                     </div>
+                  </TableCell>
+                  <TableCell>
+                    {batch.trainerName ? (
+                      <span className="text-sm text-blue-600">{batch.trainerName}</span>
+                    ) : (
+                      <span className="text-sm text-gray-400">Not assigned</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">
@@ -584,7 +606,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
             })
           ) : (
             <TableRow>
-              <TableCell colSpan={7} className="text-center py-8 text-gray-500">
+              <TableCell colSpan={8} className="text-center py-8 text-gray-500">
                 No batches found. 
                 {searchTerm && (
                   <span> Try adjusting your search.</span>
@@ -643,6 +665,39 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                       </Select>
                       <FormDescription>
                         {openModal === "edit" && "Course cannot be changed after creation"}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="trainerId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Trainer</FormLabel>
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        disabled={trainersLoading}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select trainer (optional)" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="">No trainer assigned</SelectItem>
+                          {trainers.map(trainer => (
+                            <SelectItem key={trainer.id} value={trainer.id}>
+                              {trainer.first_name} {trainer.last_name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>
+                        Assign a trainer to this batch (optional)
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -899,10 +954,14 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                     <p className="mt-1">{formatDate(selectedBatch.endDate)}</p>
                   </div>
                   <div>
+                    <h3 className="text-sm font-medium text-gray-500">Trainer</h3>
+                    <p className="mt-1">{selectedBatch.trainerName || "Not assigned"}</p>
+                  </div>
+                  <div>
                     <h3 className="text-sm font-medium text-gray-500">Enrollments</h3>
                     <p className="mt-1">{selectedBatch.enrolledStudents} / {selectedBatch.maxStudents}</p>
                   </div>
-                  <div>
+                  <div className="md:col-span-2">
                     <h3 className="text-sm font-medium text-gray-500">Schedule</h3>
                     <p className="mt-1">{selectedBatch.schedule}</p>
                   </div>

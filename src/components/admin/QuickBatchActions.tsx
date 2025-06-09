@@ -38,7 +38,7 @@ const QuickBatchActions = () => {
           return [];
         }
 
-        // Check which batches have meetings
+        // Check which batches have meetings and format trainer names
         const batchesWithMeetingStatus = await Promise.all(
           batchesData.map(async (batch) => {
             try {
@@ -53,7 +53,8 @@ const QuickBatchActions = () => {
                 // Don't fail the entire query for one batch
                 return {
                   ...batch,
-                  hasMeetings: false
+                  hasMeetings: false,
+                  trainerName: batch.trainer ? `${batch.trainer.first_name} ${batch.trainer.last_name}` : null
                 };
               }
 
