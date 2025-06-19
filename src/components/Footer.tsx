@@ -7,7 +7,7 @@ const Footer = () => {
       <div className="container">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
           <div>
-            <h3 className="text-xl font-bold mb-4">EdMingle</h3>
+            <h3 className="text-xl font-bold mb-4">Pregnancy101</h3>
             <p className="text-gray-400 mb-4">
               Transforming education through technology and innovation.
             </p>
@@ -68,7 +68,7 @@ const Footer = () => {
           <div>
             <h4 className="text-lg font-medium mb-4">Contact Us</h4>
             <ul className="space-y-2 text-gray-400">
-              <li>Email: info@edmingle.com</li>
+              <li>Email: info@pregnancy101.com</li>
               <li>Phone: +1 (123) 456-7890</li>
               <li>Address: 123 Education Ave, Learning City, 12345</li>
             </ul>
@@ -78,7 +78,7 @@ const Footer = () => {
         <div className="border-t border-gray-800 pt-6 mt-6">
           <div className="flex flex-col md:flex-row justify-between items-center">
             <p className="text-gray-500 text-sm">
-              © {new Date().getFullYear()} EdMingle. All rights reserved.
+              © {new Date().getFullYear()} Pregnancy101. All rights reserved.
             </p>
             <div className="flex space-x-4 mt-4 md:mt-0">
               <Link to="/" className="text-gray-500 hover:text-white transition-colors">

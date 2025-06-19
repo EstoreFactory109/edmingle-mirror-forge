@@ -18,7 +18,7 @@ const Index = () => {
         <section className="section bg-white">
           <div className="container">
             <div className="text-center mb-12">
-              <h2 className="text-3xl md:text-4xl font-bold mb-4">Why Choose EdMingle?</h2>
+              <h2 className="text-3xl md:text-4xl font-bold mb-4">Why Choose Pregnancy101?</h2>
               <p className="text-gray-600 max-w-3xl mx-auto">
                 Our platform offers a comprehensive suite of tools and features designed to enhance the learning experience for students and educators alike.
               </p>
@@ -56,23 +56,23 @@ const Index = () => {
         </section>
         
         {/* Stats Section */}
-        <section className="section bg-edmingle-light">
+        <section className="section bg-pregnancy101-light">
           <div className="container">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-8 text-center">
               <div className="bg-white p-8 rounded-xl shadow-sm">
-                <div className="text-4xl font-bold text-edmingle-primary mb-2">10K+</div>
+                <div className="text-4xl font-bold text-pregnancy101-primary mb-2">10K+</div>
                 <div className="text-gray-600">Online Courses</div>
               </div>
               <div className="bg-white p-8 rounded-xl shadow-sm">
-                <div className="text-4xl font-bold text-edmingle-primary mb-2">500+</div>
+                <div className="text-4xl font-bold text-pregnancy101-primary mb-2">500+</div>
                 <div className="text-gray-600">Expert Instructors</div>
               </div>
               <div className="bg-white p-8 rounded-xl shadow-sm">
-                <div className="text-4xl font-bold text-edmingle-primary mb-2">1M+</div>
+                <div className="text-4xl font-bold text-pregnancy101-primary mb-2">1M+</div>
                 <div className="text-gray-600">Active Students</div>
               </div>
               <div className="bg-white p-8 rounded-xl shadow-sm">
-                <div className="text-4xl font-bold text-edmingle-primary mb-2">95%</div>
+                <div className="text-4xl font-bold text-pregnancy101-primary mb-2">95%</div>
                 <div className="text-gray-600">Success Rate</div>
               </div>
             </div>
@@ -80,14 +80,14 @@ const Index = () => {
         </section>
         
         {/* CTA Section */}
-        <section className="section bg-gradient-to-r from-edmingle-primary to-edmingle-dark text-white">
+        <section className="section bg-gradient-to-r from-pregnancy101-primary to-pregnancy101-dark text-white">
           <div className="container">
             <div className="text-center max-w-3xl mx-auto">
               <h2 className="text-3xl md:text-4xl font-bold mb-6">Ready to Transform Your Learning Journey?</h2>
               <p className="text-xl mb-8 opacity-90">
-                Join thousands of students who are already enhancing their skills and advancing their careers with EdMingle.
+                Join thousands of students who are already enhancing their skills and advancing their careers with Pregnancy101.
               </p>
-              <Button asChild size="lg" variant="secondary" className="bg-white text-edmingle-primary hover:bg-gray-100 text-lg px-8">
+              <Button asChild size="lg" variant="secondary" className="bg-white text-pregnancy101-primary hover:bg-gray-100 text-lg px-8">
                 <Link to="/courses">
                   Get Started Today
                 </Link>

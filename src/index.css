@@ -102,11 +102,11 @@
 }
 
 .btn-primary {
-  @apply bg-edmingle-primary hover:bg-edmingle-dark text-white font-medium py-2 px-6 rounded-md transition-all duration-300;
+  @apply bg-pregnancy101-primary hover:bg-pregnancy101-dark text-white font-medium py-2 px-6 rounded-md transition-all duration-300;
 }
 
 .btn-secondary {
-  @apply bg-white border border-edmingle-primary text-edmingle-primary hover:bg-edmingle-light font-medium py-2 px-6 rounded-md transition-all duration-300;
+  @apply bg-white border border-pregnancy101-primary text-pregnancy101-primary hover:bg-pregnancy101-light font-medium py-2 px-6 rounded-md transition-all duration-300;
 }
 
 .card {

@@ -24,7 +24,7 @@ const JoinMeetingButton = ({
   return (
     <Button 
       onClick={() => joinUrl && handleJoin(joinUrl)}
-      className={`bg-edmingle-primary hover:bg-edmingle-dark ${className}`}
+      className={`bg-pregnancy101-primary hover:bg-pregnancy101-dark ${className}`}
       size={size}
       disabled={!joinUrl || disabled}
     >

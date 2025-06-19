@@ -1,37 +1,37 @@
 
 :root {
-  --edmingle-primary: #de2e21;
-  --edmingle-primary-hover: #b92318;
-  --edmingle-secondary: #9b87f5;
-  --edmingle-secondary-dark: #7E69AB;
-  --edmingle-background: #F1F0FB;
-  --edmingle-dark: #1A1F2C;
+  --pregnancy101-primary: #de2e21;
+  --pregnancy101-primary-hover: #b92318;
+  --pregnancy101-secondary: #9b87f5;
+  --pregnancy101-secondary-dark: #7E69AB;
+  --pregnancy101-background: #F1F0FB;
+  --pregnancy101-dark: #1A1F2C;
 }
 
-.bg-edmingle-primary {
-  background-color: var(--edmingle-primary);
+.bg-pregnancy101-primary {
+  background-color: var(--pregnancy101-primary);
 }
 
-.text-edmingle-primary {
-  color: var(--edmingle-primary);
+.text-pregnancy101-primary {
+  color: var(--pregnancy101-primary);
 }
 
-.hover\:bg-edmingle-primary:hover {
-  background-color: var(--edmingle-primary);
+.hover\:bg-pregnancy101-primary:hover {
+  background-color: var(--pregnancy101-primary);
 }
 
-.hover\:text-edmingle-primary:hover {
-  color: var(--edmingle-primary);
+.hover\:text-pregnancy101-primary:hover {
+  color: var(--pregnancy101-primary);
 }
 
-.border-edmingle-primary {
-  border-color: var(--edmingle-primary);
+.border-pregnancy101-primary {
+  border-color: var(--pregnancy101-primary);
 }
 
-.bg-edmingle-secondary {
-  background-color: var(--edmingle-secondary);
+.bg-pregnancy101-secondary {
+  background-color: var(--pregnancy101-secondary);
 }
 
-.text-edmingle-secondary {
-  color: var(--edmingle-secondary);
+.text-pregnancy101-secondary {
+  color: var(--pregnancy101-secondary);
 }

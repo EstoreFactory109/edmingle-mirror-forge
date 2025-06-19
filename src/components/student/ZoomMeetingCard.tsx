@@ -30,7 +30,7 @@ const ZoomMeetingCard = ({ meeting, isCompact = false }: ZoomMeetingCardProps) =
   const isPastMeeting = isPast(meetingDate);
 
   return (
-    <Card className={`border shadow-sm ${isPastMeeting ? 'bg-gray-50' : 'border-edmingle-light'}`}>
+    <Card className={`border shadow-sm ${isPastMeeting ? 'bg-gray-50' : 'border-pregnancy101-light'}`}>
       <CardHeader className={`pb-2 ${isCompact ? 'p-3' : 'p-4'}`}>
         <CardTitle className={`${isCompact ? 'text-base' : 'text-lg'} line-clamp-1`}>
           {meeting.topic}
@@ -45,7 +45,7 @@ const ZoomMeetingCard = ({ meeting, isCompact = false }: ZoomMeetingCardProps) =
             <span className="font-medium">Time:</span> {new Date(meeting.start_time).toLocaleString()}
           </div>
           {!isPastMeeting && (
-            <div className="text-sm text-edmingle-primary">
+            <div className="text-sm text-pregnancy101-primary">
               Starts {formatDistanceToNow(meetingDate, { addSuffix: true })}
             </div>
           )}

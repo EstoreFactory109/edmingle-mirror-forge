@@ -46,10 +46,10 @@ const Navbar = () => {
         <Link
           to="/"
           className={`text-2xl font-bold ${
-            isScrolled ? 'text-edmingle-primary' : 'text-white'
+            isScrolled ? 'text-pregnancy101-primary' : 'text-white'
           }`}
         >
-          EdMingle
+          Pregnancy101
         </Link>
 
         {isMobile ? (

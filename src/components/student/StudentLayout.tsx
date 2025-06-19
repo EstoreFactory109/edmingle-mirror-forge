@@ -80,7 +80,7 @@ const StudentLayout = () => {
         <Sidebar side="left" collapsible="icon" className="border-r border-gray-200">
           <SidebarContent>
             <div className="flex flex-col items-center p-6 border-b border-gray-200 bg-white">
-              <Avatar className="w-20 h-20 bg-edmingle-primary text-white border-4 border-white shadow-md">
+              <Avatar className="w-20 h-20 bg-pregnancy101-primary text-white border-4 border-white shadow-md">
                 <AvatarFallback className="text-2xl font-bold">{getUserInitials()}</AvatarFallback>
                 <AvatarImage src={user.user_metadata?.avatar_url} />
               </Avatar>
@@ -99,10 +99,10 @@ const StudentLayout = () => {
                     className={`${
                       item.path === '#logout' 
                         ? 'text-red-500 hover:bg-red-50' 
-                        : 'hover:bg-edmingle-light hover:text-edmingle-primary'
+                        : 'hover:bg-pregnancy101-light hover:text-pregnancy101-primary'
                     } ${
                       location.pathname === item.path 
-                        ? 'bg-edmingle-light text-edmingle-primary font-medium' 
+                        ? 'bg-pregnancy101-light text-pregnancy101-primary font-medium' 
                         : 'text-gray-700'
                     }`}
                   >

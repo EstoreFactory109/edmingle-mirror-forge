@@ -63,7 +63,7 @@ export default {
 					border: 'hsl(var(--sidebar-border))',
 					ring: 'hsl(var(--sidebar-ring))'
 				},
-				edmingle: {
+				pregnancy101: {
 					primary: '#2563eb',
 					secondary: '#3b82f6',
 					accent: '#93c5fd',

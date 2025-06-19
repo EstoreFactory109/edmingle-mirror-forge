@@ -28,7 +28,7 @@ const CreateMeetingsButton = ({ batchId, batchTitle, onSuccess }: CreateMeetings
       onClick={handleCreateMeetings}
       disabled={isCreating}
       size="sm"
-      className="bg-edmingle-primary hover:bg-edmingle-dark"
+      className="bg-pregnancy101-primary hover:bg-pregnancy101-dark"
     >
       {isCreating ? (
         <Loader2 className="h-4 w-4 mr-2 animate-spin" />
