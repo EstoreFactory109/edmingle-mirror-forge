@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/sidebar';
 import { 
   BookOpen, User, Star, Award, ShoppingCart, 
-  Calendar, FileText, Settings, LogOut, LayoutDashboard
+  Calendar, FileText, Settings, LogOut, LayoutDashboard, Video
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -22,6 +22,7 @@ const SIDEBAR_ITEMS = [
   { name: 'Dashboard', path: '/student/dashboard', icon: LayoutDashboard },
   { name: 'My Profile', path: '/student/profile', icon: User },
   { name: 'Enrolled Courses', path: '/student/courses', icon: BookOpen },
+  { name: 'Recordings', path: '/student/recordings', icon: Video },
   { name: 'Wishlist', path: '/student/wishlist', icon: Star },
   { name: 'Reviews', path: '/student/reviews', icon: Star },
   { name: 'My Quiz Attempts', path: '/student/quiz-attempts', icon: Award },

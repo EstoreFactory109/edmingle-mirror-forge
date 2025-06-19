@@ -1,4 +1,3 @@
-
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from '@/components/ui/toaster';
 import Index from '@/pages/Index';
@@ -21,6 +20,7 @@ import Subscriptions from '@/pages/student/Subscriptions';
 import OrderHistory from '@/pages/student/OrderHistory';
 import Profile from '@/pages/student/Profile';
 import Settings from '@/pages/student/Settings';
+import Recordings from '@/pages/student/Recordings';
 
 // Admin pages
 import AdminDashboard from '@/pages/admin/Dashboard';
@@ -90,6 +90,7 @@ function App() {
           <Route path="courses" element={<EnrolledCourses />} />
           <Route path="courses/:id" element={<CourseContent />} />
           <Route path="calendar" element={<Calendar />} />
+          <Route path="recordings" element={<Recordings />} />
           <Route path="quiz-attempts" element={<QuizAttempts />} />
           <Route path="qa" element={<QuestionAnswer />} />
           <Route path="reviews" element={<Reviews />} />
