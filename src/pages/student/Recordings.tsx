@@ -80,7 +80,7 @@ const Recordings = () => {
           </p>
         </div>
         <div className="flex gap-2">
-          <Select value={filterBy} onValueChange={setFilterBy}>
+          <Select value={filterBy} onValueChange={(value) => setFilterBy(value as 'all' | 'course' | 'batch')}>
             <SelectTrigger className="w-40">
               <Filter className="h-4 w-4 mr-2" />
               <SelectValue />
