@@ -15,6 +15,7 @@ import { Material } from '@/types/curriculum';
 import { useZoomMeetings } from '@/hooks/useZoomMeetings';
 import ZoomMeetingCard from '@/components/student/ZoomMeetingCard';
 import YouTubeVideoDisplay from '@/components/student/YouTubeVideoDisplay';
+import RecordingsTab from '@/components/student/RecordingsTab';
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
@@ -412,6 +413,12 @@ const CourseContent = () => {
                 Live Classes
               </TabsTrigger>
               <TabsTrigger 
+                value="recordings" 
+                className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+              >
+                Recordings
+              </TabsTrigger>
+              <TabsTrigger 
                 value="qa" 
                 className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
               >
@@ -466,6 +473,10 @@ const CourseContent = () => {
                   </div>
                 )}
               </div>
+            </TabsContent>
+
+            <TabsContent value="recordings" className="pt-6">
+              <RecordingsTab courseId={id} batchId={batchId} />
             </TabsContent>
 
             <TabsContent value="qa" className="pt-6">
