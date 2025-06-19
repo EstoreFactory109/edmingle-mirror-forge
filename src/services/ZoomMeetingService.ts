@@ -302,18 +302,26 @@ export class ZoomMeetingService {
         // Continue even if schedule insertion fails
       }
       
-      // Directly call the edge function with the required structure
+      // Directly call the edge function with the required structure and auto-recording enabled
       const { data, error } = await supabase.functions.invoke('zoom-api', {
         body: {
           action: 'create_recurring_meeting',
           batchId: params.batchId,
-          courseId: params.courseId, // Include course ID
+          courseId: params.courseId,
           title: params.title,
           startDate: params.startDate,
           duration: params.duration || 60,
           schedule: {
             days: params.schedule.days,
             endDate: params.schedule.endDate
+          },
+          settings: {
+            auto_recording: 'cloud', // Enable cloud recording
+            host_video: true,
+            participant_video: true,
+            join_before_host: true,
+            mute_upon_entry: true,
+            waiting_room: false
           }
         },
       });
@@ -544,6 +552,138 @@ export class ZoomMeetingService {
         success: false, 
         message: `Exception: ${error instanceof Error ? error.message : 'Unknown error'}` 
       };
+    }
+  }
+
+  // New methods for recording functionality
+  static async getRecordings(params?: { 
+    meetingId?: string; 
+    from?: string; 
+    to?: string; 
+  }): Promise<{ success: boolean; recordings?: any; error?: string }> {
+    try {
+      const { data, error } = await supabase.functions.invoke('zoom-api', {
+        body: {
+          action: 'get_recordings',
+          ...params
+        },
+      });
+
+      if (error) {
+        console.error('Error fetching recordings:', error);
+        return { success: false, error: error.message };
+      }
+
+      return { success: data.success, recordings: data.recordings, error: data.error };
+    } catch (error) {
+      console.error('Exception in getRecordings:', error);
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      };
+    }
+  }
+
+  static async getMeetingRecordings(meetingId: string): Promise<{ success: boolean; recordings?: any; error?: string }> {
+    try {
+      const { data, error } = await supabase.functions.invoke('zoom-api', {
+        body: {
+          action: 'get_meeting_recordings',
+          meetingId
+        },
+      });
+
+      if (error) {
+        console.error('Error fetching meeting recordings:', error);
+        return { success: false, error: error.message };
+      }
+
+      return { success: data.success, recordings: data.recordings, error: data.error };
+    } catch (error) {
+      console.error('Exception in getMeetingRecordings:', error);
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      };
+    }
+  }
+
+  static async syncAllRecordings(): Promise<{ success: boolean; syncedCount?: number; error?: string }> {
+    try {
+      const { data, error } = await supabase.functions.invoke('zoom-api', {
+        body: {
+          action: 'sync_recordings'
+        },
+      });
+
+      if (error) {
+        console.error('Error syncing recordings:', error);
+        return { success: false, error: error.message };
+      }
+
+      return { 
+        success: data.success, 
+        syncedCount: data.syncedCount, 
+        error: data.error 
+      };
+    } catch (error) {
+      console.error('Exception in syncAllRecordings:', error);
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      };
+    }
+  }
+
+  // Get recordings from database
+  static async getStoredRecordings(filters?: {
+    courseId?: string;
+    batchId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<any[]> {
+    try {
+      let query = supabase
+        .from('zoom_recordings')
+        .select(`
+          *,
+          batches:batch_id (
+            title,
+            courses:course_id (
+              title
+            )
+          )
+        `)
+        .eq('status', 'completed')
+        .order('recording_start', { ascending: false });
+
+      if (filters?.courseId) {
+        query = query.eq('course_id', filters.courseId);
+      }
+
+      if (filters?.batchId) {
+        query = query.eq('batch_id', filters.batchId);
+      }
+
+      if (filters?.limit) {
+        query = query.limit(filters.limit);
+      }
+
+      if (filters?.offset) {
+        query = query.range(filters.offset, (filters.offset + (filters.limit || 10)) - 1);
+      }
+
+      const { data, error } = await query;
+
+      if (error) {
+        console.error('Error fetching stored recordings:', error);
+        return [];
+      }
+
+      return data || [];
+    } catch (error) {
+      console.error('Error in getStoredRecordings:', error);
+      return [];
     }
   }
 }

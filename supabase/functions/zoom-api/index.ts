@@ -1,261 +1,105 @@
-
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.23.0";
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
-
-const ZOOM_API_BASE_URL = 'https://api.zoom.us/v2';
+}
 
 serve(async (req) => {
   // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers: corsHeaders })
   }
 
   try {
-    console.log("Zoom API function invoked");
-    
-    // Create Supabase client
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      {
-        global: {
-          headers: { Authorization: req.headers.get('Authorization')! },
-        },
-      }
-    );
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    )
 
-    // Parse request body
-    let requestBody;
-    try {
-      requestBody = await req.json();
-      console.log("Request body received:", JSON.stringify(requestBody, null, 2));
-    } catch (parseError) {
-      console.error("Error parsing request body:", parseError);
-      return new Response(
-        JSON.stringify({ error: 'Invalid request format', details: 'Could not parse JSON body' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
-      );
-    }
+    const { action, ...params } = await req.json()
+    console.log('Zoom API action:', action, 'params:', params)
 
-    // Extract action and data
-    const { action, ...data } = requestBody;
-    
-    if (!action) {
-      console.error("Missing action parameter");
-      return new Response(
-        JSON.stringify({ error: 'Missing required parameter: action' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
-      );
-    }
-    
-    console.log("Action:", action, "Data:", JSON.stringify(data, null, 2));
+    // Get Zoom credentials from environment or database
+    const ZOOM_ACCOUNT_ID = Deno.env.get('ZOOM_ACCOUNT_ID')
+    const ZOOM_CLIENT_ID = Deno.env.get('ZOOM_CLIENT_ID')
+    const ZOOM_CLIENT_SECRET = Deno.env.get('ZOOM_CLIENT_SECRET')
 
-    // Get Zoom integration settings
-    const { data: zoomConfig, error: configError } = await supabase
-      .from('zoom_integration')
-      .select('*')
-      .eq('active', true)
-      .maybeSingle();
-
-    if (configError) {
-      console.error("Error fetching Zoom configuration:", configError);
-      return new Response(
-        JSON.stringify({ error: 'Failed to fetch Zoom configuration', details: configError.message }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
-      );
-    }
-
-    if (!zoomConfig) {
-      console.error("No active Zoom configuration found");
+    if (!ZOOM_ACCOUNT_ID || !ZOOM_CLIENT_ID || !ZOOM_CLIENT_SECRET) {
       return new Response(
         JSON.stringify({ 
-          error: 'Zoom integration not configured or not active',
-          hint: 'Please configure your Zoom integration in the admin panel and ensure it is set to active.'
+          success: false, 
+          error: 'Zoom credentials not configured. Please set ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, and ZOOM_CLIENT_SECRET.' 
         }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
-      );
+        { 
+          status: 400, 
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+        }
+      )
     }
 
-    // Check if required credentials are present
-    if (!zoomConfig.client_id || !zoomConfig.client_secret || !zoomConfig.account_id) {
-      console.error("Incomplete Zoom configuration", {
-        hasClientId: Boolean(zoomConfig.client_id),
-        hasClientSecret: Boolean(zoomConfig.client_secret),
-        hasAccountId: Boolean(zoomConfig.account_id)
-      });
-      
+    // Get access token
+    const tokenResponse = await fetch('https://zoom.us/oauth/token', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Basic ${btoa(`${ZOOM_CLIENT_ID}:${ZOOM_CLIENT_SECRET}`)}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: `grant_type=account_credentials&account_id=${ZOOM_ACCOUNT_ID}`
+    })
+
+    if (!tokenResponse.ok) {
+      const errorText = await tokenResponse.text()
+      console.error('Token request failed:', errorText)
       return new Response(
         JSON.stringify({ 
-          error: 'Incomplete Zoom configuration',
-          details: 'Client ID, Client Secret, and Account ID are all required.',
-          hint: 'Please update your Zoom integration in the admin panel with all required credentials.'
+          success: false, 
+          error: `Failed to get Zoom access token: ${errorText}` 
         }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
-      );
+        { 
+          status: 400, 
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+        }
+      )
     }
 
-    console.log("Found active Zoom configuration");
-    
-    // Check if token is expired and refresh if needed
-    let accessToken = zoomConfig.access_token;
-    let needsNewToken = !zoomConfig.access_token || 
-                        !zoomConfig.token_expires_at || 
-                        new Date(zoomConfig.token_expires_at) <= new Date();
-    
-    console.log("Token needs refresh:", needsNewToken);
-    
-    if (needsNewToken) {
-      // Get new token using client credentials
-      console.log("Getting new access token using client credentials");
-      
-      try {
-        const tokenResponse = await fetch('https://zoom.us/oauth/token', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Authorization': `Basic ${btoa(`${zoomConfig.client_id}:${zoomConfig.client_secret}`)}`,
-          },
-          body: new URLSearchParams({
-            'grant_type': 'account_credentials',
-            'account_id': zoomConfig.account_id || '',
-          }),
-        });
+    const tokenData = await tokenResponse.json()
+    const accessToken = tokenData.access_token
 
-        // Log full token response for debugging
-        const tokenResponseText = await tokenResponse.text();
-        console.log("Token response status:", tokenResponse.status);
-        console.log("Token response body:", tokenResponseText);
-        
-        if (!tokenResponse.ok) {
-          // Check if the error is about client credentials
-          if (tokenResponseText.includes("This API does not support client credentials")) {
-            return new Response(
-              JSON.stringify({ 
-                error: 'Zoom OAuth configuration error',
-                message: 'This API does not support client credentials for authorization.',
-                details: tokenResponseText,
-                hint: 'Make sure your Zoom app is configured as Server-to-Server OAuth with the correct scopes (meeting:write and user:read at minimum).'
-              }),
-              { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
-            );
-          }
-          
-          return new Response(
-            JSON.stringify({ 
-              error: 'Failed to get Zoom access token',
-              status: tokenResponse.status,
-              details: tokenResponseText
-            }),
-            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: tokenResponse.status }
-          );
-        }
-
-        try {
-          const tokenData = JSON.parse(tokenResponseText);
-          accessToken = tokenData.access_token;
-          
-          console.log("Successfully obtained new access token");
-          
-          // Update token in database
-          const { error: updateError } = await supabase
-            .from('zoom_integration')
-            .update({
-              access_token: tokenData.access_token,
-              token_expires_at: new Date(Date.now() + tokenData.expires_in * 1000).toISOString(),
-              updated_at: new Date().toISOString()
-            })
-            .eq('id', zoomConfig.id);
-            
-          if (updateError) {
-            console.error("Error updating token in database:", updateError);
-          }
-        } catch (parseError) {
-          console.error("Error parsing token response:", parseError);
-          return new Response(
-            JSON.stringify({ error: 'Invalid token response format', details: tokenResponseText }),
-            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
-          );
-        }
-      } catch (tokenError) {
-        console.error("Token refresh error:", tokenError);
-        return new Response(
-          JSON.stringify({ error: 'Failed to refresh token', details: tokenError.message }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
-        );
-      }
-    }
-
-    // Process different actions
+    // Handle different actions
     switch (action) {
-      case 'test_auth': {
+      case 'test_auth':
         try {
-          console.log("Testing Zoom API authentication with token");
-          const testResponse = await fetch(`${ZOOM_API_BASE_URL}/users/me`, {
-            method: 'GET',
+          const response = await fetch('https://api.zoom.us/v2/users/me', {
             headers: {
               'Authorization': `Bearer ${accessToken}`,
-              'Content-Type': 'application/json',
-            },
-          });
-          
-          const responseText = await testResponse.text();
-          console.log("Zoom API auth test response status:", testResponse.status);
-          console.log("Zoom API auth test response body:", responseText);
-          
-          if (!testResponse.ok) {
-            let parsedResponse;
-            try {
-              parsedResponse = JSON.parse(responseText);
-            } catch (e) {
-              parsedResponse = { message: responseText };
+              'Content-Type': 'application/json'
             }
-            
+          })
+          
+          if (response.ok) {
             return new Response(
-              JSON.stringify({ 
-                success: false,
-                status: testResponse.status,
-                error: parsedResponse?.message || 'API authentication failed',
-                body: responseText,
-                hint: 'Check that your Zoom app has the correct scopes (meeting:write and user:read at minimum)'
-              }),
+              JSON.stringify({ success: true, message: 'Zoom connection successful' }),
               { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-            );
+            )
+          } else {
+            const errorData = await response.text()
+            return new Response(
+              JSON.stringify({ success: false, error: errorData }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            )
           }
-          
-          // Try parsing the response
-          let userData;
-          try {
-            userData = JSON.parse(responseText);
-          } catch (e) {
-            userData = { raw: responseText };
-          }
-          
-          return new Response(
-            JSON.stringify({ 
-              success: true,
-              status: testResponse.status,
-              user: userData,
-              message: 'Authentication successful. Your Zoom integration is working properly.'
-            }),
-            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
         } catch (error) {
-          console.error("Error testing Zoom API auth:", error);
           return new Response(
-            JSON.stringify({ success: false, error: 'Error testing Zoom API authentication', details: error.message }),
-            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
-          );
+            JSON.stringify({ success: false, error: error.message }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          )
         }
-      }
-      
-      case 'create_recurring_meeting': {
+
+      case 'create_recurring_meeting':
         // Validate required fields
-        if (!data.batchId) {
+        if (!params.batchId) {
           console.error("Missing batchId in request");
           return new Response(
             JSON.stringify({ error: 'Missing required parameter: batchId' }),
@@ -263,7 +107,7 @@ serve(async (req) => {
           );
         }
         
-        if (!data.title) {
+        if (!params.title) {
           console.error("Missing title in request");
           return new Response(
             JSON.stringify({ error: 'Missing required parameter: title' }),
@@ -271,7 +115,7 @@ serve(async (req) => {
           );
         }
         
-        if (!data.startDate) {
+        if (!params.startDate) {
           console.error("Missing startDate in request");
           return new Response(
             JSON.stringify({ error: 'Missing required parameter: startDate' }),
@@ -279,7 +123,7 @@ serve(async (req) => {
           );
         }
         
-        if (!data.schedule) {
+        if (!params.schedule) {
           console.error("Missing schedule in request");
           return new Response(
             JSON.stringify({ error: 'Missing required parameter: schedule' }),
@@ -287,10 +131,10 @@ serve(async (req) => {
           );
         }
         
-        const { batchId, title, startDate, schedule, duration } = data;
+        const { batchId, title, startDate, schedule, duration } = params;
         
         // More detailed logging to debug the incoming data
-        console.log("Received data for recurring meeting:", JSON.stringify(data, null, 2));
+        console.log("Received data for recurring meeting:", JSON.stringify(params, null, 2));
         
         // Handle case where schedule.days might be missing or empty
         if (!schedule.days || schedule.days.length === 0) {
@@ -517,16 +361,216 @@ serve(async (req) => {
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
           );
         }
-      }
-      
-      case 'get_meetings': {
-        const { batchId } = data;
+
+      case 'get_recordings':
+        try {
+          const { meetingId, from, to } = params
+          let url = 'https://api.zoom.us/v2/users/me/recordings'
+          
+          const queryParams = new URLSearchParams()
+          if (from) queryParams.append('from', from)
+          if (to) queryParams.append('to', to)
+          if (meetingId) queryParams.append('meeting_id', meetingId)
+          
+          if (queryParams.toString()) {
+            url += '?' + queryParams.toString()
+          }
+
+          const response = await fetch(url, {
+            headers: {
+              'Authorization': `Bearer ${accessToken}`,
+              'Content-Type': 'application/json'
+            }
+          })
+
+          const data = await response.json()
+          
+          if (response.ok) {
+            return new Response(
+              JSON.stringify({ success: true, recordings: data }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            )
+          } else {
+            return new Response(
+              JSON.stringify({ success: false, error: data }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            )
+          }
+        } catch (error) {
+          return new Response(
+            JSON.stringify({ success: false, error: error.message }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          )
+        }
+
+      case 'get_meeting_recordings':
+        try {
+          const { meetingId } = params
+          
+          if (!meetingId) {
+            return new Response(
+              JSON.stringify({ success: false, error: 'Meeting ID is required' }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            )
+          }
+
+          const response = await fetch(`https://api.zoom.us/v2/meetings/${meetingId}/recordings`, {
+            headers: {
+              'Authorization': `Bearer ${accessToken}`,
+              'Content-Type': 'application/json'
+            }
+          })
+
+          const data = await response.json()
+          
+          if (response.ok) {
+            // Store recordings in database
+            if (data.recording_files && data.recording_files.length > 0) {
+              const recordings = data.recording_files.map((file: any) => ({
+                meeting_id: meetingId,
+                recording_id: file.id,
+                file_type: file.file_type,
+                file_size: file.file_size,
+                download_url: file.download_url,
+                play_url: file.play_url,
+                recording_start: file.recording_start,
+                recording_end: file.recording_end,
+                topic: data.topic,
+                duration: data.duration,
+                status: 'completed'
+              }))
+
+              // Insert recordings into database
+              const { error } = await supabase
+                .from('zoom_recordings')
+                .upsert(recordings, { onConflict: 'recording_id' })
+
+              if (error) {
+                console.error('Error storing recordings:', error)
+              }
+            }
+
+            return new Response(
+              JSON.stringify({ success: true, recordings: data }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            )
+          } else {
+            return new Response(
+              JSON.stringify({ success: false, error: data }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            )
+          }
+        } catch (error) {
+          return new Response(
+            JSON.stringify({ success: false, error: error.message }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          )
+        }
+
+      case 'sync_recordings':
+        try {
+          // Get all meetings from the last 30 days that might have recordings
+          const thirtyDaysAgo = new Date()
+          thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
+          
+          const { data: meetings, error: meetingsError } = await supabase
+            .from('zoom_meetings')
+            .select('meeting_id, batch_id, course_id, topic, start_time')
+            .gte('start_time', thirtyDaysAgo.toISOString())
+            .lt('start_time', new Date().toISOString())
+
+          if (meetingsError) {
+            return new Response(
+              JSON.stringify({ success: false, error: meetingsError.message }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            )
+          }
+
+          let syncedCount = 0
+          
+          for (const meeting of meetings || []) {
+            try {
+              // Check if we already have recordings for this meeting
+              const { data: existingRecordings } = await supabase
+                .from('zoom_recordings')
+                .select('id')
+                .eq('meeting_id', meeting.meeting_id)
+
+              if (existingRecordings && existingRecordings.length > 0) {
+                continue // Skip if we already have recordings
+              }
+
+              // Fetch recordings from Zoom
+              const response = await fetch(`https://api.zoom.us/v2/meetings/${meeting.meeting_id}/recordings`, {
+                headers: {
+                  'Authorization': `Bearer ${accessToken}`,
+                  'Content-Type': 'application/json'
+                }
+              })
+
+              if (response.ok) {
+                const data = await response.json()
+                
+                if (data.recording_files && data.recording_files.length > 0) {
+                  const recordings = data.recording_files.map((file: any) => ({
+                    meeting_id: meeting.meeting_id,
+                    batch_id: meeting.batch_id,
+                    course_id: meeting.course_id,
+                    recording_id: file.id,
+                    file_type: file.file_type,
+                    file_size: file.file_size,
+                    download_url: file.download_url,
+                    play_url: file.play_url,
+                    recording_start: file.recording_start,
+                    recording_end: file.recording_end,
+                    topic: meeting.topic || data.topic,
+                    duration: data.duration,
+                    status: 'completed'
+                  }))
+
+                  // Insert recordings into database
+                  const { error } = await supabase
+                    .from('zoom_recordings')
+                    .upsert(recordings, { onConflict: 'recording_id' })
+
+                  if (error) {
+                    console.error(`Error storing recordings for meeting ${meeting.meeting_id}:`, error)
+                  } else {
+                    syncedCount += recordings.length
+                  }
+                }
+              }
+              
+              // Add delay to avoid rate limiting
+              await new Promise(resolve => setTimeout(resolve, 100))
+            } catch (error) {
+              console.error(`Error processing meeting ${meeting.meeting_id}:`, error)
+            }
+          }
+
+          return new Response(
+            JSON.stringify({ 
+              success: true, 
+              message: `Synced ${syncedCount} recordings`,
+              syncedCount 
+            }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          )
+        } catch (error) {
+          return new Response(
+            JSON.stringify({ success: false, error: error.message }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          )
+        }
+
+      case 'get_meetings':
+        const { batchId } = params
         
         if (!batchId) {
           return new Response(
             JSON.stringify({ error: 'Batch ID is required' }),
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
-          );
+          )
         }
         
         try {
@@ -557,10 +601,9 @@ serve(async (req) => {
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
           );
         }
-      }
-      
-      case 'create': {
-        const { meetingData } = data;
+
+      case 'create':
+        const { meetingData } = params
         
         if (!meetingData || !meetingData.topic || !meetingData.start_time) {
           console.error("Missing required meeting data:", meetingData);
@@ -571,7 +614,7 @@ serve(async (req) => {
         }
         
         // Extract batch ID from the request data
-        const batchId = data.batchId || meetingData.batchId;
+        const batchId = params.batchId || meetingData.batchId;
         if (!batchId) {
           console.error("Missing batch ID");
           return new Response(
@@ -721,11 +764,9 @@ serve(async (req) => {
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
           );
         }
-      }
-      
-      // Add a handler for the delete action
-      case 'delete': {
-        const { meetingId } = data;
+
+      case 'delete':
+        const { meetingId } = params
         
         if (!meetingId) {
           console.error("Missing meeting ID for delete operation");
@@ -773,21 +814,18 @@ serve(async (req) => {
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
           );
         }
-      }
-      
+
       default:
-        console.error("Invalid action requested:", action);
         return new Response(
-          JSON.stringify({ error: `Invalid action: ${action}` }),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
-        );
+          JSON.stringify({ success: false, error: 'Unknown action' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
     }
   } catch (error) {
-    console.error('Error in zoom-api function:', error);
-    
+    console.error('Error in zoom-api function:', error)
     return new Response(
-      JSON.stringify({ error: 'Internal server error', details: error.message }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
-    );
+      JSON.stringify({ success: false, error: error.message }),
+      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    )
   }
-});
+})
