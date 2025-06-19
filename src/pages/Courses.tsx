@@ -15,7 +15,7 @@ interface Course {
   description: string;
   image: string;
   rating: number;
-  students: number;
+  studentsCount: number;
   price: number;
   originalPrice: number;
   level: string;
@@ -112,7 +112,7 @@ const Courses = () => {
           description: course.description || "No description available",
           image: course.image_url || defaultImage,
           rating: 4.5, // Default value
-          students: enrollmentCount,
+          studentsCount: enrollmentCount,
           price: pricingData?.price || 0,
           originalPrice: (pricingData?.price || 0) * 1.5, // Example discount calculation
           level: course.duration_hours > 30 ? "Advanced" : course.duration_hours > 15 ? "Intermediate" : "Beginner",
@@ -149,7 +149,7 @@ const Courses = () => {
       case "rating":
         return b.rating - a.rating;
       default: // popular
-        return b.students - a.students;
+        return b.studentsCount - a.studentsCount;
     }
   });
   
@@ -227,7 +227,19 @@ const Courses = () => {
             ) : currentCourses.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                 {currentCourses.map((course) => (
-                  <CourseCard key={course.id} {...course} />
+                  <CourseCard 
+                    key={course.id} 
+                    id={course.id}
+                    title={course.title}
+                    description={course.description}
+                    instructor={course.instructor}
+                    duration={course.duration}
+                    studentsCount={course.studentsCount}
+                    rating={course.rating}
+                    price={course.price}
+                    image={course.image}
+                    level={course.level}
+                  />
                 ))}
               </div>
             ) : (
