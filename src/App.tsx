@@ -31,7 +31,7 @@ import Batches from '@/pages/admin/Batches';
 import Sessions from '@/pages/admin/Sessions';
 import Curriculum from '@/pages/admin/Curriculum';
 import Submissions from '@/pages/admin/Submissions';
-import Recordings from '@/pages/admin/Recordings';
+import AdminRecordings from '@/pages/admin/Recordings';
 import Integrations from '@/pages/admin/Integrations';
 import Learners from '@/pages/admin/Learners';
 import NewEnrollment from '@/pages/admin/NewEnrollment';
@@ -113,7 +113,7 @@ function App() {
           <Route path="sessions" element={<AdminLayout><Sessions /></AdminLayout>} />
           <Route path="curriculum" element={<AdminLayout><Curriculum /></AdminLayout>} />
           <Route path="submissions" element={<AdminLayout><Submissions /></AdminLayout>} />
-          <Route path="recordings" element={<AdminLayout><Recordings /></AdminLayout>} />
+          <Route path="recordings" element={<AdminLayout><AdminRecordings /></AdminLayout>} />
           <Route path="integrations" element={<AdminLayout><Integrations /></AdminLayout>} />
           
           {/* Users section routes - Fixed to match sidebar paths */}
