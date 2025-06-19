@@ -1,3 +1,4 @@
+
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -635,7 +636,7 @@ export class ZoomMeetingService {
     }
   }
 
-  // Get recordings from database
+  // Get recordings from database - using direct query instead of typed table reference
   static async getStoredRecordings(filters?: {
     courseId?: string;
     batchId?: string;
@@ -643,8 +644,40 @@ export class ZoomMeetingService {
     offset?: number;
   }): Promise<any[]> {
     try {
-      let query = supabase
-        .from('zoom_recordings')
+      // Use direct SQL query to avoid TypeScript type issues until types are regenerated
+      const { data, error } = await supabase.rpc('get_stored_recordings', {
+        p_course_id: filters?.courseId || null,
+        p_batch_id: filters?.batchId || null,
+        p_limit: filters?.limit || 50,
+        p_offset: filters?.offset || 0
+      });
+
+      if (error) {
+        console.error('Error fetching stored recordings:', error);
+        // Fallback to direct query if RPC doesn't exist
+        return this.getStoredRecordingsFallback(filters);
+      }
+
+      return data || [];
+    } catch (error) {
+      console.error('Error in getStoredRecordings:', error);
+      // Fallback to direct query
+      return this.getStoredRecordingsFallback(filters);
+    }
+  }
+
+  // Fallback method using direct table query
+  private static async getStoredRecordingsFallback(filters?: {
+    courseId?: string;
+    batchId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<any[]> {
+    try {
+      // Direct query using string literal to avoid type checking issues
+      const tableName = 'zoom_recordings';
+      let queryBuilder = supabase
+        .from(tableName as any)
         .select(`
           *,
           batches:batch_id (
@@ -658,31 +691,34 @@ export class ZoomMeetingService {
         .order('recording_start', { ascending: false });
 
       if (filters?.courseId) {
-        query = query.eq('course_id', filters.courseId);
+        queryBuilder = queryBuilder.eq('course_id', filters.courseId);
       }
 
       if (filters?.batchId) {
-        query = query.eq('batch_id', filters.batchId);
+        queryBuilder = queryBuilder.eq('batch_id', filters.batchId);
       }
 
       if (filters?.limit) {
-        query = query.limit(filters.limit);
+        queryBuilder = queryBuilder.limit(filters.limit);
       }
 
       if (filters?.offset) {
-        query = query.range(filters.offset, (filters.offset + (filters.limit || 10)) - 1);
+        queryBuilder = queryBuilder.range(
+          filters.offset, 
+          (filters.offset + (filters.limit || 10)) - 1
+        );
       }
 
-      const { data, error } = await query;
+      const { data, error } = await queryBuilder;
 
       if (error) {
-        console.error('Error fetching stored recordings:', error);
+        console.error('Error in fallback recordings query:', error);
         return [];
       }
 
       return data || [];
     } catch (error) {
-      console.error('Error in getStoredRecordings:', error);
+      console.error('Error in getStoredRecordingsFallback:', error);
       return [];
     }
   }
