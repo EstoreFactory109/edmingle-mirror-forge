@@ -6,4 +6,4 @@ const router = express.Router();
 
 router.post("/login-admin",adminController.loginUser);
 
-export default router;
+export default router ;
