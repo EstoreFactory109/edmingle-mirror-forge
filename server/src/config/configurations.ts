@@ -7,3 +7,4 @@ export const env ={
     zoomClientId:process.env.ZOOM_CLIENT_ID,
     zoomClientSecret:process.env.ZOOM_CLIENT_SECRET
 }
+

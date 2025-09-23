@@ -1,5 +1,5 @@
 import {connect} from "mongoose";
-import {env} from "@/config/env";
+import {env} from "@/config/configurations";
 import logger from "@/utils/logger";
 
 const dbConnect = async () => {
@@ -23,7 +23,7 @@ const dbConnect = async () => {
 
         logger.info("Connected to Database");
     } catch (error) {
-        logger.error("Failed to connect to Database");
+        logger.error("Failed to connect to Database: ");
         process.exit(1);
     }
 }

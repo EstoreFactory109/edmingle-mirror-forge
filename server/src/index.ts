@@ -1,6 +1,6 @@
 import app from "@/api/server"
 import logger from "@/utils/logger"
-import {env} from "@/config/env"
+import {env} from "@/config/configurations"
 
 const port = env.port || 4000;
 
