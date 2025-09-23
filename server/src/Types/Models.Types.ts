@@ -1,0 +1,167 @@
+import {Document, ObjectId} from "mongoose"
+
+// User/Profile interface
+export interface IUser extends Document{
+    _id:string;
+    first_name:string;
+    last_name:string;
+    email:string;
+    phone:string;
+    role:string;
+    password:string;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+// Categories interface
+export interface ICategory extends Document{
+    _id:string;
+    name:string;
+    description?:string;
+    courses:string[]; // Array of course ObjectIds
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+// Courses interface
+export interface ICourse extends Document{
+    _id:string;
+    title:string;
+    description:string;
+    image_url?:string;
+    duration_hours:number;
+    created_by?:string; // references profiles.id
+    category?:string; // references categories.id
+    is_published:boolean;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+
+// Batches interface
+export interface IBatch extends Document{
+    _id:string;
+    course_id:ObjectId; // references courses.id
+    title:string;
+    start_date:Date;
+    end_date:Date;
+    max_students:number;
+    trainer_id?:ObjectId; // references profiles.id
+    schedule?:string;
+    zoom_meeting_id?:string;
+    zoom_meeting_password?:string;
+    zoom_recurring_meeting_id?:string;
+    zoom_recurring_meeting_settings?:any; // jsonb
+    zoom_join_url?:string;
+    zoom_start_url?:string;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+// Batch Schedules interface
+export interface IBatchSchedule extends Document{
+    _id:string;
+    batch_id:ObjectId; // references batches.id
+    day_of_week:number; // 0=Sunday, 1=Monday, etc.
+    start_time:string; // time format
+    end_time:string; // time format
+    createdAt?:Date;
+}
+
+// Curriculum interface
+export interface ICurriculum extends Document{
+    _id:string;
+    course_id:ObjectId; // references courses.id
+    name:string;
+    created_from?:string;
+    sections:ObjectId[];
+    sections_count:number;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+// Curriculum Sections interface
+export interface ICurriculumSection extends Document{
+    _id:string;
+    curriculum_id:ObjectId; // references curriculum.id
+    name:string;
+    description?:string;
+    is_prerequisite:boolean;
+    section_order:number;
+    materials:ObjectId[]; // Array of curriculum material ObjectIds
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+// Curriculum Materials interface
+export interface ICurriculumMaterial extends Document{
+    _id:string;
+    section_id:ObjectId; // references curriculum_sections.id
+    title:string;
+    description?:string;
+    type:string; // 'video', 'document', 'quiz', etc.
+    url?:string;
+    content?:string;
+    is_required:boolean;
+    material_order:number;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+// Pricing Plans interface
+export interface IPricingPlan extends Document{
+    _id:string;
+    course_id:ObjectId; // references courses.id
+    name:string;
+    price:number;
+    currency:string;
+    is_active:boolean;
+    expiry_duration?:string;
+    expiry_unit?:string;
+    type?:string;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+// Enrollments interface
+export interface IEnrollment extends Document{
+    _id:string;
+    student_id:ObjectId; // references profiles.id
+    batch_id:ObjectId; // references batches.id
+    pricing_plan_id:ObjectId; // references pricing_plans.id
+    status:string; // 'pending', 'active', 'completed', 'cancelled', 'suspended'
+    payment_status:string; // 'pending', 'paid', 'failed', 'refunded'
+    payment_intent_id?:string;
+    payment_id?:string;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+// Payments interface
+export interface IPayment extends Document{
+    _id:string;
+    enrollment_id:ObjectId; // references enrollments.id
+    student_id?:ObjectId; // references profiles.id
+    amount:number;
+    currency:string;
+    payment_method:string;
+    status:string; // 'pending', 'completed', 'failed', 'refunded'
+    razorpay_payment_id?:string;
+    razorpay_order_id?:string;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+// Payment Transactions interface
+export interface IPaymentTransaction extends Document{
+    _id:string;
+    user_id:string;
+    amount:number;
+    currency:string;
+    status:string;
+    payment_method:string;
+    transaction_id?:string;
+    payment_date:Date;
+    createdAt?:Date;
+    updatedAt?:Date;
+}

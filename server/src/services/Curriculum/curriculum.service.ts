@@ -1,0 +1,328 @@
+import CurriculumRepository from "@/repository/Curriculum/curriculum.repository";
+import CurriculumSectionRepository from "@/repository/Curriculum/curriculum_section.repository";
+import CurriculumMaterialRepository from "@/repository/Curriculum/curriculum_material.repository";
+import logger from "@/utils/logger";
+import serviceResponse from "@/utils/serviceResponse";
+
+class CurriculumService {
+    private curriculumRepository: CurriculumRepository;
+    private sectionRepository: CurriculumSectionRepository;
+    private materialRepository: CurriculumMaterialRepository;
+
+    constructor() {
+        this.curriculumRepository = new CurriculumRepository();
+        this.sectionRepository = new CurriculumSectionRepository();
+        this.materialRepository = new CurriculumMaterialRepository();
+    }
+
+    // Curriculum Services
+    createCurriculumService = async (course_id: string, name: string, created_from?: string) => {
+        try {
+            if (!course_id || !name) {
+                logger.error("Course ID and name are required");
+                return new serviceResponse<null>(false, 400, "Course ID and name are required", null);
+            }
+
+            return await this.curriculumRepository.createCurriculum(course_id, name, created_from);
+        } catch (error: any) {
+            logger.error(`Error in createCurriculumService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    getCurriculumByIdService = async (id: string) => {
+        try {
+            if (!id) {
+                logger.error("Curriculum ID is required");
+                return new serviceResponse<null>(false, 400, "Curriculum ID is required", null);
+            }
+
+            return await this.curriculumRepository.getCurriculumById(id);
+        } catch (error: any) {
+            logger.error(`Error in getCurriculumByIdService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    getCurriculumsByCourseIdService = async (course_id: string) => {
+        try {
+            if (!course_id) {
+                logger.error("Course ID is required");
+                return new serviceResponse<null>(false, 400, "Course ID is required", null);
+            }
+
+            return await this.curriculumRepository.getCurriculumsByCourseId(course_id);
+        } catch (error: any) {
+            logger.error(`Error in getCurriculumsByCourseIdService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    updateCurriculumService = async (id: string, updateData: any) => {
+        try {
+            if (!id) {
+                logger.error("Curriculum ID is required");
+                return new serviceResponse<null>(false, 400, "Curriculum ID is required", null);
+            }
+
+            // Remove fields that shouldn't be updated directly
+            const { _id, createdAt, updatedAt, sections, sections_count, ...allowedUpdates } = updateData;
+
+            if (Object.keys(allowedUpdates).length === 0) {
+                logger.error("No valid fields to update");
+                return new serviceResponse<null>(false, 400, "No valid fields to update", null);
+            }
+
+            return await this.curriculumRepository.updateCurriculum(id, allowedUpdates);
+        } catch (error: any) {
+            logger.error(`Error in updateCurriculumService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    deleteCurriculumService = async (id: string) => {
+        try {
+            if (!id) {
+                logger.error("Curriculum ID is required");
+                return new serviceResponse<null>(false, 400, "Curriculum ID is required", null);
+            }
+
+            // First, get the curriculum to find all sections
+            const curriculumResponse = await this.curriculumRepository.getCurriculumById(id);
+            if (!curriculumResponse?.success) {
+                return curriculumResponse;
+            }
+
+            const curriculum = curriculumResponse.data;
+            
+            // Delete all sections and their materials
+            if (curriculum.sections && curriculum.sections.length > 0) {
+                for (const section of curriculum.sections) {
+                    await this.deleteSectionService(section._id);
+                }
+            }
+
+            return await this.curriculumRepository.deleteCurriculum(id);
+        } catch (error: any) {
+            logger.error(`Error in deleteCurriculumService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    getAllCurriculumsService = async (page: number = 1, limit: number = 10) => {
+        try {
+            if (page < 1 || limit < 1) {
+                logger.error("Page and limit must be positive numbers");
+                return new serviceResponse<null>(false, 400, "Page and limit must be positive numbers", null);
+            }
+
+            return await this.curriculumRepository.getAllCurriculums(page, limit);
+        } catch (error: any) {
+            logger.error(`Error in getAllCurriculumsService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    // Section Services
+    createSectionService = async (curriculum_id: string, name: string, description?: string, is_prerequisite?: boolean, section_order?: number) => {
+        try {
+            if (!curriculum_id || !name) {
+                logger.error("Curriculum ID and name are required");
+                return new serviceResponse<null>(false, 400, "Curriculum ID and name are required", null);
+            }
+
+            return await this.sectionRepository.createSection(curriculum_id, name, description, is_prerequisite, section_order);
+        } catch (error: any) {
+            logger.error(`Error in createSectionService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    getSectionByIdService = async (id: string) => {
+        try {
+            if (!id) {
+                logger.error("Section ID is required");
+                return new serviceResponse<null>(false, 400, "Section ID is required", null);
+            }
+
+            return await this.sectionRepository.getSectionById(id);
+        } catch (error: any) {
+            logger.error(`Error in getSectionByIdService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    getSectionsByCurriculumIdService = async (curriculum_id: string) => {
+        try {
+            if (!curriculum_id) {
+                logger.error("Curriculum ID is required");
+                return new serviceResponse<null>(false, 400, "Curriculum ID is required", null);
+            }
+
+            return await this.sectionRepository.getSectionsByCurriculumId(curriculum_id);
+        } catch (error: any) {
+            logger.error(`Error in getSectionsByCurriculumIdService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    updateSectionService = async (id: string, updateData: any) => {
+        try {
+            if (!id) {
+                logger.error("Section ID is required");
+                return new serviceResponse<null>(false, 400, "Section ID is required", null);
+            }
+
+            // Remove fields that shouldn't be updated directly
+            const { _id, createdAt, updatedAt, materials, ...allowedUpdates } = updateData;
+
+            if (Object.keys(allowedUpdates).length === 0) {
+                logger.error("No valid fields to update");
+                return new serviceResponse<null>(false, 400, "No valid fields to update", null);
+            }
+
+            return await this.sectionRepository.updateSection(id, allowedUpdates);
+        } catch (error: any) {
+            logger.error(`Error in updateSectionService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    deleteSectionService = async (id: string) => {
+        try {
+            if (!id) {
+                logger.error("Section ID is required");
+                return new serviceResponse<null>(false, 400, "Section ID is required", null);
+            }
+
+            // First, get the section to find all materials
+            const sectionResponse = await this.sectionRepository.getSectionById(id);
+            if (!sectionResponse?.success) {
+                return sectionResponse;
+            }
+
+            const section = sectionResponse.data;
+            
+            // Delete all materials in this section
+            if (section.materials && section.materials.length > 0) {
+                for (const material of section.materials) {
+                    await this.deleteMaterialService(material._id);
+                }
+            }
+
+            return await this.sectionRepository.deleteSection(id);
+        } catch (error: any) {
+            logger.error(`Error in deleteSectionService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    reorderSectionsService = async (curriculum_id: string, sectionOrders: Array<{ id: string, order: number }>) => {
+        try {
+            if (!curriculum_id || !sectionOrders || sectionOrders.length === 0) {
+                logger.error("Curriculum ID and section orders are required");
+                return new serviceResponse<null>(false, 400, "Curriculum ID and section orders are required", null);
+            }
+
+            return await this.sectionRepository.reorderSections(curriculum_id, sectionOrders);
+        } catch (error: any) {
+            logger.error(`Error in reorderSectionsService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    // Material Services
+    createMaterialService = async (section_id: string, title: string, type?: string, description?: string, url?: string, content?: string, is_required?: boolean, material_order?: number) => {
+        try {
+            if (!section_id || !title) {
+                logger.error("Section ID and title are required");
+                return new serviceResponse<null>(false, 400, "Section ID and title are required", null);
+            }
+
+            return await this.materialRepository.createMaterial(section_id, title, type, description, url, content, is_required, material_order);
+        } catch (error: any) {
+            logger.error(`Error in createMaterialService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    getMaterialByIdService = async (id: string) => {
+        try {
+            if (!id) {
+                logger.error("Material ID is required");
+                return new serviceResponse<null>(false, 400, "Material ID is required", null);
+            }
+
+            return await this.materialRepository.getMaterialById(id);
+        } catch (error: any) {
+            logger.error(`Error in getMaterialByIdService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    getMaterialsBySectionIdService = async (section_id: string) => {
+        try {
+            if (!section_id) {
+                logger.error("Section ID is required");
+                return new serviceResponse<null>(false, 400, "Section ID is required", null);
+            }
+
+            return await this.materialRepository.getMaterialsBySectionId(section_id);
+        } catch (error: any) {
+            logger.error(`Error in getMaterialsBySectionIdService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    updateMaterialService = async (id: string, updateData: any) => {
+        try {
+            if (!id) {
+                logger.error("Material ID is required");
+                return new serviceResponse<null>(false, 400, "Material ID is required", null);
+            }
+
+            // Remove fields that shouldn't be updated directly
+            const { _id, createdAt, updatedAt, ...allowedUpdates } = updateData;
+
+            if (Object.keys(allowedUpdates).length === 0) {
+                logger.error("No valid fields to update");
+                return new serviceResponse<null>(false, 400, "No valid fields to update", null);
+            }
+
+            return await this.materialRepository.updateMaterial(id, allowedUpdates);
+        } catch (error: any) {
+            logger.error(`Error in updateMaterialService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    deleteMaterialService = async (id: string) => {
+        try {
+            if (!id) {
+                logger.error("Material ID is required");
+                return new serviceResponse<null>(false, 400, "Material ID is required", null);
+            }
+
+            return await this.materialRepository.deleteMaterial(id);
+        } catch (error: any) {
+            logger.error(`Error in deleteMaterialService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    reorderMaterialsService = async (section_id: string, materialOrders: Array<{ id: string, order: number }>) => {
+        try {
+            if (!section_id || !materialOrders || materialOrders.length === 0) {
+                logger.error("Section ID and material orders are required");
+                return new serviceResponse<null>(false, 400, "Section ID and material orders are required", null);
+            }
+
+            return await this.materialRepository.reorderMaterials(section_id, materialOrders);
+        } catch (error: any) {
+            logger.error(`Error in reorderMaterialsService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+}
+
+export default CurriculumService;

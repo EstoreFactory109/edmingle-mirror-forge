@@ -1,0 +1,50 @@
+import {Model,model,Schema} from "mongoose"
+import {IUser} from "@/Types/Models.Types"
+
+const userSchema:Schema<IUser> = new Schema({
+    first_name:{
+        type:String,
+        required:true,
+        minlength:[3,"First name must be at least 3 characters long"],
+        maxLength:[50,"First name must be less than 50 characters long"]
+    },
+    last_name:{
+        type:String,
+        required:true,
+        minlength:[3,"Last name must be at least 3 characters long"],
+        maxLength:[50,"Last name must be less than 50 characters long"]
+    },
+    email:{
+        type:String,
+        required:true,
+        unique:true,
+        lowercase:true,
+        trim:true
+    },
+    phone:{
+        type:String,
+        required:true,
+        unique:true,
+        trim:true
+    },
+    role:{
+        type:String,
+        required:true,
+        enum:["student","trainer","admin"],
+        default:"user"
+    },
+    password:{
+        type:String,
+        required:true,
+        minlength:[8,"Password must be at least 8 characters long"],
+        maxLength:[50,"Password must be less than 50 characters long"]
+    }
+},{timestamps:true})
+
+userSchema.index({ email: 1, phone: 1 });
+userSchema.index({ role: 1 }, { background: true });
+userSchema.index({ createdAt: -1 });
+
+const Profile:Model<IUser>=model<IUser>("Profile",userSchema)
+
+export default Profile;

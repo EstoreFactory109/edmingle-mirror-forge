@@ -1,0 +1,67 @@
+import {Model, model, Schema} from "mongoose"
+import {IBatchSchedule} from "@/Types/Models.Types"
+
+const batchScheduleSchema: Schema<IBatchSchedule> = new Schema({
+    batch_id: {
+        type: Schema.Types.ObjectId,
+        required: true,
+        ref: "Batch"
+    },
+    day_of_week: {
+        type: Number,
+        required: true,
+        min: [0, "Day of week must be between 0 and 6"],
+        max: [6, "Day of week must be between 0 and 6"],
+        validate: {
+            validator: function(v: number) {
+                return Number.isInteger(v) && v >= 0 && v <= 6;
+            },
+            message: "Day of week must be an integer between 0 (Sunday) and 6 (Saturday)"
+        }
+    },
+    start_time: {
+        type: String,
+        required: true,
+        validate: {
+            validator: function(v: string) {
+                return /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(v);
+            },
+            message: "Start time must be in HH:MM format (24-hour)"
+        }
+    },
+    end_time: {
+        type: String,
+        required: true,
+        validate: {
+            validator: function(v: string) {
+                if (!/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(v)) {
+                    return false;
+                }
+                // Check if end time is after start time
+                const startTime = this.start_time;
+                if (startTime) {
+                    const [startHour, startMin] = startTime.split(':').map(Number);
+                    const [endHour, endMin] = v.split(':').map(Number);
+                    const startMinutes = startHour * 60 + startMin;
+                    const endMinutes = endHour * 60 + endMin;
+                    return endMinutes > startMinutes;
+                }
+                return true;
+            },
+            message: "End time must be in HH:MM format (24-hour) and after start time"
+        }
+    }
+}, {
+    timestamps: { createdAt: true, updatedAt: false } // Only track creation time
+})
+
+// Create compound unique index to prevent duplicate schedules for same batch and day
+batchScheduleSchema.index({ batch_id: 1, day_of_week: 1 }, { unique: true })
+
+// Create individual indexes for better query performance
+batchScheduleSchema.index({ batch_id: 1 })
+batchScheduleSchema.index({ day_of_week: 1 })
+
+const BatchSchedule: Model<IBatchSchedule> = model<IBatchSchedule>("BatchSchedule", batchScheduleSchema)
+
+export default BatchSchedule

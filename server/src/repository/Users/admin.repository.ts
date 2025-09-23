@@ -1,0 +1,56 @@
+import { IAdminRepository } from "@/Types/repository.Types";
+import logger from "@/utils/logger";
+import serviceResponse from "@/utils/serviceResponse";
+import Profile from "@/models/Profile/profile.model";
+import bcrypt from "bcryptjs";
+
+
+class AdminRepository implements IAdminRepository {
+
+    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string) => {
+        const hashedPassword = await bcrypt.hash(password, 10);
+
+        const profile = await Profile.create({
+            first_name,
+            last_name,
+            email,
+            phone,
+            role,
+            password: hashedPassword
+        })
+
+        if (!profile) {
+            logger.error("Profile could not be created");
+            return new serviceResponse<null>(false, 400, "Profile could not be created", null);
+        }
+
+        return new serviceResponse<null>(true, 200, "User created successfully", null);
+    }
+
+    loginUser = async (email: string, password: string) => {
+
+        const profile = await Profile.findOne({ email: email }).select("_id password");
+        if (!profile) {
+            logger.error("User not found");
+            return new serviceResponse<null>(false, 404, "User not found", null);
+        }
+
+        const isPasswordCorrect = await bcrypt.compare(password, profile.password);
+
+        if (!isPasswordCorrect) {
+            logger.error("Invalid password");
+            return new serviceResponse<null>(false, 401, "Invalid password", null);
+        }
+
+        return new serviceResponse<{ userId: string, email: string }>(true, 200, "User logged in successfully", {
+            userId: profile._id.toString(),
+            email: email as string
+        });
+
+    }
+
+    
+
+}
+
+export default AdminRepository;
