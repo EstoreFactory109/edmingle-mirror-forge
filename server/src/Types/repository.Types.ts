@@ -11,7 +11,7 @@ export interface IStudentRepository{
 }
 
 export interface ITrainerRepository{
-    createUser:(first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>Promise<serviceResponse<any> | undefined>;
+    createUser:(userId:string,first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>Promise<serviceResponse<any> | undefined>;
     loginUser:(email:string,password:string)=>Promise<serviceResponse<any> | undefined>;
 }
 

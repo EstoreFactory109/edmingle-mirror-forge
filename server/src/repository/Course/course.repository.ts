@@ -121,4 +121,4 @@ class CourseRepository{
     }
 }
 
-export default CourseRepository;
+export default new CourseRepository();

@@ -12,18 +12,19 @@ class TrainerController{
     private service = new TrainerService(this.repository);
 
     createUser = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
-        const userId = req.User?.userId;
-        if(!userId){
+
+        const userid = req.User?.userId;
+        if(!userid){
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
-        
+
         const {first_name,last_name,email,phone,role,password}:{first_name:string,last_name:string,email:string,phone:string,role:string,password:string} = req.body;
         if(!first_name || !last_name || !email || !phone || !role || !password){
             logger.error("All fields are required");
             return res.status(400).json(new asyncError(400,"All fields are required",[]));
         }
-        const createUserResponse = await this.service.createUserService(first_name,last_name,email,phone,role,password);
+        const createUserResponse = await this.service.createUserService(userid,first_name,last_name,email,phone,role,password);
         if(!createUserResponse?.success){
             logger.error("Trainer could not be created");
             return res.status(createUserResponse.status).json(new asyncError(createUserResponse.status,createUserResponse.message,[]));
