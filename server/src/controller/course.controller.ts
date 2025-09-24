@@ -88,4 +88,4 @@ class CourseController{
     })
 }
 
-export default CourseController;
+export default new CourseController();
