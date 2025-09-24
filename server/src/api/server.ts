@@ -6,6 +6,7 @@ import dbConnect from "@/config/dbConnect";
 
 
 import adminRoutes from "@/routes/admin/admin.routes"
+import batchRoutes from "@/routes/batch/batch.routes"
 import categoryRoutes from "@/routes/category/category.routes"
 import courseRoutes from "@/routes/course/course.routes"
 import curriculumRoutes from "@/routes/curriculum/curriculum.routes"
@@ -21,6 +22,7 @@ app.use(express.urlencoded({extended:true,limit:"16kb"}));
 
 
 app.use("/api/admin",adminRoutes);
+app.use("/api/batch",batchRoutes);
 app.use("/api/category",categoryRoutes);
 app.use("/api/course",courseRoutes);
 app.use("/api/curriculum",curriculumRoutes);
