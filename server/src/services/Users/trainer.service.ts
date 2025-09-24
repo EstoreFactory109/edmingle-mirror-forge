@@ -10,8 +10,8 @@ class TrainerService{
         this.repository = repository;
     }
 
-    createUserService = async(first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>{
-        return await this.repository.createUser(first_name,last_name,email,phone,role,password);
+    createUserService = async(userId:string,first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>{
+        return await this.repository.createUser(userId,first_name,last_name,email,phone,role,password);
     }
 
     loginUserService = async(email:string,password:string)=>{
@@ -22,8 +22,13 @@ class TrainerService{
         }
         const authtokens = new AuthTokens(loginUserResponse.data as {userId:string,email:string})
         const accessToken = authtokens.generateAccessToken()
+
+        if(!accessToken){
+            logger.error("Token could not be generated");
+            return new serviceResponse<{accessToken:string | boolean}>(false,401,"Token could not be generated",{accessToken:false});
+        }
         
-        return new serviceResponse<{accessToken:string}>(true,200,"Trainer logged in successfully",{
+        return new serviceResponse<{accessToken:string | boolean}>(true,200,"Trainer logged in successfully",{
             accessToken:accessToken,
         })
     }

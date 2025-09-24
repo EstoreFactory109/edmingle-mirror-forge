@@ -7,7 +7,19 @@ import bcrypt from "bcryptjs";
 
 class TrainerRepository implements ITrainerRepository {
 
-    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string) => {
+    createUser = async (userId: string,first_name: string, last_name: string, email: string, phone: string, role: string, password: string) => {
+
+        const checkProfile = await Profile.findById(userId).select("role");
+        if(!checkProfile){
+            logger.error("Profile not found");
+            return new serviceResponse<null>(false, 404, "Profile not found", null);
+        }
+
+        if(checkProfile.role !== "admin"){
+            logger.error("User is not an admin");
+            return new serviceResponse<null>(false, 403, "User is not an admin", null);
+        }
+
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const profile = await Profile.create({

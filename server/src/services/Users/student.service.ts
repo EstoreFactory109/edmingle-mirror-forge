@@ -22,8 +22,12 @@ class StudentService{
         }
         const authtokens = new AuthTokens(loginUserResponse.data as {userId:string,email:string})
         const accessToken = authtokens.generateAccessToken()
-        
-        return new serviceResponse<{accessToken:string}>(true,200,"Student logged in successfully",{
+
+        if(!accessToken){
+            logger.error("Token could not be generated");
+            return new serviceResponse<{accessToken:string | boolean}>(false,401,"Token could not be generated",{accessToken:false});
+        }
+        return new serviceResponse<{accessToken:string|boolean}>(true,200,"Student logged in successfully",{
             accessToken:accessToken,
         })
     }
