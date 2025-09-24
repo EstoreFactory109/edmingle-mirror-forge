@@ -1,0 +1,377 @@
+import BatchService from "@/services/Batch/batch.service";
+import BatchRepository from "@/repository/batch/batch.repository";
+import logger from "@/utils/logger";
+import { Request, Response } from "express";
+import "@/Types/requests.d";
+import asyncHandler from "@/utils/asynchandler";
+import asyncError from "@/utils/asyncError";
+import asyncResponse from "@/utils/asyncResponse";
+import { IBatch, IBatchSchedule } from "@/Types/Models.Types";
+
+class BatchController {
+    private repository = BatchRepository;
+    private service = new BatchService(this.repository);
+
+    // Batch CRUD Operations
+    createBatch = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        const batchData: IBatch = req.body;
+
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        // Validate required fields
+        if (!batchData.course_id || !batchData.title || !batchData.start_date || !batchData.end_date || !batchData.max_students) {
+            logger.error("Required fields missing: course_id, title, start_date, end_date, max_students");
+            return res.status(400).json(new asyncError(400, "Required fields missing: course_id, title, start_date, end_date, max_students", []));
+        }
+
+        // Validate dates
+        const startDate = new Date(batchData.start_date);
+        const endDate = new Date(batchData.end_date);
+        const now = new Date();
+
+        if (startDate <= now) {
+            logger.error("Start date must be in the future");
+            return res.status(400).json(new asyncError(400, "Start date must be in the future", []));
+        }
+
+        if (endDate <= startDate) {
+            logger.error("End date must be after start date");
+            return res.status(400).json(new asyncError(400, "End date must be after start date", []));
+        }
+
+        // Validate max_students
+        if (batchData.max_students < 1 || batchData.max_students > 1000) {
+            logger.error("Maximum students must be between 1 and 1000");
+            return res.status(400).json(new asyncError(400, "Maximum students must be between 1 and 1000", []));
+        }
+
+        const createBatchResponse = await this.service.createBatch(userId, batchData);
+        if (!createBatchResponse?.success) {
+            logger.error("Batch could not be created");
+            return res.status(createBatchResponse.status).json(new asyncError(createBatchResponse.status, createBatchResponse.message, []));
+        }
+
+        return res.status(createBatchResponse.status).json(new asyncResponse(createBatchResponse.status, createBatchResponse.message, createBatchResponse.data));
+    });
+
+    getBatchById = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params;
+
+        if (!id) {
+            logger.error("Batch ID is required");
+            return res.status(400).json(new asyncError(400, "Batch ID is required", []));
+        }
+
+        const getBatchResponse = await this.service.getBatchById(id);
+        if (!getBatchResponse?.success) {
+            logger.error("Batch could not be retrieved");
+            return res.status(getBatchResponse.status).json(new asyncError(getBatchResponse.status, getBatchResponse.message, []));
+        }
+
+        return res.status(getBatchResponse.status).json(new asyncResponse(getBatchResponse.status, getBatchResponse.message, getBatchResponse.data));
+    });
+
+    updateBatch = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params;
+        const userId = req.User?.userId;
+        const batchData: Partial<IBatch> = req.body;
+
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!id) {
+            logger.error("Batch ID is required");
+            return res.status(400).json(new asyncError(400, "Batch ID is required", []));
+        }
+
+        // Validate dates if provided
+        if (batchData.start_date && batchData.end_date) {
+            const startDate = new Date(batchData.start_date);
+            const endDate = new Date(batchData.end_date);
+            const now = new Date();
+
+            if (startDate <= now) {
+                logger.error("Start date must be in the future");
+                return res.status(400).json(new asyncError(400, "Start date must be in the future", []));
+            }
+
+            if (endDate <= startDate) {
+                logger.error("End date must be after start date");
+                return res.status(400).json(new asyncError(400, "End date must be after start date", []));
+            }
+        }
+
+        // Validate max_students if provided
+        if (batchData.max_students && (batchData.max_students < 1 || batchData.max_students > 1000)) {
+            logger.error("Maximum students must be between 1 and 1000");
+            return res.status(400).json(new asyncError(400, "Maximum students must be between 1 and 1000", []));
+        }
+
+        const updateBatchResponse = await this.service.updateBatch(id, batchData as IBatch);
+        if (!updateBatchResponse?.success) {
+            logger.error("Batch could not be updated");
+            return res.status(updateBatchResponse.status).json(new asyncError(updateBatchResponse.status, updateBatchResponse.message, []));
+        }
+
+        return res.status(updateBatchResponse.status).json(new asyncResponse(updateBatchResponse.status, updateBatchResponse.message, updateBatchResponse.data));
+    });
+
+    deleteBatch = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params;
+        const userId = req.User?.userId;
+
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!id) {
+            logger.error("Batch ID is required");
+            return res.status(400).json(new asyncError(400, "Batch ID is required", []));
+        }
+
+        const deleteBatchResponse = await this.service.deleteBatch(id);
+        if (!deleteBatchResponse?.success) {
+            logger.error("Batch could not be deleted");
+            return res.status(deleteBatchResponse.status).json(new asyncError(deleteBatchResponse.status, deleteBatchResponse.message, []));
+        }
+
+        return res.status(deleteBatchResponse.status).json(new asyncResponse(deleteBatchResponse.status, deleteBatchResponse.message, deleteBatchResponse.data));
+    });
+
+    getAllBatches = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const getAllBatchesResponse = await this.service.getAllBatches();
+        if (!getAllBatchesResponse?.success) {
+            logger.error("Batches could not be retrieved");
+            return res.status(getAllBatchesResponse.status).json(new asyncError(getAllBatchesResponse.status, getAllBatchesResponse.message, []));
+        }
+
+        return res.status(getAllBatchesResponse.status).json(new asyncResponse(getAllBatchesResponse.status, getAllBatchesResponse.message, getAllBatchesResponse.data));
+    });
+
+    getBatchesByCourseId = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { courseId } = req.params;
+
+        if (!courseId) {
+            logger.error("Course ID is required");
+            return res.status(400).json(new asyncError(400, "Course ID is required", []));
+        }
+
+        const getBatchesResponse = await this.service.getAllBatchesByCourseId(courseId);
+        if (!getBatchesResponse?.success) {
+            logger.error("Batches could not be retrieved");
+            return res.status(getBatchesResponse.status).json(new asyncError(getBatchesResponse.status, getBatchesResponse.message, []));
+        }
+
+        return res.status(getBatchesResponse.status).json(new asyncResponse(getBatchesResponse.status, getBatchesResponse.message, getBatchesResponse.data));
+    });
+
+    // Batch Schedule CRUD Operations
+    createBatchSchedule = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        const scheduleData: IBatchSchedule = req.body;
+
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        // Validate required fields
+        if (!scheduleData.batch_id || scheduleData.day_of_week === undefined || !scheduleData.start_time || !scheduleData.end_time) {
+            logger.error("Required fields missing: batch_id, day_of_week, start_time, end_time");
+            return res.status(400).json(new asyncError(400, "Required fields missing: batch_id, day_of_week, start_time, end_time", []));
+        }
+
+        // Validate day_of_week
+        if (scheduleData.day_of_week < 0 || scheduleData.day_of_week > 6) {
+            logger.error("Day of week must be between 0 (Sunday) and 6 (Saturday)");
+            return res.status(400).json(new asyncError(400, "Day of week must be between 0 (Sunday) and 6 (Saturday)", []));
+        }
+
+        // Validate time format
+        const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
+        if (!timeRegex.test(scheduleData.start_time) || !timeRegex.test(scheduleData.end_time)) {
+            logger.error("Time must be in HH:MM format (24-hour)");
+            return res.status(400).json(new asyncError(400, "Time must be in HH:MM format (24-hour)", []));
+        }
+
+        // Validate end time is after start time
+        const [startHour, startMin] = scheduleData.start_time.split(':').map(Number);
+        const [endHour, endMin] = scheduleData.end_time.split(':').map(Number);
+        const startMinutes = startHour * 60 + startMin;
+        const endMinutes = endHour * 60 + endMin;
+
+        if (endMinutes <= startMinutes) {
+            logger.error("End time must be after start time");
+            return res.status(400).json(new asyncError(400, "End time must be after start time", []));
+        }
+
+        const createScheduleResponse = await this.service.createBatchSchedule(userId, scheduleData);
+        if (!createScheduleResponse?.success) {
+            logger.error("Batch schedule could not be created");
+            return res.status(createScheduleResponse.status).json(new asyncError(createScheduleResponse.status, createScheduleResponse.message, []));
+        }
+
+        return res.status(createScheduleResponse.status).json(new asyncResponse(createScheduleResponse.status, createScheduleResponse.message, createScheduleResponse.data));
+    });
+
+    getBatchScheduleById = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params;
+
+        if (!id) {
+            logger.error("Schedule ID is required");
+            return res.status(400).json(new asyncError(400, "Schedule ID is required", []));
+        }
+
+        const getScheduleResponse = await this.service.getBatchScheduleById(id);
+        if (!getScheduleResponse?.success) {
+            logger.error("Batch schedule could not be retrieved");
+            return res.status(getScheduleResponse.status).json(new asyncError(getScheduleResponse.status, getScheduleResponse.message, []));
+        }
+
+        return res.status(getScheduleResponse.status).json(new asyncResponse(getScheduleResponse.status, getScheduleResponse.message, getScheduleResponse.data));
+    });
+
+    updateBatchSchedule = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params;
+        const userId = req.User?.userId;
+        const scheduleData: Partial<IBatchSchedule> = req.body;
+
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!id) {
+            logger.error("Schedule ID is required");
+            return res.status(400).json(new asyncError(400, "Schedule ID is required", []));
+        }
+
+        // Validate day_of_week if provided
+        if (scheduleData.day_of_week !== undefined && (scheduleData.day_of_week < 0 || scheduleData.day_of_week > 6)) {
+            logger.error("Day of week must be between 0 (Sunday) and 6 (Saturday)");
+            return res.status(400).json(new asyncError(400, "Day of week must be between 0 (Sunday) and 6 (Saturday)", []));
+        }
+
+        // Validate time format if provided
+        const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
+        if (scheduleData.start_time && !timeRegex.test(scheduleData.start_time)) {
+            logger.error("Start time must be in HH:MM format (24-hour)");
+            return res.status(400).json(new asyncError(400, "Start time must be in HH:MM format (24-hour)", []));
+        }
+
+        if (scheduleData.end_time && !timeRegex.test(scheduleData.end_time)) {
+            logger.error("End time must be in HH:MM format (24-hour)");
+            return res.status(400).json(new asyncError(400, "End time must be in HH:MM format (24-hour)", []));
+        }
+
+        // Validate end time is after start time if both are provided
+        if (scheduleData.start_time && scheduleData.end_time) {
+            const [startHour, startMin] = scheduleData.start_time.split(':').map(Number);
+            const [endHour, endMin] = scheduleData.end_time.split(':').map(Number);
+            const startMinutes = startHour * 60 + startMin;
+            const endMinutes = endHour * 60 + endMin;
+
+            if (endMinutes <= startMinutes) {
+                logger.error("End time must be after start time");
+                return res.status(400).json(new asyncError(400, "End time must be after start time", []));
+            }
+        }
+
+        const updateScheduleResponse = await this.service.updateBatchSchedule(id, scheduleData as IBatchSchedule);
+        if (!updateScheduleResponse?.success) {
+            logger.error("Batch schedule could not be updated");
+            return res.status(updateScheduleResponse.status).json(new asyncError(updateScheduleResponse.status, updateScheduleResponse.message, []));
+        }
+
+        return res.status(updateScheduleResponse.status).json(new asyncResponse(updateScheduleResponse.status, updateScheduleResponse.message, updateScheduleResponse.data));
+    });
+
+    deleteBatchSchedule = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params;
+        const userId = req.User?.userId;
+
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!id) {
+            logger.error("Schedule ID is required");
+            return res.status(400).json(new asyncError(400, "Schedule ID is required", []));
+        }
+
+        const deleteScheduleResponse = await this.service.deleteBatchSchedule(id);
+        if (!deleteScheduleResponse?.success) {
+            logger.error("Batch schedule could not be deleted");
+            return res.status(deleteScheduleResponse.status).json(new asyncError(deleteScheduleResponse.status, deleteScheduleResponse.message, []));
+        }
+
+        return res.status(deleteScheduleResponse.status).json(new asyncResponse(deleteScheduleResponse.status, deleteScheduleResponse.message, deleteScheduleResponse.data));
+    });
+
+    getAllBatchSchedules = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const getAllSchedulesResponse = await this.service.getAllBatchSchedules();
+        if (!getAllSchedulesResponse?.success) {
+            logger.error("Batch schedules could not be retrieved");
+            return res.status(getAllSchedulesResponse.status).json(new asyncError(getAllSchedulesResponse.status, getAllSchedulesResponse.message, []));
+        }
+
+        return res.status(getAllSchedulesResponse.status).json(new asyncResponse(getAllSchedulesResponse.status, getAllSchedulesResponse.message, getAllSchedulesResponse.data));
+    });
+
+    getBatchSchedulesByBatchId = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { batchId } = req.params;
+
+        if (!batchId) {
+            logger.error("Batch ID is required");
+            return res.status(400).json(new asyncError(400, "Batch ID is required", []));
+        }
+
+        const getSchedulesResponse = await this.service.getAllBatchSchedulesByBatchId(batchId);
+        if (!getSchedulesResponse?.success) {
+            logger.error("Batch schedules could not be retrieved");
+            return res.status(getSchedulesResponse.status).json(new asyncError(getSchedulesResponse.status, getSchedulesResponse.message, []));
+        }
+
+        return res.status(getSchedulesResponse.status).json(new asyncResponse(getSchedulesResponse.status, getSchedulesResponse.message, getSchedulesResponse.data));
+    });
+}
+
+export default new BatchController();
