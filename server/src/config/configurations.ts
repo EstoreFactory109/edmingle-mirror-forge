@@ -5,6 +5,7 @@ export const env ={
     mongoDbName : process.env.DB_NAME,
     zoomAccountId:process.env.ZOOM_ACCOUNT_ID,
     zoomClientId:process.env.ZOOM_CLIENT_ID,
-    zoomClientSecret:process.env.ZOOM_CLIENT_SECRET
+    zoomClientSecret:process.env.ZOOM_CLIENT_SECRET,
+    zoomAuthUri: process.env.ZOOM_AUTH_URI
 }
 
