@@ -1,4 +1,4 @@
-Simport 'dotenv/config'
+import 'dotenv/config'
 import express from "express";
 import cors from "cors"
 import cookieParser from "cookie-parser"
@@ -15,17 +15,17 @@ import trainerRoutes from "@/routes/trainer/trainer.routes"
 const app = express();
 
 app.use(cors());
-app.use(cookieParser());
+app.use(cookieParser() as any);
 app.use(express.json({limit:"16kb"}));
 app.use(express.urlencoded({extended:true,limit:"16kb"}));
 
 
 app.use("/api/admin",adminRoutes);
-app.use("api/category",categoryRoutes);
-app.use("api/course",courseRoutes);
-app.use("api/curriculum",curriculumRoutes);
-app.use("api/student",studentRoutes);
-app.use("api/trainer",trainerRoutes);
+app.use("/api/category",categoryRoutes);
+app.use("/api/course",courseRoutes);
+app.use("/api/curriculum",curriculumRoutes);
+app.use("/api/student",studentRoutes);
+app.use("/api/trainer",trainerRoutes);
 
 dbConnect();
 
