@@ -1,12 +1,14 @@
 import express from "express";
 import courseController from "@/controller/course.controller";
+import authenticate from "@/middleware/auth/auth.middleware";
+import nextTokenMiddleware from "@/middleware/NextToken/nextTokenForCourse.middelware";
 
 const router=express.Router();
 
-router.post("/create-course",courseController.createCourse);
-router.get("/all-course",courseController.getAllCourses);
-router.get("/course-by-id",courseController.getCourseById);
-router.delete("/delete-course",courseController.deleteCourse);
-router.put("/update-category",courseController.updateCourse);
+router.post("/create-course",authenticate,courseController.createCourse);
+router.get("/all-course",nextTokenMiddleware,courseController.getAllCourses);
+router.get("/course-by-id/:id",courseController.getCourseById);
+router.delete("/delete-course",authenticate,courseController.deleteCourse);
+router.put("/update-course/:id",authenticate,courseController.updateCourse);
 
 export default  router;

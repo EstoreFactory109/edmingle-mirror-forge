@@ -7,6 +7,12 @@ declare global {
         userId: string;
         email: string;
       };
+      nextTokenForCourse?:{
+        index:string;
+      };
+      nextTokenForCategory?:{
+        index:string;
+      };
     }
   }
 }

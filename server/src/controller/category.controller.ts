@@ -5,6 +5,7 @@ import asyncError from "@/utils/asyncError";
 import logger from "@/utils/logger";
 import CategoryService from "@/services/Courses/category.service";
 import CategoryRepository from "@/repository/Course/category.repository";
+import { NextTokens } from "@/utils/tokens";
 
 class CategoryController{
     private repository = new CategoryRepository();
@@ -33,12 +34,19 @@ class CategoryController{
     })
 
     getAllCategories = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
-        const afterId = req.query.afterId as string;
+        const afterId = req.nextTokenForCategory?.index?.toString();
         const getAllCategoriesResponse = await this.service.getAllCategoriesService(afterId);
         if(!getAllCategoriesResponse?.success){
             logger.error("Categories could not be fetched");
             return res.status(getAllCategoriesResponse.status).json(new asyncError(getAllCategoriesResponse.status,getAllCategoriesResponse.message,[]));
         }
+        const nextToken = new NextTokens(getAllCategoriesResponse.data?.categories[0]._id as string )
+        const nextTokenResponse = nextToken.generateNextToken();
+        if(!nextTokenResponse){
+            logger.error("NextToken could not be generated");
+            return res.status(400).json(new asyncError(400,"NextToken could not be generated",[]));
+        }
+        res.cookie("nextTokenForCategory",nextTokenResponse,{httpOnly:true,secure:true});
         return res.status(getAllCategoriesResponse.status).json(new asyncResponse(getAllCategoriesResponse.status,getAllCategoriesResponse.message,getAllCategoriesResponse.data));
     })
 

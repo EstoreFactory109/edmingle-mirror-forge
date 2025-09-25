@@ -32,7 +32,9 @@ class TrainerController{
         return res.status(createUserResponse.status).json(new asyncResponse(createUserResponse.status,createUserResponse.message,createUserResponse.data));
     })
     loginUser = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
+       
         const {email,password}:{email:string,password:string} = req.body;
+        
         if(!email || !password){
             logger.error("All fields are required");
             return res.status(400).json(new asyncError(400,"All fields are required",[]));

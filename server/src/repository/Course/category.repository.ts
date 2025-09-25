@@ -26,9 +26,14 @@ class CategoryRepository{
         return new serviceResponse<{category:ICategory}>(true, 200, "Category created successfully", {category:category});
     }
 
-    getAllCategories = async(afterId:string)=>{
-        const getCategories = await Category.find({_id:{$gt:afterId}}).sort({_id:-1}).limit(10);
-        if(!getCategories){
+    getAllCategories = async(afterId:string | undefined)=>{
+        let getCategories = [];
+        if(!afterId){
+            getCategories = await Category.find().sort({_id:-1}).limit(10);
+        }else{
+            getCategories = await Category.find({_id:{$gt:afterId}}).sort({_id:-1}).limit(10);
+        }
+        if(!getCategories || getCategories.length === 0){
             logger.error("Categories could not be fetched");
             return new serviceResponse<null>(false, 404, "Categories not found", null);
         }
@@ -83,6 +88,7 @@ class CategoryRepository{
         }
 
         const getCategory = await Category.findById(id);
+
         if(!getCategory){
             logger.error("Category not found");
             return new serviceResponse<null>(false, 404, "Category not found", null);
@@ -97,6 +103,7 @@ class CategoryRepository{
         }
         
         const updateCategory = await getCategory.save();
+       
         if(!updateCategory){
             logger.error("Category could not be updated");
             return new serviceResponse<null>(false, 500, "Category could not be updated", null);

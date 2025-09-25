@@ -12,7 +12,7 @@ class CategoryService{
         return await this.repository.createCategory(name,description,userId);
     }
 
-    getAllCategoriesService = async(afterId:string)=>{
+    getAllCategoriesService = async(afterId:string | undefined)=>{
         return await this.repository.getAllCategories(afterId);
     }
     

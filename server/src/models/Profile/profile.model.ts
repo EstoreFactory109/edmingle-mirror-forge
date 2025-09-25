@@ -37,7 +37,7 @@ const userSchema:Schema<IUser> = new Schema({
         type:String,
         required:true,
         minlength:[8,"Password must be at least 8 characters long"],
-        maxLength:[50,"Password must be less than 50 characters long"]
+       
     }
 },{timestamps:true})
 

@@ -33,7 +33,7 @@ const courseSchema: Schema<ICourse> = new Schema({
         max: [1000, "Duration cannot exceed 1000 hours"]
     },
     created_by: {
-        type: String,
+        type: Schema.Types.ObjectId,
         required: false,
         ref: "Profile"
     },

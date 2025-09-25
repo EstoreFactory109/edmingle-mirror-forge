@@ -11,7 +11,7 @@ class CoursesService{
         return await this.repository.createCourse(userId,title,description,image_url,duration_hours,created_by,category);
     }
 
-    getAllCoursesService = async(afterId:string)=>{
+    getAllCoursesService = async(afterId:string | undefined)=>{
         return await this.repository.getAllCourses(afterId);
     }
     

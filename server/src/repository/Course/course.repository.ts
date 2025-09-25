@@ -25,7 +25,9 @@ class CourseRepository{
             return new serviceResponse<null>(false, 500, "Course could not be created", null);
         }
 
-        const updateCategory = await Category.findByIdAndUpdate(category,{courses:{$push:course._id}});
+        const updateCategory = await Category.findByIdAndUpdate( category,
+            { $push: { courses: course._id } },
+            { new: true });
         if(!updateCategory){
             logger.error("Category could not be updated");
             return new serviceResponse<null>(false, 500, "Category could not be updated", null);
@@ -34,10 +36,15 @@ class CourseRepository{
         return new serviceResponse<{course:ICourse}>(true, 200, "Course created successfully", {course:course});
     }
 
-    getAllCourses = async(afterId:string)=>{
-        const getCourses = await Course.find({_id:{$gt:afterId}}).sort({_id:-1}).limit(10);
+    getAllCourses = async(afterId:string | undefined)=>{
+        let getCourses = [];
+        if(!afterId){
+            getCourses = await Course.find().sort({_id:-1}).limit(10);
+        }else{
+            getCourses = await Course.find({_id:{$gt:afterId}}).sort({_id:-1}).limit(10);
+        }
 
-        if(!getCourses){
+        if(!getCourses || getCourses.length === 0){
             logger.error("Courses could not be fetched");
             return new serviceResponse<null>(false, 404, "Courses not found", null);
         }
@@ -46,7 +53,9 @@ class CourseRepository{
     }
 
     getCourseById = async(id:string)=>{
-        const getCourse = await Course.findById(id);
+        const getCourse = await Course.findById(id)
+                            .populate('category', '_id name')
+                            .populate('created_by', '_id first_name last_name');
 
         if(!getCourse){
             logger.error("Course not found");

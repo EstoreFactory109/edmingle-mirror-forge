@@ -6,6 +6,8 @@ import "@/Types/requests.d";
 import asyncHandler from "@/utils/asynchandler";
 import asyncError from "@/utils/asyncError";
 import asyncResponse from "@/utils/asyncResponse";
+import { NextTokens } from "@/utils/tokens";
+
 
 class CourseController{
     private repository = new CourseRepository();
@@ -13,8 +15,8 @@ class CourseController{
 
     createCourse = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const userId = req.User?.userId;
-        const {title,description,image_url,duration_hours,created_by,category}:{title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string} = req.body;
-
+        const {title,description,image_url,duration_hours,category}:{title:string,description:string,image_url:string,duration_hours:number,category:string} = req.body;
+        
         if(!req.User){
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
@@ -23,11 +25,12 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
-        if(!title || !description || !image_url || !duration_hours || !created_by || !category){
+        if(!title || !description || !image_url || !duration_hours  || !category){
+            console.log(title,description,image_url,duration_hours,category);
             logger.error("All fields are required");
             return res.status(400).json(new asyncError(400,"All fields are required",[]));
         }
-        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,created_by,category);
+        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category);
         if(!createCourseResponse?.success){
             logger.error("Course could not be created");
             return res.status(createCourseResponse.status).json(new asyncError(createCourseResponse.status,createCourseResponse.message,[]));
@@ -37,12 +40,22 @@ class CourseController{
     })
 
     getAllCourses = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
-        const afterId = req.query.afterId as string;
+        let afterId = req.nextTokenForCourse?.index?.toString();
+        console.log(afterId);
         const getAllCoursesResponse = await this.service.getAllCoursesService(afterId);
         if(!getAllCoursesResponse?.success){
             logger.error("Courses could not be fetched");
             return res.status(getAllCoursesResponse.status).json(new asyncError(getAllCoursesResponse.status,getAllCoursesResponse.message,[]));
         }
+        console.log(getAllCoursesResponse.data?.courses);
+
+        const nextToken = new NextTokens(getAllCoursesResponse.data?.courses[0]._id as string )
+        const nextTokenResponse = nextToken.generateNextToken();
+        if(!nextTokenResponse){
+            logger.error("NextToken could not be generated");
+            return res.status(400).json(new asyncError(400,"NextToken could not be generated",[]));
+        }
+        res.cookie("nextTokenForCourse",nextTokenResponse,{httpOnly:true,secure:true});
         return res.status(getAllCoursesResponse.status).json(new asyncResponse(getAllCoursesResponse.status,getAllCoursesResponse.message,getAllCoursesResponse.data));
     })
 
