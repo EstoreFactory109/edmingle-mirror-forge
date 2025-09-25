@@ -68,15 +68,20 @@ class CurriculumController {
     });
 
     updateCurriculum = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        if(!userId){
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
         const { id } = req.params;
-        const updateData = req.body;
+        const {course_id,name,sectionCount} = req.body;
         
         if (!id) {
             logger.error("Curriculum ID is required");
             return res.status(400).json(new asyncError(400, "Curriculum ID is required", []));
         }
 
-        const updateCurriculumResponse = await this.service.updateCurriculumService(id, updateData);
+        const updateCurriculumResponse = await this.service.updateCurriculumService(id, userId, course_id,name,sectionCount);
         if (!updateCurriculumResponse?.success) {
             logger.error("Curriculum could not be updated");
             return res.status(updateCurriculumResponse.status).json(new asyncError(updateCurriculumResponse.status, updateCurriculumResponse.message, []));

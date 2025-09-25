@@ -58,7 +58,7 @@ class CurriculumService {
         }
     }
 
-    updateCurriculumService = async (id: string, updateData: any) => {
+    updateCurriculumService = async (id: string, userId: string, course_id: string, name: string, sectionCount: number) => {
         try {
             if (!id) {
                 logger.error("Curriculum ID is required");
@@ -66,14 +66,9 @@ class CurriculumService {
             }
 
             // Remove fields that shouldn't be updated directly
-            const { _id, createdAt, updatedAt, sections, sections_count, ...allowedUpdates } = updateData;
+           
 
-            if (Object.keys(allowedUpdates).length === 0) {
-                logger.error("No valid fields to update");
-                return new serviceResponse<null>(false, 400, "No valid fields to update", null);
-            }
-
-            return await this.curriculumRepository.updateCurriculum(id, allowedUpdates);
+            return await this.curriculumRepository.updateCurriculum(id, userId, course_id, name,  sectionCount);
         } catch (error: any) {
             logger.error(`Error in updateCurriculumService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);

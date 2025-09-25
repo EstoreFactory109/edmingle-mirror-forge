@@ -2,7 +2,7 @@ import { ICurriculumRepository } from "@/Types/repository.Types";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import Curriculum from "@/models/Curriculum/curriculum.model";
-import { Types } from "mongoose";
+import { Types,ObjectId } from "mongoose";
 import User from "@/models/Profile/profile.model";
 
 class CurriculumRepository implements ICurriculumRepository {
@@ -94,33 +94,42 @@ class CurriculumRepository implements ICurriculumRepository {
         }
     }
 
-    updateCurriculum = async (id: string, updateData: any) => {
+    updateCurriculum = async (id: string, userId: string, course_id: string, name: string, sectionCount: number) => {
         try {
-            if (!Types.ObjectId.isValid(id)) {
-                logger.error("Invalid curriculum ID format");
-                return new serviceResponse<null>(false, 400, "Invalid curriculum ID format", null);
+
+            const getUser = await User.findById(userId).select("role");
+            if(!getUser){
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            if(getUser.role !== "admin"){
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "User is not an admin", null);
             }
 
-            const curriculum = await Curriculum.findByIdAndUpdate(
-                id,
-                updateData,
-                { new: true, runValidators: true }
-            ).populate('course_id', 'title description')
-             .populate({
-                 path: 'sections',
-                 populate: {
-                     path: 'materials',
-                     model: 'CurriculumMaterial'
-                 }
-             });
-
-            if (!curriculum) {
-                logger.error(`Curriculum not found with ID: ${id}`);
+            const curriculum = await Curriculum.findById(id);
+            if(!curriculum){
+                logger.error("Curriculum not found");
                 return new serviceResponse<null>(false, 404, "Curriculum not found", null);
             }
 
-            logger.info(`Curriculum updated successfully with ID: ${id}`);
-            return new serviceResponse<any>(true, 200, "Curriculum updated successfully", curriculum);
+            if(course_id){
+                curriculum.course_id = new Types.ObjectId(course_id);
+            }
+            if(name){
+                curriculum.name = name;
+            }
+            if(sectionCount){
+                curriculum.sections_count = sectionCount;
+            }
+
+            const updateCurriculum = await curriculum.save();
+            if(!updateCurriculum){
+                logger.error("Curriculum could not be updated");
+                return new serviceResponse<null>(false, 500, "Curriculum could not be updated", null);
+            }
+
+            return new serviceResponse<any>(true, 200, "Curriculum updated successfully", updateCurriculum);
         } catch (error: any) {
             logger.error(`Error updating curriculum: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);

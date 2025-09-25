@@ -8,7 +8,7 @@ const router=express.Router();
 router.post("/create-curriculum",authenticate,curriculumController.createCurriculum);
 router.get("/curriculum-by-id/:id",curriculumController.getCurriculumById);
 router.get("/curriculum-by-course/:course_id",curriculumController.getCurriculumsByCourseId);
-router.put("/update-curriculum",authenticate,curriculumController.updateCurriculum);
+router.put("/update-curriculum/:id",authenticate,curriculumController.updateCurriculum);
 router.delete("/delete-curriculum",authenticate,curriculumController.deleteCurriculum);
 router.get("/all-curriculum",curriculumController.getAllCurriculums);
 

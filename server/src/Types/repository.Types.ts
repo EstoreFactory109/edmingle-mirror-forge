@@ -19,7 +19,7 @@ export interface ICurriculumRepository{
     createCurriculum:(course_id:string,name:string,created_from?:string)=>Promise<serviceResponse<any> | undefined>;
     getCurriculumById:(id:string)=>Promise<serviceResponse<any> | undefined>;
     getCurriculumsByCourseId:(course_id:string)=>Promise<serviceResponse<any> | undefined>;
-    updateCurriculum:(id:string,updateData:any)=>Promise<serviceResponse<any> | undefined>;
+    updateCurriculum:(id:string,userId:string,course_id:string,name:string,sectionCount:number)=>Promise<serviceResponse<any> | undefined>;
     deleteCurriculum:(id:string)=>Promise<serviceResponse<any> | undefined>;
     getAllCurriculums:(page?:number,limit?:number)=>Promise<serviceResponse<any> | undefined>;
 }

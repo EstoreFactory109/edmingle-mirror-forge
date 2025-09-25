@@ -1,4 +1,4 @@
-import {Document, ObjectId} from "mongoose"
+import {Document, ObjectId, Types} from "mongoose"
 
 // User/Profile interface
 export interface IUser extends Document{
@@ -71,10 +71,10 @@ export interface IBatchSchedule extends Document{
 // Curriculum interface
 export interface ICurriculum extends Document{
     _id:string;
-    course_id:ObjectId; // references courses.id
+    course_id:Types.ObjectId; // references courses.id
     name:string;
     created_from?:string;
-    sections:ObjectId[];
+    sections:Types.ObjectId[];
     sections_count:number;
     createdAt?:Date;
     updatedAt?:Date;
