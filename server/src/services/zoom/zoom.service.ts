@@ -23,7 +23,6 @@ export class ZoomService {
       );
 
       return new serviceResponse<{access_token:string}>(true, 200, "Access token fetched successfully", {access_token:response.data.access_token});
-      return response.data.access_token;
     } catch (err: any) {
       console.error("Error fetching token:", err.response?.data || err.message);
     }
