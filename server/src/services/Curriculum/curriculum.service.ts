@@ -16,7 +16,7 @@ class CurriculumService {
     }
 
     // Curriculum Services
-    createCurriculumService = async (course_id: string, name: string, created_from?: string) => {
+    createCurriculumService = async (course_id: string, name: string, created_from: string) => {
         try {
             if (!course_id || !name) {
                 logger.error("Course ID and name are required");
@@ -124,14 +124,14 @@ class CurriculumService {
     }
 
     // Section Services
-    createSectionService = async (curriculum_id: string, name: string, description?: string, is_prerequisite?: boolean, section_order?: number) => {
+    createSectionService = async (userId: string,curriculum_id: string, name: string, description?: string, is_prerequisite?: boolean, section_order?: number) => {
         try {
             if (!curriculum_id || !name) {
                 logger.error("Curriculum ID and name are required");
                 return new serviceResponse<null>(false, 400, "Curriculum ID and name are required", null);
             }
 
-            return await this.sectionRepository.createSection(curriculum_id, name, description, is_prerequisite, section_order);
+            return await this.sectionRepository.createSection(userId,curriculum_id, name, description, is_prerequisite, section_order);
         } catch (error: any) {
             logger.error(`Error in createSectionService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
@@ -232,14 +232,14 @@ class CurriculumService {
     }
 
     // Material Services
-    createMaterialService = async (section_id: string, title: string, type?: string, description?: string, url?: string, content?: string, is_required?: boolean, material_order?: number) => {
+    createMaterialService = async (userId: string,section_id: string, title: string, type?: string, description?: string, url?: string, content?: string, is_required?: boolean, material_order?: number) => {
         try {
             if (!section_id || !title) {
                 logger.error("Section ID and title are required");
                 return new serviceResponse<null>(false, 400, "Section ID and title are required", null);
             }
 
-            return await this.materialRepository.createMaterial(section_id, title, type, description, url, content, is_required, material_order);
+            return await this.materialRepository.createMaterial(userId,section_id, title, type, description, url, content, is_required, material_order);
         } catch (error: any) {
             logger.error(`Error in createMaterialService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);

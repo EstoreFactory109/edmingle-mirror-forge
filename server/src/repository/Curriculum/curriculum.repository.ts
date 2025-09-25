@@ -3,11 +3,22 @@ import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import Curriculum from "@/models/Curriculum/curriculum.model";
 import { Types } from "mongoose";
+import User from "@/models/Profile/profile.model";
 
 class CurriculumRepository implements ICurriculumRepository {
 
     createCurriculum = async (course_id: string, name: string, created_from?: string) => {
         try {
+            const getUser = await User.findById(created_from).select("role");
+            if(!getUser){
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            if(getUser.role !== "admin"){
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "User is not an admin", null);
+            }
+
             const curriculum = await Curriculum.create({
                 course_id: new Types.ObjectId(course_id),
                 name,

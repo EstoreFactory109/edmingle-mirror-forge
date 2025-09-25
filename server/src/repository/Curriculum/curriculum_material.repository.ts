@@ -4,11 +4,21 @@ import serviceResponse from "@/utils/serviceResponse";
 import CurriculumMaterial from "@/models/Curriculum/curriculum_materials.model";
 import CurriculumSection from "@/models/Curriculum/curriculum_sections.model";
 import { Types } from "mongoose";
+import User from "@/models/Profile/profile.model";
 
 class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
 
-    createMaterial = async (section_id: string, title: string, type: string = 'other', description?: string, url?: string, content?: string, is_required: boolean = false, material_order: number = 0) => {
+    createMaterial = async (userId: string,section_id: string, title: string, type: string = 'other', description?: string, url?: string, content?: string, is_required: boolean = false, material_order: number = 0) => {
         try {
+            const getUser = await User.findById(userId).select("role");
+            if(!getUser){
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            if(getUser.role !== "admin"){
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "User is not an admin", null);
+            }
             if (!Types.ObjectId.isValid(section_id)) {
                 logger.error("Invalid section ID format");
                 return new serviceResponse<null>(false, 400, "Invalid section ID format", null);

@@ -4,11 +4,23 @@ import serviceResponse from "@/utils/serviceResponse";
 import CurriculumSection from "@/models/Curriculum/curriculum_sections.model";
 import Curriculum from "@/models/Curriculum/curriculum.model";
 import { Types } from "mongoose";
+import User from "@/models/Profile/profile.model";
 
 class CurriculumSectionRepository implements ICurriculumSectionRepository {
 
-    createSection = async (curriculum_id: string, name: string, description?: string, is_prerequisite: boolean = false, section_order: number = 0) => {
+    createSection = async (userId: string,curriculum_id: string, name: string, description?: string, is_prerequisite: boolean = false, section_order: number = 0) => {
         try {
+
+            const getUser = await User.findById(userId).select("role");
+            if(!getUser){
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            if(getUser.role !== "admin"){
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "User is not an admin", null);
+            }
+
             if (!Types.ObjectId.isValid(curriculum_id)) {
                 logger.error("Invalid curriculum ID format");
                 return new serviceResponse<null>(false, 400, "Invalid curriculum ID format", null);

@@ -25,7 +25,7 @@ export interface ICurriculumRepository{
 }
 
 export interface ICurriculumSectionRepository{
-    createSection:(curriculum_id:string,name:string,description?:string,is_prerequisite?:boolean,section_order?:number)=>Promise<serviceResponse<any> | undefined>;
+    createSection:(userId:string,curriculum_id:string,name:string,description?:string,is_prerequisite?:boolean,section_order?:number)=>Promise<serviceResponse<any> | undefined>;
     getSectionById:(id:string)=>Promise<serviceResponse<any> | undefined>;
     getSectionsByCurriculumId:(curriculum_id:string)=>Promise<serviceResponse<any> | undefined>;
     updateSection:(id:string,updateData:any)=>Promise<serviceResponse<any> | undefined>;
@@ -34,7 +34,7 @@ export interface ICurriculumSectionRepository{
 }
 
 export interface ICurriculumMaterialRepository{
-    createMaterial:(section_id:string,title:string,type:string,description?:string,url?:string,content?:string,is_required?:boolean,material_order?:number)=>Promise<serviceResponse<any> | undefined>;
+    createMaterial:(userId:string,section_id:string,title:string,type?:string,description?:string,url?:string,content?:string,is_required?:boolean,material_order?:number)=>Promise<serviceResponse<any> | undefined>;
     getMaterialById:(id:string)=>Promise<serviceResponse<any> | undefined>;
     getMaterialsBySectionId:(section_id:string)=>Promise<serviceResponse<any> | undefined>;
     updateMaterial:(id:string,updateData:any)=>Promise<serviceResponse<any> | undefined>;

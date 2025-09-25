@@ -11,14 +11,20 @@ class CurriculumController {
 
     // Curriculum Controllers
     createCurriculum = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
-        const { course_id, name, created_from } = req.body;
+
+        const userId = req.User?.userId;
+        if(!userId){
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+        const { course_id, name } = req.body;
         
         if (!course_id || !name) {
             logger.error("Course ID and name are required");
             return res.status(400).json(new asyncError(400, "Course ID and name are required", []));
         }
 
-        const createCurriculumResponse = await this.service.createCurriculumService(course_id, name, created_from);
+        const createCurriculumResponse = await this.service.createCurriculumService(course_id, name,userId);
         if (!createCurriculumResponse?.success) {
             logger.error("Curriculum could not be created");
             return res.status(createCurriculumResponse.status).json(new asyncError(createCurriculumResponse.status, createCurriculumResponse.message, []));
@@ -111,6 +117,12 @@ class CurriculumController {
 
     // Section Controllers
     createSection = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        if(!userId){
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+
         const { curriculum_id, name, description, is_prerequisite, section_order } = req.body;
         
         if (!curriculum_id || !name) {
@@ -118,7 +130,7 @@ class CurriculumController {
             return res.status(400).json(new asyncError(400, "Curriculum ID and name are required", []));
         }
 
-        const createSectionResponse = await this.service.createSectionService(curriculum_id, name, description, is_prerequisite, section_order);
+        const createSectionResponse = await this.service.createSectionService(userId,curriculum_id, name, description, is_prerequisite, section_order);
         if (!createSectionResponse?.success) {
             logger.error("Section could not be created");
             return res.status(createSectionResponse.status).json(new asyncError(createSectionResponse.status, createSectionResponse.message, []));
@@ -216,6 +228,13 @@ class CurriculumController {
 
     // Material Controllers
     createMaterial = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+
+        const userId = req.User?.userId;
+        if(!userId){
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+
         const { section_id, title, type, description, url, content, is_required, material_order } = req.body;
         
         if (!section_id || !title) {
@@ -223,7 +242,7 @@ class CurriculumController {
             return res.status(400).json(new asyncError(400, "Section ID and title are required", []));
         }
 
-        const createMaterialResponse = await this.service.createMaterialService(section_id, title, type, description, url, content, is_required, material_order);
+        const createMaterialResponse = await this.service.createMaterialService(userId,section_id, title, type, description, url, content, is_required, material_order);
         if (!createMaterialResponse?.success) {
             logger.error("Material could not be created");
             return res.status(createMaterialResponse.status).json(new asyncError(createMaterialResponse.status, createMaterialResponse.message, []));
