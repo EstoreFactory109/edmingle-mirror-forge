@@ -16,7 +16,7 @@ router.get("/all-curriculum",curriculumController.getAllCurriculums);
 router.post("/create-section",authenticate,curriculumController.createSection);
 router.get("/section-by-id/:id",curriculumController.getSectionById);
 router.get("/section-by-curriculum/:curriculum_id",curriculumController.getSectionsByCurriculumId);
-router.put("/update-section",authenticate,curriculumController.updateSection);
+router.put("/update-section/:id",authenticate,curriculumController.updateSection);
 router.delete("/delete-section",authenticate,curriculumController.deleteSection);
 router.get("/reorder-section",authenticate,curriculumController.reorderSections);
 
@@ -24,7 +24,7 @@ router.get("/reorder-section",authenticate,curriculumController.reorderSections)
 router.post("/materials-curriculum",authenticate,curriculumController.createMaterial);
 router.get("/materials-by-id/:id",curriculumController.getMaterialById);
 router.get("/materials-by-section/:section_id",curriculumController.getMaterialsBySectionId);
-router.put("/update-materials",authenticate,curriculumController.updateMaterial);
+router.put("/update-materials/:id",authenticate,curriculumController.updateMaterial);
 router.delete("/delete-materials",authenticate,curriculumController.deleteMaterial);
 router.get("/reorder-materials",authenticate,curriculumController.reorderMaterials);
 

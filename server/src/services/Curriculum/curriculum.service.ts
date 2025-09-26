@@ -161,7 +161,7 @@ class CurriculumService {
         }
     }
 
-    updateSectionService = async (id: string, updateData: any) => {
+    updateSectionService = async (id: string, userId: string, updateData: any) => {
         try {
             if (!id) {
                 logger.error("Section ID is required");
@@ -176,7 +176,7 @@ class CurriculumService {
                 return new serviceResponse<null>(false, 400, "No valid fields to update", null);
             }
 
-            return await this.sectionRepository.updateSection(id, allowedUpdates);
+            return await this.sectionRepository.updateSection(id, userId, allowedUpdates);
         } catch (error: any) {
             logger.error(`Error in updateSectionService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
@@ -269,7 +269,7 @@ class CurriculumService {
         }
     }
 
-    updateMaterialService = async (id: string, updateData: any) => {
+    updateMaterialService = async (id: string, userId: string, updateData: any) => {
         try {
             if (!id) {
                 logger.error("Material ID is required");
@@ -284,7 +284,7 @@ class CurriculumService {
                 return new serviceResponse<null>(false, 400, "No valid fields to update", null);
             }
 
-            return await this.materialRepository.updateMaterial(id, allowedUpdates);
+            return await this.materialRepository.updateMaterial(id, userId, allowedUpdates);
         } catch (error: any) {
             logger.error(`Error in updateMaterialService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);

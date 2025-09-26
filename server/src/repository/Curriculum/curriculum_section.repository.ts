@@ -112,8 +112,19 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
         }
     }
 
-    updateSection = async (id: string, updateData: any) => {
+    updateSection = async (id: string, userId: string, updateData: any) => {
         try {
+
+            const getUser = await User.findById(userId).select("role");
+            if(!getUser){
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            if(getUser.role !== "admin"){
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "User is not an admin", null);
+            }
+
             if (!Types.ObjectId.isValid(id)) {
                 logger.error("Invalid section ID format");
                 return new serviceResponse<null>(false, 400, "Invalid section ID format", null);

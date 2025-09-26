@@ -179,6 +179,12 @@ class CurriculumController {
     });
 
     updateSection = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+
+        const userId = req.User?.userId;
+        if(!userId){
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
         const { id } = req.params;
         const updateData = req.body;
         
@@ -187,7 +193,7 @@ class CurriculumController {
             return res.status(400).json(new asyncError(400, "Section ID is required", []));
         }
 
-        const updateSectionResponse = await this.service.updateSectionService(id, updateData);
+        const updateSectionResponse = await this.service.updateSectionService(id, userId, updateData);
         if (!updateSectionResponse?.success) {
             logger.error("Section could not be updated");
             return res.status(updateSectionResponse.status).json(new asyncError(updateSectionResponse.status, updateSectionResponse.message, []));
@@ -291,6 +297,12 @@ class CurriculumController {
     });
 
     updateMaterial = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+
+        const userId = req.User?.userId;
+        if(!userId){
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
         const { id } = req.params;
         const updateData = req.body;
         
@@ -299,7 +311,7 @@ class CurriculumController {
             return res.status(400).json(new asyncError(400, "Material ID is required", []));
         }
 
-        const updateMaterialResponse = await this.service.updateMaterialService(id, updateData);
+        const updateMaterialResponse = await this.service.updateMaterialService(id, userId, updateData);
         if (!updateMaterialResponse?.success) {
             logger.error("Material could not be updated");
             return res.status(updateMaterialResponse.status).json(new asyncError(updateMaterialResponse.status, updateMaterialResponse.message, []));
