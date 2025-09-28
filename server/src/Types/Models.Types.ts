@@ -9,8 +9,10 @@ export interface IUser extends Document{
     phone:string;
     role:string;
     password:string;
+    status?:string;
     createdAt?:Date;
     updatedAt?:Date;
+    courses?:string[]; // Array of course ObjectIds
 }
 
 // Categories interface
@@ -33,8 +35,12 @@ export interface ICourse extends Document{
     created_by?:string; // references profiles.id
     category?:string; // references categories.id
     is_published:boolean;
+    categories?:string[]; // Array of category ObjectIds
+    curriculums?:string[]; // Array of curriculum ObjectIds
+    types:'live' | 'video';
     createdAt?:Date;
     updatedAt?:Date;
+    trainers?:string[]; // Array of trainer ObjectIds
 }
 
 

@@ -46,6 +46,22 @@ const courseSchema: Schema<ICourse> = new Schema({
         type: Boolean,
         required: true,
         default: false
+    },
+    curriculums:{
+        type: [Schema.Types.ObjectId],
+        required: false,
+        ref: "Curriculum"
+    },
+    trainers:{
+        type: [Schema.Types.ObjectId],
+        required: false,
+        ref: "Profile"
+    },
+    types: {
+        type: String,
+        required: true,
+        enum: ['live', 'video'],
+        default: 'live'
     }
 }, {
     timestamps: true
@@ -56,6 +72,7 @@ courseSchema.index({ title: 1 })
 courseSchema.index({ created_by: 1 })
 courseSchema.index({ category: 1 })
 courseSchema.index({ is_published: 1 })
+courseSchema.index({ types: 1 })
 
 const Course: Model<ICourse> = model<ICourse>("Course", courseSchema)
 

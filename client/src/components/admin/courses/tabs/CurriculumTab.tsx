@@ -5,10 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
-import { supabase } from "@/integrations/supabase/client";
-import { PlusCircle, Plus, BookOpen } from "lucide-react";
+import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
+import { useAppSelector } from "@/store/hooks";
+import { PlusCircle, Plus, BookOpen, ChevronDown, ChevronRight, Play, FileText, Link, Video, File, Users, Clock } from "lucide-react";
 import { Curriculum } from "@/types/curriculum";
 
 interface CurriculumTabProps {
@@ -19,6 +23,8 @@ interface CurriculumTabProps {
 export const CurriculumTab = ({ courseId, curriculum }: CurriculumTabProps) => {
   const navigate = useNavigate();
   const [addCurriculumDialog, setAddCurriculumDialog] = useState(false);
+  const [expandedSections, setExpandedSections] = useState<{ [key: string]: boolean }>({});
+  const user = useAppSelector(state => state.user.user);
   
   const form = useForm<{ name: string }>({
     defaultValues: {
@@ -26,35 +32,70 @@ export const CurriculumTab = ({ courseId, curriculum }: CurriculumTabProps) => {
     },
   });
   
+  // Debug: Log curriculum data
+  console.log("CurriculumTab - Received curriculum data:", curriculum);
+
+  const toggleSection = (sectionId: string) => {
+    setExpandedSections(prev => ({
+      ...prev,
+      [sectionId]: !prev[sectionId]
+    }));
+  };
+
+  const getMaterialIcon = (type: string) => {
+    switch (type.toLowerCase()) {
+      case 'video':
+        return <Video className="h-4 w-4" />;
+      case 'link':
+        return <Link className="h-4 w-4" />;
+      case 'file':
+        return <File className="h-4 w-4" />;
+      case 'text':
+        return <FileText className="h-4 w-4" />;
+      default:
+        return <FileText className="h-4 w-4" />;
+    }
+  };
+  
   const handleAddCurriculum = async (data: { name: string }) => {
+    if (!user?.accessToken) {
+      toast.error("Authentication required");
+      return;
+    }
+    
     try {
       console.log("Adding curriculum for course:", courseId, "with name:", data.name);
-      const { data: newCurriculum, error } = await supabase
-        .from("curriculum")
-        .insert([
-          {
-            course_id: courseId,
-            name: data.name,
-            sections_count: 0,
-          },
-        ])
-        .select();
+      
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.create}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.accessToken}`
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          course_id: courseId,
+          name: data.name
+        })
+      });
 
-      if (error) {
-        console.error("Error creating curriculum:", error);
-        toast.error("Failed to create curriculum");
+      const responseData = await response.json();
+      console.log("Curriculum creation response:", responseData);
+
+      if (!response.ok) {
+        toast.error(responseData.message || "Failed to create curriculum");
         return;
       }
 
-      console.log("Curriculum created:", newCurriculum);
+      console.log("Curriculum created:", responseData.data);
       toast.success("Curriculum created successfully");
       setAddCurriculumDialog(false);
       form.reset();
       
       // Navigate to the new curriculum
-      if (newCurriculum && newCurriculum[0]) {
+      if (responseData.data) {
         setTimeout(() => {
-          navigate(`/admin/curriculum/${newCurriculum[0].id}?courseId=${courseId}&name=${encodeURIComponent(data.name)}`);
+          navigate(`/admin/curriculum/${responseData.data._id}?courseId=${courseId}&name=${encodeURIComponent(data.name)}`);
         }, 500);
       } else {
         // Refresh the page to show the new curriculum in the list
@@ -100,24 +141,130 @@ export const CurriculumTab = ({ courseId, curriculum }: CurriculumTabProps) => {
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {curriculum.map((item) => (
-            <div
-              key={item.id}
-              className="border rounded-lg p-4 hover:bg-gray-50 cursor-pointer transition-colors"
-              onClick={() => handleCurriculumClick(item.id, item.name)}
-            >
-              <div className="flex justify-between items-center mb-2">
-                <h3 className="font-medium">{item.name}</h3>
-                <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded-full">
-                  {item.sections_count} sections
-                </span>
-              </div>
-              <p className="text-sm text-gray-500">
-                Click to manage sections and content
-              </p>
-            </div>
-          ))}
+        <div className="space-y-6">
+          {curriculum.map((curriculumItem, curriculumIndex) => {
+            console.log(`Curriculum item ${curriculumIndex}:`, curriculumItem);
+            return (
+              <Card key={curriculumItem.id || curriculumItem._id} className="w-full">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <BookOpen className="h-5 w-5 text-blue-600" />
+                      <div>
+                        <CardTitle className="text-lg">{curriculumItem.name}</CardTitle>
+                        <div className="flex items-center gap-2 mt-1">
+                          <Badge variant="secondary" className="text-xs">
+                            <Users className="h-3 w-3 mr-1" />
+                            {curriculumItem.sections_count} sections
+                          </Badge>
+                          <Badge variant="outline" className="text-xs">
+                            <Clock className="h-3 w-3 mr-1" />
+                            {curriculumItem.sections?.reduce((total, section) => total + (section.materials?.length || 0), 0)} materials
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleCurriculumClick(curriculumItem.id || curriculumItem._id, curriculumItem.name)}
+                    >
+                      <Play className="h-4 w-4 mr-2" />
+                      Manage
+                    </Button>
+                  </div>
+                </CardHeader>
+                
+                <CardContent className="pt-0">
+                  {curriculumItem.sections && curriculumItem.sections.length > 0 ? (
+                    <div className="space-y-3">
+                      {curriculumItem.sections.map((section: any, sectionIndex: number) => (
+                        <Collapsible
+                          key={section._id || section.id}
+                          open={expandedSections[section._id || section.id]}
+                          onOpenChange={() => toggleSection(section._id || section.id)}
+                        >
+                          <CollapsibleTrigger asChild>
+                            <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 cursor-pointer transition-colors">
+                              <div className="flex items-center gap-3">
+                                {expandedSections[section._id || section.id] ? (
+                                  <ChevronDown className="h-4 w-4 text-gray-500" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4 text-gray-500" />
+                                )}
+                                <div>
+                                  <h4 className="font-medium text-sm">{section.name}</h4>
+                                  <p className="text-xs text-gray-500">{section.description || 'No description'}</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {section.is_prerequisite && (
+                                  <Badge variant="destructive" className="text-xs">Prerequisite</Badge>
+                                )}
+                                <Badge variant="outline" className="text-xs">
+                                  {section.materials?.length || 0} materials
+                                </Badge>
+                              </div>
+                            </div>
+                          </CollapsibleTrigger>
+                          
+                          <CollapsibleContent>
+                            <div className="ml-6 mt-3 space-y-2">
+                              {section.materials && section.materials.length > 0 ? (
+                                section.materials.map((material: any, materialIndex: number) => (
+                                  <div
+                                    key={material._id || material.id}
+                                    className="flex items-center gap-3 p-2 bg-white border rounded-lg hover:bg-gray-50 transition-colors"
+                                  >
+                                    <div className="flex-shrink-0">
+                                      {getMaterialIcon(material.type)}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center gap-2">
+                                        <h5 className="font-medium text-sm truncate">{material.title}</h5>
+                                        {material.is_required && (
+                                          <Badge variant="secondary" className="text-xs">Required</Badge>
+                                        )}
+                                      </div>
+                                      <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
+                                      {material.url && (
+                                        <a
+                                          href={material.url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="text-xs text-blue-600 hover:text-blue-800 truncate block"
+                                        >
+                                          {material.url}
+                                        </a>
+                                      )}
+                                    </div>
+                                    <div className="flex-shrink-0">
+                                      <Badge variant="outline" className="text-xs">
+                                        {material.type}
+                                      </Badge>
+                                    </div>
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="text-center py-4 text-gray-500 text-sm">
+                                  No materials in this section
+                                </div>
+                              )}
+                            </div>
+                          </CollapsibleContent>
+                        </Collapsible>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-center py-6 text-gray-500">
+                      <BookOpen className="h-8 w-8 mx-auto mb-2 text-gray-300" />
+                      <p className="text-sm">No sections in this curriculum</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
 

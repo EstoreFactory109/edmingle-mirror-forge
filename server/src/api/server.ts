@@ -12,10 +12,14 @@ import courseRoutes from "@/routes/course/course.routes"
 import curriculumRoutes from "@/routes/curriculum/curriculum.routes"
 import studentRoutes from "@/routes/student/student.routes"
 import trainerRoutes from "@/routes/trainer/trainer.routes"
+import commonRoutes from "@/routes/common/common.routes"
 
 const app = express();
 
-app.use(cors());
+app.use(cors({
+  origin: "http://localhost:8081",
+  credentials: true
+}));
 app.use(cookieParser() as any);
 app.use(express.json({limit:"16kb"}));
 app.use(express.urlencoded({extended:true,limit:"16kb"}));
@@ -28,6 +32,7 @@ app.use("/api/course",courseRoutes);
 app.use("/api/curriculum",curriculumRoutes);
 app.use("/api/student",studentRoutes);
 app.use("/api/trainer",trainerRoutes);
+app.use("/api/common",commonRoutes);
 
 dbConnect();
 

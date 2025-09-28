@@ -13,6 +13,15 @@ declare global {
       nextTokenForCategory?:{
         index:string;
       };
+      nextTokenForTrainer?:{
+        index:string;
+      };
+      nextTokenForStudent?:{
+        index:string;
+      };
+      nextTokenForUsers?:{
+        index:string;
+      };
     }
   }
 }

@@ -10,13 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-
-export interface Category {
-  id: string;
-  name: string;
-  description?: string;
-  courses: number;
-}
+import { Category } from "@/store/slices/categoriesSlice";
 
 interface CategoriesTableProps {
   categories: Category[];
@@ -56,7 +50,7 @@ export function CategoriesTable({ categories, onEdit, onDelete, isLoading }: Cat
           </TableRow>
         )}
         {categories.map((category) => (
-          <TableRow key={category.id}>
+          <TableRow key={category._id}>
             <TableCell className="font-medium">
               <div className="flex items-center gap-2">
                 <Layers className="h-4 w-4 text-gray-500" />
@@ -64,7 +58,7 @@ export function CategoriesTable({ categories, onEdit, onDelete, isLoading }: Cat
               </div>
             </TableCell>
             <TableCell className="max-w-md truncate">{category.description || "-"}</TableCell>
-            <TableCell>{category.courses}</TableCell>
+            <TableCell>{category.courses?.length || 0}</TableCell>
             <TableCell>
               <div className="flex space-x-2">
                 <Button 
@@ -78,7 +72,7 @@ export function CategoriesTable({ categories, onEdit, onDelete, isLoading }: Cat
                 <Button 
                   variant="ghost" 
                   size="sm" 
-                  onClick={() => onDelete(category.id)}
+                  onClick={() => onDelete(category._id)}
                   className="text-red-500 hover:text-red-600 hover:bg-red-50"
                 >
                   <Trash2 className="h-4 w-4" />

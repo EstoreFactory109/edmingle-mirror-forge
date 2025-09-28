@@ -31,6 +31,15 @@ class StudentService{
             accessToken:accessToken,
         })
     }
+
+    getAllStudentsService = async(afterId:string|undefined, userId:string)=>{
+        const getAllStudentsResponse = await this.repository.getAllStudents(afterId);
+        if(!getAllStudentsResponse?.success){
+            logger.error("Students could not be fetched");
+            return new serviceResponse(false,getAllStudentsResponse.status,getAllStudentsResponse.message,null);
+        }
+        return getAllStudentsResponse;
+    }
 }
 
 export default StudentService;

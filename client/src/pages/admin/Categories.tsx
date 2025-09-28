@@ -1,10 +1,18 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import { CategoryForm, CategoryFormValues } from "@/components/admin/categories/CategoryForm";
-import { CategoriesTable, Category } from "@/components/admin/categories/CategoriesTable";
+import { CategoriesTable } from "@/components/admin/categories/CategoriesTable";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { 
+  fetchCategories, 
+  createCategory, 
+  updateCategory, 
+  deleteCategory,
+  setCurrentCategory,
+  Category 
+} from "@/store/slices/categoriesSlice";
 import { 
   Card, 
   CardContent, 
@@ -29,182 +37,77 @@ import {
 } from "@/components/ui/alert-dialog";
 
 const Categories = () => {
-  // State
-  const [categories, setCategories] = useState<Category[]>([]);
+  // Redux hooks
+  const dispatch = useAppDispatch();
+  const { categories, loading, error, currentCategory } = useAppSelector(state => state.categories);
+  
+  // Local state
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   // Fetch categories on component mount
   useEffect(() => {
-    fetchCategories();
-  }, []);
+    dispatch(fetchCategories({ reset: true }));
+  }, [dispatch]);
 
-  // Fetch categories from Supabase
-  const fetchCategories = async () => {
-    try {
-      setIsLoading(true);
-      const { data, error } = await supabase
-        .from('categories')
-        .select('id, name, description, created_at, updated_at')
-        .order('name');
-
-      if (error) {
-        throw error;
-      }
-
-      // Format and enrich with course counts
-      const formattedCategories = await Promise.all(
-        data.map(async (category) => {
-          // Get course count for each category
-          const { data: courseCountData, error: courseCountError } = await supabase
-            .rpc('get_category_course_count', { category_id: category.id });
-          
-          if (courseCountError) {
-            console.error('Error getting course count:', courseCountError);
-            return {
-              ...category,
-              courses: 0,
-            };
-          }
-
-          return {
-            ...category,
-            courses: courseCountData || 0,
-          };
-        })
-      );
-
-      setCategories(formattedCategories);
-    } catch (error) {
-      console.error('Error fetching categories:', error);
-      toast.error("Failed to load categories");
-    } finally {
-      setIsLoading(false);
+  // Show error messages
+  useEffect(() => {
+    if (error) {
+      toast.error(error);
     }
-  };
+  }, [error]);
 
   // Create a new category
-  const createCategory = async (data: CategoryFormValues) => {
-    try {
-      setIsSubmitting(true);
-      
-      const { data: newCategory, error } = await supabase
-        .from('categories')
-        .insert([{ 
-          name: data.name, 
-          description: data.description || null 
-        }])
-        .select()
-        .single();
-
-      if (error) {
-        if (error.code === '23505') {
-          toast.error("A category with this name already exists");
-        } else {
-          toast.error("Error creating category");
-          console.error(error);
-        }
-        return;
-      }
-
+  const handleCreateCategory = async (data: CategoryFormValues) => {
+    const result = await dispatch(createCategory({
+      name: data.name,
+      description: data.description || ''
+    }));
+    
+    if (createCategory.fulfilled.match(result)) {
       toast.success("Category created successfully");
       setIsDrawerOpen(false);
-      
-      // Refresh categories list
-      fetchCategories();
-      
-    } catch (error) {
-      console.error('Error creating category:', error);
-      toast.error("Failed to create category");
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
   // Update an existing category
-  const updateCategory = async (data: CategoryFormValues) => {
+  const handleUpdateCategory = async (data: CategoryFormValues) => {
     if (!editingCategory) return;
     
-    try {
-      setIsSubmitting(true);
-      
-      const { error } = await supabase
-        .from('categories')
-        .update({ 
-          name: data.name, 
-          description: data.description || null 
-        })
-        .eq('id', editingCategory.id);
-
-      if (error) {
-        if (error.code === '23505') {
-          toast.error("A category with this name already exists");
-        } else {
-          toast.error("Error updating category");
-          console.error(error);
-        }
-        return;
-      }
-
+    const result = await dispatch(updateCategory({
+      id: editingCategory._id,
+      name: data.name,
+      description: data.description || ''
+    }));
+    
+    if (updateCategory.fulfilled.match(result)) {
       toast.success("Category updated successfully");
       setIsDrawerOpen(false);
       setEditingCategory(null);
-      
-      // Refresh categories list
-      fetchCategories();
-      
-    } catch (error) {
-      console.error('Error updating category:', error);
-      toast.error("Failed to update category");
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
   // Delete a category
-  const deleteCategory = async () => {
+  const handleDeleteCategory = async () => {
     if (!selectedCategoryId) return;
     
-    try {
-      setIsDeleting(true);
-      
-      const { error } = await supabase
-        .from('categories')
-        .delete()
-        .eq('id', selectedCategoryId);
-
-      if (error) {
-        toast.error("Error deleting category");
-        console.error(error);
-        return;
-      }
-
+    const result = await dispatch(deleteCategory(selectedCategoryId));
+    
+    if (deleteCategory.fulfilled.match(result)) {
       toast.success("Category deleted successfully");
       setIsDeleteDialogOpen(false);
       setSelectedCategoryId(null);
-      
-      // Refresh categories list
-      fetchCategories();
-      
-    } catch (error) {
-      console.error('Error deleting category:', error);
-      toast.error("Failed to delete category");
-    } finally {
-      setIsDeleting(false);
     }
   };
 
   // Handle form submission
   const handleSubmit = (data: CategoryFormValues) => {
     if (editingCategory) {
-      updateCategory(data);
+      handleUpdateCategory(data);
     } else {
-      createCategory(data);
+      handleCreateCategory(data);
     }
   };
 
@@ -214,8 +117,8 @@ const Categories = () => {
     setIsDrawerOpen(true);
   };
 
-  // Handle delete category
-  const handleDeleteCategory = (id: string) => {
+  // Handle delete category confirm
+  const handleDeleteClick = (id: string) => {
     setSelectedCategoryId(id);
     setIsDeleteDialogOpen(true);
   };
@@ -254,7 +157,7 @@ const Categories = () => {
                 onSubmit={handleSubmit}
                 initialValues={editingCategory || undefined}
                 isEditing={!!editingCategory}
-                isLoading={isSubmitting}
+                isLoading={loading}
               />
             </div>
           </DrawerContent>
@@ -272,8 +175,8 @@ const Categories = () => {
           <CategoriesTable
             categories={categories}
             onEdit={handleEditCategory}
-            onDelete={handleDeleteCategory}
-            isLoading={isLoading}
+            onDelete={handleDeleteClick}
+            isLoading={loading}
           />
         </CardContent>
       </Card>
@@ -289,13 +192,13 @@ const Categories = () => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={loading}>Cancel</AlertDialogCancel>
             <AlertDialogAction 
-              onClick={deleteCategory}
-              disabled={isDeleting}
+              onClick={handleDeleteCategory}
+              disabled={loading}
               className="bg-red-600 hover:bg-red-700"
             >
-              {isDeleting ? 'Deleting...' : 'Delete'}
+              {loading ? 'Deleting...' : 'Delete'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

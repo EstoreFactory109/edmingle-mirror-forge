@@ -6,7 +6,7 @@ import "@/Types/requests.d";
 import { NextTokens } from "@/utils/tokens";
 
 const nextTokenMiddlewareForCourse = async(req:Request,res:Response,next:NextFunction)=>{
-    const token = req.cookies?.nextTokenForCourse;
+    const token = req.query.nextToken as string;
     if(!token){
         req.nextTokenForCourse = undefined;
         next();

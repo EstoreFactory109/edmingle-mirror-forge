@@ -91,7 +91,7 @@ class CurriculumController {
     });
 
     deleteCurriculum = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
-        const { id } = req.params;
+        const { id } = req.body || req.params;
         
         if (!id) {
             logger.error("Curriculum ID is required");
@@ -203,7 +203,7 @@ class CurriculumController {
     });
 
     deleteSection = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
-        const { id } = req.params;
+        const { id } = req.body;
         
         if (!id) {
             logger.error("Section ID is required");
@@ -321,7 +321,7 @@ class CurriculumController {
     });
 
     deleteMaterial = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
-        const { id } = req.params;
+        const { id } = req.body;
         
         if (!id) {
             logger.error("Material ID is required");

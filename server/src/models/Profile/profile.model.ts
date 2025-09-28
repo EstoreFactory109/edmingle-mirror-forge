@@ -38,6 +38,16 @@ const userSchema:Schema<IUser> = new Schema({
         required:true,
         minlength:[8,"Password must be at least 8 characters long"],
        
+    },
+    status:{
+        type:String,
+        enum:["Enrolled","Not-Enrolled"],
+        default:"Not-Enrolled"
+    },
+    courses:{
+        type: [Schema.Types.ObjectId],
+        required: false,
+        ref: "Course"
     }
 },{timestamps:true})
 

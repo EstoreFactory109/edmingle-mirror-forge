@@ -2,8 +2,9 @@ import { ICurriculumRepository } from "@/Types/repository.Types";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import Curriculum from "@/models/Curriculum/curriculum.model";
-import { Types,ObjectId } from "mongoose";
+import { Types } from "mongoose";
 import User from "@/models/Profile/profile.model";
+import Course from "@/models/Courses/course.model";
 
 class CurriculumRepository implements ICurriculumRepository {
 
@@ -30,6 +31,12 @@ class CurriculumRepository implements ICurriculumRepository {
             if (!curriculum) {
                 logger.error("Curriculum could not be created");
                 return new serviceResponse<null>(false, 400, "Curriculum could not be created", null);
+            }
+
+            const updateCourse = await Course.findByIdAndUpdate(course_id, { $push: { curriculums: curriculum._id } }, { new: true });
+            if(!updateCourse){
+                logger.error("Course could not be updated");
+                return new serviceResponse<null>(false, 500, "Course could not be updated", null);
             }
 
             logger.info(`Curriculum created successfully with ID: ${curriculum._id}`);
@@ -77,7 +84,7 @@ class CurriculumRepository implements ICurriculumRepository {
             }
 
             const curriculums = await Curriculum.find({ course_id: new Types.ObjectId(course_id) })
-                .populate('course_id', 'title description')
+                .populate('course_id', 'title description', 'curriculums')
                 .populate({
                     path: 'sections',
                     populate: {
@@ -115,6 +122,11 @@ class CurriculumRepository implements ICurriculumRepository {
 
             if(course_id){
                 curriculum.course_id = new Types.ObjectId(course_id);
+                const updateCourse = await Course.findByIdAndUpdate(course_id, { $push: { curriculums: curriculum._id } }, { new: true });
+                if(!updateCourse){
+                    logger.error("Course could not be updated");
+                    return new serviceResponse<null>(false, 500, "Course could not be updated", null);
+                }
             }
             if(name){
                 curriculum.name = name;

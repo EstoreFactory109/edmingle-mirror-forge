@@ -3,7 +3,7 @@ import "@/Types/requests.d";
 import { NextTokens } from "@/utils/tokens";
 
 const nextTokenMiddlewareForCategory = async(req:Request,res:Response,next:NextFunction)=>{
-    const token = req.cookies?.nextTokenForCategory;
+    const token = req.query.nextToken as string;
 
     if(!token){
         req.nextTokenForCategory = undefined;

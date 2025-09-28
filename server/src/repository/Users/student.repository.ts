@@ -16,7 +16,8 @@ class StudentRepository implements IStudentRepository {
             email,
             phone,
             role,
-            password: hashedPassword
+            password: hashedPassword,
+            status: role === 'student' ? 'Not-Enrolled' : undefined
         })
 
         if (!profile) {
@@ -47,6 +48,34 @@ class StudentRepository implements IStudentRepository {
             email: email as string
         });
 
+    }
+
+    getAllStudents = async(afterId:string|undefined)=>{
+        let getStudents;
+        
+        if(!afterId){
+            getStudents = await Profile.find({role:"student"}).sort({_id:-1}).limit(10);
+        }else{
+            getStudents = await Profile.find({_id:{$lt:afterId},role:"student"}).sort({_id:-1}).limit(10);
+        }
+        
+        if(!getStudents){
+            logger.error("Students could not be fetched");
+            return new serviceResponse<null>(false,404,"Students could not be fetched",null);
+        }
+        
+        // Check if there are more students after the current batch
+        let hasMore = false;
+        if(getStudents.length === 10){
+            const lastStudentId = getStudents[getStudents.length - 1]._id;
+            const moreStudents = await Profile.countDocuments({_id:{$lt:lastStudentId},role:"student"});
+            hasMore = moreStudents > 0;
+        }
+        
+        return new serviceResponse<{students:any[],hasMore:boolean}>(true,200,"Students fetched successfully",{
+            students:getStudents,
+            hasMore:hasMore
+        });
     }
 
 }

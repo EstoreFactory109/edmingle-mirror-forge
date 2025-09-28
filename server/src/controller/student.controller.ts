@@ -6,6 +6,7 @@ import StudentService from "@/services/Users/student.service";
 import StudentRepository from "@/repository/Users/student.repository";
 import logger from "@/utils/logger";
 import "@/Types/requests.d";
+import { NextTokens } from "@/utils/tokens";
 
 class StudentController{
     private repository = new StudentRepository();
@@ -62,6 +63,44 @@ class StudentController{
         return res.status(200)
             .clearCookie("accessToken", options)
             .json(new asyncResponse(200, "Student logged out successfully", { userId: userDetails.userId }));
+    })
+
+    getAllStudents = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const reset = req.query.reset === 'true';
+        let afterId = req.nextTokenForStudent?.index?.toString();
+        
+        // If reset is requested, start from beginning
+        if(reset) {
+            afterId = undefined;
+        }
+        
+        const userId = req.User?.userId;
+        if(!userId){
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+        const getAllStudentsResponse = await this.service.getAllStudentsService(afterId,userId);
+        if(!getAllStudentsResponse?.success){
+            logger.error("Students could not be fetched");
+            return res.status(getAllStudentsResponse.status).json(new asyncError(getAllStudentsResponse.status,getAllStudentsResponse.message,[]));
+        }
+        
+        // Generate next token if there are students
+        let nextTokenStr = null;
+        if(getAllStudentsResponse.data?.students && getAllStudentsResponse.data.students.length > 0){
+            const lastStudent = getAllStudentsResponse.data.students[getAllStudentsResponse.data.students.length - 1];
+            const nextToken = new NextTokens(lastStudent._id.toString());
+            nextTokenStr = nextToken.generateNextToken();
+        }
+        
+        return res.status(getAllStudentsResponse.status).json(new asyncResponse(
+            getAllStudentsResponse.status,
+            getAllStudentsResponse.message,
+            {
+                ...getAllStudentsResponse.data,
+                nextToken: nextTokenStr
+            }
+        ));
     })
 }
 

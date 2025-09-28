@@ -1,6 +1,10 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
+import { useAppSelector, useAppDispatch } from "@/store/hooks";
+import { setNextToken } from "@/store/slices/nextTokenSlice";
+import { useTrainers } from "@/hooks/useTrainers";
 import { 
   Table, 
   TableBody, 
@@ -46,7 +50,9 @@ import {
   Users,
   Calendar,
   X,
-  ChevronDown
+  ChevronDown,
+  Upload,
+  Image as ImageIcon
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
@@ -65,7 +71,8 @@ import {
 import Sessions from './Sessions';
 
 interface Course {
-  id: string;
+  _id: string;
+  id?: string; // For backwards compatibility
   title: string;
   description: string;
   type: string;
@@ -77,6 +84,12 @@ interface Course {
   last_updated: string;
   image_url?: string;
   created_at: string;
+  createdAt?: string;
+  updatedAt?: string;
+  duration_hours?: number;
+  is_published?: boolean;
+  created_by?: string;
+  category?: string;
 }
 
 interface CourseTopic {
@@ -89,29 +102,38 @@ interface CourseSubtopic {
   content: string;
 }
 
-interface Trainer {
-  id: string;
-  first_name: string;
-  last_name: string;
-  specialization?: string;
-  image?: string;
-  email: string;
-}
+// Trainer interface is now imported from useTrainers hook
 
 const Courses = () => {
+  console.log("Courses component mounted");
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   const [tabView, setTabView] = useState("all");
   const [openModal, setOpenModal] = useState<"create" | "delete" | "view" | "edit" | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [selectedTrainers, setSelectedTrainers] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [courses, setCourses] = useState<Course[]>([]);
-  const [trainers, setTrainers] = useState<Trainer[]>([]);
+  const [categories, setCategories] = useState<{_id: string, name: string}[]>([]);
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const user = useAppSelector(state => state.user.user);
+  const dispatch = useAppDispatch();
+  const nextTokenCourses = useAppSelector(state => state.nextToken.courses);
+  
+  // Debug user state
+  console.log("Courses component - user state:", user);
+  console.log("Courses component - user accessToken:", user?.accessToken);
+  
+  // Use the trainers hook
+  const { trainers, loading: trainersLoading, error: trainersError } = useTrainers();
 
   const [newCourse, setNewCourse] = useState({
     title: "",
     description: "",
+    image_url: "",
+    duration_hours: 1,
+    category: "",
     type: "live",
     status: "draft",
     topics: [{
@@ -126,6 +148,7 @@ const Courses = () => {
     description: "",
     type: "live",
     status: "draft",
+    duration_hours: 1,
     topics: [{
       title: "",
       subtopics: [{ title: "", content: "" }]
@@ -134,15 +157,31 @@ const Courses = () => {
     price: 0
   });
 
-  // Fetch courses and trainers on component mount
+  // Monitor user state changes and trigger fetch if needed
   useEffect(() => {
-    fetchCourses();
-    fetchTrainers();
-  }, []);
+    console.log("User state changed:", user);
+    if (user?.accessToken && courses.length === 0) {
+      console.log("User available but no courses loaded, triggering fetch");
+      fetchCourses(true); // Always reset pagination on fallback fetch
+      fetchCategories();
+    }
+  }, [user]);
+
+  // Fetch courses and categories when user is available
+  useEffect(() => {
+    console.log("Courses useEffect triggered, user:", user);
+    if (user?.accessToken) {
+      console.log("User access token available, fetching courses and categories");
+      fetchCourses(true); // Always reset pagination on initial load
+      fetchCategories();
+    } else {
+      console.log("No user access token available yet");
+    }
+  }, [user?.accessToken]);
 
   // Helper functions
   const getSelectedCourse = () => {
-    return courses.find(course => course.id === selectedCourseId);
+    return courses.find(course => course._id === selectedCourseId || course.id === selectedCourseId);
   };
 
   const handleTrainerToggle = (trainerId: string, isEdit = false) => {
@@ -154,42 +193,81 @@ const Courses = () => {
           : [...prev.trainers, trainerId]
       }));
     } else {
-      setSelectedTrainers(prev => {
-        if (prev.includes(trainerId)) {
-          return prev.filter(id => id !== trainerId);
-        } else {
-          return [...prev, trainerId];
-        }
-      });
+      const newSelectedTrainers = selectedTrainers.includes(trainerId)
+        ? selectedTrainers.filter(id => id !== trainerId)
+        : [...selectedTrainers, trainerId];
+      
+      setSelectedTrainers(newSelectedTrainers);
       
       setNewCourse(prev => ({
         ...prev,
-        trainers: selectedTrainers.includes(trainerId) 
-          ? prev.trainers.filter(id => id !== trainerId) 
-          : [...prev.trainers, trainerId]
+        trainers: newSelectedTrainers
       }));
     }
   };
 
-  // Fetch courses from the database
-  const fetchCourses = async () => {
+  // Fetch courses from the server API
+  const fetchCourses = async (reset = false) => {
+    console.log("fetchCourses called with reset:", reset, "user:", user);
+    if (!user?.accessToken) {
+      console.log("No access token available, skipping fetchCourses");
+      return;
+    }
+    
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('courses')
-        .select('*')
-        .order('created_at', { ascending: false });
+      console.log("Starting to fetch courses...");
+      
+      // Build URL with query params
+      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.course.getAll}`);
+      console.log("fetchCourses - nextTokenCourses:", nextTokenCourses, "reset:", reset);
+      if (nextTokenCourses && !reset) {
+        url.searchParams.append('nextToken', nextTokenCourses);
+        console.log("fetchCourses - Using nextToken:", nextTokenCourses);
+      } else {
+        console.log("fetchCourses - Starting from beginning (no nextToken)");
+      }
+      
+      // Make API call to get all courses
+      const response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user?.accessToken}` // Include auth token
+        },
+        credentials: 'include'
+      });
 
-      if (error) {
-        toast.error("Error loading courses");
-        console.error(error);
+      const responseData = await response.json();
+      console.log("fetchCourses response:", responseData);
+      
+      if (!response.ok) {
+        toast.error(responseData.message || "Error loading courses");
+        console.error("fetchCourses error:", responseData);
         return;
       }
 
-      const formattedCourses = data.map(course => {
-        // Create custom properties that don't exist in the database
-        const courseType = course.duration_hours > 0 ? "video" : "live"; // Determine type based on duration
+      // Extract courses and nextToken from response
+      const coursesData = responseData.data?.courses || [];
+      const nextToken = responseData.data?.nextToken || null;
+
+      console.log("fetchCourses - Received courses:", coursesData.length, "nextToken:", nextToken);
+
+      // Store the next token in Redux
+      dispatch(setNextToken({ type: 'courses', token: nextToken }));
+
+      const formattedCourses = coursesData.map((course: any) => {
+        // Use the types field from server, fallback to duration-based logic for backward compatibility
+        const courseType = course.types || (course.duration_hours > 0 ? "video" : "live");
         const courseStatus = course.is_published ? "active" : "draft";
+        
+        console.log("Course data from server:", {
+          _id: course._id,
+          title: course.title,
+          types: course.types,
+          duration_hours: course.duration_hours,
+          courseType
+        });
         
         // Default curriculum if none exists
         const defaultCurriculum = [{
@@ -198,53 +276,31 @@ const Courses = () => {
         }];
         
         return {
-          id: course.id,
+          _id: course._id,
+          id: course._id, // For backwards compatibility
           title: course.title,
           description: course.description,
-          type: courseType, // Derived property
-          status: courseStatus, // Derived property
-          topics: defaultCurriculum, // Using default curriculum
-          trainers: [], // Will be populated later if needed
+          type: courseType,
+          status: courseStatus,
+          topics: defaultCurriculum, // TODO: Fetch from curriculum API
+          trainers: course.trainers || [], // Use actual trainers from server
           enrollments: 0, // Will be updated with actual data
           batches: 0, // Will be updated with actual data
-          last_updated: course.updated_at,
+          last_updated: course.updatedAt || course.updated_at,
           image_url: course.image_url,
-          created_at: course.created_at
+          created_at: course.createdAt || course.created_at,
+          duration_hours: course.duration_hours,
+          is_published: course.is_published,
+          created_by: course.created_by,
+          category: course.category
         };
       });
 
+      console.log("Setting courses:", formattedCourses);
       setCourses(formattedCourses);
       
-      // Now get enrollment and batch counts
-      for (const course of formattedCourses) {
-        // Get batch count
-        const { data: batchData, error: batchError } = await supabase
-          .from('batches')
-          .select('id')
-          .eq('course_id', course.id);
-          
-        if (!batchError && batchData) {
-          const batchCount = batchData.length;
-          
-          // Get enrollment count for all batches of this course
-          if (batchCount > 0) {
-            const batchIds = batchData.map(batch => batch.id);
-            const { data: enrollmentData, error: enrollmentError } = await supabase
-              .from('enrollments')
-              .select('id')
-              .in('batch_id', batchIds);
-              
-            if (!enrollmentError && enrollmentData) {
-              course.enrollments = enrollmentData.length;
-            }
-          }
-          
-          course.batches = batchCount;
-        }
-      }
-      
-      // Update the state again with the enriched data
-      setCourses([...formattedCourses]);
+      // TODO: Fetch enrollment and batch counts from server API
+      // For now, we'll skip this part as it requires separate API calls
       
     } catch (error) {
       toast.error("Error loading courses");
@@ -254,35 +310,72 @@ const Courses = () => {
     }
   };
 
-  // Fetch trainers from the database
-  const fetchTrainers = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('role', 'trainer');
 
-      if (error) {
-        toast.error("Error loading trainers");
-        console.error(error);
+  // Fetch categories from the server API
+  const fetchCategories = async () => {
+    if (!user?.accessToken) {
+      console.log("No access token available, skipping fetchCategories");
+      return;
+    }
+    
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.category.getAll}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user?.accessToken}`
+        },
+        credentials: 'include'
+      });
+
+      const responseData = await response.json();
+      
+      if (!response.ok) {
+        toast.error(responseData.message || "Error loading categories");
+        console.error(responseData);
         return;
       }
 
-      const formattedTrainers = data.map(trainer => ({
-        id: trainer.id,
-        first_name: trainer.first_name,
-        last_name: trainer.last_name,
-        specialization: "Trainer", // Default value since it doesn't exist in the database
-        email: trainer.email,
-        image: `https://i.pravatar.cc/150?u=${trainer.id}` // Using a placeholder avatar
-      }));
-
-      setTrainers(formattedTrainers);
+      const categoriesData = responseData.data?.categories || [];
+      setCategories(categoriesData);
     } catch (error) {
-      toast.error("Error loading trainers");
+      toast.error("Error loading categories");
       console.error(error);
     }
   };
+
+  // Image upload functions
+  const handleImageSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      // Validate file type
+      if (!file.type.startsWith('image/')) {
+        toast.error("Please select a valid image file");
+        return;
+      }
+      
+      // Validate file size (max 5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error("Image size must be less than 5MB");
+        return;
+      }
+      
+      setSelectedImage(file);
+      
+      // Create preview URL
+      const previewUrl = URL.createObjectURL(file);
+      setImagePreview(previewUrl);
+    }
+  };
+
+  const removeImage = () => {
+    setSelectedImage(null);
+    if (imagePreview) {
+      URL.revokeObjectURL(imagePreview);
+    }
+    setImagePreview(null);
+  };
+
 
   // Course operations
   const handleCreateCourse = async () => {
@@ -292,23 +385,65 @@ const Courses = () => {
       return;
     }
 
+    if (!newCourse.description.trim()) {
+      toast.error("Course description is required");
+      return;
+    }
+
+    if (!selectedImage) {
+      toast.error("Course image is required");
+      return;
+    }
+
+    if (!newCourse.duration_hours || newCourse.duration_hours < 1) {
+      toast.error("Duration must be at least 1 hour");
+      return;
+    }
+
+    if (!newCourse.category) {
+      toast.error("Category is required");
+      return;
+    }
+
     try {
       setLoading(true);
       
-      // Save course to database with only the fields that exist in the schema
-      const { data, error } = await supabase
-        .from('courses')
-        .insert([{
-          title: newCourse.title,
-          description: newCourse.description,
-          is_published: newCourse.status === 'active',
-          duration_hours: newCourse.type === 'video' ? 1 : 0, // Set a default duration based on type
-        }])
-        .select();
+      // Prepare form data for file upload
+      const formData = new FormData();
+      formData.append('title', newCourse.title);
+      formData.append('description', newCourse.description);
+      formData.append('duration_hours', newCourse.duration_hours.toString());
+      formData.append('category', newCourse.category);
+      formData.append('image', selectedImage);
+      formData.append('is_published', (newCourse.status === 'active').toString());
+      formData.append('types', newCourse.type);
+      formData.append('trainers', JSON.stringify(newCourse.trainers));
+      
+      console.log("Create Course - Sending data:", {
+        title: newCourse.title,
+        description: newCourse.description,
+        duration_hours: newCourse.duration_hours,
+        category: newCourse.category,
+        is_published: newCourse.status === 'active',
+        types: newCourse.type,
+        trainers: newCourse.trainers
+      });
 
-      if (error) {
-        toast.error("Error creating course");
-        console.error(error);
+      // Make API call to create course with file upload
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.create}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${user?.accessToken}`
+        },
+        credentials: 'include',
+        body: formData
+      });
+
+      const responseData = await response.json();
+
+      if (!response.ok) {
+        toast.error(responseData.message || "Error creating course");
+        console.error(responseData);
         return;
       }
 
@@ -319,6 +454,9 @@ const Courses = () => {
       setNewCourse({
         title: "",
         description: "",
+        image_url: "",
+        duration_hours: 1,
+        category: "",
         type: "live",
         status: "draft",
         topics: [{
@@ -329,9 +467,11 @@ const Courses = () => {
       });
       
       setSelectedTrainers([]);
+      setSelectedImage(null);
+      setImagePreview(null);
       
-      // Refresh course list
-      fetchCourses();
+      // Refresh course list from the beginning
+      fetchCourses(true);
       
     } catch (error) {
       toast.error("Error creating course");
@@ -347,15 +487,22 @@ const Courses = () => {
     try {
       setLoading(true);
       
-      // Delete course from database
-      const { error } = await supabase
-        .from('courses')
-        .delete()
-        .eq('id', selectedCourseId);
+      // Make API call to delete course
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.delete}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user?.accessToken}`
+        },
+        credentials: 'include',
+        body: JSON.stringify({ id: selectedCourseId })
+      });
 
-      if (error) {
-        toast.error("Error deleting course");
-        console.error(error);
+      const responseData = await response.json();
+
+      if (!response.ok) {
+        toast.error(responseData.message || "Error deleting course");
+        console.error(responseData);
         return;
       }
 
@@ -363,8 +510,8 @@ const Courses = () => {
       setOpenModal(null);
       setSelectedCourseId(null);
       
-      // Refresh course list
-      fetchCourses();
+      // Refresh course list from the beginning
+      fetchCourses(true);
       
     } catch (error) {
       toast.error("Error deleting course");
@@ -380,7 +527,7 @@ const Courses = () => {
   };
 
   const handleEditCourse = (courseId: string) => {
-    const course = courses.find(course => course.id === courseId);
+    const course = courses.find(course => course._id === courseId || course.id === courseId);
     if (course) {
       setSelectedCourseId(courseId);
       setEditCourse({
@@ -405,68 +552,47 @@ const Courses = () => {
       return;
     }
 
+    if (!editCourse.description.trim()) {
+      toast.error("Course description is required");
+      return;
+    }
+
     try {
       setLoading(true);
       
-      // Update course in database
-      const { error } = await supabase
-        .from('courses')
-        .update({
-          title: editCourse.title,
-          description: editCourse.description,
-          is_published: editCourse.status === 'active',
-          duration_hours: editCourse.type === 'video' ? 1 : 0,
-        })
-        .eq('id', selectedCourseId);
+      // Prepare update data for API
+      const updateData = {
+        title: editCourse.title,
+        description: editCourse.description,
+        duration_hours: editCourse.duration_hours,
+        image_url: "", // TODO: Add image upload functionality
+        is_published: editCourse.status === 'active',
+        types: editCourse.type,
+        trainers: editCourse.trainers
+      };
+      
+      console.log("Update Course - Sending data:", updateData);
 
-      if (error) {
-        toast.error("Error updating course");
-        console.error(error);
+      // Make API call to update course
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.update}/${selectedCourseId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user?.accessToken}`
+        },
+        credentials: 'include',
+        body: JSON.stringify(updateData)
+      });
+
+      const responseData = await response.json();
+
+      if (!response.ok) {
+        toast.error(responseData.message || "Error updating course");
+        console.error(responseData);
         return;
       }
 
-      // Check if we need to update or create a pricing plan
-      const { data: existingPricingPlans, error: pricingError } = await supabase
-        .from('pricing_plans')
-        .select('*')
-        .eq('course_id', selectedCourseId);
-        
-      if (pricingError) {
-        console.error("Error checking pricing plans:", pricingError);
-      } else {
-        // If price is set, update or create pricing plan
-        if (editCourse.price > 0) {
-          if (existingPricingPlans && existingPricingPlans.length > 0) {
-            // Update existing pricing plan
-            const { error: updatePriceError } = await supabase
-              .from('pricing_plans')
-              .update({
-                price: editCourse.price,
-                updated_at: new Date().toISOString()
-              })
-              .eq('id', existingPricingPlans[0].id);
-              
-            if (updatePriceError) {
-              console.error("Error updating pricing:", updatePriceError);
-            }
-          } else {
-            // Create new pricing plan
-            const { error: newPriceError } = await supabase
-              .from('pricing_plans')
-              .insert([{
-                course_id: selectedCourseId,
-                price: editCourse.price,
-                name: 'Standard',
-                currency: 'INR',
-                is_active: true
-              }]);
-              
-            if (newPriceError) {
-              console.error("Error creating pricing:", newPriceError);
-            }
-          }
-        }
-      }
+      // TODO: Handle pricing plan updates via separate API endpoint
 
       toast.success("Course updated successfully!");
       setOpenModal(null);
@@ -485,8 +611,8 @@ const Courses = () => {
         price: 0
       });
       
-      // Refresh course list
-      fetchCourses();
+      // Refresh course list from the beginning
+      fetchCourses(true);
       
     } catch (error) {
       toast.error("Error updating course");
@@ -520,7 +646,7 @@ const Courses = () => {
 
   const initializeEditCourse = async (courseId: string) => {
     try {
-      const course = courses.find(c => c.id === courseId);
+      const course = courses.find(c => c._id === courseId || c.id === courseId);
       if (!course) return;
 
       const price = await fetchCoursePrice(courseId);
@@ -530,6 +656,7 @@ const Courses = () => {
         description: course.description,
         type: course.type,
         status: course.status,
+        duration_hours: course.duration_hours,
         topics: course.topics || [{
           title: "",
           subtopics: [{ title: "", content: "" }]
@@ -684,10 +811,15 @@ const Courses = () => {
             Create and manage your online courses
           </p>
         </div>
-        <Button className="flex items-center gap-2" onClick={() => setOpenModal("create")}>
-          <Plus className="h-4 w-4" />
-          <span>Create Course</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => fetchCourses()}>
+            Refresh
+          </Button>
+          <Button className="flex items-center gap-2" onClick={() => setOpenModal("create")}>
+            <Plus className="h-4 w-4" />
+            <span>Create Course</span>
+          </Button>
+        </div>
       </div>
 
       <Card className="mb-8">
@@ -725,6 +857,7 @@ const Courses = () => {
                 <TableHead>Course Name</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Trainers</TableHead>
                 <TableHead>Enrollments</TableHead>
                 <TableHead>Batches</TableHead>
                 <TableHead>Last Updated</TableHead>
@@ -734,13 +867,13 @@ const Courses = () => {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8">
+                  <TableCell colSpan={8} className="text-center py-8">
                     Loading courses...
                   </TableCell>
                 </TableRow>
               ) : filteredCourses.length > 0 ? (
                 filteredCourses.map((course) => (
-                  <TableRow key={course.id}>
+                  <TableRow key={course._id}>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
                         <BookOpen className="h-4 w-4 text-gray-500" />
@@ -769,6 +902,18 @@ const Courses = () => {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
+                        {course.trainers && course.trainers.length > 0 ? (
+                          <Badge variant="secondary" className="text-xs">
+                            {course.trainers[0].first_name} {course.trainers[0].last_name}
+                            {course.trainers.length > 1 && ` +${course.trainers.length - 1} more`}
+                          </Badge>
+                        ) : (
+                          <span className="text-gray-400 text-sm">No trainers</span>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1">
                         <Users className="h-3 w-3 text-gray-500" />
                         {course.enrollments}
                       </div>
@@ -780,7 +925,7 @@ const Courses = () => {
                         <Button 
                           variant="ghost" 
                           size="sm"
-                          onClick={() => handleViewCourse(course.id)}
+                          onClick={() => handleViewCourse(course._id)}
                         >
                           <Eye className="h-4 w-4" />
                           <span className="sr-only">View</span>
@@ -789,8 +934,8 @@ const Courses = () => {
                           variant="ghost" 
                           size="sm"
                           onClick={() => {
-                            setSelectedCourseId(course.id);
-                            initializeEditCourse(course.id);
+                            setSelectedCourseId(course._id);
+                            initializeEditCourse(course._id);
                             setOpenModal("edit");
                           }}
                         >
@@ -802,7 +947,7 @@ const Courses = () => {
                           size="sm"
                           className="text-red-500 hover:text-red-600 hover:bg-red-50"
                           onClick={() => {
-                            setSelectedCourseId(course.id);
+                            setSelectedCourseId(course._id);
                             setOpenModal("delete");
                           }}
                         >
@@ -856,7 +1001,84 @@ const Courses = () => {
                 value={newCourse.description}
                 onChange={(e) => setNewCourse({...newCourse, description: e.target.value})}
                 placeholder="Describe what your course covers..."
+                required
               />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="course_image">Course Image</Label>
+              <div className="space-y-4">
+                {!imagePreview ? (
+                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-gray-400 transition-colors">
+                    <input
+                      type="file"
+                      id="course_image"
+                      accept="image/*"
+                      onChange={handleImageSelect}
+                      className="hidden"
+                    />
+                    <label htmlFor="course_image" className="cursor-pointer">
+                      <Upload className="mx-auto h-12 w-12 text-gray-400" />
+                      <p className="mt-2 text-sm text-gray-600">
+                        Click to upload an image
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        PNG, JPG, GIF up to 5MB
+                      </p>
+                    </label>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <img
+                      src={imagePreview}
+                      alt="Course preview"
+                      className="w-full h-48 object-cover rounded-lg"
+                    />
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      className="absolute top-2 right-2"
+                      onClick={removeImage}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="duration_hours">Duration (Hours)</Label>
+              <Input 
+                id="duration_hours" 
+                type="number"
+                min="1"
+                max="1000"
+                value={newCourse.duration_hours}
+                onChange={(e) => setNewCourse({...newCourse, duration_hours: parseInt(e.target.value) || 1})}
+                placeholder="Enter duration in hours"
+                required
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="category">Category</Label>
+              <Select 
+                onValueChange={(value) => setNewCourse({...newCourse, category: value})}
+                value={newCourse.category}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map(category => (
+                    <SelectItem key={category._id} value={category._id}>
+                      {category.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -904,7 +1126,11 @@ const Courses = () => {
                 </PopoverTrigger>
                 <PopoverContent className="w-[300px] p-0" align="start">
                   <div className="p-2 space-y-2 max-h-[300px] overflow-y-auto">
-                    {trainers.length > 0 ? (
+                    {trainersLoading ? (
+                      <div className="text-center text-sm text-gray-500">Loading trainers...</div>
+                    ) : trainersError ? (
+                      <div className="text-center text-sm text-red-500">Error loading trainers</div>
+                    ) : trainers.length > 0 ? (
                       trainers.map(trainer => (
                         <div key={trainer.id} className="flex items-center space-x-2">
                           <Checkbox 
@@ -1103,7 +1329,7 @@ const Courses = () => {
                 <Label htmlFor="type">Course Type</Label>
                 <Select 
                   onValueChange={(value) => setEditCourse({...editCourse, type: value})}
-                  defaultValue={editCourse.type}
+                  value={editCourse.type}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select course type" />
@@ -1119,7 +1345,7 @@ const Courses = () => {
                 <Label htmlFor="status">Course Status</Label>
                 <Select 
                   onValueChange={(value) => setEditCourse({...editCourse, status: value})}
-                  defaultValue={editCourse.status}
+                  value={editCourse.status}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select status" />
@@ -1130,6 +1356,20 @@ const Courses = () => {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="duration_hours">Duration (Hours)</Label>
+              <Input 
+                id="duration_hours" 
+                type="number"
+                min="1"
+                max="1000"
+                value={editCourse.duration_hours}
+                onChange={(e) => setEditCourse({...editCourse, duration_hours: parseInt(e.target.value) || 1})}
+                placeholder="Enter duration in hours"
+                required
+              />
             </div>
             
             <div className="space-y-2">
@@ -1149,16 +1389,39 @@ const Courses = () => {
             </div>
             
             <div className="space-y-2">
-              <Label>Course Trainers</Label>
-              <Textarea 
-                id="trainers"
-                value={editCourse.trainers.map(trainer => trainer).join('\n')}
-                onChange={(e) => {
-                  const trainers = e.target.value.split('\n').map(id => id.trim());
-                  setEditCourse({...editCourse, trainers});
-                }}
-                placeholder="Enter each trainer's ID on a new line"
-              />
+              <Label>Assign Trainers</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-full justify-between">
+                    {editCourse.trainers.length > 0 ? `${editCourse.trainers.length} trainer(s) selected` : "Select trainers"}
+                    <ChevronDown className="h-4 w-4 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[300px] p-0" align="start">
+                  <div className="p-2 space-y-2 max-h-[300px] overflow-y-auto">
+                    {trainersLoading ? (
+                      <div className="text-center text-sm text-gray-500">Loading trainers...</div>
+                    ) : trainersError ? (
+                      <div className="text-center text-sm text-red-500">Error loading trainers</div>
+                    ) : trainers.length > 0 ? (
+                      trainers.map(trainer => (
+                        <div key={trainer.id} className="flex items-center space-x-2">
+                          <Checkbox 
+                            id={`edit-trainer-${trainer.id}`}
+                            checked={editCourse.trainers.includes(trainer.id)}
+                            onCheckedChange={() => handleTrainerToggle(trainer.id, true)}
+                          />
+                          <Label htmlFor={`edit-trainer-${trainer.id}`} className="flex items-center space-x-2 cursor-pointer">
+                            {trainer.first_name} {trainer.last_name}
+                          </Label>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-center text-sm text-gray-500">No trainers found</div>
+                    )}
+                  </div>
+                </PopoverContent>
+              </Popover>
             </div>
           </div>
           

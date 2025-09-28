@@ -7,7 +7,7 @@ const router=express.Router();
 
 router.post("/create-category",authenticate,categoryController.createCategory);
 router.get("/all-categories",nextTokenMiddlewareForCategory,categoryController.getAllCategories);
-router.get("/category-by-id",categoryController.getCategoryById);
+router.get("/category-by-id/:id",categoryController.getCategoryById);
 router.delete("/delete-category",authenticate,categoryController.deleteCategory);
 router.put("/update-category/:id",authenticate,categoryController.updateCategory);
 

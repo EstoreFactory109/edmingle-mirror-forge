@@ -6,6 +6,7 @@ import TrainerService from "@/services/Users/trainer.service";
 import TrainerRepository from "@/repository/Users/trainer.repository";
 import logger from "@/utils/logger";
 import "@/Types/requests.d";
+import { NextTokens } from "@/utils/tokens";
 
 class TrainerController{
     private repository = new TrainerRepository();
@@ -71,6 +72,44 @@ class TrainerController{
         return res.status(200)
             .clearCookie("accessToken", options)
             .json(new asyncResponse(200, "Trainer logged out successfully", { userId: userDetails.userId }));
+    })
+
+    getAllTrainers = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const reset = req.query.reset === 'true';
+        let afterId = req.nextTokenForTrainer?.index?.toString();
+        
+        // If reset is requested, start from beginning
+        if(reset) {
+            afterId = undefined;
+        }
+        
+        const userId = req.User?.userId;
+        if(!userId){
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+        const getAllTrainersResponse = await this.service.getAllTrainersService(afterId,userId);
+        if(!getAllTrainersResponse?.success){
+            logger.error("Trainers could not be fetched");
+            return res.status(getAllTrainersResponse.status).json(new asyncError(getAllTrainersResponse.status,getAllTrainersResponse.message,[]));
+        }
+        
+        // Generate next token if there are trainers
+        let nextTokenStr = null;
+        if(getAllTrainersResponse.data?.trainers && getAllTrainersResponse.data.trainers.length > 0){
+            const lastTrainer = getAllTrainersResponse.data.trainers[getAllTrainersResponse.data.trainers.length - 1];
+            const nextToken = new NextTokens(lastTrainer._id.toString());
+            nextTokenStr = nextToken.generateNextToken();
+        }
+        
+        return res.status(getAllTrainersResponse.status).json(new asyncResponse(
+            getAllTrainersResponse.status,
+            getAllTrainersResponse.message,
+            {
+                ...getAllTrainersResponse.data,
+                nextToken: nextTokenStr
+            }
+        ));
     })
 }
 

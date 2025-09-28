@@ -40,14 +40,23 @@ class CategoryController{
             logger.error("Categories could not be fetched");
             return res.status(getAllCategoriesResponse.status).json(new asyncError(getAllCategoriesResponse.status,getAllCategoriesResponse.message,[]));
         }
-        const nextToken = new NextTokens(getAllCategoriesResponse.data?.categories[0]._id as string )
-        const nextTokenResponse = nextToken.generateNextToken();
-        if(!nextTokenResponse){
-            logger.error("NextToken could not be generated");
-            return res.status(400).json(new asyncError(400,"NextToken could not be generated",[]));
+        
+        // Generate next token if there are categories
+        let nextTokenStr = null;
+        if(getAllCategoriesResponse.data?.categories && getAllCategoriesResponse.data.categories.length > 0){
+            const lastCategory = getAllCategoriesResponse.data.categories[getAllCategoriesResponse.data.categories.length - 1];
+            const nextToken = new NextTokens(lastCategory._id as string);
+            nextTokenStr = nextToken.generateNextToken();
         }
-        res.cookie("nextTokenForCategory",nextTokenResponse,{httpOnly:true,secure:true});
-        return res.status(getAllCategoriesResponse.status).json(new asyncResponse(getAllCategoriesResponse.status,getAllCategoriesResponse.message,getAllCategoriesResponse.data));
+        
+        return res.status(getAllCategoriesResponse.status).json(new asyncResponse(
+            getAllCategoriesResponse.status,
+            getAllCategoriesResponse.message,
+            {
+                ...getAllCategoriesResponse.data,
+                nextToken: nextTokenStr
+            }
+        ));
     })
 
     getCategoryById = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
@@ -61,7 +70,7 @@ class CategoryController{
     })
 
     deleteCategory = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
-        const id = req.params.id;
+        const id = req.body.id || req.params.id;
         const userId = req.User?.userId;
         if(!userId){
             logger.error("User not authenticated");

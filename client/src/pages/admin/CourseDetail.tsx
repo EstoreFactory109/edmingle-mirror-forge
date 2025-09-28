@@ -1,8 +1,9 @@
 
 import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import AdminLayout from "@/components/admin/AdminLayout";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { ArrowLeft, BookOpen, Calendar, Users, Video, Clock } from "lucide-react";
 
 // Import custom hooks
 import { useCourseDetails } from "@/hooks/useCourseDetails";
@@ -29,7 +30,7 @@ const CourseDetail = () => {
   // Use custom hooks
   const { course, loading: courseLoading, refetchCourse } = useCourseDetails(id);
   const { batches, refetchBatches } = useBatchesData(id);
-  const { curriculum } = useCurriculumData(id);
+  const { curriculum } = useCurriculumData(id, course);
   const { pricingPlans, refetchPricingPlans } = usePricingPlans(id);
   const { learners } = useLearnersData(id);
   
@@ -44,33 +45,113 @@ const CourseDetail = () => {
 
   if (courseLoading) {
     return (
-      <AdminLayout>
+      <div className="min-h-screen bg-gray-50">
         <div className="p-4 md:p-6 w-full max-w-6xl mx-auto">
           <div className="text-center py-12">
             <p className="text-lg text-gray-500">Loading course details...</p>
           </div>
         </div>
-      </AdminLayout>
+      </div>
     );
   }
 
   if (!course) {
     return (
-      <AdminLayout>
+      <div className="min-h-screen bg-gray-50">
         <div className="p-4 md:p-6 w-full max-w-6xl mx-auto">
           <div className="text-center py-12">
             <p className="text-lg text-gray-500">Course not found</p>
           </div>
         </div>
-      </AdminLayout>
+      </div>
     );
   }
 
   return (
-    <AdminLayout>
+    <div className="min-h-screen bg-gray-50">
       <div className="p-4 md:p-6 w-full max-w-6xl mx-auto">
-        {/* Header */}
-        <CourseDetailHeader courseTitle={course.title} />
+        {/* Header with back button */}
+        <div className="mb-6">
+          <Button 
+            variant="ghost" 
+            onClick={() => navigate('/admin/courses')}
+            className="mb-4"
+          >
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Back to Courses
+          </Button>
+          
+          {/* Course Info Header */}
+          <div className="bg-white rounded-lg shadow-sm border p-6">
+            <div className="flex items-start justify-between">
+              <div className="flex items-start space-x-4">
+                {course.image_url ? (
+                  <img 
+                    src={course.image_url} 
+                    alt={course.title}
+                    className="w-16 h-16 rounded-lg object-cover"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-lg bg-gray-200 flex items-center justify-center">
+                    <BookOpen className="h-8 w-8 text-gray-400" />
+                  </div>
+                )}
+                <div>
+                  <h1 className="text-2xl font-bold text-gray-900">{course.title}</h1>
+                  <p className="text-gray-600 mt-1">{course.description}</p>
+                  
+                  {/* Course Details */}
+                  <div className="flex flex-wrap gap-4 mt-4">
+                    <div className="flex items-center text-sm text-gray-500">
+                      {course.types === 'live' ? (
+                        <Calendar className="h-4 w-4 mr-1" />
+                      ) : (
+                        <Video className="h-4 w-4 mr-1" />
+                      )}
+                      {course.types === 'live' ? 'Live Course' : 'Video Course'}
+                    </div>
+                    <div className="flex items-center text-sm text-gray-500">
+                      <Clock className="h-4 w-4 mr-1" />
+                      {course.duration_hours} hours
+                    </div>
+                    <div className="flex items-center text-sm text-gray-500">
+                      <Users className="h-4 w-4 mr-1" />
+                      {course.trainers?.length || 0} trainer(s)
+                    </div>
+                  </div>
+                  
+                  {/* Trainers */}
+                  {course.trainers && course.trainers.length > 0 && (
+                    <div className="mt-4">
+                      <p className="text-sm font-medium text-gray-700 mb-2">Assigned Trainers:</p>
+                      <div className="flex flex-wrap gap-2">
+                        {course.trainers.map((trainer, index) => (
+                          <span 
+                            key={index}
+                            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800"
+                          >
+                            {trainer.first_name} {trainer.last_name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+              
+              {/* Status Badge */}
+              <div className="flex flex-col items-end space-y-2">
+                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                  course.is_published 
+                    ? 'bg-green-100 text-green-800' 
+                    : 'bg-yellow-100 text-yellow-800'
+                }`}>
+                  {course.is_published ? 'Published' : 'Draft'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
@@ -123,7 +204,7 @@ const CourseDetail = () => {
           </TabsContent>
         </Tabs>
       </div>
-    </AdminLayout>
+    </div>
   );
 };
 

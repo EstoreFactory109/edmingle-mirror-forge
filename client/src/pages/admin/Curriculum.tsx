@@ -1,104 +1,184 @@
 
 import * as React from 'react';
 import { useState, useEffect } from 'react';
-import { Plus, Search, Folder, ArrowLeft } from 'lucide-react';
+import { Plus, Search, Folder, Trash2, Edit } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { supabase } from '@/integrations/supabase/client';
-import { Curriculum } from '@/types/curriculum';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useForm } from 'react-hook-form';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { fetchCurricula, createCurriculum, updateCurriculum, deleteCurriculum } from '@/store/slices/curriculumSlice';
+import { fetchAllCourses } from '@/store/slices/coursesSlice';
+import { CourseSelect } from '@/components/admin/curriculum/CourseSelect';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 const CurriculumPage: React.FC = () => {
   const navigate = useNavigate();
-  const [curriculums, setCurriculums] = useState<Curriculum[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const dispatch = useAppDispatch();
+  const curriculumState = useAppSelector((state) => state.curriculum);
+  const curricula = curriculumState?.curricula || [];
+  const loading = curriculumState?.loading || false;
+  const error = curriculumState?.error || null;
+  
+  const coursesState = useAppSelector((state) => state.courses);
+  const courses = coursesState?.courses || [];
+  const coursesLoading = coursesState?.loading || false;
+  
   const [addCurriculumDialog, setAddCurriculumDialog] = useState(false);
+  const [editCurriculumDialog, setEditCurriculumDialog] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [selectedCurriculum, setSelectedCurriculum] = useState<{ id: string; name: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   
-  const form = useForm<{ name: string; courseId: string }>({
+  const form = useForm<{ name: string; courseId: string; courseName: string }>({
     defaultValues: {
       name: "",
       courseId: "",
+      courseName: "",
     },
+    mode: "onChange",
   });
   
-  const fetchCurriculums = async () => {
-    try {
-      setIsLoading(true);
-      const { data, error } = await supabase
-        .from('curriculum')
-        .select('*');
-        
-      if (error) {
-        throw error;
-      }
-      
-      setCurriculums(data || []);
-    } catch (error) {
-      console.error("Error fetching curriculums:", error);
-      toast.error("Failed to load curriculums");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-  
   useEffect(() => {
-    fetchCurriculums();
-  }, []);
+    const fetchData = async () => {
+      try {
+        // Always fetch courses first to ensure they're available
+        await dispatch(fetchAllCourses()).unwrap();
+        await dispatch(fetchCurricula({ page: 1, limit: 20 })).unwrap();
+      } catch (error) {
+        console.error('Error fetching curricula:', error);
+        toast.error('Failed to load curricula');
+      }
+    };
+    fetchData();
+  }, [dispatch]);
+
+  // Refetch courses when curricula change to ensure we have the latest course data
+  useEffect(() => {
+    if (curricula.length > 0 && courses.length === 0 && !coursesLoading) {
+      console.log('Refetching courses for curriculum display');
+      dispatch(fetchAllCourses());
+    }
+  }, [curricula, courses.length, coursesLoading, dispatch]);
   
-  const handleAddCurriculum = async (data: { name: string; courseId: string }) => {
+  const handleAddCurriculum = async (data: { name: string; courseId: string; courseName: string }) => {
+    if (!data.courseId) {
+      toast.error("Please select a course");
+      return;
+    }
+    if (!data.name.trim()) {
+      toast.error("Please enter a curriculum name");
+      return;
+    }
+    
     try {
-      // First we need to check if the courseId exists
-      const { data: courseExists, error: courseError } = await supabase
-        .from('courses')
-        .select('id')
-        .eq('id', data.courseId)
-        .single();
-        
-      if (courseError || !courseExists) {
-        toast.error("Course ID is invalid. Please enter a valid course ID.");
-        return;
-      }
-      
-      const { data: newCurriculum, error } = await supabase
-        .from("curriculum")
-        .insert([
-          {
-            course_id: data.courseId,
-            name: data.name,
-            sections_count: 0,
-          },
-        ])
-        .select();
-
-      if (error) {
-        toast.error("Failed to create curriculum");
-        console.error(error);
-        return;
-      }
-
-      toast.success("Curriculum created");
+      await dispatch(createCurriculum({ course_id: data.courseId, name: data.name })).unwrap();
+      toast.success("Curriculum created successfully");
       setAddCurriculumDialog(false);
       form.reset();
-      
-      fetchCurriculums();
-    } catch (error) {
-      console.error("Error adding curriculum:", error);
-      toast.error("An error occurred");
+    } catch (error: any) {
+      toast.error(error || "Failed to create curriculum");
+    }
+  };
+
+  const handleEditCurriculum = async (data: { name: string; courseId: string; courseName: string }) => {
+    if (!selectedCurriculum) return;
+    
+    if (!data.courseId) {
+      toast.error("Please select a course");
+      return;
+    }
+    if (!data.name.trim()) {
+      toast.error("Please enter a curriculum name");
+      return;
+    }
+    
+    try {
+      await dispatch(updateCurriculum({ 
+        id: selectedCurriculum.id, 
+        name: data.name,
+        course_id: data.courseId 
+      })).unwrap();
+      toast.success("Curriculum updated successfully");
+      setEditCurriculumDialog(false);
+      setSelectedCurriculum(null);
+      form.reset();
+    } catch (error: any) {
+      toast.error(error || "Failed to update curriculum");
+    }
+  };
+
+  const handleDeleteCurriculum = async () => {
+    if (!selectedCurriculum) return;
+    
+    try {
+      await dispatch(deleteCurriculum(selectedCurriculum.id)).unwrap();
+      toast.success("Curriculum deleted successfully");
+      setDeleteDialogOpen(false);
+      setSelectedCurriculum(null);
+    } catch (error: any) {
+      toast.error(error || "Failed to delete curriculum");
     }
   };
   
+  // Helper function to get course name from course ID
+  const getCourseName = (courseId: string | null | object) => {
+    // Handle different types of courseId
+    let actualCourseId: string | null = null;
+    
+    if (courseId === null || courseId === undefined) {
+      return 'No Course Assigned';
+    }
+    
+    if (typeof courseId === 'string') {
+      actualCourseId = courseId;
+    } else if (typeof courseId === 'object' && courseId !== null) {
+      // Debug: log the object structure
+      console.log('Course ID is an object:', courseId);
+      // If it's an object, try to extract the _id field
+      actualCourseId = (courseId as any)._id || (courseId as any).id || null;
+      console.log('Extracted course ID:', actualCourseId);
+    }
+    
+    if (!actualCourseId) return 'No Course Assigned';
+    if (coursesLoading) return 'Loading...';
+    
+    const course = courses.find(c => c._id === actualCourseId);
+    
+    if (course) {
+      return String(course.title);
+    }
+    
+    // If course not found, try to fetch it
+    if (courses.length === 0 && !coursesLoading) {
+      dispatch(fetchAllCourses());
+    }
+    
+    return 'Course Not Found';
+  };
+
   const handleCurriculumClick = (curriculumId: string, curriculumName: string, courseId: string) => {
-    navigate(`/admin/curriculum/${curriculumId}?courseId=${courseId}&name=${encodeURIComponent(curriculumName)}`);
+    navigate(`/admin/sections/${curriculumId}?courseId=${courseId}&name=${encodeURIComponent(curriculumName)}`);
   };
   
-  const filteredCurriculums = curriculums.filter(curriculum => 
-    curriculum.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredCurriculums = React.useMemo(() => {
+    if (!Array.isArray(curricula) || loading) return [];
+    return curricula.filter(curriculum => 
+      curriculum.name.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+  }, [curricula, searchQuery, loading]);
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-8">
@@ -106,6 +186,11 @@ const CurriculumPage: React.FC = () => {
       <div className="mb-6">
         <h1 className="text-3xl font-bold text-gray-900">Curriculum</h1>
         <p className="text-gray-500 mt-1">Manage all your course curriculum in one place.</p>
+        {error && (
+          <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md">
+            <p className="text-red-600">Error: {error}</p>
+          </div>
+        )}
       </div>
       {/* Tabs and Actions */}
       <div className="flex items-center justify-between border-b pb-2 mb-6">
@@ -140,16 +225,18 @@ const CurriculumPage: React.FC = () => {
             <tr>
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-12">Sr.</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Curriculum Name</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/4">Course ID</th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/4">Course Name</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/4">Sections</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/4">Actions</th>
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
-            {isLoading ? (
+            {loading || !Array.isArray(curricula) ? (
               <tr>
                 <td colSpan={5} className="px-4 py-4 text-center">
-                  <p className="text-gray-500">Loading...</p>
+                  <p className="text-gray-500">
+                    {loading ? 'Loading curricula...' : 'Loading...'}
+                  </p>
                 </td>
               </tr>
             ) : filteredCurriculums.length === 0 ? (
@@ -165,31 +252,86 @@ const CurriculumPage: React.FC = () => {
             ) : (
               filteredCurriculums.map((curriculum, index) => (
                 <tr 
-                  key={curriculum.id} 
+                  key={curriculum._id} 
                   className="hover:bg-gray-50 cursor-pointer"
-                  onClick={() => handleCurriculumClick(curriculum.id, curriculum.name, curriculum.course_id || '')}
+                  onClick={() => handleCurriculumClick(String(curriculum._id), String(curriculum.name || ''), String(curriculum.course_id || ''))}
                 >
                   <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">{index + 1}</td>
                   <td className="px-4 py-4 whitespace-nowrap">
-                    <div className="text-sm font-medium text-gray-900">{curriculum.name}</div>
+                    <div className="text-sm font-medium text-gray-900">{String(curriculum.name || '')}</div>
                   </td>
-                  <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">{curriculum.course_id}</td>
+                  <td className="px-4 py-4 whitespace-nowrap">
+                    <div className="text-sm font-medium text-gray-900">{getCourseName(curriculum.course_id)}</div>
+                    {curriculum.course_id && (
+                      <div className="text-xs text-gray-500">
+                        ID: {typeof curriculum.course_id === 'string' 
+                          ? curriculum.course_id 
+                          : (curriculum.course_id as any)?._id || (curriculum.course_id as any)?.id || 'Invalid ID'
+                        }
+                      </div>
+                    )}
+                    {!curriculum.course_id && (
+                      <div className="text-xs text-orange-500 mt-1">
+                        <button 
+                          className="text-blue-600 hover:text-blue-800 underline"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedCurriculum({ id: String(curriculum._id), name: String(curriculum.name || '') });
+                            form.setValue('name', String(curriculum.name || ''));
+                            form.setValue('courseId', '');
+                            form.setValue('courseName', '');
+                            setEditCurriculumDialog(true);
+                          }}
+                        >
+                          Assign Course
+                        </button>
+                      </div>
+                    )}
+                  </td>
                   <td className="px-4 py-4 whitespace-nowrap">
                     <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
                       {curriculum.sections_count || 0} sections
                     </span>
                   </td>
                   <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleCurriculumClick(curriculum.id, curriculum.name, curriculum.course_id || '');
-                      }}
-                    >
-                      View Details
-                    </Button>
+                    <div className="flex space-x-2">
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCurriculumClick(String(curriculum._id), String(curriculum.name || ''), String(curriculum.course_id || ''));
+                        }}
+                      >
+                        {curriculum.sections_count === 0 ? 'Add Section' : 'View Sections'}
+                      </Button>
+                      <Button 
+                        variant="ghost" 
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedCurriculum({ id: String(curriculum._id), name: String(curriculum.name || '') });
+                          form.setValue('name', String(curriculum.name || ''));
+                          form.setValue('courseId', String(curriculum.course_id || ''));
+                          form.setValue('courseName', ''); // Will be populated by CourseSelect
+                          setEditCurriculumDialog(true);
+                        }}
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button 
+                        variant="ghost" 
+                        size="sm"
+                        className="text-red-500 hover:text-red-600 hover:bg-red-50"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedCurriculum({ id: String(curriculum._id), name: String(curriculum.name || '') });
+                          setDeleteDialogOpen(true);
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -223,9 +365,16 @@ const CurriculumPage: React.FC = () => {
                 name="courseId"
                 render={({ field }) => (
                   <FormItem className="mb-4">
-                    <FormLabel>Course ID</FormLabel>
+                    <FormLabel>Select Course</FormLabel>
                     <FormControl>
-                      <Input placeholder="Enter the course ID" {...field} />
+                      <CourseSelect
+                        value={field.value}
+                        onValueChange={(courseId, courseName) => {
+                          field.onChange(courseId);
+                          form.setValue('courseName', courseName);
+                        }}
+                        placeholder="Select a course..."
+                      />
                     </FormControl>
                   </FormItem>
                 )}
@@ -244,6 +393,86 @@ const CurriculumPage: React.FC = () => {
           </Form>
         </DialogContent>
       </Dialog>
+
+      {/* Edit Curriculum Dialog */}
+      <Dialog open={editCurriculumDialog} onOpenChange={setEditCurriculumDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Curriculum</DialogTitle>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(handleEditCurriculum)}>
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Curriculum Name</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g. Main Curriculum" {...field} />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="courseId"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Select Course</FormLabel>
+                    <FormControl>
+                      <CourseSelect
+                        value={field.value}
+                        onValueChange={(courseId, courseName) => {
+                          field.onChange(courseId);
+                          form.setValue('courseName', courseName);
+                        }}
+                        placeholder="Select a course..."
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setEditCurriculumDialog(false);
+                    setSelectedCurriculum(null);
+                    form.reset();
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit">Update Curriculum</Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete the curriculum "{selectedCurriculum?.name}" and all its sections and materials.
+              This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setSelectedCurriculum(null)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteCurriculum}
+              className="bg-red-500 hover:bg-red-600"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

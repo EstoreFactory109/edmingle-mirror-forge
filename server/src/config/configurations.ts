@@ -1,12 +1,15 @@
-export const env ={
-    port : process.env.PORT,
-    jwtSecret : process.env.JSON_WEB_TOKEN_SECRET,
+export const env = {
+    port: process.env.PORT,
+    jwtSecret: process.env.JSON_WEB_TOKEN_SECRET,
     jwtNextTokenSecret: process.env.JSON_WEB_NEXTTOKEN_SECRET,
-    mongoUri : process.env.MONGDB_URI,
-    mongoDbName : process.env.DB_NAME,
-    zoomAccountId:process.env.ZOOM_ACCOUNT_ID,
-    zoomClientId:process.env.ZOOM_CLIENT_ID,
-    zoomClientSecret:process.env.ZOOM_CLIENT_SECRET,
-    zoomAuthUri: process.env.ZOOM_AUTH_URI
+    mongoUri: process.env.MONGDB_URI,
+    mongoDbName: process.env.DB_NAME,
+    zoomAccountId: process.env.ZOOM_ACCOUNT_ID,
+    zoomClientId: process.env.ZOOM_CLIENT_ID,
+    zoomClientSecret: process.env.ZOOM_CLIENT_SECRET,
+    zoomAuthUri: process.env.ZOOM_AUTH_URI,
+    cloud_name: process.env.CLOUDINARY_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.API_SECRET
 }
 

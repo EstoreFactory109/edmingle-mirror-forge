@@ -6,7 +6,7 @@ import serviceResponse from "@/utils/serviceResponse";
 import { ICourse } from "@/Types/Models.Types";
 
 class CourseRepository{
-    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string)=>{
+    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[])=>{
 
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
@@ -19,7 +19,11 @@ class CourseRepository{
             return new serviceResponse<null>(false, 403, "User is not an admin", null);
         }
 
-        const course = await Course.create({title,description,image_url,duration_hours,created_by,category});
+        console.log("Create Course Repository - Creating course with:", {
+            title, description, image_url, duration_hours, created_by, category, is_published, types, trainers
+        });
+        
+        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || []});
         if(!course){
             logger.error("Course could not be created");
             return new serviceResponse<null>(false, 500, "Course could not be created", null);
@@ -33,21 +37,36 @@ class CourseRepository{
             return new serviceResponse<null>(false, 500, "Category could not be updated", null);
         }
 
+        // Update trainer profiles with course ID
+        if(trainers && trainers.length > 0){
+            await Profile.updateMany(
+                { _id: { $in: trainers } },
+                { $push: { courses: course._id } }
+            );
+        }
+
         return new serviceResponse<{course:ICourse}>(true, 200, "Course created successfully", {course:course});
     }
 
     getAllCourses = async(afterId:string | undefined)=>{
         let getCourses = [];
         if(!afterId){
-            getCourses = await Course.find().sort({_id:-1}).limit(10);
+            getCourses = await Course.find().populate('trainers', '_id first_name last_name').sort({_id:-1}).limit(10);
         }else{
-            getCourses = await Course.find({_id:{$gt:afterId}}).sort({_id:-1}).limit(10);
+            getCourses = await Course.find({_id:{$gt:afterId}}).populate('trainers', '_id first_name last_name').sort({_id:-1}).limit(10);
         }
-
         if(!getCourses || getCourses.length === 0){
             logger.error("Courses could not be fetched");
             return new serviceResponse<null>(false, 404, "Courses not found", null);
         }
+
+        console.log("Get All Courses - Total courses found:", getCourses.length);
+        console.log("Get All Courses - Sample course data:", getCourses[0] ? {
+            _id: getCourses[0]._id,
+            title: getCourses[0].title,
+            types: getCourses[0].types,
+            duration_hours: getCourses[0].duration_hours
+        } : "No courses found");
 
         return new serviceResponse<{courses:ICourse[]}>(true, 200, "Courses fetched successfully", {courses:getCourses});
     }
@@ -55,7 +74,18 @@ class CourseRepository{
     getCourseById = async(id:string)=>{
         const getCourse = await Course.findById(id)
                             .populate('category', '_id name')
-                            .populate('created_by', '_id first_name last_name');
+                            .populate('created_by', '_id first_name last_name')
+                            .populate('trainers', '_id first_name last_name')
+                            .populate({
+                                path: 'curriculums',
+                                populate: {
+                                    path: 'sections',
+                                    populate: {
+                                        path: 'materials',
+                                        model: 'CurriculumMaterial'
+                                    }
+                                }
+                            });
 
         if(!getCourse){
             logger.error("Course not found");
@@ -65,7 +95,7 @@ class CourseRepository{
         return new serviceResponse<{course:ICourse}>(true, 200, "Course fetched successfully", {course:getCourse});
     }
 
-    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number)=>{
+    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[])=>{
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
             logger.error("Profile not found");
@@ -97,6 +127,44 @@ class CourseRepository{
 
         if(duration_hours){
             getCourse.duration_hours = duration_hours;
+        }
+
+        if(is_published !== undefined){
+            getCourse.is_published = is_published;
+        }
+
+        if(types !== undefined){
+            console.log("Update Course Repository - Setting types:", types);
+            getCourse.types = types;
+        }
+
+        // Handle trainer assignments
+        if(trainers !== undefined){
+            console.log("Update Course Repository - Updating trainers:", trainers);
+            
+            // Get current trainers
+            const currentTrainers = getCourse.trainers || [];
+            
+            // Remove course from trainers who are no longer assigned
+            const trainersToRemove = currentTrainers.filter(trainerId => !trainers.includes(trainerId));
+            if(trainersToRemove.length > 0){
+                await Profile.updateMany(
+                    { _id: { $in: trainersToRemove } },
+                    { $pull: { courses: id } }
+                );
+            }
+            
+            // Add course to new trainers
+            const trainersToAdd = trainers.filter(trainerId => !currentTrainers.includes(trainerId));
+            if(trainersToAdd.length > 0){
+                await Profile.updateMany(
+                    { _id: { $in: trainersToAdd } },
+                    { $push: { courses: id } }
+                );
+            }
+            
+            // Update course trainers
+            getCourse.trainers = trainers;
         }
         
         

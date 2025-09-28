@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { ChevronDown, Search, Download, MoreVertical, UserPlus, Plus } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -19,16 +20,21 @@ type Instructor = {
   role: string;
   created_at: string;
   contact_number?: string;
-  branch?: string;
 };
 
 const AdminsInstructors: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [adminInstructors, setAdminInstructors] = useState<Instructor[]>([]);
+  const [allTrainers, setAllTrainers] = useState<Instructor[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [userToDelete, setUserToDelete] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [pageSize] = useState(10);
+  const [hasMore, setHasMore] = useState(false);
+  const [fetchedPages, setFetchedPages] = useState<number[]>([]);
 
   // Form state
   const [formState, setFormState] = useState({
@@ -36,46 +42,146 @@ const AdminsInstructors: React.FC = () => {
     lastName: '',
     email: '',
     password: '',
-    contactNumber: '',
-    role: 'trainer',
-    branch: ''
+    contactNumber: ''
   });
 
   useEffect(() => {
-    fetchAdminInstructors();
+    fetchInitialData();
   }, []);
+  
+  useEffect(() => {
+    if (!searchQuery) {
+      // When not searching, show paginated data
+      const startIndex = (currentPage - 1) * pageSize;
+      const endIndex = startIndex + pageSize;
+      const paginatedTrainers = allTrainers.slice(0, endIndex);
+      setAdminInstructors(paginatedTrainers);
+    }
+  }, [currentPage, allTrainers, searchQuery, pageSize]);
 
-  const fetchAdminInstructors = async () => {
+  const fetchInitialData = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .in('role', ['admin', 'trainer'])
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        console.error('Error fetching admins and instructors:', error);
-        toast('Could not load admins and instructors');
-        return;
-      }
-
-      setAdminInstructors(data || []);
-    } catch (error) {
-      console.error('Error:', error);
-      toast('An unexpected error occurred');
+      setFetchedPages([]); // Reset fetched pages tracking
+      await fetchTrainersPage(1, true); // Reset pagination
     } finally {
       setLoading(false);
     }
   };
+  
+  const fetchTrainersPage = async (page: number, reset: boolean = false) => {
+    try {
+      setLoading(true);
+      
+      // Fetch trainers from API
+      const url = reset 
+        ? `${API_BASE_URL}${API_ENDPOINTS.trainer.getAll}?reset=true`
+        : `${API_BASE_URL}${API_ENDPOINTS.trainer.getAll}`;
+        
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      });
 
-  const filteredAdminInstructors = adminInstructors.filter(
-    (person) =>
-      person.first_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      person.last_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      person.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      person.contact_number?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+      if (!response.ok) {
+        const errorData = await response.json();
+        console.error('Error fetching trainers:', errorData);
+        toast.error('Could not load trainers');
+        return;
+      }
+
+      const trainersData = await response.json();
+      // Transform trainer data to match expected format
+      const trainers = (trainersData.data?.trainers || []).map((trainer: any) => ({
+        id: trainer._id,
+        first_name: trainer.first_name,
+        last_name: trainer.last_name,
+        email: trainer.email,
+        role: trainer.role,
+        created_at: trainer.createdAt || trainer.created_at,
+        contact_number: trainer.phone || trainer.contact_number
+      }));
+
+      // Update trainers list
+      if (page === 1 || reset) {
+        setAllTrainers(trainers);
+        setFetchedPages([1]);
+      } else {
+        setAllTrainers(prev => [...prev, ...trainers]);
+        setFetchedPages(prev => [...prev, page]);
+      }
+      
+      // Check if there are more trainers based on response
+      setHasMore(trainers.length === pageSize);
+      
+      // Calculate total pages based on whether we have more data
+      if (page === 1) {
+        // For first page, if we got less than pageSize, there's only 1 page
+        setTotalPages(trainers.length < pageSize ? 1 : 2);
+      } else if (trainers.length < pageSize) {
+        // This is the last page
+        setTotalPages(page);
+      } else {
+        // There might be more pages
+        setTotalPages(page + 1);
+      }
+      
+    } catch (error) {
+      console.error('Error:', error);
+      toast.error('An unexpected error occurred');
+    } finally {
+      setLoading(false);
+    }
+  };
+  
+  // Handle page change
+  const handlePageChange = async (page: number) => {
+    if (page === currentPage) return;
+    
+    // For token-based pagination, we need to fetch sequentially
+    if (page > currentPage) {
+      // Going forward - fetch next pages sequentially
+      for (let p = currentPage + 1; p <= page; p++) {
+        const totalFetched = allTrainers.length;
+        const requiredData = p * pageSize;
+        
+        if (requiredData > totalFetched) {
+          await fetchTrainersPage(p);
+        }
+      }
+    } else {
+      // Going backward - if we already have the data, just change page
+      const requiredData = page * pageSize;
+      if (allTrainers.length >= requiredData) {
+        // We already have the data, just update current page
+        setCurrentPage(page);
+        return;
+      }
+      
+      // Otherwise, reset and fetch from beginning
+      setAllTrainers([]);
+      setFetchedPages([]);
+      await fetchTrainersPage(1, true);
+      for (let p = 2; p <= page; p++) {
+        await fetchTrainersPage(p);
+      }
+    }
+    
+    setCurrentPage(page);
+  };
+
+  const filteredAdminInstructors = searchQuery 
+    ? allTrainers.filter(
+        (person) =>
+          person.first_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          person.last_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          person.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          person.contact_number?.toLowerCase().includes(searchQuery.toLowerCase())
+      ).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    : adminInstructors;
 
   // Handle form input changes
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -93,28 +199,35 @@ const AdminsInstructors: React.FC = () => {
     e.preventDefault();
     
     try {
-      // First, create the auth user
-      const { data, error } = await supabase.auth.signUp({
-        email: formState.email,
-        password: formState.password,
-        options: {
-          data: {
-            first_name: formState.firstName,
-            last_name: formState.lastName,
-            role: formState.role,
-            contact_number: formState.contactNumber,
-            branch: formState.branch
-          }
-        }
+      // Always use trainer API
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.trainer.create}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include', // This ensures cookies are sent
+        body: JSON.stringify({
+          first_name: formState.firstName,
+          last_name: formState.lastName,
+          email: formState.email,
+          phone: formState.contactNumber,
+          role: 'trainer', // Always set role as trainer
+          password: formState.password
+        })
       });
 
-      if (error) {
-        toast(`Error creating user: ${error.message}`);
+      const data = await response.json();
+
+      if (!response.ok) {
+        toast.error(data.message || 'Error creating trainer');
         return;
       }
 
-      toast('User created successfully!');
-      fetchAdminInstructors();
+      toast.success('Trainer created successfully!');
+
+      // Reset and refresh data
+      setCurrentPage(1);
+      await fetchInitialData();
       setShowAddDialog(false);
       // Reset form
       setFormState({
@@ -122,13 +235,11 @@ const AdminsInstructors: React.FC = () => {
         lastName: '',
         email: '',
         password: '',
-        contactNumber: '',
-        role: 'trainer',
-        branch: ''
+        contactNumber: ''
       });
     } catch (error) {
       console.error('Error creating user:', error);
-      toast('Error creating user');
+      toast.error('Error creating user');
     }
   };
 
@@ -149,16 +260,18 @@ const AdminsInstructors: React.FC = () => {
         .eq('id', userToDelete);
 
       if (error) {
-        toast('Failed to delete user');
+        toast.error('Failed to delete user');
         console.error('Error deleting user:', error);
         return;
       }
 
-      toast('User deleted successfully');
-      fetchAdminInstructors();
+      toast.success('User deleted successfully');
+      // Reset and refresh data
+      setCurrentPage(1);
+      await fetchInitialData();
     } catch (error) {
       console.error('Unexpected error:', error);
-      toast('An unexpected error occurred');
+      toast.error('An unexpected error occurred');
     } finally {
       setShowDeleteDialog(false);
       setUserToDelete(null);
@@ -167,14 +280,14 @@ const AdminsInstructors: React.FC = () => {
 
   // Export data as CSV
   const exportToCSV = () => {
-    const headers = ['Name', 'Role', 'Email', 'Contact Number', 'Date Added', 'Branch'];
-    const data = filteredAdminInstructors.map(person => ([
+    const headers = ['Name', 'Email', 'Phone', 'Date Added'];
+    // Export all data regardless of pagination
+    const allData = searchQuery ? filteredAdminInstructors : allTrainers;
+    const data = allData.map(person => ([
       `${person.first_name} ${person.last_name}`,
-      person.role.toUpperCase(),
       person.email,
-      person.contact_number || '',
-      new Date(person.created_at).toLocaleDateString(),
-      person.branch || ''
+      person.contact_number || '-',
+      new Date(person.created_at).toLocaleDateString()
     ]));
     
     const csvContent = [
@@ -187,7 +300,7 @@ const AdminsInstructors: React.FC = () => {
     const url = URL.createObjectURL(blob);
     
     link.setAttribute('href', url);
-    link.setAttribute('download', `admins-instructors_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `trainers_${new Date().toISOString().split('T')[0]}.csv`);
     link.style.visibility = 'hidden';
     
     document.body.appendChild(link);
@@ -199,8 +312,8 @@ const AdminsInstructors: React.FC = () => {
     <div className="max-w-7xl mx-auto px-6 py-8">
       {/* Header */}
       <div className="mb-2">
-        <h1 className="text-2xl font-bold text-gray-900">Admins & Instructors</h1>
-        <p className="text-gray-500 mt-1 text-base">Create and manage users with different roles on the platform</p>
+        <h1 className="text-2xl font-bold text-gray-900">Trainers</h1>
+        <p className="text-gray-500 mt-1 text-base">Create and manage trainers on the platform</p>
       </div>
       
       {/* Action Bar */}
@@ -210,7 +323,7 @@ const AdminsInstructors: React.FC = () => {
             Active Users <ChevronDown className="ml-2 h-4 w-4" />
           </button>
           <span className="bg-gray-200 text-gray-700 text-xs px-2 py-0.5 rounded-full font-bold">
-            {filteredAdminInstructors.length}
+            {searchQuery ? filteredAdminInstructors.length : allTrainers.length}
           </span>
         </div>
         
@@ -222,7 +335,13 @@ const AdminsInstructors: React.FC = () => {
               placeholder="search by Name, Email, Mobile..."
               className="pl-9 pr-4 py-2 rounded-md border border-gray-200 bg-gray-50 text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-100 min-w-[300px]"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                // Reset page when searching
+                if (e.target.value && currentPage !== 1) {
+                  setCurrentPage(1);
+                }
+              }}
             />
           </div>
           
@@ -230,7 +349,7 @@ const AdminsInstructors: React.FC = () => {
             className="flex items-center bg-blue-600 text-white px-4 py-2 rounded-md shadow hover:bg-blue-700 transition ml-2"
             onClick={() => setShowAddDialog(true)}
           >
-            <UserPlus className="h-4 w-4 mr-2" /> Add Instructor
+            <UserPlus className="h-4 w-4 mr-2" /> Add Trainer
           </button>
           
           <button 
@@ -243,61 +362,50 @@ const AdminsInstructors: React.FC = () => {
       </div>
       
       {/* Table */}
-      <div className="bg-white rounded-lg shadow p-0 overflow-x-auto border border-gray-100">
-        <table className="min-w-full divide-y divide-gray-200">
+      <div className="bg-white rounded-lg shadow p-0 border border-gray-100">
+        <table className="w-full divide-y divide-gray-200 table-fixed">
           <thead className="bg-[#f5f5f5]">
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-8">Sr</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Role</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Contact Details</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date added</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Branch</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-8">Sr</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Name</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/5">Email</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Phone</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Date added</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-12">Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">Loading...</td>
+                <td colSpan={6} className="px-2 py-4 text-center text-xs text-gray-500">Loading...</td>
               </tr>
             ) : filteredAdminInstructors.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
-                  {searchQuery ? "No admins or instructors match your search" : "No admins or instructors found"}
+                <td colSpan={6} className="px-2 py-4 text-center text-xs text-gray-500">
+                  {searchQuery ? "No trainers match your search" : "No trainers found"}
                 </td>
               </tr>
             ) : (
               filteredAdminInstructors.map((person, index) => (
                 <tr key={person.id} className="border-b hover:bg-gray-50 transition">
-                  <td className="px-4 py-3 text-blue-600 font-semibold">{index + 1}</td>
-                  <td className="px-4 py-3 font-medium text-gray-900">
+                  <td className="px-2 py-2 text-sm text-blue-600 font-semibold">{index + 1}</td>
+                  <td className="px-2 py-2 text-sm font-medium text-gray-900 whitespace-nowrap truncate" title={`${person.first_name} ${person.last_name}`}>
                     {person.first_name} {person.last_name}
                   </td>
-                  <td className="px-4 py-3">
-                    <span className={`text-xs px-3 py-1 rounded-full font-bold ${
-                      person.role === 'admin' ? 'bg-red-100 text-red-500' : 
-                      person.role === 'trainer' ? 'bg-blue-100 text-blue-500' : 
-                      'bg-green-100 text-green-500'
-                    }`}>
-                      {person.role.toUpperCase()}
-                    </span>
+                  <td className="px-2 py-2 text-sm whitespace-nowrap truncate" title={person.email}>
+                    {person.email}
                   </td>
-                  <td className="px-4 py-3">
-                    <div>{person.email}</div>
-                    <div>{person.contact_number || '-'}</div>
+                  <td className="px-2 py-2 text-sm whitespace-nowrap truncate" title={person.contact_number || '-'}>
+                    {person.contact_number || '-'}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-2 py-2 text-sm whitespace-nowrap truncate" title={new Date(person.created_at).toLocaleDateString()}>
                     {new Date(person.created_at).toLocaleDateString()}
                   </td>
-                  <td className="px-4 py-3">
-                    {person.branch || '-'}
-                  </td>
-                  <td className="px-4 py-3">
+                  <td className="px-2 py-2 whitespace-nowrap">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <button className="p-2 rounded hover:bg-gray-100">
-                          <MoreVertical className="h-4 w-4 text-gray-500" />
+                        <button className="p-1 rounded hover:bg-gray-100">
+                          <MoreVertical className="h-3 w-3 text-gray-500" />
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent>
@@ -314,12 +422,79 @@ const AdminsInstructors: React.FC = () => {
           </tbody>
         </table>
       </div>
+      
+      {/* Pagination */}
+      {!searchQuery && (
+        <div className="mt-6">
+          <div className="text-center text-sm text-gray-600 mb-4">
+            <div>
+              Showing page {currentPage} of {totalPages || 1}
+              {loading && <span className="ml-2">(Loading...)</span>}
+            </div>
+            <div className="text-xs mt-1">
+              {allTrainers.length} trainer{allTrainers.length !== 1 ? 's' : ''} total
+            </div>
+          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center space-x-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handlePageChange(currentPage - 1)}
+              disabled={currentPage === 1 || loading}
+            >
+              Previous
+            </Button>
+            
+            {/* Page numbers */}
+            <div className="flex items-center space-x-1">
+              {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+                let pageNum;
+                if (totalPages <= 5) {
+                  pageNum = i + 1;
+                } else if (currentPage <= 3) {
+                  pageNum = i + 1;
+                } else if (currentPage >= totalPages - 2) {
+                  pageNum = totalPages - 4 + i;
+                } else {
+                  pageNum = currentPage - 2 + i;
+                }
+                
+                if (pageNum < 1 || pageNum > totalPages) return null;
+                
+                return (
+                  <Button
+                    key={pageNum}
+                    variant={currentPage === pageNum ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => handlePageChange(pageNum)}
+                    disabled={loading}
+                    className="w-10"
+                  >
+                    {pageNum}
+                  </Button>
+                );
+              })}
+            </div>
+            
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handlePageChange(currentPage + 1)}
+              disabled={currentPage === totalPages || loading}
+            >
+              Next
+            </Button>
+          </div>
+          )}
+        </div>
+      )}
 
       {/* Add User Dialog */}
       <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>Add New Admin/Instructor</DialogTitle>
+            <DialogTitle>Add New Trainer</DialogTitle>
           </DialogHeader>
           
           <form onSubmit={handleAddUser} className="space-y-4 py-4">
@@ -380,35 +555,10 @@ const AdminsInstructors: React.FC = () => {
               />
             </div>
             
-            <div className="space-y-2">
-              <Label htmlFor="role">Role</Label>
-              <Select 
-                value={formState.role} 
-                onValueChange={(value) => handleSelectChange('role', value)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select role" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="trainer">Trainer</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div className="space-y-2">
-              <Label htmlFor="branch">Branch</Label>
-              <Input 
-                id="branch"
-                name="branch"
-                value={formState.branch}
-                onChange={handleInputChange}
-              />
-            </div>
             
             <DialogFooter className="pt-4">
               <Button variant="outline" type="button" onClick={() => setShowAddDialog(false)}>Cancel</Button>
-              <Button type="submit">Add User</Button>
+              <Button type="submit">Add Trainer</Button>
             </DialogFooter>
           </form>
         </DialogContent>

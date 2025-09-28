@@ -32,6 +32,9 @@ class TrainerService{
             accessToken:accessToken,
         })
     }
+    getAllTrainersService = async(afterId:string | undefined,userId:string)=>{
+        return await this.repository.getAllTrainers(afterId,userId);
+    }
 }
 
 export default TrainerService;

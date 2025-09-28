@@ -1,57 +1,96 @@
 
 import { useState } from 'react';
-import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { toast } from 'sonner';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { useAppSelector, useAppDispatch } from '@/store/hooks';
+import { markDataAsStale } from '@/store/slices/usersSlice';
 
 interface AddUserFormProps {
   onUserAdded: () => void;
 }
 
 export const AddUserForm = ({ onUserAdded }: AddUserFormProps) => {
+  const dispatch = useAppDispatch();
+  const user = useAppSelector(state => state.user.user);
+  const [isLoading, setIsLoading] = useState(false);
+  
   const [newUser, setNewUser] = useState({
     email: '',
     password: '',
     first_name: '',
     last_name: '',
+    phone: '',
     role: 'student' as 'student' | 'trainer' | 'admin'
   });
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIsLoading(true);
     try {
-      // First, create the auth user
-      const { data, error } = await supabase.auth.signUp({
-        email: newUser.email,
-        password: newUser.password,
-        options: {
-          data: {
-            first_name: newUser.first_name,
-            last_name: newUser.last_name,
-            role: newUser.role
-          }
-        }
+      // Determine the API endpoint based on role
+      let endpoint = '';
+      switch (newUser.role) {
+        case 'admin':
+          endpoint = API_ENDPOINTS.admin.create;
+          break;
+        case 'trainer':
+          endpoint = API_ENDPOINTS.trainer.create;
+          break;
+        case 'student':
+          endpoint = API_ENDPOINTS.student.signup;
+          break;
+        default:
+          toast.error('Invalid role selected');
+          setIsLoading(false);
+          return;
+      }
+
+      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user?.accessToken}`
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          first_name: newUser.first_name,
+          last_name: newUser.last_name,
+          email: newUser.email,
+          phone: newUser.phone,
+          role: newUser.role,
+          password: newUser.password
+        })
       });
 
-      if (error) {
-        toast.error(`Error creating user: ${error.message}`);
+      const data = await response.json();
+
+      if (!response.ok) {
+        toast.error(data.message || 'Error creating user');
         return;
       }
 
       toast.success('User created successfully!');
+      
+      // Mark users data as stale to trigger refresh
+      dispatch(markDataAsStale());
+      
       onUserAdded();
       setNewUser({
         email: '',
         password: '',
         first_name: '',
         last_name: '',
+        phone: '',
         role: 'student'
       });
     } catch (error) {
       console.error('Error creating user:', error);
       toast.error('Error creating user');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -90,6 +129,17 @@ export const AddUserForm = ({ onUserAdded }: AddUserFormProps) => {
           />
         </div>
         <div className="space-y-2">
+          <label htmlFor="phone" className="text-sm font-medium">Phone</label>
+          <Input
+            id="phone"
+            type="tel"
+            value={newUser.phone}
+            onChange={e => setNewUser({ ...newUser, phone: e.target.value })}
+            required
+            placeholder="+1234567890"
+          />
+        </div>
+        <div className="space-y-2">
           <label htmlFor="password" className="text-sm font-medium">Password</label>
           <Input
             id="password"
@@ -114,8 +164,8 @@ export const AddUserForm = ({ onUserAdded }: AddUserFormProps) => {
             <option value="admin">Admin</option>
           </select>
         </div>
-        <Button type="submit" className="bg-pregnancy101-primary">
-          Create User
+        <Button type="submit" className="bg-pregnancy101-primary" disabled={isLoading}>
+          {isLoading ? 'Creating...' : 'Create User'}
         </Button>
       </form>
     </Card>

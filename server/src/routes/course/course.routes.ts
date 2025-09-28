@@ -2,10 +2,11 @@ import express from "express";
 import courseController from "@/controller/course.controller";
 import authenticate from "@/middleware/auth/auth.middleware";
 import nextTokenMiddleware from "@/middleware/NextToken/nextTokenForCourse.middelware";
+import upload from "@/middleware/multer/multer";
 
 const router=express.Router();
 
-router.post("/create-course",authenticate,courseController.createCourse);
+router.post("/create-course",authenticate,upload.single('image'),courseController.createCourse);
 router.get("/all-course",nextTokenMiddleware,courseController.getAllCourses);
 router.get("/course-by-id/:id",courseController.getCourseById);
 router.delete("/delete-course",authenticate,courseController.deleteCourse);

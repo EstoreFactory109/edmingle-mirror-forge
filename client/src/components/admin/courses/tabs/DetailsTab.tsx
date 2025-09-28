@@ -1,24 +1,34 @@
 
 import { useState, useEffect } from "react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
-import { Upload } from "lucide-react";
+import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
+import { useAppSelector } from "@/store/hooks";
+import { Upload, Users, Clock, BookOpen, Calendar, Video } from "lucide-react";
 
 interface DetailsTabProps {
   courseId: string;
   courseData: {
+    _id: string;
     title: string;
     description: string;
     duration_hours: number | null;
     image_url: string | null;
     is_published: boolean | null;
+    types: 'live' | 'video';
+    trainers: Array<{
+      _id: string;
+      first_name: string;
+      last_name: string;
+    }>;
+    created_by: string;
+    category: string;
   };
   onUpdateSuccess: () => void;
 }
@@ -26,31 +36,24 @@ interface DetailsTabProps {
 interface FormData {
   title: string;
   description: string;
-  prettyName: string;
-  courseType: string;
-  promoVideoUrl: string;
-  allowAccessAfterCompletion: boolean;
-  allowCourseCompletion: boolean;
-  category: string;
-  overview: string;
+  duration_hours: number;
+  types: 'live' | 'video';
   image_url: string | null;
+  is_published: boolean;
 }
 
 export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTabProps) => {
   const [formData, setFormData] = useState<FormData>({
     title: courseData.title || "",
     description: courseData.description || "",
-    prettyName: courseData.title || "",
-    courseType: courseData.duration_hours && courseData.duration_hours > 0 ? "online" : "classroom",
-    promoVideoUrl: "",
-    allowAccessAfterCompletion: false,
-    allowCourseCompletion: false,
-    category: "uncategorized",
-    overview: "",
-    image_url: courseData.image_url || null
+    duration_hours: courseData.duration_hours || 1,
+    types: courseData.types || 'live',
+    image_url: courseData.image_url || null,
+    is_published: courseData.is_published || false
   });
   const [isUploading, setIsUploading] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(courseData.image_url);
+  const user = useAppSelector(state => state.user.user);
 
   useEffect(() => {
     // Update the form data when courseData changes
@@ -59,9 +62,10 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
         ...prev,
         title: courseData.title || prev.title,
         description: courseData.description || prev.description,
-        prettyName: courseData.title || prev.prettyName,
-        courseType: courseData.duration_hours && courseData.duration_hours > 0 ? "online" : "classroom",
-        image_url: courseData.image_url || prev.image_url
+        duration_hours: courseData.duration_hours || prev.duration_hours,
+        types: courseData.types || prev.types,
+        image_url: courseData.image_url || prev.image_url,
+        is_published: courseData.is_published || prev.is_published
       }));
       setPreviewUrl(courseData.image_url);
     }
@@ -77,24 +81,31 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
   };
 
   const handleSaveDetails = async () => {
-    if (!courseId) return;
+    if (!courseId || !user?.accessToken) return;
     
     try {
-      const { error } = await supabase
-        .from('courses')
-        .update({
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.update}/${courseId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.accessToken}`
+        },
+        credentials: 'include',
+        body: JSON.stringify({
           title: formData.title,
           description: formData.description,
-          duration_hours: formData.courseType === "online" ? 1 : 0,
+          duration_hours: formData.duration_hours,
+          types: formData.types,
           image_url: formData.image_url,
-          is_published: courseData.is_published,
-          updated_at: new Date().toISOString()
+          is_published: formData.is_published
         })
-        .eq('id', courseId);
+      });
 
-      if (error) {
-        toast.error("Error updating course");
-        console.error(error);
+      const responseData = await response.json();
+
+      if (!response.ok) {
+        toast.error(responseData.message || "Error updating course");
+        console.error("Update error:", responseData);
         return;
       }
 
@@ -164,12 +175,19 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
   };
 
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <div className="space-y-6">
+    <div className="space-y-6">
+      {/* Course Information Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BookOpen className="h-5 w-5" />
+            Course Information
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
           {/* Thumbnail Image Upload */}
           <div>
-            <h3 className="text-base font-medium mb-2">Thumbnail Image</h3>
+            <Label className="text-base font-medium mb-2">Thumbnail Image</Label>
             <label htmlFor="thumbnail-upload" className="cursor-pointer block">
               <div className="border border-dashed border-gray-300 rounded-md p-4 md:p-8 text-center hover:bg-gray-50 transition-colors">
                 {previewUrl ? (
@@ -204,26 +222,26 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
 
           {/* Course Name */}
           <div>
-            <label htmlFor="title" className="block text-sm font-medium mb-1">
-              Course name <span className="text-red-500">*</span>
-            </label>
+            <Label htmlFor="title" className="block text-sm font-medium mb-1">
+              Course Name <span className="text-red-500">*</span>
+            </Label>
             <Input 
               id="title" 
               name="title"
               value={formData.title}
               onChange={handleInputChange}
-              maxLength={350}
+              maxLength={200}
             />
             <div className="text-xs text-right mt-1 text-gray-500">
-              {formData.title.length} / 350
+              {formData.title.length} / 200
             </div>
           </div>
 
           {/* Description */}
           <div>
-            <label htmlFor="description" className="block text-sm font-medium mb-1">
+            <Label htmlFor="description" className="block text-sm font-medium mb-1">
               Description
-            </label>
+            </Label>
             <Textarea 
               id="description" 
               name="description"
@@ -237,162 +255,110 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
             </div>
           </div>
 
-          {/* Pretty Name */}
+          {/* Duration Hours */}
           <div>
-            <label htmlFor="prettyName" className="block text-sm font-medium mb-1">
-              Pretty name
-            </label>
+            <Label htmlFor="duration_hours" className="block text-sm font-medium mb-1">
+              Duration (Hours) <span className="text-red-500">*</span>
+            </Label>
             <Input 
-              id="prettyName" 
-              name="prettyName"
-              value={formData.prettyName}
+              id="duration_hours" 
+              name="duration_hours"
+              type="number"
+              min="1"
+              max="1000"
+              value={formData.duration_hours}
               onChange={handleInputChange}
-              maxLength={50}
+              className="w-full md:w-1/3"
             />
-            <div className="text-xs text-right mt-1 text-gray-500">
-              {formData.prettyName.length} / 50
-            </div>
-          </div>
-
-          {/* Overview */}
-          <div>
-            <label htmlFor="overview" className="block text-sm font-medium mb-1">
-              Overview
-            </label>
-            <div className="border border-input rounded-md">
-              <div className="flex flex-wrap gap-2 border-b border-gray-200 p-2">
-                <select className="text-sm border border-gray-200 rounded px-2 py-1">
-                  <option>Paragraph</option>
-                  <option>Heading 1</option>
-                  <option>Heading 2</option>
-                  <option>Heading 3</option>
-                </select>
-                <button type="button" className="px-2 py-1 hover:bg-gray-100 rounded">B</button>
-                <button type="button" className="px-2 py-1 hover:bg-gray-100 rounded">I</button>
-                <button type="button" className="px-2 py-1 hover:bg-gray-100 rounded">U</button>
-              </div>
-              <Textarea 
-                id="overview" 
-                name="overview"
-                value={formData.overview}
-                onChange={handleInputChange}
-                placeholder="Write your course overview here..."
-                className="min-h-[150px] border-0 focus-visible:ring-0"
-              />
-            </div>
           </div>
 
           {/* Course Type */}
           <div>
-            <label className="block text-sm font-medium mb-2">
+            <Label className="block text-sm font-medium mb-2">
               Course Type <span className="text-red-500">*</span>
-            </label>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className={`border ${formData.courseType === 'online' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'} rounded-md p-4 cursor-pointer`}
-                onClick={() => setFormData(prev => ({ ...prev, courseType: 'online' }))}
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-medium">Online only</h3>
-                    <p className="text-sm text-gray-500">Select this if this package is intended only for online coaching.</p>
-                  </div>
-                  <div className="h-4 w-4 rounded-full border border-blue-500 flex items-center justify-center">
-                    {formData.courseType === 'online' && (
-                      <div className="h-2 w-2 rounded-full bg-blue-500"></div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              
-              <div className={`border ${formData.courseType === 'classroom' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'} rounded-md p-4 cursor-pointer`}
-                onClick={() => setFormData(prev => ({ ...prev, courseType: 'classroom' }))}
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-medium">Classroom Program</h3>
-                    <p className="text-sm text-gray-500">Select this if the learners can enrol in this package for classroom program at your institution.</p>
-                  </div>
-                  <div className="h-4 w-4 rounded-full border border-blue-500 flex items-center justify-center">
-                    {formData.courseType === 'classroom' && (
-                      <div className="h-2 w-2 rounded-full bg-blue-500"></div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Sub-categories */}
-          <div>
-            <label className="block text-sm font-medium mb-1">
-              Sub-categories
-            </label>
-            <p className="text-sm text-gray-500 mb-2">Learners will be able to filter the courses by these categories</p>
+            </Label>
             <Select 
-              defaultValue={formData.category}
-              onValueChange={(value) => setFormData(prev => ({ ...prev, category: value }))}
+              value={formData.types}
+              onValueChange={(value: 'live' | 'video') => setFormData(prev => ({ ...prev, types: value }))}
             >
               <SelectTrigger className="w-full md:w-1/2">
-                <SelectValue placeholder="Select category" />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="uncategorized">Uncategorized</SelectItem>
-                <SelectItem value="development">Development</SelectItem>
-                <SelectItem value="business">Business</SelectItem>
-                <SelectItem value="finance">Finance & Accounting</SelectItem>
-                <SelectItem value="health">Health & Fitness</SelectItem>
+                <SelectItem value="live">
+                  <div className="flex items-center gap-2">
+                    <Calendar className="h-4 w-4" />
+                    Live Course
+                  </div>
+                </SelectItem>
+                <SelectItem value="video">
+                  <div className="flex items-center gap-2">
+                    <Video className="h-4 w-4" />
+                    Video Course
+                  </div>
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
 
-          {/* Promo Video URL */}
+          {/* Published Status */}
           <div>
-            <label htmlFor="promoVideoUrl" className="block text-sm font-medium mb-1">
-              Promo video URL
-            </label>
-            <Input 
-              id="promoVideoUrl" 
-              name="promoVideoUrl"
-              placeholder="Enter Promo video URL"
-              value={formData.promoVideoUrl}
-              onChange={handleInputChange}
-              className="w-full md:w-2/3"
-            />
-          </div>
-
-          {/* Course Access Settings */}
-          <div className="space-y-3">
-            <div className="flex items-start space-x-3">
-              <Checkbox 
-                id="allowAccessAfterCompletion" 
-                checked={formData.allowAccessAfterCompletion}
-                onCheckedChange={(checked) => handleCheckboxChange('allowAccessAfterCompletion', checked as boolean)}
-              />
-              <div>
-                <Label htmlFor="allowAccessAfterCompletion" className="font-medium">Content access after completion</Label>
-                <p className="text-sm text-gray-500">Allow enrolled learners to access course content even after the batch running in this course is marked as completed.</p>
-              </div>
-            </div>
-
-            <div className="flex items-start space-x-3">
-              <Checkbox 
-                id="allowCourseCompletion" 
-                checked={formData.allowCourseCompletion}
-                onCheckedChange={(checked) => handleCheckboxChange('allowCourseCompletion', checked as boolean)}
-              />
-              <div>
-                <Label htmlFor="allowCourseCompletion" className="font-medium">Course completion</Label>
-                <p className="text-sm text-gray-500">Allow learner to mark course as complete.</p>
-              </div>
-            </div>
+            <Label className="block text-sm font-medium mb-2">
+              Publication Status
+            </Label>
+            <Select 
+              value={formData.is_published ? 'published' : 'draft'}
+              onValueChange={(value) => setFormData(prev => ({ ...prev, is_published: value === 'published' }))}
+            >
+              <SelectTrigger className="w-full md:w-1/2">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="published">Published</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="pt-4 flex flex-wrap gap-2">
-            <Button onClick={handleSaveDetails} className="w-full sm:w-auto">Save</Button>
+            <Button onClick={handleSaveDetails} className="w-full sm:w-auto">Save Changes</Button>
             <Button variant="outline" className="w-full sm:w-auto">Cancel</Button>
           </div>
-        </div>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+
+      {/* Trainers Information Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Users className="h-5 w-5" />
+            Assigned Trainers
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {courseData.trainers && courseData.trainers.length > 0 ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {courseData.trainers.map((trainer, index) => (
+                  <Badge key={index} variant="secondary" className="text-sm px-3 py-1">
+                    <Users className="h-3 w-3 mr-1" />
+                    {trainer.first_name} {trainer.last_name}
+                  </Badge>
+                ))}
+              </div>
+              <p className="text-sm text-gray-600">
+                Total trainers assigned: {courseData.trainers.length}
+              </p>
+            </div>
+          ) : (
+            <div className="text-center py-8 text-gray-500">
+              <Users className="h-12 w-12 mx-auto mb-4 text-gray-300" />
+              <p className="text-lg font-medium">No trainers assigned</p>
+              <p className="text-sm">This course doesn't have any trainers assigned yet.</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 };

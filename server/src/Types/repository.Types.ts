@@ -8,6 +8,7 @@ export interface IAdminRepository{
 export interface IStudentRepository{
     createUser:(first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>Promise<serviceResponse<any> | undefined>;
     loginUser:(email:string,password:string)=>Promise<serviceResponse<any> | undefined>;
+    getAllStudents:(afterId:string|undefined)=>Promise<serviceResponse<any> | undefined>;
 }
 
 export interface ITrainerRepository{
@@ -40,4 +41,13 @@ export interface ICurriculumMaterialRepository{
     updateMaterial:(id:string,userId:string,updateData:any)=>Promise<serviceResponse<any> | undefined>;
     deleteMaterial:(id:string)=>Promise<serviceResponse<any> | undefined>;
     reorderMaterials:(section_id:string,materialOrders:Array<{id:string,order:number}>)=>Promise<serviceResponse<any> | undefined>;
+}
+
+export interface ICommonLoginRepository {
+    loginUser: (email: string, password: string) => Promise<serviceResponse<{ userId: string, email: string } | null>>;
+}
+
+export interface ICommonRepository {
+    loginUser: (email: string, password: string) => Promise<serviceResponse<any> | undefined>;
+    getAllUsers: (afterId: string | undefined) => Promise<serviceResponse<any> | undefined>;
 }

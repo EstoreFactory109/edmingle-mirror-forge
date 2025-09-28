@@ -1,0 +1,596 @@
+import React, { useEffect, useState } from 'react';
+import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
+import { Plus, ArrowLeft, FileText, Edit, Trash2, GripVertical, Video, FileIcon, BookOpen, ClipboardList, PenTool, Activity, MoreHorizontal } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormDescription } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useForm } from 'react-hook-form';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import {
+  fetchMaterialsBySection,
+  createMaterial,
+  updateMaterial,
+  deleteMaterial,
+  clearMaterials,
+  MaterialType,
+} from '@/store/slices/materialsSlice';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+
+interface MaterialFormData {
+  title: string;
+  description: string;
+  type: MaterialType;
+  url: string;
+  content: string;
+  is_required: boolean;
+  material_order: number;
+}
+
+const materialTypeIcons: Record<MaterialType, React.ReactNode> = {
+  video: <Video className="h-5 w-5" />,
+  document: <FileIcon className="h-5 w-5" />,
+  quiz: <ClipboardList className="h-5 w-5" />,
+  assignment: <PenTool className="h-5 w-5" />,
+  reading: <BookOpen className="h-5 w-5" />,
+  exercise: <Activity className="h-5 w-5" />,
+  other: <MoreHorizontal className="h-5 w-5" />,
+};
+
+const MaterialsPage: React.FC = () => {
+  const { sectionId } = useParams<{ sectionId: string }>();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const dispatch = useAppDispatch();
+  const { materials, loading, error } = useAppSelector((state) => state.materials);
+  
+  const sectionName = searchParams.get('name') || 'Section';
+  const curriculumId = searchParams.get('curriculumId');
+  const curriculumName = searchParams.get('curriculumName') || 'Curriculum';
+  
+  const [addMaterialDialog, setAddMaterialDialog] = useState(false);
+  const [editMaterialDialog, setEditMaterialDialog] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [selectedMaterial, setSelectedMaterial] = useState<{ id: string; title: string } | null>(null);
+  
+  const form = useForm<MaterialFormData>({
+    defaultValues: {
+      title: '',
+      description: '',
+      type: 'document',
+      url: '',
+      content: '',
+      is_required: false,
+      material_order: 0,
+    },
+  });
+
+  useEffect(() => {
+    if (sectionId) {
+      dispatch(fetchMaterialsBySection(sectionId));
+    }
+    
+    return () => {
+      dispatch(clearMaterials());
+    };
+  }, [dispatch, sectionId]);
+
+  const handleAddMaterial = async (data: MaterialFormData) => {
+    if (!sectionId) return;
+    
+    try {
+      // Set the order to be after the last material
+      const maxOrder = materials.reduce((max, material) => 
+        Math.max(max, material.material_order), 0
+      );
+      
+      await dispatch(createMaterial({
+        section_id: sectionId,
+        title: data.title,
+        description: data.description,
+        type: data.type,
+        url: data.url,
+        content: data.content,
+        is_required: data.is_required,
+        material_order: maxOrder + 1,
+      })).unwrap();
+      
+      toast.success('Material created successfully');
+      setAddMaterialDialog(false);
+      form.reset();
+    } catch (error: any) {
+      toast.error(error || 'Failed to create material');
+    }
+  };
+
+  const handleEditMaterial = async (data: MaterialFormData) => {
+    if (!selectedMaterial) return;
+    
+    try {
+      await dispatch(updateMaterial({
+        id: selectedMaterial.id,
+        title: data.title,
+        description: data.description,
+        type: data.type,
+        url: data.url,
+        content: data.content,
+        is_required: data.is_required,
+        material_order: data.material_order,
+      })).unwrap();
+      
+      toast.success('Material updated successfully');
+      setEditMaterialDialog(false);
+      setSelectedMaterial(null);
+      form.reset();
+    } catch (error: any) {
+      toast.error(error || 'Failed to update material');
+    }
+  };
+
+  const handleDeleteMaterial = async () => {
+    if (!selectedMaterial) return;
+    
+    try {
+      await dispatch(deleteMaterial(selectedMaterial.id)).unwrap();
+      toast.success('Material deleted successfully');
+      setDeleteDialogOpen(false);
+      setSelectedMaterial(null);
+    } catch (error: any) {
+      toast.error(error || 'Failed to delete material');
+    }
+  };
+
+  const handleBackToSections = () => {
+    if (curriculumId) {
+      navigate(`/admin/curriculum/${curriculumId}?name=${encodeURIComponent(curriculumName)}`);
+    } else {
+      navigate(-1);
+    }
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-6 py-8">
+      {/* Header with breadcrumb */}
+      <div className="mb-6">
+        <div className="flex items-center mb-2">
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            onClick={handleBackToSections}
+            className="mr-2"
+          >
+            <ArrowLeft className="h-4 w-4 mr-1" /> Back to Sections
+          </Button>
+        </div>
+        <h1 className="text-3xl font-bold text-gray-900">Materials for {sectionName}</h1>
+        <p className="text-gray-500 mt-1">Manage learning materials for this section</p>
+      </div>
+
+      {/* Actions */}
+      <div className="flex items-center justify-end mb-6">
+        <Button 
+          onClick={() => setAddMaterialDialog(true)}
+          className="flex items-center"
+        >
+          <Plus className="h-4 w-4 mr-2" />
+          Add Material
+        </Button>
+      </div>
+
+      {/* Materials List */}
+      <div className="bg-white rounded-lg shadow">
+        {loading ? (
+          <div className="p-8 text-center">
+            <p className="text-gray-500">Loading materials...</p>
+          </div>
+        ) : materials.length === 0 ? (
+          <div className="p-16 text-center">
+            <FileText className="mx-auto h-12 w-12 text-gray-300 mb-4" strokeWidth={1.5} />
+            <div className="text-gray-400 text-lg font-medium">No materials found</div>
+            <p className="text-gray-400 mt-1">Get started by adding a material</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-gray-200">
+            {materials.map((material) => (
+              <div
+                key={material._id}
+                className="p-4 hover:bg-gray-50 flex items-center justify-between"
+              >
+                <div className="flex items-center space-x-3 flex-1">
+                  <GripVertical className="h-5 w-5 text-gray-400" />
+                  <div className="text-gray-500">
+                    {materialTypeIcons[material.type]}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-medium text-gray-900">{material.title}</h3>
+                    {material.description && (
+                      <p className="text-sm text-gray-500 mt-1">{material.description}</p>
+                    )}
+                    <div className="flex items-center space-x-4 mt-2">
+                      <span className="text-xs text-gray-500">Order: {material.material_order}</span>
+                      <span className="text-xs text-gray-500 capitalize">{material.type}</span>
+                      {material.is_required && (
+                        <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800">
+                          Required
+                        </span>
+                      )}
+                      {material.url && (
+                        <a 
+                          href={material.url} 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="text-xs text-blue-600 hover:underline"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          View Resource
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const currentMaterial = materials.find(m => m._id === material._id);
+                      if (currentMaterial) {
+                        setSelectedMaterial({ id: material._id, title: material.title });
+                        form.setValue('title', currentMaterial.title);
+                        form.setValue('description', currentMaterial.description || '');
+                        form.setValue('type', currentMaterial.type);
+                        form.setValue('url', currentMaterial.url || '');
+                        form.setValue('content', currentMaterial.content || '');
+                        form.setValue('is_required', currentMaterial.is_required);
+                        form.setValue('material_order', currentMaterial.material_order);
+                        setEditMaterialDialog(true);
+                      }
+                    }}
+                  >
+                    <Edit className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-red-500 hover:text-red-600 hover:bg-red-50"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedMaterial({ id: material._id, title: material.title });
+                      setDeleteDialogOpen(true);
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Add Material Dialog */}
+      <Dialog open={addMaterialDialog} onOpenChange={setAddMaterialDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Add New Material</DialogTitle>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(handleAddMaterial)}>
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="title"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Material Title</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g. Introduction Video" {...field} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="type"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Material Type</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select a type" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="video">Video</SelectItem>
+                          <SelectItem value="document">Document</SelectItem>
+                          <SelectItem value="quiz">Quiz</SelectItem>
+                          <SelectItem value="assignment">Assignment</SelectItem>
+                          <SelectItem value="reading">Reading</SelectItem>
+                          <SelectItem value="exercise">Exercise</SelectItem>
+                          <SelectItem value="other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </FormItem>
+                  )}
+                />
+              </div>
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem className="mt-4">
+                    <FormLabel>Description</FormLabel>
+                    <FormControl>
+                      <Textarea 
+                        placeholder="Brief description of the material" 
+                        {...field} 
+                        rows={3}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="url"
+                render={({ field }) => (
+                  <FormItem className="mt-4">
+                    <FormLabel>Resource URL (Optional)</FormLabel>
+                    <FormControl>
+                      <Input placeholder="https://example.com/resource" {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      External link to the resource (video, document, etc.)
+                    </FormDescription>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="content"
+                render={({ field }) => (
+                  <FormItem className="mt-4">
+                    <FormLabel>Content (Optional)</FormLabel>
+                    <FormControl>
+                      <Textarea 
+                        placeholder="Additional content or instructions" 
+                        {...field} 
+                        rows={4}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="is_required"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-start space-x-3 space-y-0 mt-4">
+                    <FormControl>
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                    <div className="space-y-1 leading-none">
+                      <FormLabel>
+                        Required Material
+                      </FormLabel>
+                      <FormDescription>
+                        Students must complete this material
+                      </FormDescription>
+                    </div>
+                  </FormItem>
+                )}
+              />
+              <DialogFooter className="mt-6">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setAddMaterialDialog(false);
+                    form.reset();
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit">Add Material</Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Material Dialog */}
+      <Dialog open={editMaterialDialog} onOpenChange={setEditMaterialDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit Material</DialogTitle>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(handleEditMaterial)}>
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="title"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Material Title</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g. Introduction Video" {...field} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="type"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Material Type</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select a type" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="video">Video</SelectItem>
+                          <SelectItem value="document">Document</SelectItem>
+                          <SelectItem value="quiz">Quiz</SelectItem>
+                          <SelectItem value="assignment">Assignment</SelectItem>
+                          <SelectItem value="reading">Reading</SelectItem>
+                          <SelectItem value="exercise">Exercise</SelectItem>
+                          <SelectItem value="other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </FormItem>
+                  )}
+                />
+              </div>
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem className="mt-4">
+                    <FormLabel>Description</FormLabel>
+                    <FormControl>
+                      <Textarea 
+                        placeholder="Brief description of the material" 
+                        {...field} 
+                        rows={3}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="url"
+                render={({ field }) => (
+                  <FormItem className="mt-4">
+                    <FormLabel>Resource URL (Optional)</FormLabel>
+                    <FormControl>
+                      <Input placeholder="https://example.com/resource" {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      External link to the resource (video, document, etc.)
+                    </FormDescription>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="content"
+                render={({ field }) => (
+                  <FormItem className="mt-4">
+                    <FormLabel>Content (Optional)</FormLabel>
+                    <FormControl>
+                      <Textarea 
+                        placeholder="Additional content or instructions" 
+                        {...field} 
+                        rows={4}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="is_required"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-start space-x-3 space-y-0 mt-4">
+                    <FormControl>
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                    <div className="space-y-1 leading-none">
+                      <FormLabel>
+                        Required Material
+                      </FormLabel>
+                      <FormDescription>
+                        Students must complete this material
+                      </FormDescription>
+                    </div>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="material_order"
+                render={({ field }) => (
+                  <FormItem className="mt-4">
+                    <FormLabel>Material Order</FormLabel>
+                    <FormControl>
+                      <Input 
+                        type="number" 
+                        placeholder="0" 
+                        {...field} 
+                        onChange={(e) => field.onChange(parseInt(e.target.value) || 0)}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <DialogFooter className="mt-6">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setEditMaterialDialog(false);
+                    setSelectedMaterial(null);
+                    form.reset();
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit">Update Material</Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete the material "{selectedMaterial?.title}".
+              This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setSelectedMaterial(null)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteMaterial}
+              className="bg-red-500 hover:bg-red-600"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+};
+
+export default MaterialsPage;

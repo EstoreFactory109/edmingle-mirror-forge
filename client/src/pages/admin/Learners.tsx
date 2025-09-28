@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 interface Learner {
   id: string;
@@ -26,67 +27,146 @@ const Learners: React.FC = () => {
   const [selectAll, setSelectAll] = useState(false);
   const [selected, setSelected] = useState<{[key: string]: boolean}>({});
   const [learners, setLearners] = useState<Learner[]>([]);
+  const [allLearners, setAllLearners] = useState<Learner[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [learnerToDelete, setLearnerToDelete] = useState<string | null>(null);
   const [bulkAction, setBulkAction] = useState<string | null>(null);
   const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [pageSize] = useState(10);
+  const [hasMore, setHasMore] = useState(false);
+  const [fetchedPages, setFetchedPages] = useState<number[]>([]);
 
   // Fetch learners from the database
   useEffect(() => {
-    fetchLearners();
+    fetchInitialData();
   }, []);
+  
+  useEffect(() => {
+    if (!searchTerm) {
+      // When not searching, show paginated data
+      const startIndex = (currentPage - 1) * pageSize;
+      const endIndex = startIndex + pageSize;
+      const paginatedLearners = allLearners.slice(0, endIndex);
+      setLearners(paginatedLearners);
+    }
+  }, [currentPage, allLearners, searchTerm, pageSize]);
 
-  const fetchLearners = async () => {
-    setLoading(true);
+  const fetchInitialData = async () => {
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('role', 'student')
-        .order('created_at', { ascending: false });
+      setLoading(true);
+      setFetchedPages([]); // Reset fetched pages tracking
+      await fetchLearnersPage(1, true); // Reset pagination
+    } finally {
+      setLoading(false);
+    }
+  };
+  
+  const fetchLearnersPage = async (page: number, reset: boolean = false) => {
+    try {
+      setLoading(true);
       
-      if (error) {
-        console.error('Error fetching learners:', error);
-        toast('Failed to load learners');
+      // Fetch learners from API
+      const url = reset 
+        ? `${API_BASE_URL}${API_ENDPOINTS.student.getAll}?reset=true`
+        : `${API_BASE_URL}${API_ENDPOINTS.student.getAll}`;
+        
+      console.log('Fetching from URL:', url);
+      console.log('API_BASE_URL:', API_BASE_URL);
+      console.log('API_ENDPOINTS.student.getAll:', API_ENDPOINTS.student.getAll);
+        
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        console.error('Error fetching learners:', errorData);
+        
+        if (response.status === 401) {
+          toast.error('Authentication required. Please log in again.');
+          // Redirect to login or handle authentication
+          navigate('/auth/login');
+          return;
+        }
+        
+        toast.error('Could not load learners');
+        // Set empty data to show the table structure
+        setAllLearners([]);
+        setLearners([]);
         return;
       }
 
-      const formattedLearners = data?.map(user => ({
-        id: user.id,
-        name: `${user.first_name} ${user.last_name}`,
-        first_name: user.first_name,
-        last_name: user.last_name,
-        email: user.email || '',
-        contact: user.contact_number || '',
-        date: new Date(user.created_at).toLocaleString('en-US', {
+      const learnersData = await response.json();
+      console.log('API Response:', learnersData);
+      
+      // Transform learner data to match expected format
+      const learners = (learnersData.data?.students || []).map((student: any) => ({
+        id: student._id,
+        name: `${student.first_name} ${student.last_name}`,
+        first_name: student.first_name,
+        last_name: student.last_name,
+        email: student.email || '',
+        contact: student.phone || '',
+        date: new Date(student.created_at || student.createdAt || Date.now()).toLocaleString('en-US', {
           day: 'numeric',
           month: 'short',
           year: 'numeric',
           hour: '2-digit',
           minute: '2-digit',
         }),
-        status: 'REGISTERED',
-        regNo: user.id.substring(0, 8),
-      })) || [];
-
-      setLearners(formattedLearners);
+        status: student.status || 'Not-Enrolled',
+        regNo: student._id.substring(0, 8),
+      }));
+      
+      if (reset) {
+        setAllLearners(learners);
+        setFetchedPages([1]);
+      } else {
+        setAllLearners(prev => [...prev, ...learners]);
+        setFetchedPages(prev => [...prev, page]);
+      }
+      
+      // If no learners found, show a message
+      if (learners.length === 0 && reset) {
+        console.log('No learners found in database');
+      }
+      
+      setHasMore(learnersData.data?.hasMore || false);
+      
+      // Calculate total pages based on hasMore
+      if (!learnersData.data?.hasMore) {
+        setTotalPages(page);
+      } else {
+        setTotalPages(page + 1);
+      }
     } catch (error) {
       console.error('Unexpected error:', error);
-      toast('An unexpected error occurred');
+      toast.error('An unexpected error occurred');
+      // Set empty data to show the table structure
+      setAllLearners([]);
+      setLearners([]);
     } finally {
       setLoading(false);
     }
   };
 
   // Filter learners based on search term
-  const filteredLearners = learners.filter(
-    learner => 
-      learner.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      learner.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      learner.contact.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredLearners = searchTerm 
+    ? allLearners.filter(
+        learner => 
+          learner.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          learner.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          learner.contact.toLowerCase().includes(searchTerm.toLowerCase())
+      )
+    : learners;
 
   // Handle bulk selection
   React.useEffect(() => {
@@ -98,6 +178,28 @@ const Learners: React.FC = () => {
       setSelected({});
     }
   }, [selectAll, learners]);
+  
+  const handlePageChange = async (newPage: number) => {
+    if (newPage < 1 || newPage > totalPages || loading) return;
+    
+    // For backward navigation, check if we already have the data
+    if (newPage < currentPage && fetchedPages.includes(newPage)) {
+      setCurrentPage(newPage);
+      return;
+    }
+    
+    // For forward navigation or unfetched pages
+    if (newPage > currentPage) {
+      // Fetch all intermediate pages if needed
+      for (let i = currentPage + 1; i <= newPage; i++) {
+        if (!fetchedPages.includes(i) && hasMore) {
+          await fetchLearnersPage(i);
+        }
+      }
+    }
+    
+    setCurrentPage(newPage);
+  };
 
   // Handle bulk actions
   const handleBulkAction = (action: string) => {
@@ -130,7 +232,8 @@ const Learners: React.FC = () => {
       }
 
       toast(`Successfully deleted ${selectedIds.length} learners`);
-      fetchLearners();
+      setCurrentPage(1);
+      await fetchInitialData();
       setSelected({});
       setSelectAll(false);
     } catch (error) {
@@ -164,7 +267,8 @@ const Learners: React.FC = () => {
       }
 
       toast('Learner deleted successfully');
-      fetchLearners();
+      setCurrentPage(1);
+      await fetchInitialData();
     } catch (error) {
       console.error('Unexpected error:', error);
       toast('An unexpected error occurred');
@@ -176,14 +280,13 @@ const Learners: React.FC = () => {
 
   // Export learners data as CSV
   const exportToCSV = () => {
-    const headers = ['Name', 'Email', 'Contact', 'Date Added', 'Status', 'Registration No.'];
+    const headers = ['Name', 'Email', 'Phone', 'Date Added', 'Status'];
     const data = filteredLearners.map(l => ([
       l.name,
       l.email,
-      l.contact,
+      l.contact || '-',
       l.date,
-      l.status,
-      l.regNo
+      l.status
     ]));
     
     const csvContent = [
@@ -229,7 +332,13 @@ const Learners: React.FC = () => {
               placeholder="Search by Name, Email, Mobile..."
               className="pl-9 pr-4 py-2 rounded-md border border-gray-200 bg-gray-50 text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-100 min-w-[200px]"
               value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
+              onChange={e => {
+                setSearchTerm(e.target.value);
+                // Reset page when searching
+                if (e.target.value && currentPage !== 1) {
+                  setCurrentPage(1);
+                }
+              }}
             />
           </div>
           
@@ -267,63 +376,66 @@ const Learners: React.FC = () => {
       </div>
       
       {/* Table */}
-      <div className="bg-white rounded-lg shadow p-0 overflow-x-auto border border-gray-100">
-        <table className="min-w-full divide-y divide-gray-200">
+      <div className="bg-white rounded-lg shadow p-0 border border-gray-100">
+        <table className="w-full divide-y divide-gray-200 table-fixed">
           <thead className="bg-[#f5f5f5]">
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-8">
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-8">
                 <input
                   type="checkbox"
                   checked={selectAll}
                   onChange={e => setSelectAll(e.target.checked)}
-                  className="accent-blue-600 w-4 h-4 rounded"
+                  className="accent-blue-600 w-3 h-3 rounded"
                 />
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Learner's Name</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Contact Details</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date Added</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Registration no.</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Name</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/5">Email</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Phone</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Date</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Status</th>
+              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-12">Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">Loading learners...</td>
+                <td colSpan={7} className="px-2 py-4 text-center text-xs text-gray-500">Loading learners...</td>
               </tr>
             ) : filteredLearners.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
+                <td colSpan={7} className="px-2 py-4 text-center text-xs text-gray-500">
                   {searchTerm ? 'No learners match your search.' : 'No learners found. Add some learners to get started.'}
                 </td>
               </tr>
             ) : (
               filteredLearners.map(l => (
                 <tr key={l.id} className="border-b hover:bg-gray-50 transition">
-                  <td className="px-4 py-3">
+                  <td className="px-2 py-2">
                     <input
                       type="checkbox"
                       checked={!!selected[l.id]}
                       onChange={e => setSelected(s => ({ ...s, [l.id]: e.target.checked }))}
-                      className="accent-blue-600 w-4 h-4 rounded"
+                      className="accent-blue-600 w-3 h-3 rounded"
                     />
                   </td>
-                  <td className="px-4 py-3 font-medium text-gray-900">{l.name}</td>
-                  <td className="px-4 py-3">
-                    <div>{l.email}</div>
-                    <div>{l.contact}</div>
+                  <td className="px-2 py-2 text-sm font-medium text-gray-900 whitespace-nowrap truncate" title={l.name}>{l.name}</td>
+                  <td className="px-2 py-2 text-sm whitespace-nowrap truncate" title={l.email}>{l.email}</td>
+                  <td className="px-2 py-2 text-sm whitespace-nowrap truncate" title={l.contact || '-'}>{l.contact || '-'}</td>
+                  <td className="px-2 py-2 text-sm whitespace-nowrap truncate" title={l.date}>{l.date}</td>
+                  <td className="px-2 py-2 whitespace-nowrap">
+                    <span className={`text-xs px-2 py-1 rounded-full font-bold ${
+                      l.status === 'Enrolled' ? 'bg-green-100 text-green-600' : 
+                      l.status === 'Not-Enrolled' ? 'bg-gray-100 text-gray-600' : 
+                      'bg-blue-100 text-blue-600'
+                    }`}>
+                      {l.status}
+                    </span>
                   </td>
-                  <td className="px-4 py-3">{l.date}</td>
-                  <td className="px-4 py-3">
-                    <span className="bg-blue-100 text-blue-600 text-xs px-3 py-1 rounded-full font-bold">{l.status}</span>
-                  </td>
-                  <td className="px-4 py-3">{l.regNo}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-2 py-2 whitespace-nowrap">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <button className="p-2 rounded hover:bg-gray-100">
-                          <MoreVertical className="h-4 w-4 text-gray-500" />
+                        <button className="p-1 rounded hover:bg-gray-100">
+                          <MoreVertical className="h-3 w-3 text-gray-500" />
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent>
@@ -343,24 +455,71 @@ const Learners: React.FC = () => {
       </div>
       
       {/* Pagination */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between mt-6 gap-4">
-        <div className="text-sm text-gray-500">
-          {filteredLearners.length > 0 ? 
-            `1-${filteredLearners.length} of ${filteredLearners.length} items` : 
-            '0 items'}
-        </div>
-        
-        {filteredLearners.length > 0 && (
-          <div className="flex items-center gap-2">
-            <button className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center">1</button>
+      {!searchTerm && (
+        <div className="mt-6">
+          <div className="text-center text-sm text-gray-600 mb-4">
+            <div>
+              Showing page {currentPage} of {totalPages || 1}
+              {loading && <span className="ml-2">(Loading...)</span>}
+            </div>
+            <div className="text-xs mt-1">
+              {allLearners.length} learner{allLearners.length !== 1 ? 's' : ''} total
+            </div>
           </div>
-        )}
-        
-        <div className="flex items-center gap-2 ml-auto">
-          <span className="text-sm text-gray-500">50 / page</span>
-          <ChevronDown className="h-4 w-4 text-gray-400" />
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center space-x-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handlePageChange(currentPage - 1)}
+              disabled={currentPage === 1 || loading}
+            >
+              Previous
+            </Button>
+            
+            {/* Page numbers */}
+            <div className="flex items-center space-x-1">
+              {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+                let pageNum;
+                if (totalPages <= 5) {
+                  pageNum = i + 1;
+                } else if (currentPage <= 3) {
+                  pageNum = i + 1;
+                } else if (currentPage >= totalPages - 2) {
+                  pageNum = totalPages - 4 + i;
+                } else {
+                  pageNum = currentPage - 2 + i;
+                }
+                
+                if (pageNum < 1 || pageNum > totalPages) return null;
+                
+                return (
+                  <Button
+                    key={pageNum}
+                    variant={currentPage === pageNum ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => handlePageChange(pageNum)}
+                    disabled={loading}
+                    className="w-10"
+                  >
+                    {pageNum}
+                  </Button>
+                );
+              })}
+            </div>
+            
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handlePageChange(currentPage + 1)}
+              disabled={currentPage === totalPages || loading}
+            >
+              Next
+            </Button>
+          </div>
+          )}
         </div>
-      </div>
+      )}
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>

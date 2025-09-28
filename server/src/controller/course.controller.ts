@@ -7,6 +7,7 @@ import asyncHandler from "@/utils/asynchandler";
 import asyncError from "@/utils/asyncError";
 import asyncResponse from "@/utils/asyncResponse";
 import { NextTokens } from "@/utils/tokens";
+import uploadToCloudinary from "@/services/cloudinary/cloudinary";
 
 
 class CourseController{
@@ -15,7 +16,24 @@ class CourseController{
 
     createCourse = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const userId = req.User?.userId;
-        const {title,description,image_url,duration_hours,category}:{title:string,description:string,image_url:string,duration_hours:number,category:string} = req.body;
+        const {title,description,duration_hours,category,is_published,types,trainers:trainersString}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string} = req.body;
+        
+        // Parse trainers from JSON string
+        let trainers: string[] = [];
+        if(trainersString){
+            try {
+                trainers = JSON.parse(trainersString);
+            } catch (error) {
+                console.error("Error parsing trainers:", error);
+                trainers = [];
+            }
+        }
+        
+        console.log("Create Course Controller - Received data:", {
+            title, description, duration_hours, category, is_published, types, trainers
+        });
+
+        const tempImageUrl = req.file?.path;
         
         if(!req.User){
             logger.error("User not authenticated");
@@ -25,12 +43,17 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
-        if(!title || !description || !image_url || !duration_hours  || !category){
-            console.log(title,description,image_url,duration_hours,category);
+        if(!title || !description || !tempImageUrl || !duration_hours  || !category){
             logger.error("All fields are required");
             return res.status(400).json(new asyncError(400,"All fields are required",[]));
         }
-        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category);
+
+        const image_url = await uploadToCloudinary(tempImageUrl);
+        if(!image_url){
+            logger.error("Image could not be uploaded");
+            return res.status(400).json(new asyncError(400,"Image could not be uploaded",[]));
+        }
+        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category,is_published,types,trainers);
         if(!createCourseResponse?.success){
             logger.error("Course could not be created");
             return res.status(createCourseResponse.status).json(new asyncError(createCourseResponse.status,createCourseResponse.message,[]));
@@ -41,22 +64,28 @@ class CourseController{
 
     getAllCourses = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         let afterId = req.nextTokenForCourse?.index?.toString();
-        console.log(afterId);
         const getAllCoursesResponse = await this.service.getAllCoursesService(afterId);
         if(!getAllCoursesResponse?.success){
             logger.error("Courses could not be fetched");
             return res.status(getAllCoursesResponse.status).json(new asyncError(getAllCoursesResponse.status,getAllCoursesResponse.message,[]));
         }
-        console.log(getAllCoursesResponse.data?.courses);
 
-        const nextToken = new NextTokens(getAllCoursesResponse.data?.courses[0]._id as string )
-        const nextTokenResponse = nextToken.generateNextToken();
-        if(!nextTokenResponse){
-            logger.error("NextToken could not be generated");
-            return res.status(400).json(new asyncError(400,"NextToken could not be generated",[]));
+        // Generate next token if there are courses
+        let nextTokenStr = null;
+        if(getAllCoursesResponse.data?.courses && getAllCoursesResponse.data.courses.length > 0){
+            const lastCourse = getAllCoursesResponse.data.courses[getAllCoursesResponse.data.courses.length - 1];
+            const nextToken = new NextTokens(lastCourse._id as string);
+            nextTokenStr = nextToken.generateNextToken();
         }
-        res.cookie("nextTokenForCourse",nextTokenResponse,{httpOnly:true,secure:true});
-        return res.status(getAllCoursesResponse.status).json(new asyncResponse(getAllCoursesResponse.status,getAllCoursesResponse.message,getAllCoursesResponse.data));
+        
+        return res.status(getAllCoursesResponse.status).json(new asyncResponse(
+            getAllCoursesResponse.status,
+            getAllCoursesResponse.message,
+            {
+                ...getAllCoursesResponse.data,
+                nextToken: nextTokenStr
+            }
+        ));
     })
 
     getCourseById = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
@@ -76,8 +105,13 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }           
-        const {title,description,image_url,duration_hours} = req.body;
-        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours);
+        const {title,description,image_url,duration_hours,is_published,types,trainers} = req.body;
+        
+        console.log("Update Course Controller - Received data:", {
+            id, title, description, image_url, duration_hours, is_published, types, trainers
+        });
+        
+        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers);
         if(!updateCourseResponse?.success){
             logger.error("Course could not be updated");
             return res.status(updateCourseResponse.status).json(new asyncError(updateCourseResponse.status,updateCourseResponse.message,[]));
@@ -86,7 +120,7 @@ class CourseController{
     })
 
     deleteCourse = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
-        const id = req.params.id;
+        const id = req.body.id || req.params.id;
         const userId = req.User?.userId;
         if(!userId){
             logger.error("User not authenticated");

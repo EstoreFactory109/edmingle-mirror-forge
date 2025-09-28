@@ -3,6 +3,10 @@ import { Session, User } from '@supabase/supabase-js';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { loginStart, loginSuccess, loginFailure, logout as logoutAction } from '@/store/slices/userSlice';
+import { clearAllNextTokens } from '@/store/slices/nextTokenSlice';
 
 type AuthContextType = {
   session: Session | null;
@@ -23,125 +27,119 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [userRole, setUserRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
+  const reduxUser = useAppSelector(state => state.user.user);
+  const isAuthenticated = useAppSelector(state => state.user.isAuthenticated);
 
   useEffect(() => {
     console.log("AuthProvider initialized");
     
-    // Set up auth state listener FIRST
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        console.log("Auth state changed:", event, "User ID:", session?.user?.id, "Session exists:", !!session);
-        setSession(session);
-        setUser(session?.user ?? null);
-        
-        if (session?.user) {
-          console.log("User authenticated, fetching role for user:", session.user.id);
-          // Use setTimeout to prevent potential deadlocks in the Supabase client
-          setTimeout(() => {
-            fetchUserRole(session.user.id);
-          }, 0);
-        } else {
-          console.log("No user session, clearing role");
-          setUserRole(null);
-          setLoading(false);
+    // Check for existing user in Redux store
+    if (reduxUser) {
+      console.log("Found user in Redux store:", reduxUser);
+      setUser({ id: reduxUser.userId, email: reduxUser.email } as any);
+      setUserRole(reduxUser.role);
+      setLoading(false);
+    } else {
+      // Check localStorage as fallback
+      const storedUser = localStorage.getItem('user');
+      if (storedUser) {
+        try {
+          const userData = JSON.parse(storedUser);
+          console.log("Found stored user in localStorage:", userData);
+          // Dispatch to Redux store
+          dispatch(loginSuccess(userData));
+          setUser({ id: userData.userId, email: userData.email } as any);
+          setUserRole(userData.role);
+        } catch (error) {
+          console.error("Error parsing stored user data:", error);
+          localStorage.removeItem('user');
         }
       }
-    );
+      setLoading(false);
+    }
+  }, [reduxUser, dispatch]);
 
-    // THEN check for existing session
-    supabase.auth.getSession().then(({ data: { session }, error }) => {
-      if (error) {
-        console.error("Error getting session:", error);
-      }
-      console.log("Got initial session:", session?.user?.id, "Session exists:", !!session);
-      setSession(session);
-      setUser(session?.user ?? null);
-      
-      if (session?.user) {
-        console.log("Initial session found, fetching role for user:", session.user.id);
-        fetchUserRole(session.user.id);
-      } else {
-        console.log("No initial session found");
-        setLoading(false);
-      }
-    });
-
-    return () => {
-      console.log("Cleaning up auth subscription");
-      subscription.unsubscribe();
-    };
-  }, []);
-
+  // Note: This function is kept for compatibility but may need to be updated
+  // to fetch user role from your server API instead of Supabase
   const fetchUserRole = async (userId: string) => {
     try {
       console.log("Fetching role for user:", userId);
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', userId)
-        .single();
-
-      if (error) {
-        console.error('Error fetching user role:', error);
-        // Don't treat missing profile as fatal error for admin dashboard
-        if (error.code === 'PGRST116') {
-          console.warn('No profile found for user, defaulting to student role');
-          setUserRole('student');
-        }
-        setLoading(false);
-        return;
-      }
-
-      if (data) {
-        console.log("Successfully fetched user role:", data.role, "for user:", userId);
-        setUserRole(data.role);
-      } else {
-        console.warn("No role data returned for user:", userId);
-        setUserRole('student');
-      }
+      // For now, default to student role since we're focusing on student signup
+      setUserRole('student');
+      setLoading(false);
     } catch (error) {
       console.error('Exception in fetchUserRole:', error);
       setUserRole('student');
-    } finally {
       setLoading(false);
     }
   };
 
   const signIn = async (email: string, password: string) => {
     try {
+      dispatch(loginStart());
       setLoading(true);
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      
+      // Call the common login API
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.common.login}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include', // Include cookies for authentication
+        body: JSON.stringify({
+          email,
+          password
+        })
+      });
 
-      if (error) {
-        toast.error(error.message);
+      const data = await response.json();
+
+      if (!response.ok) {
+        dispatch(loginFailure());
+        toast.error(data.message || 'Failed to login');
         return;
+      }
+
+      // Store user data in Redux and localStorage
+      if (data.data) {
+        const userData = {
+          userId: data.data.userId || data.data.id,
+          email: data.data.email,
+          first_name: data.data.first_name,
+          last_name: data.data.last_name,
+          role: data.data.role,
+          phone: data.data.phone,
+          accessToken: data.data.accessToken
+        };
+        
+        // Dispatch to Redux store
+        dispatch(loginSuccess(userData));
+        
+        // Store in localStorage for persistence
+        localStorage.setItem('user', JSON.stringify(userData));
+        
+        // Set local state
+        setUser({ id: userData.userId, email: userData.email } as any);
+        setUserRole(userData.role);
       }
 
       toast.success('Signed in successfully!');
       
-      // Redirect based on user role
-      const { data } = await supabase.auth.getUser();
-      if (data?.user) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', data.user.id)
-          .single();
-          
-        if (profile?.role === 'admin') {
-          navigate('/admin/dashboard');
-        } else if (profile?.role === 'student') {
-          // Always redirect students to student dashboard
-          navigate('/student/dashboard');
-        } else {
-          // Default fallback
-          navigate('/student/dashboard');
-        }
+      // Role-based redirection
+      if (data.data.role === 'admin') {
+        navigate('/admin/dashboard');
+      } else if (data.data.role === 'trainer') {
+        navigate('/trainer/dashboard');
+      } else if (data.data.role === 'student') {
+        navigate('/student/dashboard');
       } else {
+        // Default fallback
         navigate('/');
       }
     } catch (error) {
       console.error('Error in signIn:', error);
+      dispatch(loginFailure());
       toast.error('An error occurred during sign in');
     } finally {
       setLoading(false);
@@ -151,24 +149,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signUp = async (email: string, password: string, firstName: string, lastName: string, contactNumber = '') => {
     try {
       setLoading(true);
-      const { error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            first_name: firstName,
-            last_name: lastName,
-            contact_number: contactNumber
-          }
-        }
+      
+      // Call the server API for student signup
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.student.signup}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          first_name: firstName,
+          last_name: lastName,
+          email,
+          phone: contactNumber,
+          role: 'student', // Default role is student
+          password
+        })
       });
 
-      if (error) {
-        toast.error(error.message);
+      const data = await response.json();
+
+      if (!response.ok) {
+        toast.error(data.message || 'Failed to create account');
         return;
       }
 
-      toast.success('Signed up successfully! Please check your email for verification.');
+      toast.success('Account created successfully! Please proceed to login.');
+      // After successful signup, redirect to login page
+      navigate('/auth/login');
     } catch (error) {
       console.error('Error in signUp:', error);
       toast.error('An error occurred during sign up');
@@ -179,21 +186,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = async () => {
     try {
-      await supabase.auth.signOut();
-      navigate('/auth/login');
-      toast.success('Signed out successfully!');
+      // Call the server API for student logout
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.student.logout}`, {
+        method: 'GET',
+        credentials: 'include', // Include cookies for authentication
+      });
+
+      if (response.ok) {
+        // Clear user data from Redux and localStorage
+        dispatch(logoutAction());
+        dispatch(clearAllNextTokens());
+        localStorage.removeItem('user');
+        setUser(null);
+        setUserRole(null);
+        navigate('/auth/login');
+        toast.success('Signed out successfully!');
+      } else {
+        // Even if server logout fails, clear local data
+        dispatch(logoutAction());
+        dispatch(clearAllNextTokens());
+        localStorage.removeItem('user');
+        setUser(null);
+        setUserRole(null);
+        navigate('/auth/login');
+      }
     } catch (error) {
       console.error('Error in signOut:', error);
+      // Clear local data anyway
+      dispatch(logoutAction());
+      dispatch(clearAllNextTokens());
+      localStorage.removeItem('user');
+      setUser(null);
+      setUserRole(null);
+      navigate('/auth/login');
       toast.error('An error occurred during sign out');
     }
   };
 
+  const reduxLoading = useAppSelector(state => state.user.loading);
+  
   // Create the context value with all required properties
   const contextValue: AuthContextType = {
     session,
-    user,
-    loading,
-    userRole,
+    user: user || (reduxUser ? { id: reduxUser.userId, email: reduxUser.email } as any : null),
+    loading: loading || reduxLoading,
+    userRole: userRole || reduxUser?.role || null,
     signIn,
     signUp,
     signOut

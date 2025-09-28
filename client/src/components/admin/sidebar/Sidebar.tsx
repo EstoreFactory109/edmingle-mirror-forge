@@ -82,7 +82,7 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
       children: [
         { name: 'All Users', path: '/admin/users', icon: <Users className="h-4 w-4" /> },
         { name: 'Learners', path: '/admin/learners', icon: <Users className="h-4 w-4" /> },
-        { name: 'Admins & Instructors', path: '/admin/admins-instructors', icon: <Users className="h-4 w-4" /> },
+        { name: 'Trainers', path: '/admin/admins-instructors', icon: <Users className="h-4 w-4" /> },
         { name: 'New Enrollment', path: '/admin/new-enrollment', icon: <Users className="h-4 w-4" /> },
       ]
     },

@@ -6,6 +6,8 @@ import './components/student/StudentLayout.css'
 import { AuthProvider } from './contexts/AuthContext'
 import { BrowserRouter as Router } from 'react-router-dom'
 import { useStorageSetup } from './hooks/useStorageSetup.ts'
+import { Provider } from 'react-redux'
+import { store } from './store/store'
 
 // Create a component that sets up storage
 const AppWithStorage = () => {
@@ -13,11 +15,13 @@ const AppWithStorage = () => {
   useStorageSetup();
   
   return (
-    <Router>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </Router>
+    <Provider store={store}>
+      <Router>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </Router>
+    </Provider>
   );
 };
 
