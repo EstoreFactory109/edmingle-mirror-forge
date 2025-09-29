@@ -17,7 +17,7 @@ import commonRoutes from "@/routes/common/common.routes"
 const app = express();
 
 app.use(cors({
-  origin: "http://localhost:8081",
+  origin: process.env.CLIENT_BASE_URI || "http://localhost:8081",
   credentials: true
 }));
 app.use(cookieParser() as any);
