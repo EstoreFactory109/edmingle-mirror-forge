@@ -3,7 +3,7 @@ import express from "express";
 import cors from "cors"
 import cookieParser from "cookie-parser"
 import dbConnect from "@/config/dbConnect";
-
+import path from "path";
 
 import adminRoutes from "@/routes/admin/admin.routes"
 import batchRoutes from "@/routes/batch/batch.routes"
@@ -13,18 +13,31 @@ import curriculumRoutes from "@/routes/curriculum/curriculum.routes"
 import studentRoutes from "@/routes/student/student.routes"
 import trainerRoutes from "@/routes/trainer/trainer.routes"
 import commonRoutes from "@/routes/common/common.routes"
+import staticRoutes from "@/routes/static/static.routes"
 
 const app = express();
 
+// Configure CORS
 app.use(cors({
   origin: process.env.CLIENT_BASE_URI || "http://localhost:8081",
   credentials: true
 }));
+
+// Set proper Content Security Policy
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:;");
+  next();
+});
+
+const __dirname = path.resolve();
+app.use(express.static(path.join(__dirname,"view")));
+
 app.use(cookieParser() as any);
 app.use(express.json({limit:"16kb"}));
 app.use(express.urlencoded({extended:true,limit:"16kb"}));
 
 
+// API routes must come before static routes to avoid conflicts
 app.use("/api/admin",adminRoutes);
 app.use("/api/batch",batchRoutes);
 app.use("/api/category",categoryRoutes);
@@ -33,6 +46,15 @@ app.use("/api/curriculum",curriculumRoutes);
 app.use("/api/student",studentRoutes);
 app.use("/api/trainer",trainerRoutes);
 app.use("/api/common",commonRoutes);
+
+// Static routes (SPA) - must come after API routes
+app.use("/",staticRoutes);
+
+// Handle 404 with proper CSP
+app.use((req, res) => {
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:;");
+  res.status(404).json({ error: 'Route not found' });
+});
 
 dbConnect();
 
