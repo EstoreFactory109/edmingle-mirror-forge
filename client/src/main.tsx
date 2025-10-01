@@ -8,19 +8,25 @@ import { BrowserRouter as Router } from 'react-router-dom'
 import { useStorageSetup } from './hooks/useStorageSetup.ts'
 import { Provider } from 'react-redux'
 import { store } from './store/store'
+import { GoogleOAuthProvider } from '@react-oauth/google'
 
 // Create a component that sets up storage
 const AppWithStorage = () => {
   // Setup storage buckets
   useStorageSetup();
   
+  // Get Google Client ID from environment variable
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'your-google-client-id-here';
+  
   return (
     <Provider store={store}>
-      <Router>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
-      </Router>
+      <GoogleOAuthProvider clientId={googleClientId}>
+        <Router>
+          <AuthProvider>
+            <App />
+          </AuthProvider>
+        </Router>
+      </GoogleOAuthProvider>
     </Provider>
   );
 };

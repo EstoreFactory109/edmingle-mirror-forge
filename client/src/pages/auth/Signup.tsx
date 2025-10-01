@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
+import GoogleSignUpButton from '@/components/student/GoogleSignUpButton';
 
 const Signup = () => {
   const [firstName, setFirstName] = useState('');
@@ -93,6 +94,22 @@ const Signup = () => {
               {loading ? 'Signing up...' : 'Sign Up'}
             </Button>
           </form>
+          
+          <div className="mt-6">
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t" />
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-background px-2 text-muted-foreground">
+                  Or continue with
+                </span>
+              </div>
+            </div>
+            <div className="mt-4 flex justify-center">
+              <GoogleSignUpButton />
+            </div>
+          </div>
         </CardContent>
         <CardFooter className="flex justify-center">
           <div className="text-sm text-gray-600">

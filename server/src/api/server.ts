@@ -14,14 +14,15 @@ import studentRoutes from "@/routes/student/student.routes"
 import trainerRoutes from "@/routes/trainer/trainer.routes"
 import commonRoutes from "@/routes/common/common.routes"
 import staticRoutes from "@/routes/static/static.routes"
+import googleRoutes from "@/routes/google/google.route"
 
 const app = express();
 
 // Configure CORS
-app.use(cors({
+/*app.use(cors({
   origin: process.env.CLIENT_BASE_URI || "http://localhost:8081",
   credentials: true
-}));
+}));*/
 
 // Set proper Content Security Policy
 app.use((req, res, next) => {
@@ -46,7 +47,7 @@ app.use("/api/curriculum",curriculumRoutes);
 app.use("/api/student",studentRoutes);
 app.use("/api/trainer",trainerRoutes);
 app.use("/api/common",commonRoutes);
-
+app.use("/api/google",googleRoutes);
 // Static routes (SPA) - must come after API routes
 app.use("/",staticRoutes);
 

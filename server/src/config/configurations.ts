@@ -11,6 +11,8 @@ export const env = {
     cloud_name: process.env.CLOUDINARY_NAME,
     api_key: process.env.CLOUDINARY_API_KEY,
     api_secret: process.env.API_SECRET,
-    zoomBaseUri:process.env.ZOOM_BASE_URI
+    zoomBaseUri:process.env.ZOOM_BASE_URI,
+    googleClientID:process.env.GOOGLE_CLIENT_ID,
+    googleClientSecret:process.env.GOOGLE_CLIENT_SECRET
 }
 

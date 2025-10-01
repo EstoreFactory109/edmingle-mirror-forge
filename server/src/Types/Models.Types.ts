@@ -8,7 +8,8 @@ export interface IUser extends Document{
     email:string;
     phone:string;
     role:string;
-    password:string;
+    password?:string; // Made optional since it's conditional
+    googleId?:string; // Added Google ID field
     status?:string;
     createdAt?:Date;
     updatedAt?:Date;

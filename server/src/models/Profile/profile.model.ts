@@ -35,9 +35,16 @@ const userSchema:Schema<IUser> = new Schema({
     },
     password:{
         type:String,
-        required:true,
+        required: function() {
+            return !this.googleId; // Password is required only if googleId is not present
+        },
         minlength:[8,"Password must be at least 8 characters long"],
-       
+    },
+    googleId:{
+        type:String,
+        required:false,
+        unique:true,
+        sparse:true // Allows multiple null values but enforces uniqueness for non-null values
     },
     status:{
         type:String,
