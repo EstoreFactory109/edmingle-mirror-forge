@@ -39,6 +39,11 @@ const batchSchema: Schema<IBatch> = new Schema({
         min: [1, "Maximum students must be at least 1"],
         max: [1000, "Maximum students cannot exceed 1000"]
     },
+    students: {
+        type: [Schema.Types.ObjectId],
+        required: false,
+        ref: "Profile"
+    },
     trainer_id: {
         type: Schema.Types.ObjectId,
         required: false,

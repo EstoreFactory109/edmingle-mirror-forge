@@ -52,6 +52,7 @@ export interface IBatch extends Document{
     start_date:Date;
     end_date:Date;
     max_students:number;
+    students?:ObjectId[]; // references profiles.id
     trainer_id?:ObjectId; // references profiles.id
     schedule?:string;
     zoom_meeting_id?:string;

@@ -10,6 +10,7 @@ export const env = {
     zoomAuthUri: process.env.ZOOM_AUTH_URI,
     cloud_name: process.env.CLOUDINARY_NAME,
     api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.API_SECRET
+    api_secret: process.env.API_SECRET,
+    zoomBaseUri:process.env.ZOOM_BASE_URI
 }
 
