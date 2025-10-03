@@ -40,6 +40,7 @@ interface FormData {
   types: 'live' | 'video';
   image_url: string | null;
   is_published: boolean;
+  price: number;
 }
 
 export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTabProps) => {
@@ -49,7 +50,8 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     duration_hours: courseData.duration_hours || 1,
     types: courseData.types || 'live',
     image_url: courseData.image_url || null,
-    is_published: courseData.is_published || false
+    is_published: courseData.is_published || false,
+    price: courseData.price || 0
   });
   const [isUploading, setIsUploading] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(courseData.image_url);
@@ -65,7 +67,8 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
         duration_hours: courseData.duration_hours || prev.duration_hours,
         types: courseData.types || prev.types,
         image_url: courseData.image_url || prev.image_url,
-        is_published: courseData.is_published || prev.is_published
+        is_published: courseData.is_published || prev.is_published,
+        price: courseData.price || prev.price
       }));
       setPreviewUrl(courseData.image_url);
     }
@@ -97,7 +100,8 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
           duration_hours: formData.duration_hours,
           types: formData.types,
           image_url: formData.image_url,
-          is_published: formData.is_published
+          is_published: formData.is_published,
+          price: formData.price
         })
       });
 
@@ -269,6 +273,24 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
               value={formData.duration_hours}
               onChange={handleInputChange}
               className="w-full md:w-1/3"
+            />
+          </div>
+
+          {/* Price */}
+          <div>
+            <Label htmlFor="price" className="block text-sm font-medium mb-1">
+              Price (₹)
+            </Label>
+            <Input 
+              id="price" 
+              name="price"
+              type="number"
+              min="0"
+              step="0.01"
+              value={formData.price}
+              onChange={handleInputChange}
+              className="w-full md:w-1/3"
+              placeholder="Enter course price"
             />
           </div>
 

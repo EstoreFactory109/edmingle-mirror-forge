@@ -90,6 +90,7 @@ interface Course {
   is_published?: boolean;
   created_by?: string;
   category?: string;
+  price?: number;
 }
 
 interface CourseTopic {
@@ -136,6 +137,7 @@ const Courses = () => {
     category: "",
     type: "live",
     status: "draft",
+    price: 0,
     topics: [{
       title: "",
       subtopics: [{ title: "", content: "" }]
@@ -266,6 +268,7 @@ const Courses = () => {
           title: course.title,
           types: course.types,
           duration_hours: course.duration_hours,
+          price: course.price,
           courseType
         });
         
@@ -292,7 +295,8 @@ const Courses = () => {
           duration_hours: course.duration_hours,
           is_published: course.is_published,
           created_by: course.created_by,
-          category: course.category
+          category: course.category,
+          price: course.price || 0
         };
       });
 
@@ -418,6 +422,7 @@ const Courses = () => {
       formData.append('is_published', (newCourse.status === 'active').toString());
       formData.append('types', newCourse.type);
       formData.append('trainers', JSON.stringify(newCourse.trainers));
+      formData.append('price', newCourse.price.toString());
       
       console.log("Create Course - Sending data:", {
         title: newCourse.title,
@@ -426,7 +431,8 @@ const Courses = () => {
         category: newCourse.category,
         is_published: newCourse.status === 'active',
         types: newCourse.type,
-        trainers: newCourse.trainers
+        trainers: newCourse.trainers,
+        price: newCourse.price
       });
 
       // Make API call to create course with file upload
@@ -540,7 +546,7 @@ const Courses = () => {
           subtopics: [{ title: "", content: "" }]
         }],
         trainers: course.trainers || [],
-        price: 0 // Default price, will be updated if available
+        price: course.price || 0
       });
       setOpenModal("edit");
     }
@@ -568,7 +574,8 @@ const Courses = () => {
         image_url: "", // TODO: Add image upload functionality
         is_published: editCourse.status === 'active',
         types: editCourse.type,
-        trainers: editCourse.trainers
+        trainers: editCourse.trainers,
+        price: editCourse.price
       };
       
       console.log("Update Course - Sending data:", updateData);
@@ -857,6 +864,7 @@ const Courses = () => {
                 <TableHead>Course Name</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Price</TableHead>
                 <TableHead>Trainers</TableHead>
                 <TableHead>Enrollments</TableHead>
                 <TableHead>Batches</TableHead>
@@ -867,7 +875,7 @@ const Courses = () => {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8">
+                  <TableCell colSpan={9} className="text-center py-8">
                     Loading courses...
                   </TableCell>
                 </TableRow>
@@ -899,6 +907,11 @@ const Courses = () => {
                       <Badge variant={course.status === "active" ? "outline" : "secondary"}>
                         {course.status === "active" ? "Published" : "Draft"}
                       </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="font-medium">
+                        ₹{course.price || 0}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
@@ -960,7 +973,7 @@ const Courses = () => {
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-gray-500">
+                  <TableCell colSpan={9} className="text-center py-8 text-gray-500">
                     No courses found. 
                     {searchTerm && (
                       <span> Try adjusting your search.</span>
@@ -1059,6 +1072,19 @@ const Courses = () => {
                 onChange={(e) => setNewCourse({...newCourse, duration_hours: parseInt(e.target.value) || 1})}
                 placeholder="Enter duration in hours"
                 required
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="price">Price (₹)</Label>
+              <Input 
+                id="price" 
+                type="number"
+                min="0"
+                step="0.01"
+                value={newCourse.price}
+                onChange={(e) => setNewCourse({...newCourse, price: parseFloat(e.target.value) || 0})}
+                placeholder="Enter course price"
               />
             </div>
             
@@ -1369,6 +1395,19 @@ const Courses = () => {
                 onChange={(e) => setEditCourse({...editCourse, duration_hours: parseInt(e.target.value) || 1})}
                 placeholder="Enter duration in hours"
                 required
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="edit_price">Price (₹)</Label>
+              <Input 
+                id="edit_price" 
+                type="number"
+                min="0"
+                step="0.01"
+                value={editCourse.price}
+                onChange={(e) => setEditCourse({...editCourse, price: parseFloat(e.target.value) || 0})}
+                placeholder="Enter course price"
               />
             </div>
             

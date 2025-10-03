@@ -62,6 +62,12 @@ const courseSchema: Schema<ICourse> = new Schema({
         required: true,
         enum: ['live', 'video'],
         default: 'live'
+    },
+    price: {
+        type: Number,
+        required: true,
+        min: [0, "Price must be non-negative"],
+        default: 0
     }
 }, {
     timestamps: true

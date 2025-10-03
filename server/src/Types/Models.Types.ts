@@ -39,6 +39,7 @@ export interface ICourse extends Document{
     categories?:string[]; // Array of category ObjectIds
     curriculums?:string[]; // Array of curriculum ObjectIds
     types:'live' | 'video';
+    price:number;
     createdAt?:Date;
     updatedAt?:Date;
     trainers?:string[]; // Array of trainer ObjectIds

@@ -6,7 +6,7 @@ import serviceResponse from "@/utils/serviceResponse";
 import { ICourse } from "@/Types/Models.Types";
 
 class CourseRepository{
-    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[])=>{
+    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:number)=>{
 
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
@@ -20,10 +20,10 @@ class CourseRepository{
         }
 
         console.log("Create Course Repository - Creating course with:", {
-            title, description, image_url, duration_hours, created_by, category, is_published, types, trainers
+            title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price
         });
         
-        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || []});
+        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || [],price: price || 0});
         if(!course){
             logger.error("Course could not be created");
             return new serviceResponse<null>(false, 500, "Course could not be created", null);
@@ -95,7 +95,7 @@ class CourseRepository{
         return new serviceResponse<{course:ICourse}>(true, 200, "Course fetched successfully", {course:getCourse});
     }
 
-    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[])=>{
+    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:number)=>{
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
             logger.error("Profile not found");
@@ -136,6 +136,11 @@ class CourseRepository{
         if(types !== undefined){
             console.log("Update Course Repository - Setting types:", types);
             getCourse.types = types;
+        }
+
+        if(price !== undefined){
+            console.log("Update Course Repository - Setting price:", price);
+            getCourse.price = price;
         }
 
         // Handle trainer assignments
@@ -195,6 +200,8 @@ class CourseRepository{
             logger.error("Course could not be deleted");
             return new serviceResponse<null>(false, 500, "Course could not be deleted", null);
         }
+        
+        return new serviceResponse<null>(true, 200, "Course deleted successfully", null);
     }
 }
 

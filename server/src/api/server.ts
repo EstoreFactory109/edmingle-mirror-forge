@@ -19,10 +19,10 @@ import googleRoutes from "@/routes/google/google.route"
 const app = express();
 
 // Configure CORS
-/*app.use(cors({
-  origin: process.env.CLIENT_BASE_URI || "http://localhost:8081",
+app.use(cors({
+  origin: process.env.CLIENT_BASE_URI || "http://localhost:8080",
   credentials: true
-}));*/
+}));
 
 // Set proper Content Security Policy
 app.use((req, res, next) => {

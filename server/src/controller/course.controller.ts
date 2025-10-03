@@ -16,7 +16,7 @@ class CourseController{
 
     createCourse = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const userId = req.User?.userId;
-        const {title,description,duration_hours,category,is_published,types,trainers:trainersString}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string} = req.body;
+        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:number} = req.body;
         
         // Parse trainers from JSON string
         let trainers: string[] = [];
@@ -30,7 +30,7 @@ class CourseController{
         }
         
         console.log("Create Course Controller - Received data:", {
-            title, description, duration_hours, category, is_published, types, trainers
+            title, description, duration_hours, category, is_published, types, trainers, price
         });
 
         const tempImageUrl = req.file?.path;
@@ -53,7 +53,7 @@ class CourseController{
             logger.error("Image could not be uploaded");
             return res.status(400).json(new asyncError(400,"Image could not be uploaded",[]));
         }
-        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category,is_published,types,trainers);
+        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category,is_published,types,trainers,price);
         if(!createCourseResponse?.success){
             logger.error("Course could not be created");
             return res.status(createCourseResponse.status).json(new asyncError(createCourseResponse.status,createCourseResponse.message,[]));
@@ -105,13 +105,13 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }           
-        const {title,description,image_url,duration_hours,is_published,types,trainers} = req.body;
+        const {title,description,image_url,duration_hours,is_published,types,trainers,price} = req.body;
         
         console.log("Update Course Controller - Received data:", {
-            id, title, description, image_url, duration_hours, is_published, types, trainers
+            id, title, description, image_url, duration_hours, is_published, types, trainers, price
         });
         
-        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers);
+        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,price);
         if(!updateCourseResponse?.success){
             logger.error("Course could not be updated");
             return res.status(updateCourseResponse.status).json(new asyncError(updateCourseResponse.status,updateCourseResponse.message,[]));
