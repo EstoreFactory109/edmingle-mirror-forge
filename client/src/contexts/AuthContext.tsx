@@ -14,7 +14,7 @@ type AuthContextType = {
   loading: boolean;
   userRole: string | null;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string) => Promise<void>;
+  signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string, pregnancyStage?: string, trimester?: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -146,7 +146,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signUp = async (email: string, password: string, firstName: string, lastName: string, contactNumber = '') => {
+  const signUp = async (email: string, password: string, firstName: string, lastName: string, contactNumber = '', pregnancyStage = '', trimester = '') => {
     try {
       setLoading(true);
       
@@ -163,7 +163,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email,
           phone: contactNumber,
           role: 'student', // Default role is student
-          password
+          password,
+          pregnancy_stage: pregnancyStage,
+          trimester: pregnancyStage === 'Pregnant' ? trimester : undefined
         })
       });
 

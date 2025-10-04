@@ -13,12 +13,17 @@ class StudentController{
     private service = new StudentService(this.repository);
 
     createUser = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
-        const {first_name,last_name,email,phone,role,password}:{first_name:string,last_name:string,email:string,phone:string,role:string,password:string} = req.body;
-        if(!first_name || !last_name || !email || !phone || !role || !password){
+        const {first_name,last_name,email,phone,role,password,pregnancy_stage,trimester}:{first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string} = req.body;
+        if(!first_name || !last_name || !email || !phone || !role || !password || !pregnancy_stage){
             logger.error("All fields are required");
             return res.status(400).json(new asyncError(400,"All fields are required",[]));
         }
-        const createUserResponse = await this.service.createUserService(first_name,last_name,email,phone,role,password);
+        // Validate trimester if pregnancy_stage is "Pregnant"
+        if(pregnancy_stage === "Pregnant" && !trimester){
+            logger.error("Trimester is required when pregnancy stage is Pregnant");
+            return res.status(400).json(new asyncError(400,"Trimester is required when pregnancy stage is Pregnant",[]));
+        }
+        const createUserResponse = await this.service.createUserService(first_name,last_name,email,phone,role,password,pregnancy_stage,trimester);
         if(!createUserResponse?.success){
             logger.error("Student could not be created");
             return res.status(createUserResponse.status).json(new asyncError(createUserResponse.status,createUserResponse.message,[]));

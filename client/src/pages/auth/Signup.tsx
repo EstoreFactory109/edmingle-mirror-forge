@@ -29,20 +29,16 @@ const Signup = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // Combine the stage and sub-stage for a single signup parameter (you might adjust this based on your API)
-    const combinedStage = 
-        pregnancyStage === 'Pregnant' 
-            ? `Pregnant - ${trimesterStage} Trimester` 
-            : pregnancyStage === 'TTC'
+    // Map the pregnancy stage values to backend expectations
+    const mappedStage = 
+        pregnancyStage === 'TTC'
             ? 'Trying to Conceive'
             : pregnancyStage === 'AfterBirth'
             ? 'After Birth'
-            : '';
+            : pregnancyStage; // 'Pregnant' stays as is
 
     try {
-      // NOTE: You will need to update your useAuth().signUp function 
-      // to accept the new 'combinedStage' parameter.
-      await signUp(email, password, firstName, lastName, contactNumber, combinedStage);
+      await signUp(email, password, firstName, lastName, contactNumber, mappedStage, trimesterStage !== 'none' ? trimesterStage : undefined);
     } catch (error) {
       console.error('Signup error:', error);
     }

@@ -11,6 +11,8 @@ export interface IUser extends Document{
     password?:string; // Made optional since it's conditional
     googleId?:string; // Added Google ID field
     status?:string;
+    pregnancy_stage?:string;
+    trimester?:string; // Only required when pregnancy_stage is "Pregnant"
     createdAt?:Date;
     updatedAt?:Date;
     courses?:string[]; // Array of course ObjectIds

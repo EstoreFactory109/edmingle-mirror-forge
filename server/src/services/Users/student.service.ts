@@ -10,8 +10,8 @@ class StudentService{
         this.repository = repository;
     }
 
-    createUserService = async(first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>{
-        return await this.repository.createUser(first_name,last_name,email,phone,role,password);
+    createUserService = async(first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string)=>{
+        return await this.repository.createUser(first_name,last_name,email,phone,role,password,pregnancy_stage,trimester);
     }
 
     loginUserService = async(email:string,password:string)=>{

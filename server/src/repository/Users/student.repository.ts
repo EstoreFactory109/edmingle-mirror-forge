@@ -7,18 +7,26 @@ import bcrypt from "bcryptjs";
 
 class StudentRepository implements IStudentRepository {
 
-    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string) => {
+    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string, pregnancy_stage: string, trimester?: string) => {
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        const profile = await Profile.create({
+        const profileData: any = {
             first_name,
             last_name,
             email,
             phone,
             role,
+            pregnancy_stage,
             password: hashedPassword,
             status: role === 'student' ? 'Not-Enrolled' : undefined
-        })
+        };
+
+        // Only add trimester if pregnancy_stage is "Pregnant"
+        if (pregnancy_stage === 'Pregnant' && trimester) {
+            profileData.trimester = trimester;
+        }
+
+        const profile = await Profile.create(profileData)
 
         if (!profile) {
             logger.error("Profile could not be created");
@@ -34,6 +42,11 @@ class StudentRepository implements IStudentRepository {
         if (!profile) {
             logger.error("Student not found");
             return new serviceResponse<null>(false, 404, "Student not found", null);
+        }
+
+        if (!profile.password) {
+            logger.error("No password set for this user");
+            return new serviceResponse<null>(false, 400, "No password set for this user", null);
         }
 
         const isPasswordCorrect = await bcrypt.compare(password, profile.password);
