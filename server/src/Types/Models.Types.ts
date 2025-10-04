@@ -56,7 +56,7 @@ export interface IBatch extends Document{
     max_students:number;
     students?:ObjectId[]; // references profiles.id
     trainer_id?:ObjectId; // references profiles.id
-    schedule?:string;
+    schedule?: ObjectId[]; // references batch_schedules.id
     zoom_meeting_id?:string;
     zoom_meeting_password?:string;
     zoom_recurring_meeting_id?:string;
@@ -171,6 +171,45 @@ export interface IPaymentTransaction extends Document{
     payment_method:string;
     transaction_id?:string;
     payment_date:Date;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+
+export interface IZoomMeeting extends Document{
+    _id:string;
+    uuid:string;
+    batch_id:ObjectId; // references batches.id
+    course_id:ObjectId; // references courses.id
+    host_id:string;
+    host_email:string;
+    meeting_id:string;
+    meeting_password:string;
+    meeting_url:string;
+    meeting_start_url:string;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+export interface IAttendance extends Document {
+    _id:string;
+    user_id:string;
+    name:string;
+    user_email:string;
+    join_time:Date;
+    leave_time:Date;
+    duration:number;
+    failover:boolean;
+    status:string;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+export interface IAttendanceParent extends Document{
+    _id:string;
+    batch_id:ObjectId; // references batches.id
+    attendance_date:Date;
+    attendance:IAttendance[]; // references attendance.id
     createdAt?:Date;
     updatedAt?:Date;
 }

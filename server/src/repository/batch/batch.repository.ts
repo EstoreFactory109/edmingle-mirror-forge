@@ -42,6 +42,16 @@ class BatchRepository {
             logger.error("Batch schedule could not be created");
             return new serviceResponse<null>(false, 400, "Batch schedule could not be created", null);
         }
+        const batch = await Batch.findById(batchSchedule.batch_id);
+        if(!batch){
+            logger.error("Batch not found");
+            return new serviceResponse<null>(false, 404, "Batch not found", null);
+        }
+        if (!batch.schedule) {
+            batch.schedule = [];
+        }
+        batch.schedule.push(newBatchSchedule._id as any);
+        await batch.save();
         return new serviceResponse<{ batchSchedule: IBatchSchedule }>(true, 200, "Batch schedule created successfully", { batchSchedule: newBatchSchedule });
     }
 

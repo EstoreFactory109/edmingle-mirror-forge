@@ -1,24 +1,25 @@
 import express from "express";
 import batchController from "@/controller/batch.controller";
+import authenticate from "@/middleware/auth/auth.middleware";
 
 const router=express.Router();
 
 //Batch CRUD Operations
-router.post("/create-batch",batchController.createBatch);
-router.get("/batch-by-id",batchController.getBatchById);
-router.put("/update-batch",batchController.updateBatch);
-router.delete("/delete-batch",batchController.deleteBatch);
+router.post("/create-batch",authenticate,batchController.createBatch);
+router.get("/batch-by-id/:id",batchController.getBatchById);
+router.put("/update-batch/:id",authenticate,batchController.updateBatch);
+router.delete("/delete-batch",authenticate,batchController.deleteBatch);
 router.get("/all-batches",batchController.getAllBatches);
-router.get("/batches-by-courseid",batchController.getBatchesByCourseId);
+router.get("/batches-by-courseid/:courseId",batchController.getBatchesByCourseId);
 
 
 //Batch Schedule CRUD Operations
-router.post("/create-batchschedule",batchController.createBatchSchedule);
-router.get("/batchscheduled-by-id",batchController.getBatchScheduleById);
-router.put("/update-batchschedule",batchController.updateBatchSchedule);
+router.post("/create-batchschedule",authenticate,batchController.createBatchSchedule);
+router.get("/batchscheduled-by-id/:id",batchController.getBatchScheduleById);
+router.put("/update-batchschedule/:id",authenticate,batchController.updateBatchSchedule);
 router.delete("/delete-batchschedule",batchController.deleteBatchSchedule);
 router.get("/all-batchschedules",batchController.getAllBatchSchedules);
-router.get("/all-batchschedule-by-batchid",batchController.getBatchSchedulesByBatchId);
+router.get("/all-batchschedule-by-batchid/:batchId",batchController.getBatchSchedulesByBatchId);
 
 
 //Batch Schedule CRUD Operations

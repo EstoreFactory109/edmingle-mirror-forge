@@ -50,10 +50,9 @@ const batchSchema: Schema<IBatch> = new Schema({
         ref: "Profile"
     },
     schedule: {
-        type: String,
+        type: [Schema.Types.ObjectId],
         required: false,
-        trim: true,
-        maxLength: [500, "Schedule description must be less than 500 characters long"]
+        ref: "BatchSchedule"
     },
     zoom_meeting_id: {
         type: String,
@@ -64,15 +63,6 @@ const batchSchema: Schema<IBatch> = new Schema({
         type: String,
         required: false,
         trim: true
-    },
-    zoom_recurring_meeting_id: {
-        type: String,
-        required: false,
-        trim: true
-    },
-    zoom_recurring_meeting_settings: {
-        type: Schema.Types.Mixed,
-        required: false
     },
     zoom_join_url: {
         type: String,
