@@ -7,22 +7,59 @@ import { Input } from '@/components/ui/input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
 import GoogleSignUpButton from '@/components/student/GoogleSignUpButton';
 
+// Define the type for the main stage selection
+type PregnancyStage = 'none' | 'TTC' | 'Pregnant' | 'AfterBirth';
+// Define the type for the specific stage/trimester
+type TrimesterStage = 'none' | '1st' | '2nd' | '3rd';
+
 const Signup = () => {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [contactNumber, setContactNumber] = useState('');
+  
+  // State for the main dropdown
+  const [pregnancyStage, setPregnancyStage] = useState<PregnancyStage>('none');
+  // State for the trimester/specific stage (only relevant if 'Pregnant' is selected)
+  const [trimesterStage, setTrimesterStage] = useState<TrimesterStage>('none');
+
   const { signUp, loading } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Combine the stage and sub-stage for a single signup parameter (you might adjust this based on your API)
+    const combinedStage = 
+        pregnancyStage === 'Pregnant' 
+            ? `Pregnant - ${trimesterStage} Trimester` 
+            : pregnancyStage === 'TTC'
+            ? 'Trying to Conceive'
+            : pregnancyStage === 'AfterBirth'
+            ? 'After Birth'
+            : '';
+
     try {
-      await signUp(email, password, firstName, lastName, contactNumber);
+      // NOTE: You will need to update your useAuth().signUp function 
+      // to accept the new 'combinedStage' parameter.
+      await signUp(email, password, firstName, lastName, contactNumber, combinedStage);
     } catch (error) {
       console.error('Signup error:', error);
     }
   };
+
+  // Helper function to render a styled select element
+  const StyledSelect = ({ id, value, onChange, children, required = false }: any) => (
+    <select
+      id={id}
+      value={value}
+      onChange={onChange}
+      required={required}
+      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      {children}
+    </select>
+  );
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">
@@ -57,6 +94,50 @@ const Signup = () => {
                 />
               </div>
             </div>
+            
+            {/* --- NEW DROPDOWNS START --- */}
+            <div className="space-y-4">
+                <div className="space-y-2">
+                    <label htmlFor="pregnancyStage" className="text-sm font-medium">Pregnancy Stage</label>
+                    <StyledSelect
+                        id="pregnancyStage"
+                        value={pregnancyStage}
+                        onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+                            setPregnancyStage(e.target.value as PregnancyStage);
+                            // Reset trimester if a non-Pregnant option is selected
+                            if (e.target.value !== 'Pregnant') {
+                                setTrimesterStage('none');
+                            }
+                        }}
+                        required
+                    >
+                        <option value="none" disabled>Select your stage...</option>
+                        <option value="TTC">Trying to Conceive</option>
+                        <option value="Pregnant">Pregnant</option>
+                        <option value="AfterBirth">After birth</option>
+                    </StyledSelect>
+                </div>
+                
+                {/* Conditional Trimester Dropdown */}
+                {pregnancyStage === 'Pregnant' && (
+                    <div className="space-y-2">
+                        <label htmlFor="trimesterStage" className="text-sm font-medium">Trimester</label>
+                        <StyledSelect
+                            id="trimesterStage"
+                            value={trimesterStage}
+                            onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setTrimesterStage(e.target.value as TrimesterStage)}
+                            required
+                        >
+                            <option value="none" disabled>Select trimester...</option>
+                            <option value="1st">1st Trimester</option>
+                            <option value="2nd">2nd Trimester</option>
+                            <option value="3rd">3rd Trimester</option>
+                        </StyledSelect>
+                    </div>
+                )}
+            </div>
+            {/* --- NEW DROPDOWNS END --- */}
+
             <div className="space-y-2">
               <label htmlFor="email" className="text-sm font-medium">Email</label>
               <Input
