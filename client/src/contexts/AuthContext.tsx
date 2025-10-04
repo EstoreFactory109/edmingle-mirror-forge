@@ -132,7 +132,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else if (data.data.role === 'trainer') {
         navigate('/trainer/dashboard');
       } else if (data.data.role === 'student') {
-        navigate('/student/dashboard');
+        // Check if student has completed mandatory info
+        const mandatoryInfo = localStorage.getItem('mandatoryInfo');
+        if (!mandatoryInfo) {
+          navigate('/student/mandatory-info');
+        } else {
+          try {
+            const parsedInfo = JSON.parse(mandatoryInfo);
+            if (!parsedInfo.contactNumber || !parsedInfo.pregnancyStage || parsedInfo.userId !== userData.userId) {
+              localStorage.removeItem('mandatoryInfo');
+              navigate('/student/mandatory-info');
+            } else {
+              navigate('/student/dashboard');
+            }
+          } catch (error) {
+            localStorage.removeItem('mandatoryInfo');
+            navigate('/student/mandatory-info');
+          }
+        }
       } else {
         // Default fallback
         navigate('/');

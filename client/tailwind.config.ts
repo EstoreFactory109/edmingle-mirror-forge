@@ -69,6 +69,13 @@ export default {
 					accent: '#93c5fd',
 					light: '#dbeafe',
 					dark: '#1e40af'
+				},
+				edmingle: {
+					primary: '#2563eb',
+					secondary: '#3b82f6',
+					accent: '#93c5fd',
+					light: '#dbeafe',
+					dark: '#1e40af'
 				}
 			},
 			borderRadius: {
