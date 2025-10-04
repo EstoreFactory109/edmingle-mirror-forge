@@ -33,6 +33,7 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.18.1",
     "multer": "^2.0.2",
+    "razorpay": "^2.9.4",
     "tsconfig-paths": "^4.2.0",
     "uuid": "^13.0.0"
   },

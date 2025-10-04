@@ -65,9 +65,40 @@ const EnrollmentButton: React.FC<EnrollmentButtonProps> = ({
       const pricingPlan = batch.pricing_plans[0];
 
       if (price > 0) {
-        // For paid courses, show message about enrollment process
-        toast.info('Paid course enrollment will be implemented with payment integration');
-        // TODO: Integrate with payment system when ready
+        // For paid courses, create enrollment and navigate to checkout
+        const { data: enrollment, error: enrollmentError } = await supabase
+          .from('enrollments')
+          .insert({
+            student_id: user.id,
+            batch_id: batch.id,
+            pricing_plan_id: pricingPlan.id,
+            status: 'pending',
+            payment_status: 'pending'
+          })
+          .select()
+          .single();
+
+        if (enrollmentError) {
+          // Check if already enrolled
+          if (enrollmentError.code === '23505') {
+            toast.info('You are already enrolled in this course');
+            navigate('/student/courses');
+            return;
+          }
+          throw enrollmentError;
+        }
+
+        // Navigate to checkout with enrollment data
+        navigate('/checkout', {
+          state: {
+            enrollmentId: enrollment.id,
+            studentId: user.id,
+            courseTitle: courseTitle,
+            batchTitle: batch.title,
+            amount: pricingPlan.price || price,
+            pricingPlanId: pricingPlan.id
+          }
+        });
       } else {
         // For free courses, create enrollment directly
         const { error: enrollmentError } = await supabase
@@ -119,7 +150,7 @@ const EnrollmentButton: React.FC<EnrollmentButtonProps> = ({
   return (
     <Button
       onClick={handleEnroll}
-      className={`bg-pregnancy101-primary hover:bg-pregnancy101-primary/90 text-white ${className}`}
+      className={`bg-edmingle-primary hover:bg-edmingle-primary/90 text-white ${className}`}
       disabled={isEnrolling}
     >
       {isEnrolling ? (

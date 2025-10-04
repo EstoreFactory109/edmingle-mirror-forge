@@ -7,6 +7,10 @@ import Login from '@/pages/auth/Login';
 import Signup from '@/pages/auth/Signup';
 import NotFound from '@/pages/NotFound';
 
+import CheckoutPage from '@/pages/CheckoutPage';
+import PaymentSuccess from '@/pages/PaymentSuccess/PaymentSuccess';
+
+
 // Student pages
 import StudentDashboard from '@/pages/student/Dashboard';
 import EnrolledCourses from '@/pages/student/EnrolledCourses';
@@ -22,6 +26,8 @@ import Profile from '@/pages/student/Profile';
 import Settings from '@/pages/student/Settings';
 import Recordings from '@/pages/student/Recordings';
 import MandatoryInfoPage from '@/pages/student/MandatoryInfoPage';
+
+
 
 // Admin pages
 import AdminDashboard from '@/pages/admin/Dashboard';
@@ -82,9 +88,18 @@ function App() {
         {/* Public Pages */}
         <Route path="/" element={<Index />} />
         <Route path="/courses" element={<Courses />} />
-        <Route path="/course/:id" element={<CourseDetail />} /> 
+        <Route path="/course/:id" element={<CourseDetail />} />
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/signup" element={<Signup />} />
+
+
+        {/* Payment Routes */}
+        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/payment/success/:id" element={<PaymentSuccess />} />
+
+
+
+
 
         {/* Student Routes */}
         <Route path="/student" element={<StudentLayout />}>
@@ -121,13 +136,13 @@ function App() {
           <Route path="submissions" element={<AdminLayout><Submissions /></AdminLayout>} />
           <Route path="recordings" element={<AdminLayout><AdminRecordings /></AdminLayout>} />
           <Route path="integrations" element={<AdminLayout><Integrations /></AdminLayout>} />
-          
+
           {/* Users section routes - Fixed to match sidebar paths */}
           <Route path="users" element={<AdminLayout><Users /></AdminLayout>} />
           <Route path="learners" element={<AdminLayout><Learners /></AdminLayout>} />
           <Route path="admins-instructors" element={<AdminLayout><AdminsInstructors /></AdminLayout>} />
           <Route path="new-enrollment" element={<AdminLayout><NewEnrollment /></AdminLayout>} />
-          
+
           <Route path="categories" element={<AdminLayout><Categories /></AdminLayout>} />
           <Route path="categories-page" element={<AdminLayout><CategoriesPage /></AdminLayout>} />
           <Route path="payments" element={<AdminLayout><Payments /></AdminLayout>} />
