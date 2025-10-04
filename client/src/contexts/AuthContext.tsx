@@ -131,26 +131,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         navigate('/admin/dashboard');
       } else if (data.data.role === 'trainer') {
         navigate('/trainer/dashboard');
-      } else if (data.data.role === 'student') {
-        // Check if student has completed mandatory info
-        const mandatoryInfo = localStorage.getItem('mandatoryInfo');
-        if (!mandatoryInfo) {
-          navigate('/student/mandatory-info');
-        } else {
-          try {
-            const parsedInfo = JSON.parse(mandatoryInfo);
-            if (!parsedInfo.contactNumber || !parsedInfo.pregnancyStage || parsedInfo.userId !== userData.userId) {
+        } else if (data.data.role === 'student') {
+          // Check if student has completed mandatory info
+          const mandatoryInfo = localStorage.getItem('mandatoryInfo');
+          if (!mandatoryInfo) {
+            navigate('/auth/mandatory-info');
+          } else {
+            try {
+              const parsedInfo = JSON.parse(mandatoryInfo);
+              if (!parsedInfo.contactNumber || !parsedInfo.pregnancyStage || parsedInfo.userId !== userData.userId) {
+                localStorage.removeItem('mandatoryInfo');
+                navigate('/auth/mandatory-info');
+              } else {
+                navigate('/student/dashboard');
+              }
+            } catch (error) {
               localStorage.removeItem('mandatoryInfo');
-              navigate('/student/mandatory-info');
-            } else {
-              navigate('/student/dashboard');
+              navigate('/auth/mandatory-info');
             }
-          } catch (error) {
-            localStorage.removeItem('mandatoryInfo');
-            navigate('/student/mandatory-info');
           }
-        }
-      } else {
+        } else {
         // Default fallback
         navigate('/');
       }
@@ -193,9 +193,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      toast.success('Account created successfully! Please proceed to login.');
-      // After successful signup, redirect to login page
-      navigate('/auth/login');
+      toast.success('Account created successfully! Please complete your profile.');
+      // After successful signup, redirect to mandatory info page with user data
+      navigate('/auth/mandatory-info', {
+        state: {
+          email: email,
+          firstName: firstName,
+          lastName: lastName,
+          fromSignup: true
+        }
+      });
     } catch (error) {
       console.error('Error in signUp:', error);
       toast.error('An error occurred during sign up');

@@ -85,12 +85,12 @@ function App() {
         <Route path="/course/:id" element={<CourseDetail />} /> 
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/signup" element={<Signup />} />
+        <Route path="/auth/mandatory-info" element={<MandatoryInfoPage />} />
 
         {/* Student Routes */}
         <Route path="/student" element={<StudentLayout />}>
           <Route index element={<StudentDashboard />} />
           <Route path="dashboard" element={<StudentDashboard />} />
-          <Route path="mandatory-info" element={<MandatoryInfoPage />} />
           <Route path="courses" element={<EnrolledCourses />} />
           <Route path="courses/:id" element={<CourseContent />} />
           <Route path="calendar" element={<Calendar />} />

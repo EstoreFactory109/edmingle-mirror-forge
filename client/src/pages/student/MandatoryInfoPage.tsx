@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,9 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { User, Phone, Baby } from 'lucide-react';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 const MandatoryInfoPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -21,25 +23,41 @@ const MandatoryInfoPage = () => {
     contactNumber: '',
     pregnancyStage: ''
   });
+  const [trimester, setTrimester] = useState('');
+  
+  // Get user data from location state (passed from Google signup or regular signup)
+  const email = location.state?.email || user?.email || '';
+  const firstName = location.state?.firstName || '';
+  const lastName = location.state?.lastName || '';
+  const fromGoogleSignup = location.state?.fromGoogleSignup || false;
 
-  // Check if user already has mandatory info
+  // Check if user already has mandatory info or if coming from signup
   useEffect(() => {
-    const storedInfo = localStorage.getItem('mandatoryInfo');
-    if (storedInfo) {
-      const parsedInfo = JSON.parse(storedInfo);
-      if (parsedInfo.userId === user?.id && parsedInfo.contactNumber && parsedInfo.pregnancyStage) {
-        navigate('/student/dashboard');
+    // If coming from signup flow, we'll have user data but no mandatory info yet
+    const isFromSignup = location.state?.fromSignup;
+    const isFromGoogleSignup = location.state?.fromGoogleSignup;
+    
+    if (!isFromSignup && !isFromGoogleSignup) {
+      const storedInfo = localStorage.getItem('mandatoryInfo');
+      if (storedInfo && user?.id) {
+        const parsedInfo = JSON.parse(storedInfo);
+        if (parsedInfo.userId === user?.id && parsedInfo.contactNumber && parsedInfo.pregnancyStage) {
+          navigate('/student/dashboard');
+        }
       }
     }
-  }, [user, navigate]);
+  }, [user, navigate, location]);
 
   const pregnancyStageOptions = [
-    { value: 'trying_to_conceive', label: 'Trying to Conceive' },
-    { value: 'pregnant', label: 'Pregnant' },
-    { value: 'first_trimester', label: '1st Trimester' },
-    { value: 'second_trimester', label: '2nd Trimester' },
-    { value: 'third_trimester', label: '3rd Trimester' },
-    { value: 'after_birth', label: 'After birth' }
+    { value: 'Trying to Conceive', label: 'Trying to Conceive' },
+    { value: 'Pregnant', label: 'Pregnant' },
+    { value: 'After Birth', label: 'After Birth' }
+  ];
+
+  const trimesterOptions = [
+    { value: '1st', label: '1st Trimester' },
+    { value: '2nd', label: '2nd Trimester' },
+    { value: '3rd', label: '3rd Trimester' }
   ];
 
   const validateForm = () => {
@@ -64,6 +82,12 @@ const MandatoryInfoPage = () => {
       isValid = false;
     }
 
+    // Validate trimester if pregnant
+    if (formData.pregnancyStage === 'Pregnant' && !trimester) {
+      newErrors.pregnancyStage = 'Please select your trimester';
+      isValid = false;
+    }
+
     setErrors(newErrors);
     return isValid;
   };
@@ -75,25 +99,60 @@ const MandatoryInfoPage = () => {
       toast.error('Please fill in all required fields correctly');
       return;
     }
+    
+    if (!email) {
+      toast.error('Email is required. Please try signing up again.');
+      navigate('/auth/signup');
+      return;
+    }
 
     try {
       setLoading(true);
       
+      // Make API call to update mandatory info
+      const requestBody = {
+        email: email, // Use the email from location state or user
+        phone: formData.contactNumber,
+        pregnancy_stage: formData.pregnancyStage,
+        trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined
+      };
+      
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.mandatoryInfo.update}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(requestBody)
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to update profile');
+      }
+      
       // Store the mandatory info in localStorage
       const mandatoryInfo = {
-        userId: user?.id,
+        userId: user?.id || localStorage.getItem('tempUserId'), // Handle case where user might not be fully loaded
         contactNumber: formData.contactNumber,
         pregnancyStage: formData.pregnancyStage,
+        trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined,
         completedAt: new Date().toISOString()
       };
       
       localStorage.setItem('mandatoryInfo', JSON.stringify(mandatoryInfo));
       
-      toast.success('Information saved successfully!');
-      navigate('/student/dashboard');
+      if (fromGoogleSignup) {
+        toast.success('Profile completed successfully!');
+        navigate('/student/dashboard');
+      } else {
+        toast.success('Profile completed successfully! Please login to continue.');
+        navigate('/auth/login');
+      }
     } catch (error) {
       console.error('Error saving mandatory info:', error);
-      toast.error('Failed to save information. Please try again.');
+      toast.error(error.message || 'Failed to save information. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -129,13 +188,21 @@ const MandatoryInfoPage = () => {
           </div>
           <h1 className="text-3xl font-bold text-gray-800 mb-2">Complete Your Profile</h1>
           <p className="text-gray-600">Please provide the following information to continue</p>
+          {email && (
+            <p className="text-sm text-gray-500 mt-2">
+              Logged in as: <span className="font-medium">{email}</span>
+            </p>
+          )}
         </div>
 
         <Card className="shadow-lg border-0">
           <CardHeader>
             <CardTitle className="text-xl">Required Information</CardTitle>
             <CardDescription>
-              This information helps us personalize your learning experience
+              {fromGoogleSignup 
+                ? `Welcome ${firstName}! Just a few more details to complete your profile.`
+                : 'This information helps us personalize your learning experience'
+              }
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -189,20 +256,50 @@ const MandatoryInfoPage = () => {
                 )}
               </div>
 
+              {/* Trimester Field - Only shown when Pregnant is selected */}
+              {formData.pregnancyStage === 'Pregnant' && (
+                <div className="space-y-2">
+                  <Label htmlFor="trimester" className="flex items-center gap-2">
+                    <Baby className="w-4 h-4" />
+                    Trimester
+                    <span className="text-red-500">*</span>
+                  </Label>
+                  <Select 
+                    value={trimester} 
+                    onValueChange={setTrimester}
+                    required
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select your trimester" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {trimesterOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
               {/* Submit Button */}
               <Button
                 type="submit"
                 disabled={loading}
                 className="w-full bg-edmingle-primary hover:bg-edmingle-dark"
               >
-                {loading ? 'Saving...' : 'Continue to Dashboard'}
+                {loading ? 'Saving...' : 'Complete Profile'}
               </Button>
             </form>
           </CardContent>
         </Card>
 
         <p className="text-center text-sm text-gray-500 mt-6">
-          This information is required to access your dashboard and personalized content
+          {fromGoogleSignup
+            ? 'This information is required to access your dashboard and personalized content.'
+            : 'This information helps us personalize your learning experience. You\'ll need to login after completing this step.'
+          }
         </p>
       </div>
     </div>

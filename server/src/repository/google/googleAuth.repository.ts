@@ -18,6 +18,7 @@ class GoogleAuthRepository{
             googleId: payload?.sub,
             role: "student",
             status: "Not-Enrolled",
+            pregnancy_stage: "Trying to Conceive", // Default value for Google signup
         });
         return new serviceResponse<any>(true, 201, "User created successfully", newProfile);
     }

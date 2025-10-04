@@ -51,3 +51,7 @@ export interface ICommonRepository {
     loginUser: (email: string, password: string) => Promise<serviceResponse<any> | undefined>;
     getAllUsers: (afterId: string | undefined) => Promise<serviceResponse<any> | undefined>;
 }
+
+export interface IMandatoryInfoRepository{
+    updateMandatoryInfo:(email:string,phone:string,pregnancy_stage:string,trimester?:string)=>Promise<serviceResponse<any> | undefined>;
+}

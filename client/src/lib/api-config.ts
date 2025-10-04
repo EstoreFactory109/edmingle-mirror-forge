@@ -60,5 +60,8 @@ export const API_ENDPOINTS = {
     deleteMaterial: '/curriculum/delete-materials',
     reorderMaterials: '/curriculum/reorder-materials',
   },
+  mandatoryInfo: {
+    update: '/mandatory-info/update',
+  },
   // Add other endpoints as needed
 };

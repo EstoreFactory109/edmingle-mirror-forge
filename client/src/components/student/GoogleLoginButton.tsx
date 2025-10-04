@@ -46,7 +46,48 @@ const GoogleLoginButton = () => {
                 // Dispatch to Redux store
                 dispatch(loginSuccess(userData));
                 
-                navigate('/student/dashboard');  // Redirect to the student's dashboard
+                // Store in localStorage for persistence
+                localStorage.setItem('user', JSON.stringify(userData));
+                
+                // Check if student has completed mandatory info
+                const mandatoryInfo = localStorage.getItem('mandatoryInfo');
+                if (!mandatoryInfo || !userData.phone) {
+                  navigate('/auth/mandatory-info', { 
+                    state: { 
+                      email: userData.email,
+                      firstName: userData.first_name,
+                      lastName: userData.last_name,
+                      fromGoogleSignup: true
+                    } 
+                  });
+                } else {
+                  try {
+                    const parsedInfo = JSON.parse(mandatoryInfo);
+                    if (!parsedInfo.contactNumber || !parsedInfo.pregnancyStage || parsedInfo.userId !== userData.userId) {
+                      localStorage.removeItem('mandatoryInfo');
+                      navigate('/auth/mandatory-info', { 
+                        state: { 
+                          email: userData.email,
+                          firstName: userData.first_name,
+                          lastName: userData.last_name,
+                          fromGoogleSignup: true
+                        } 
+                      });
+                    } else {
+                      navigate('/student/dashboard');
+                    }
+                  } catch (error) {
+                    localStorage.removeItem('mandatoryInfo');
+                    navigate('/auth/mandatory-info', { 
+                      state: { 
+                        email: userData.email,
+                        firstName: userData.first_name,
+                        lastName: userData.last_name,
+                        fromGoogleSignup: true
+                      } 
+                    });
+                  }
+                }
             } else {
                 console.log("Login failed - response structure:", response.data);
                 alert('Login failed - check console for details');

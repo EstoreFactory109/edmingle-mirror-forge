@@ -46,7 +46,18 @@ const GoogleSignUpButton = () => {
                 // Dispatch to Redux store
                 dispatch(loginSuccess(userData));
                 
-                navigate('/student/dashboard');  // Redirect to the student's dashboard
+                // Store temporary user ID for mandatory info page
+                localStorage.setItem('tempUserId', userData.userId);
+                
+                // Redirect to mandatory info page with user data
+                navigate('/auth/mandatory-info', { 
+                    state: { 
+                        email: userData.email,
+                        firstName: userData.first_name,
+                        lastName: userData.last_name,
+                        fromGoogleSignup: true
+                    } 
+                });
             } else {
                 console.log("Signup failed - response structure:", response.data);
                 alert('Sign up failed - check console for details');
