@@ -33,6 +33,30 @@ const Dashboard = () => {
       new Date(a.start_time).getTime() - new Date(b.start_time).getTime()
     )[0] : null;
 
+  // Check for mandatory info before allowing access to dashboard
+  useEffect(() => {
+    if (!authLoading && user) {
+      const storedInfo = localStorage.getItem('mandatoryInfo');
+      
+      if (!storedInfo) {
+        navigate('/student/mandatory-info', { replace: true });
+        return;
+      }
+      
+      try {
+        const parsedInfo = JSON.parse(storedInfo);
+        if (!parsedInfo.contactNumber || !parsedInfo.pregnancyStage || parsedInfo.userId !== user.id) {
+          localStorage.removeItem('mandatoryInfo');
+          navigate('/student/mandatory-info', { replace: true });
+        }
+      } catch (error) {
+        console.error('Error parsing mandatory info:', error);
+        localStorage.removeItem('mandatoryInfo');
+        navigate('/student/mandatory-info', { replace: true });
+      }
+    }
+  }, [user, authLoading, navigate]);
+
   // Fetch user's enrolled courses from database
   useEffect(() => {
     // Don't fetch if auth is still loading or user is not authenticated

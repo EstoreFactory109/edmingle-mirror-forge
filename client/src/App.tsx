@@ -21,6 +21,7 @@ import OrderHistory from '@/pages/student/OrderHistory';
 import Profile from '@/pages/student/Profile';
 import Settings from '@/pages/student/Settings';
 import Recordings from '@/pages/student/Recordings';
+import MandatoryInfoPage from '@/pages/student/MandatoryInfoPage';
 
 // Admin pages
 import AdminDashboard from '@/pages/admin/Dashboard';
@@ -89,6 +90,7 @@ function App() {
         <Route path="/student" element={<StudentLayout />}>
           <Route index element={<StudentDashboard />} />
           <Route path="dashboard" element={<StudentDashboard />} />
+          <Route path="mandatory-info" element={<MandatoryInfoPage />} />
           <Route path="courses" element={<EnrolledCourses />} />
           <Route path="courses/:id" element={<CourseContent />} />
           <Route path="calendar" element={<Calendar />} />
