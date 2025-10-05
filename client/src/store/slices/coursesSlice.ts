@@ -10,6 +10,7 @@ export interface Course {
   is_published: boolean;
   duration_hours?: number;
   category?: string;
+  price?: number;
   createdAt?: string;
   updatedAt?: string;
 }

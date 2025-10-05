@@ -1,0 +1,127 @@
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Clock, Users } from 'lucide-react';
+import { createCheckoutUrl } from '@/utils/checkoutHelpers';
+import { useSelector } from 'react-redux';
+import { RootState } from '@/store/store';
+import { toast } from 'sonner';
+
+interface CourseCardProps {
+  id: string;
+  title: string;
+  description: string;
+  imageUrl?: string;
+  price: number;
+  duration?: number;
+  enrollmentCount?: number;
+  category?: string;
+  instructorName?: string;
+}
+
+const HomeCourseCard: React.FC<CourseCardProps> = ({
+  id,
+  title,
+  description,
+  imageUrl,
+  price,
+  duration,
+  enrollmentCount = 0,
+  category = "General",
+  instructorName = "Expert Instructor"
+}) => {
+  const navigate = useNavigate();
+  const user = useSelector((state: RootState) => state.user.user);
+  
+  const defaultImage = "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1000&q=80";
+  
+  const handleBuyNow = () => {
+    if (!user) {
+      toast.error('Please login to purchase courses');
+      navigate('/auth/login');
+      return;
+    }
+    
+    const checkoutUrl = createCheckoutUrl({
+      amount: price,
+      title: title,
+      email: user.email,
+      phone: user.phone || '+919999999999' // Default phone if not available
+    });
+    
+    navigate(checkoutUrl);
+  };
+  
+  const handleViewDetails = () => {
+    navigate(`/course/${id}`);
+  };
+  
+  return (
+    <Card className="h-full hover:shadow-lg transition-shadow duration-300 overflow-hidden group">
+      <div className="aspect-video overflow-hidden bg-gray-100">
+        <img 
+          src={imageUrl || defaultImage} 
+          alt={title}
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+        />
+      </div>
+      
+      <CardHeader>
+        <div className="flex items-center justify-between mb-2">
+          <Badge variant="secondary">{category}</Badge>
+          {price === 0 && <Badge className="bg-green-500 text-white">FREE</Badge>}
+        </div>
+        
+        <CardTitle className="text-xl line-clamp-2">{title}</CardTitle>
+        <CardDescription className="line-clamp-3 mt-2">
+          {description || "Explore this comprehensive course designed to enhance your skills and knowledge."}
+        </CardDescription>
+      </CardHeader>
+      
+      <CardContent className="space-y-3">
+        <div className="flex items-center text-sm text-gray-600">
+          <span className="font-medium">{instructorName}</span>
+        </div>
+        
+        <div className="flex items-center justify-between text-sm text-gray-600">
+          {duration && (
+            <div className="flex items-center gap-1">
+              <Clock className="w-4 h-4" />
+              <span>{duration} hours</span>
+            </div>
+          )}
+          <div className="flex items-center gap-1">
+            <Users className="w-4 h-4" />
+            <span>{enrollmentCount} enrolled</span>
+          </div>
+        </div>
+        
+        <div className="pt-2">
+          <div className="text-2xl font-bold text-primary">
+            {price === 0 ? 'Free' : `₹${price.toLocaleString('en-IN')}`}
+          </div>
+        </div>
+      </CardContent>
+      
+      <CardFooter className="gap-2">
+        <Button 
+          className="flex-1" 
+          variant="outline"
+          onClick={handleViewDetails}
+        >
+          View Details
+        </Button>
+        <Button 
+          className="flex-1"
+          onClick={handleBuyNow}
+        >
+          {price === 0 ? 'Enroll Now' : 'Buy Now'}
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+};
+
+export default HomeCourseCard;

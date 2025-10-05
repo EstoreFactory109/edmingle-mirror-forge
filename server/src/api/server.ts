@@ -16,6 +16,7 @@ import commonRoutes from "@/routes/common/common.routes"
 import staticRoutes from "@/routes/static/static.routes"
 import googleRoutes from "@/routes/google/google.route"
 import mandatoryInfoRoutes from "@/routes/mandatoryInfo/mandatoryInfo.route"
+import paymentsRoutes from "@/routes/payments/payments.routes"
 
 const app = express();
 
@@ -50,6 +51,7 @@ app.use("/api/trainer",trainerRoutes);
 app.use("/api/common",commonRoutes);
 app.use("/api/google",googleRoutes);
 app.use("/api/mandatory-info",mandatoryInfoRoutes);
+app.use("/api/payments",paymentsRoutes);
 // Static routes (SPA) - must come after API routes
 app.use("/",staticRoutes);
 

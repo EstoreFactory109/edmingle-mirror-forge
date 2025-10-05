@@ -6,6 +6,9 @@ import CourseDetail from '@/pages/CourseDetail';
 import Login from '@/pages/auth/Login';
 import Signup from '@/pages/auth/Signup';
 import NotFound from '@/pages/NotFound';
+import CheckoutPage from '@/pages/checkout';
+import PaymentSuccess from '@/pages/PaymentSuccess';
+import PaymentFailure from '@/pages/PaymentFailure';
 
 // Student pages
 import StudentDashboard from '@/pages/student/Dashboard';
@@ -83,6 +86,9 @@ function App() {
         <Route path="/" element={<Index />} />
         <Route path="/courses" element={<Courses />} />
         <Route path="/course/:id" element={<CourseDetail />} /> 
+        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/payment/success" element={<PaymentSuccess />} />
+        <Route path="/payment/failure" element={<PaymentFailure />} />
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/signup" element={<Signup />} />
         <Route path="/auth/mandatory-info" element={<MandatoryInfoPage />} />

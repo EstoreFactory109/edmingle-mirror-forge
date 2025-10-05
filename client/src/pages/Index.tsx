@@ -1,12 +1,27 @@
 
 import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import HeroSection from "@/components/HeroSection";
 import FeatureCard from "@/components/FeatureCard";
+import HomeCourseCard from "@/components/HomeCourseCard";
+import { RootState, AppDispatch } from "@/store/store";
+import { fetchAllCourses } from "@/store/slices/coursesSlice";
+import { Skeleton } from "@/components/ui/skeleton";
+import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 
 const Index = () => {
+  const dispatch = useDispatch<AppDispatch>();
+  const { courses, loading, error } = useSelector((state: RootState) => state.courses);
+
+  useEffect(() => {
+    // Fetch courses when component mounts
+    dispatch(fetchAllCourses());
+  }, [dispatch]);
+
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar />
@@ -52,6 +67,78 @@ const Index = () => {
                 delay="0.3s"
               />
             </div>
+          </div>
+        </section>
+        
+        {/* Courses Section */}
+        <section className="section bg-gray-50">
+          <div className="container">
+            <div className="text-center mb-12">
+              <h2 className="text-3xl md:text-4xl font-bold mb-4">Popular Courses</h2>
+              <p className="text-gray-600 max-w-3xl mx-auto">
+                Explore our wide range of courses designed to help you achieve your learning goals.
+              </p>
+            </div>
+            
+            {loading && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                {[1, 2, 3, 4, 5, 6].map((i) => (
+                  <div key={i} className="space-y-3">
+                    <Skeleton className="h-48 w-full" />
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-8 w-1/3" />
+                  </div>
+                ))}
+              </div>
+            )}
+            
+            {error && (
+              <div className="text-center py-12">
+                <p className="text-red-600 mb-4">Failed to load courses</p>
+                <Button onClick={() => dispatch(fetchAllCourses())}>
+                  Try Again
+                </Button>
+              </div>
+            )}
+            
+            {!loading && !error && courses.length === 0 && (
+              <div className="text-center py-12">
+                <p className="text-gray-600 mb-4">No courses available at the moment</p>
+                <Button asChild>
+                  <Link to="/courses">Browse All Courses</Link>
+                </Button>
+              </div>
+            )}
+            
+            {!loading && !error && courses.length > 0 && (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                  {courses.slice(0, 6).map((course) => (
+                    <HomeCourseCard
+                      key={course._id}
+                      id={course._id}
+                      title={course.title}
+                      description={course.description}
+                      imageUrl={course.image_url}
+                      price={course.price || 0}
+                      duration={course.duration_hours}
+                      category={course.category}
+                    />
+                  ))}
+                </div>
+                
+                {courses.length > 6 && (
+                  <div className="text-center mt-12">
+                    <Button asChild size="lg">
+                      <Link to="/courses">
+                        View All Courses ({courses.length})
+                      </Link>
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </section>
         

@@ -143,7 +143,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 localStorage.removeItem('mandatoryInfo');
                 navigate('/auth/mandatory-info');
               } else {
-                navigate('/student/dashboard');
+                // Redirect students to home page instead of student dashboard
+                navigate('/');
               }
             } catch (error) {
               localStorage.removeItem('mandatoryInfo');

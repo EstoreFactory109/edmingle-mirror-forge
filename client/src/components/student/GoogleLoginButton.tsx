@@ -74,7 +74,8 @@ const GoogleLoginButton = () => {
                         } 
                       });
                     } else {
-                      navigate('/student/dashboard');
+                      // Redirect students to home page instead of student dashboard
+                      navigate('/');
                     }
                   } catch (error) {
                     localStorage.removeItem('mandatoryInfo');

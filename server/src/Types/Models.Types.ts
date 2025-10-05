@@ -151,7 +151,8 @@ export interface IEnrollment extends Document{
 // Payments interface
 export interface IPayment extends Document{
     _id:string;
-    enrollment_id:ObjectId; // references enrollments.id
+    enrollment_id?:ObjectId; // references enrollments.id (optional during payment)
+    temporary_enrollment_id?:string; // temporary ID used during checkout
     student_id?:ObjectId; // references profiles.id
     amount:number;
     currency:string;
@@ -161,6 +162,11 @@ export interface IPayment extends Document{
     razorpay_order_id?:string;
     createdAt?:Date;
     updatedAt?:Date;
+    
+    // Instance methods
+    markCompleted(razorpayPaymentId?: string, razorpayOrderId?: string): Promise<IPayment>;
+    markFailed(): Promise<IPayment>;
+    markRefunded(): Promise<IPayment>;
 }
 
 // Payment Transactions interface
@@ -175,6 +181,12 @@ export interface IPaymentTransaction extends Document{
     payment_date:Date;
     createdAt?:Date;
     updatedAt?:Date;
+    
+    // Instance methods
+    markCompleted(transactionId?: string): Promise<IPaymentTransaction>;
+    markFailed(): Promise<IPaymentTransaction>;
+    markRefunded(): Promise<IPaymentTransaction>;
+    markCancelled(): Promise<IPaymentTransaction>;
 }
 
 

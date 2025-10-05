@@ -11,8 +11,14 @@ export const env = {
     cloud_name: process.env.CLOUDINARY_NAME,
     api_key: process.env.CLOUDINARY_API_KEY,
     api_secret: process.env.API_SECRET,
-    zoomBaseUri:process.env.ZOOM_BASE_URI,
-    googleClientID:process.env.GOOGLE_CLIENT_ID,
-    googleClientSecret:process.env.GOOGLE_CLIENT_SECRET
+    zoomBaseUri: process.env.ZOOM_BASE_URI,
+    googleClientID: process.env.GOOGLE_CLIENT_ID,
+    googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    razorpayKeyId: process.env.RAZORPAY_KEY_ID,
+    razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET
 }
 
+export const razorpayConfig = {
+    key_id: env.razorpayKeyId as string,
+    key_secret: env.razorpayKeySecret as string
+}
