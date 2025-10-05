@@ -126,7 +126,10 @@ export default function PayButton(props: {
   return (
     <button 
       onClick={pay}
-      className="w-full bg-primary text-white font-semibold py-3 px-6 rounded-lg hover:bg-primary/90 transition-colors duration-200 flex items-center justify-center gap-2"
+      className="w-full text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-200 flex items-center justify-center gap-2"
+      style={{ backgroundColor: '#eaa351' }}
+      onMouseEnter={(e) => e.target.style.backgroundColor = '#d4943f'}
+      onMouseLeave={(e) => e.target.style.backgroundColor = '#eaa351'}
     >
       <svg
         className="w-5 h-5"

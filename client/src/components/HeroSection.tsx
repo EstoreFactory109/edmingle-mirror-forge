@@ -9,18 +9,18 @@ const HeroSection = () => {
         <div className="flex flex-col md:flex-row items-center justify-between">
           <div className="md:w-1/2 mb-12 md:mb-0 animate-fade-in">
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-gray-900 mb-6">
-              Revolutionize Your <span className="text-pregnancy101-primary">Learning</span> Experience
+              Revolutionize Your <span className="text-[#d9176d]">Learning</span> Experience
             </h1>
             <p className="text-lg md:text-xl text-gray-700 mb-8 max-w-lg">
               Access high-quality courses, connect with expert instructors, and advance your skills on our comprehensive education platform.
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
-              <Button asChild size="lg" className="bg-pregnancy101-primary hover:bg-pregnancy101-dark text-lg">
+              <Button asChild size="lg" className="text-white text-lg transition-colors duration-200" style={{ backgroundColor: '#d9176d' }} onMouseEnter={(e) => e.target.style.backgroundColor = '#c0155f'} onMouseLeave={(e) => e.target.style.backgroundColor = '#d9176d'}>
                 <Link to="/courses">
                   Browse Courses
                 </Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="border-pregnancy101-primary text-pregnancy101-primary hover:bg-pregnancy101-light text-lg">
+              <Button asChild size="lg" variant="outline" className="text-lg transition-colors duration-200" style={{ borderColor: '#d9176d', color: '#d9176d' }} onMouseEnter={(e) => { e.target.style.backgroundColor = '#d9176d'; e.target.style.color = 'white'; }} onMouseLeave={(e) => { e.target.style.backgroundColor = 'transparent'; e.target.style.color = '#d9176d'; }}>
                 <Link to="/">
                   Learn More
                 </Link>
