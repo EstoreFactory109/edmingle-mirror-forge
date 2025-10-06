@@ -7,10 +7,12 @@ import StudentRepository from "@/repository/Users/student.repository";
 import logger from "@/utils/logger";
 import "@/Types/requests.d";
 import { NextTokens } from "@/utils/tokens";
+import SendOTPService from "@/services/Whatsapp/sendOTP.service";
 
 class StudentController{
     private repository = new StudentRepository();
     private service = new StudentService(this.repository);
+   
 
     createUser = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
         const {first_name,last_name,email,phone,role,password,pregnancy_stage,trimester}:{first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string} = req.body;
@@ -28,8 +30,82 @@ class StudentController{
             logger.error("Student could not be created");
             return res.status(createUserResponse.status).json(new asyncError(createUserResponse.status,createUserResponse.message,[]));
         }
-        return res.status(createUserResponse.status).json(new asyncResponse(createUserResponse.status,createUserResponse.message,createUserResponse.data));
+        const sendOTPResponse = await new SendOTPService(email,phone,this.repository).sendOTP();
+        if(!sendOTPResponse?.success){
+            logger.error("OTP could not be sent");
+            return res.status(sendOTPResponse.status).json(new asyncError(sendOTPResponse.status,sendOTPResponse.message,[]));
+        }
+        return res.status(createUserResponse.status).json(new asyncResponse(createUserResponse.status,"User created successfully. verify your phone number to login",createUserResponse.data));
     })
+
+    verifyPhoneNumber = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
+        const {email,phone,otp}:{email:string,phone:string,otp:string} = req.body;
+        if(!email || !phone || !otp){
+            logger.error("All fields are required");
+            return res.status(400).json(new asyncError(400,"All fields are required",[]));
+        }
+
+        const verifyPhoneNumberResponse = await this.service.verifyPhoneNumberService(email,otp);
+        if(!verifyPhoneNumberResponse?.success){
+            logger.error("Phone number could not be verified");
+            return res.status(verifyPhoneNumberResponse.status).json(new asyncError(verifyPhoneNumberResponse.status,verifyPhoneNumberResponse.message,[]));
+        }
+
+        if(!verifyPhoneNumberResponse.data?.accessToken){
+            logger.error("Token could not be generated");
+            return res.status(401).json(new asyncError(401,"Token could not be generated",[]));
+        }
+
+        
+
+        const options = {
+            httpOnly:true,
+            secure:true,
+        }
+
+        const dataToSend = {
+            accessToken:verifyPhoneNumberResponse.data.accessToken,
+            first_name:verifyPhoneNumberResponse.data.first_name,
+            last_name:verifyPhoneNumberResponse.data.last_name,
+            email:verifyPhoneNumberResponse.data.email,
+            role:verifyPhoneNumberResponse.data.role,
+            userId:verifyPhoneNumberResponse.data.userId
+        }
+        return res.status(verifyPhoneNumberResponse.status)
+        .cookie("accessToken",dataToSend.accessToken,options)
+        .json(new asyncResponse(verifyPhoneNumberResponse.status,verifyPhoneNumberResponse.message,dataToSend));
+    })
+
+    resendOTP = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
+        const {email,phone}:{email:string,phone:string} = req.body;
+        if(!email || !phone){
+            logger.error("Email and phone are required");
+            return res.status(400).json(new asyncError(400,"Email and phone are required",[]));
+        }
+
+        const sendOTPResponse = await new SendOTPService(email,phone,this.repository).sendOTP();
+        if(!sendOTPResponse?.success){
+            logger.error("OTP could not be sent");
+            return res.status(sendOTPResponse.status).json(new asyncError(sendOTPResponse.status,sendOTPResponse.message,[]));
+        }
+        return res.status(sendOTPResponse.status).json(new asyncResponse(sendOTPResponse.status,"OTP sent successfully",sendOTPResponse.data));
+    })
+
+    updatePhoneNumber = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
+        const {email,phone}:{email:string,phone:string} = req.body;
+        if(!email || !phone){
+            logger.error("Email and phone are required");
+            return res.status(400).json(new asyncError(400,"Email and phone are required",[]));
+        }
+
+        const updatePhoneResponse = await this.repository.updatePhoneNumber(email,phone);
+        if(!updatePhoneResponse?.success){
+            logger.error("Phone number could not be updated");
+            return res.status(updatePhoneResponse.status).json(new asyncError(updatePhoneResponse.status,updatePhoneResponse.message,[]));
+        }
+        return res.status(updatePhoneResponse.status).json(new asyncResponse(updatePhoneResponse.status,"Phone number updated successfully",updatePhoneResponse.data));
+    })
+
     loginUser = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
         const {email,password}:{email:string,password:string} = req.body;
         if(!email || !password){

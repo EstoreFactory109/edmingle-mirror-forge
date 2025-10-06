@@ -5,6 +5,7 @@ import Courses from '@/pages/Courses';
 import CourseDetail from '@/pages/CourseDetail';
 import Login from '@/pages/auth/Login';
 import Signup from '@/pages/auth/Signup';
+import OTPVerification from '@/pages/auth/OTPVerification';
 import NotFound from '@/pages/NotFound';
 import CheckoutPage from '@/pages/checkout';
 import PaymentSuccess from '@/pages/PaymentSuccess';
@@ -91,6 +92,7 @@ function App() {
         <Route path="/payment/failure" element={<PaymentFailure />} />
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/signup" element={<Signup />} />
+        <Route path="/auth/otp-verification" element={<OTPVerification />} />
         <Route path="/auth/mandatory-info" element={<MandatoryInfoPage />} />
 
         {/* Student Routes */}

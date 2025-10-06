@@ -87,6 +87,11 @@ const batchSchema: Schema<IBatch> = new Schema({
             },
             message: "Zoom start URL must be a valid Zoom meeting start URL"
         }
+    },
+    zoom_meeting_recording_url: {
+        type: String,
+        required: false,
+        trim: true
     }
 }, {
     timestamps: true

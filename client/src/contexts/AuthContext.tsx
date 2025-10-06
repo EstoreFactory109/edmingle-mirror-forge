@@ -194,14 +194,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      toast.success('Account created successfully! Please complete your profile.');
-      // After successful signup, redirect to mandatory info page with user data
-      navigate('/auth/mandatory-info', {
+      toast.success('Account created successfully! Please verify your phone number.');
+      // After successful signup, redirect to OTP verification page
+      navigate('/auth/otp-verification', {
         state: {
           email: email,
-          firstName: firstName,
-          lastName: lastName,
-          fromSignup: true
+          phone: contactNumber
         }
       });
     } catch (error) {

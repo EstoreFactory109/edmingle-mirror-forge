@@ -9,6 +9,9 @@ export interface IUser extends Document{
     phone:string;
     role:string;
     password?:string; // Made optional since it's conditional
+    otp?:string;
+    otp_expiry?:Date;
+    verified?:boolean;
     googleId?:string; // Added Google ID field
     status?:string;
     pregnancy_stage?:string;
@@ -65,6 +68,7 @@ export interface IBatch extends Document{
     zoom_recurring_meeting_settings?:any; // jsonb
     zoom_join_url?:string;
     zoom_start_url?:string;
+    zoom_meeting_recording_url?:string;
     createdAt?:Date;
     updatedAt?:Date;
 }

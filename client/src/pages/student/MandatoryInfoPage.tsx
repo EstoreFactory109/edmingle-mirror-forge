@@ -30,23 +30,37 @@ const MandatoryInfoPage = () => {
   const firstName = location.state?.firstName || '';
   const lastName = location.state?.lastName || '';
   const fromGoogleSignup = location.state?.fromGoogleSignup || false;
+  const fromOTPVerification = location.state?.fromOTPVerification || false;
+  const preFilledPregnancyStage = location.state?.pregnancyStage || '';
+  const preFilledTrimester = location.state?.trimester || '';
 
   // Check if user already has mandatory info or if coming from signup
   useEffect(() => {
     // If coming from signup flow, we'll have user data but no mandatory info yet
     const isFromSignup = location.state?.fromSignup;
     const isFromGoogleSignup = location.state?.fromGoogleSignup;
+    const isFromOTPVerification = location.state?.fromOTPVerification;
     
-    if (!isFromSignup && !isFromGoogleSignup) {
+    if (!isFromSignup && !isFromGoogleSignup && !isFromOTPVerification) {
       const storedInfo = localStorage.getItem('mandatoryInfo');
       if (storedInfo && user?.id) {
         const parsedInfo = JSON.parse(storedInfo);
-        if (parsedInfo.userId === user?.id && parsedInfo.contactNumber && parsedInfo.pregnancyStage) {
+        if (parsedInfo.userId === user?.id && parsedInfo.pregnancyStage) {
           navigate('/student/dashboard');
         }
       }
     }
   }, [user, navigate, location]);
+
+  // Pre-fill pregnancy data if coming from OTP verification
+  useEffect(() => {
+    if (preFilledPregnancyStage) {
+      setFormData(prev => ({ ...prev, pregnancyStage: preFilledPregnancyStage }));
+    }
+    if (preFilledTrimester) {
+      setTrimester(preFilledTrimester);
+    }
+  }, [preFilledPregnancyStage, preFilledTrimester]);
 
   const pregnancyStageOptions = [
     { value: 'Trying to Conceive', label: 'Trying to Conceive' },
@@ -64,14 +78,14 @@ const MandatoryInfoPage = () => {
     let isValid = true;
     const newErrors = { contactNumber: '', pregnancyStage: '' };
 
-    // Validate contact number
-    if (!formData.contactNumber.trim()) {
+    // Validate contact number (only for Google signup users not coming from OTP verification)
+    if (fromGoogleSignup && !fromOTPVerification && !formData.contactNumber.trim()) {
       newErrors.contactNumber = 'Contact number is required';
       isValid = false;
-    } else if (!/^[0-9+\-\s()]+$/.test(formData.contactNumber)) {
+    } else if (fromGoogleSignup && !fromOTPVerification && !/^[0-9+\-\s()]+$/.test(formData.contactNumber)) {
       newErrors.contactNumber = 'Please enter a valid contact number';
       isValid = false;
-    } else if (formData.contactNumber.replace(/[^0-9]/g, '').length < 10) {
+    } else if (fromGoogleSignup && !fromOTPVerification && formData.contactNumber.replace(/[^0-9]/g, '').length < 10) {
       newErrors.contactNumber = 'Contact number must be at least 10 digits';
       isValid = false;
     }
@@ -109,10 +123,60 @@ const MandatoryInfoPage = () => {
     try {
       setLoading(true);
       
-      // Make API call to update mandatory info
+      // For Google signup users (not coming from OTP verification), update phone number and pregnancy info, then send OTP
+      if (fromGoogleSignup && !fromOTPVerification) {
+        // Update phone number and pregnancy info
+        const updateResponse = await fetch(`${API_BASE_URL}${API_ENDPOINTS.mandatoryInfo.update}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            email,
+            phone: formData.contactNumber,
+            pregnancy_stage: formData.pregnancyStage,
+            trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined
+          }),
+        });
+
+        const updateData = await updateResponse.json();
+
+        if (!updateResponse.ok) {
+          throw new Error(updateData.message || 'Failed to update profile information');
+        }
+
+        // Send OTP to WhatsApp
+        const otpResponse = await fetch(`${API_BASE_URL}/student/resend-otp`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            email,
+            phone: formData.contactNumber,
+          }),
+        });
+
+        const otpData = await otpResponse.json();
+
+        if (!otpResponse.ok) {
+          throw new Error(otpData.message || 'Failed to send OTP');
+        }
+
+        toast.success('Profile updated! Please verify your phone number.');
+        navigate('/auth/otp-verification', {
+          state: {
+            email,
+            phone: formData.contactNumber,
+            fromGoogleSignup: true
+          }
+        });
+        return;
+      }
+
+      // For users coming from OTP verification (both regular and Google signup), just update pregnancy info
       const requestBody = {
-        email: email, // Use the email from location state or user
-        phone: formData.contactNumber,
+        email: email,
         pregnancy_stage: formData.pregnancyStage,
         trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined
       };
@@ -134,8 +198,7 @@ const MandatoryInfoPage = () => {
       
       // Store the mandatory info in localStorage
       const mandatoryInfo = {
-        userId: user?.id || localStorage.getItem('tempUserId'), // Handle case where user might not be fully loaded
-        contactNumber: formData.contactNumber,
+        userId: user?.id || localStorage.getItem('tempUserId'),
         pregnancyStage: formData.pregnancyStage,
         trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined,
         completedAt: new Date().toISOString()
@@ -143,13 +206,8 @@ const MandatoryInfoPage = () => {
       
       localStorage.setItem('mandatoryInfo', JSON.stringify(mandatoryInfo));
       
-      if (fromGoogleSignup) {
-        toast.success('Profile completed successfully!');
-        navigate('/student/dashboard');
-      } else {
-        toast.success('Profile completed successfully! Please login to continue.');
-        navigate('/auth/login');
-      }
+      toast.success('Profile completed successfully! Please login to continue.');
+      navigate('/auth/login');
     } catch (error) {
       console.error('Error saving mandatory info:', error);
       toast.error(error.message || 'Failed to save information. Please try again.');
@@ -157,6 +215,7 @@ const MandatoryInfoPage = () => {
       setLoading(false);
     }
   };
+
 
   const handleContactNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
@@ -187,7 +246,12 @@ const MandatoryInfoPage = () => {
             </div>
           </div>
           <h1 className="text-3xl font-bold text-gray-800 mb-2">Complete Your Profile</h1>
-          <p className="text-gray-600">Please provide the following information to continue</p>
+          <p className="text-gray-600">
+            {fromGoogleSignup && !fromOTPVerification
+              ? 'Please provide your phone number and pregnancy information to continue'
+              : 'Please provide your pregnancy information to continue'
+            }
+          </p>
           {email && (
             <p className="text-sm text-gray-500 mt-2">
               Logged in as: <span className="font-medium">{email}</span>
@@ -207,26 +271,28 @@ const MandatoryInfoPage = () => {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Contact Number Field */}
-              <div className="space-y-2">
-                <Label htmlFor="contactNumber" className="flex items-center gap-2">
-                  <Phone className="w-4 h-4" />
-                  Contact Number
-                  <span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  id="contactNumber"
-                  type="tel"
-                  placeholder="Enter your contact number"
-                  value={formData.contactNumber}
-                  onChange={handleContactNumberChange}
-                  className={errors.contactNumber ? 'border-red-500' : ''}
-                  required
-                />
-                {errors.contactNumber && (
-                  <p className="text-sm text-red-500">{errors.contactNumber}</p>
-                )}
-              </div>
+              {/* Contact Number Field - Only for Google signup users not coming from OTP verification */}
+              {fromGoogleSignup && !fromOTPVerification && (
+                <div className="space-y-2">
+                  <Label htmlFor="contactNumber" className="flex items-center gap-2">
+                    <Phone className="w-4 h-4" />
+                    Contact Number
+                    <span className="text-red-500">*</span>
+                  </Label>
+                  <Input
+                    id="contactNumber"
+                    type="tel"
+                    placeholder="Enter your contact number"
+                    value={formData.contactNumber}
+                    onChange={handleContactNumberChange}
+                    className={errors.contactNumber ? 'border-red-500' : ''}
+                    required
+                  />
+                  {errors.contactNumber && (
+                    <p className="text-sm text-red-500">{errors.contactNumber}</p>
+                  )}
+                </div>
+              )}
 
               {/* Pregnancy Stage Field */}
               <div className="space-y-2">

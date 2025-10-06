@@ -53,6 +53,21 @@ const userSchema:Schema<IUser> = new Schema({
             return this.role=="student" && this.pregnancy_stage=="Pregnant";
         }
     },
+    otp:{
+        type:String,
+        required:false
+    },
+    otp_expiry:{
+        type:Date,
+        required:false
+    },
+    verified:{
+        type:Boolean,
+        required: function(this: IUser): boolean {
+            return this.role == "student";
+        }
+    },
+
     googleId:{
         type:String,
         required:false,

@@ -1,3 +1,4 @@
+import 'dotenv/config'
 export const env = {
     port: process.env.PORT,
     jwtSecret: process.env.JSON_WEB_TOKEN_SECRET,
@@ -15,7 +16,11 @@ export const env = {
     googleClientID: process.env.GOOGLE_CLIENT_ID,
     googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
     razorpayKeyId: process.env.RAZORPAY_KEY_ID,
-    razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET
+    razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET,
+    whatsappApiMessageBaseUri: process.env.WHATSAPP_MESSAGE_BASE_URI,
+    whatsappApiMessageToken: process.env.WHATSAPP_MESSAGE_TOKEN,
+    whatsappApiMessagePhoneNumberId: process.env.WHATSAPP_MESSAGE_PHONE_NUMBER_ID,
+    whatsappApiMessageOtpTemplateId: process.env.WHATSAPP_MESSAGE_OTP_TEMPLATE_ID
 }
 
 export const razorpayConfig = {

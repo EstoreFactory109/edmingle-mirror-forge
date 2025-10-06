@@ -40,6 +40,49 @@ class StudentService{
         }
         return getAllStudentsResponse;
     }
+
+
+    verifyPhoneNumberService = async(email:string,otp:string)=>{
+        const getOTpResponse = await this.repository.getOtp(email);
+        if(!getOTpResponse?.success){
+            logger.error("OTP could not be fetched");
+            return new serviceResponse(false,getOTpResponse.status,getOTpResponse.message,{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+        
+        if(getOTpResponse.data.otp !== otp){
+            logger.error("Invalid OTP");
+            return new serviceResponse(false,400,"Invalid OTP",{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+        if(getOTpResponse.data.otp_expiry < new Date()){
+            logger.error("OTP expired");
+            return new serviceResponse(false,400,"OTP expired",{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+
+        const updateVerificationStatusResponse = await this.repository.updateVerificationStatus(email);
+        if(!updateVerificationStatusResponse?.success){
+            logger.error("Verification status could not be updated");
+            return new serviceResponse(false,updateVerificationStatusResponse.status,updateVerificationStatusResponse.message,{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+
+        const authtokens = new AuthTokens({email:email,userId:updateVerificationStatusResponse.data._id});
+        const accessToken = authtokens.generateAccessToken();
+        if(!accessToken){
+            logger.error("Token could not be generated");
+            return new serviceResponse(false,401,"Token could not be generated",{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+
+        const dataToSend = {
+            accessToken:accessToken,
+            first_name:updateVerificationStatusResponse.data.first_name,
+            last_name:updateVerificationStatusResponse.data.last_name,
+            email:updateVerificationStatusResponse.data.email,
+            role:updateVerificationStatusResponse.data.role,
+            userId:updateVerificationStatusResponse.data._id
+        }
+        return new serviceResponse(true,200,"Phone number verified successfully",dataToSend);
+    }
+
+
 }
 
 export default StudentService;

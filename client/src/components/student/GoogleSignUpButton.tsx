@@ -49,7 +49,7 @@ const GoogleSignUpButton = () => {
                 // Store temporary user ID for mandatory info page
                 localStorage.setItem('tempUserId', userData.userId);
                 
-                // Redirect to mandatory info page with user data
+                // Redirect to mandatory info page for Google signup users
                 navigate('/auth/mandatory-info', { 
                     state: { 
                         email: userData.email,
