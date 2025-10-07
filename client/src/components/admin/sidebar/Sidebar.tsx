@@ -69,10 +69,8 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
         { name: 'Courses', path: '/admin/courses', icon: <BookOpenCheck className="h-4 w-4" /> },
         { name: 'Batches', path: '/admin/batches', icon: <Calendar className="h-4 w-4" /> },
         { name: 'Schedules', path: '/admin/schedules', icon: <Clock className="h-4 w-4" /> },
-        { name: 'Sessions', path: '/admin/sessions', icon: <Calendar className="h-4 w-4" /> },
         { name: 'Curriculum', path: '/admin/curriculum', icon: <FileText className="h-4 w-4" />, isNew: true },
         { name: 'Categories', path: '/admin/categories', icon: <Layers className="h-4 w-4" /> },
-        { name: 'Submissions', path: '/admin/submissions', icon: <FileText className="h-4 w-4" /> },
         { name: 'Recordings', path: '/admin/recordings', icon: <FileText className="h-4 w-4" /> },
       ]
     },
@@ -85,7 +83,6 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
         { name: 'All Users', path: '/admin/users', icon: <Users className="h-4 w-4" /> },
         { name: 'Learners', path: '/admin/learners', icon: <Users className="h-4 w-4" /> },
         { name: 'Trainers', path: '/admin/admins-instructors', icon: <Users className="h-4 w-4" /> },
-        { name: 'New Enrollment', path: '/admin/new-enrollment', icon: <Users className="h-4 w-4" /> },
       ]
     },
     { 
@@ -114,24 +111,18 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
         { name: 'Promo Code Statistics', path: '/admin/reports/promo-code-statistics', icon: <Tag className="h-4 w-4" /> },
       ]
     },
-    { name: 'Integrations', path: '/admin/integrations', icon: <Webhook className="h-5 w-5" /> },
-    { 
-      name: 'Settings', 
-      path: '/admin/settings', 
-      icon: <Settings className="h-5 w-5" />,
-      hasDropdown: true,
-      children: [
-        { name: 'Your Profile', path: '/admin/settings/your-profile', icon: <User className="h-4 w-4" /> },
-        { name: 'Change Password', path: '/admin/settings/change-password', icon: <Lock className="h-4 w-4" /> },
-        { name: 'Branches', path: '/admin/settings/branches', icon: <Building className="h-4 w-4" /> },
-        { name: 'General Preferences', path: '/admin/settings/general-preferences', icon: <Settings className="h-4 w-4" /> },
-        { name: 'Email Notification', path: '/admin/settings/email-notification', icon: <Mail className="h-4 w-4" /> },
-        { name: 'SMS Notification', path: '/admin/settings/sms-notification', icon: <MessageSquare className="h-4 w-4" /> },
-        { name: 'Field Customisation', path: '/admin/settings/field-customisation', icon: <Sliders className="h-4 w-4" /> },
-        { name: 'Roles and Permissions', path: '/admin/settings/roles-permissions', icon: <Users className="h-4 w-4" /> },
-        { name: 'Website & App Setup', path: '/admin/settings/website-app-setup', icon: <Settings className="h-4 w-4" /> },
-      ]
-    },
+     { 
+       name: 'Settings', 
+       path: '/admin/settings', 
+       icon: <Settings className="h-5 w-5" />,
+       hasDropdown: true,
+       children: [
+         { name: 'Your Profile', path: '/admin/settings/your-profile', icon: <User className="h-4 w-4" /> },
+         { name: 'Change Password', path: '/admin/settings/change-password', icon: <Lock className="h-4 w-4" /> },
+         { name: 'Email Notification', path: '/admin/settings/email-notification', icon: <Mail className="h-4 w-4" /> },
+         { name: 'SMS Notification', path: '/admin/settings/sms-notification', icon: <MessageSquare className="h-4 w-4" /> },
+       ]
+     },
   ];
 
   // Check if current path matches any of the child routes and open the corresponding group

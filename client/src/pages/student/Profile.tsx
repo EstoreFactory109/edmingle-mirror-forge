@@ -124,8 +124,20 @@ const Profile = () => {
     }
   };
   
-  // Format registration date
-  const registrationDate = user ? format(new Date(user.created_at), 'MMMM dd, yyyy h:mm a') : 'N/A';
+  // Format registration date safely
+  const registrationDate = (() => {
+    try {
+      if (user && user.created_at) {
+        const date = new Date(user.created_at);
+        if (!isNaN(date.getTime())) {
+          return format(date, 'MMMM dd, yyyy h:mm a');
+        }
+      }
+    } catch (error) {
+      console.error('Error formatting registration date:', error);
+    }
+    return 'N/A';
+  })();
 
   return (
     <div className="container p-6 max-w-6xl">
