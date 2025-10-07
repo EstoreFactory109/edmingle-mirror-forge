@@ -44,6 +44,8 @@ export default function PayButton(props: {
   userName?: string;
   userEmail?: string;
   userPhone?: string;
+  courseId?: string;             // course ID for enrollment creation
+  pricingPlanId?: string;        // pricing plan ID for enrollment creation
 }) {
   const navigate = useNavigate();
   const pay = async () => {
@@ -55,7 +57,9 @@ export default function PayButton(props: {
       enrollment_id: props.enrollmentId,
       student_id: props.studentId,
       user_id: props.userId,
-      amount: props.amountRupees
+      amount: props.amountRupees,
+      course_id: props.courseId,
+      pricing_plan_id: props.pricingPlanId
     });
 
     const init = response.data || response; // Handle both response formats

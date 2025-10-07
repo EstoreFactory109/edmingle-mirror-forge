@@ -13,6 +13,12 @@ class CommonRepository implements ICommonRepository {
             return new serviceResponse<null>(false, 404, "User not found", null);
         }
 
+        // Check if password exists in profile
+        if (!profile.password) {
+            logger.error("Password not set for user");
+            return new serviceResponse<null>(false, 401, "Invalid credentials", null);
+        }
+
         const isPasswordCorrect = await bcrypt.compare(password, profile.password);
 
         if (!isPasswordCorrect) {

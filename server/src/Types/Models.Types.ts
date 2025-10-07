@@ -145,8 +145,8 @@ export interface IPricingPlan extends Document{
 export interface IEnrollment extends Document{
     _id:string;
     student_id:ObjectId; // references profiles.id
-    batch_id:ObjectId; // references batches.id
-    pricing_plan_id:ObjectId; // references pricing_plans.id
+    course_id:ObjectId; // references courses.id
+    pricing_plan_id?:ObjectId; // references pricing_plans.id (optional)
     status:string; // 'pending', 'active', 'completed', 'cancelled', 'suspended'
     payment_status:string; // 'pending', 'paid', 'failed', 'refunded'
     payment_intent_id?:string;

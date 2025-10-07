@@ -181,6 +181,9 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
 
   // Open batch view modal
   const handleViewBatch = async (batch: Batch) => {
+    console.log("DEBUG: handleViewBatch - batch object:", batch);
+    console.log("DEBUG: handleViewBatch - batch._id:", batch._id);
+    console.log("DEBUG: handleViewBatch - batch.id:", batch.id);
     setSelectedBatch(batch);
     setActiveViewTab("details");
     setOpenModal("view");
@@ -794,6 +797,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                   batchTitle={selectedBatch.title}
                   maxStudents={selectedBatch.maxStudents}
                   currentStudentCount={selectedBatch.enrolledStudents}
+                  courseId={courseId}
                 />
               </TabsContent>
             </Tabs>

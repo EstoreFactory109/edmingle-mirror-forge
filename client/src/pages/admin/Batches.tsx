@@ -217,7 +217,8 @@ const Batches = () => {
           : null;
         
         return {
-          id: batch.id,
+          _id: batch._id, // Keep the MongoDB ObjectId
+          id: batch._id || batch.id, // Use _id as the primary id
           title: batch.title,
           courseName,
           courseId: typeof batch.course_id === 'object' ? batch.course_id._id : batch.course_id,
@@ -455,7 +456,7 @@ const Batches = () => {
                   const status = getBatchStatus(batch.startDate, batch.endDate);
                   
                   return (
-                    <TableRow key={batch.id}>
+                    <TableRow key={batch._id || batch.id}>
                       <TableCell className="font-medium">
                         <div className="flex items-center gap-2">
                           <Calendar className="h-4 w-4 text-gray-500" />
@@ -872,6 +873,7 @@ const Batches = () => {
                   batchTitle={selectedBatch.title}
                   maxStudents={selectedBatch.maxStudents}
                   currentStudentCount={selectedBatch.enrolledStudents}
+                  courseId={selectedBatch.courseId || 'unknown'}
                 />
               </TabsContent>
             </Tabs>

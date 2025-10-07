@@ -15,13 +15,19 @@ class PaymentsService {
         this.repository = repository;
     }
 
-    createOrder = async (enrollment_id: string, student_id: string, user_id: string, amount: number) => {
+    createOrder = async (enrollment_id: string, student_id: string, user_id: string, amount: number, course_id?: string, pricing_plan_id?: string) => {
         const receiptId = generateReceiptId();
         const order = await this.razorpay.orders.create({
             amount: Math.round(Number(amount) * 100),
             currency: 'INR',
             receipt: receiptId,
-            notes: { enrollment_id, student_id, user_id }
+            notes: { 
+                enrollment_id, 
+                student_id, 
+                user_id,
+                course_id: course_id || '',
+                pricing_plan_id: pricing_plan_id || ''
+            }
         });
 
         const paymentDetails = await this.repository.createPayment(enrollment_id, student_id, Number(amount), "INR", "razorpay", "pending", order.id, user_id);

@@ -16,14 +16,14 @@ class PaymentsController{
 
         const user_id = req.User?.userId;
         console.log(user_id);
-        const { enrollment_id, student_id, amount } = req.body;
+        const { enrollment_id, student_id, amount, course_id, pricing_plan_id } = req.body;
 
         if(!enrollment_id || !student_id || !user_id || !amount){
             logger.error("Missing required fields");
             return res.status(400).json(new asyncError(400,"Missing required fields",[]));
         }
 
-        const orderService = await this.service.createOrder(enrollment_id, student_id, user_id, amount);
+        const orderService = await this.service.createOrder(enrollment_id, student_id, user_id, amount, course_id, pricing_plan_id);
 
         return res.status(orderService.status).json(new asyncResponse(orderService.status,orderService.message,orderService.data));
      

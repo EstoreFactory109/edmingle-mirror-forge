@@ -1,6 +1,7 @@
 import Profile from "@/models/Profile/profile.model";
 import Batch from "@/models/Courses/batches.model";
 import BatchSchedule from "@/models/Courses/batch_schedules";
+import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
 import { IBatch } from "@/Types/Models.Types";
 import { IBatchSchedule } from "@/Types/Models.Types";
 import serviceResponse from "@/utils/serviceResponse";
@@ -181,7 +182,8 @@ class BatchRepository {
     async getBatchById(id: string) {
         const batch = await Batch.findById(id)
             .populate('course_id', 'title')
-            .populate('trainer_id', 'first_name last_name');
+            .populate('trainer_id', 'first_name last_name')
+            .populate('students', 'first_name last_name email phone');
         if (!batch) {
             logger.error("Batch not found");
             return new serviceResponse<null>(false, 404, "Batch not found", null);
@@ -308,6 +310,79 @@ class BatchRepository {
             return new serviceResponse<null>(false, 404, "Batch schedules not found", null);
         }
         return new serviceResponse<{ batchSchedules: IBatchSchedule[] }>(true, 200, "Batch schedules found successfully", { batchSchedules: batchSchedules });
+    }
+
+    async getAvailableStudentsForCourse(courseId: string) {
+        try {
+            logger.info(`Fetching available students for course: ${courseId}`);
+            
+            // Get all paid enrollments for the course
+            const enrollments = await Enrollment.find({ 
+                course_id: courseId, 
+                payment_status: 'paid' 
+            }).populate('student_id', 'first_name last_name email phone');
+
+            logger.info(`Found ${enrollments.length} paid enrollments for course ${courseId}`);
+
+            if (!enrollments || enrollments.length === 0) {
+                // Let's also check if there are ANY enrollments for this course
+                const allEnrollments = await Enrollment.find({ course_id: courseId });
+                logger.info(`Total enrollments for course ${courseId}: ${allEnrollments.length}`);
+                
+                if (allEnrollments.length > 0) {
+                    logger.info(`Enrollment statuses: ${allEnrollments.map(e => e.payment_status).join(', ')}`);
+                }
+                
+                return new serviceResponse<{ students: any[] }>(true, 200, "No enrolled students found for this course", { students: [] });
+            }
+
+            // Get all batches for this course and extract student IDs already assigned
+            const batches = await Batch.find({ course_id: courseId }).select('students');
+            logger.info(`Found ${batches.length} batches for course ${courseId}`);
+            
+            const assignedStudentIds = new Set();
+            
+            batches.forEach(batch => {
+                if (batch.students) {
+                    logger.info(`Batch ${batch._id} has ${batch.students.length} students assigned`);
+                    batch.students.forEach(studentId => {
+                        assignedStudentIds.add(studentId.toString());
+                    });
+                }
+            });
+
+            logger.info(`Total assigned student IDs: ${assignedStudentIds.size}`);
+
+            // Filter out students who are already assigned to batches
+            const availableStudents = enrollments.filter((enrollment: any) => {
+                const studentId = enrollment.student_id._id.toString();
+                const isAssigned = assignedStudentIds.has(studentId);
+                logger.info(`Student ${studentId} assigned: ${isAssigned}`);
+                return !isAssigned;
+            }).map((enrollment: any) => ({
+                _id: enrollment.student_id._id.toString(),
+                id: enrollment.student_id._id.toString(),
+                first_name: enrollment.student_id.first_name,
+                last_name: enrollment.student_id.last_name,
+                email: enrollment.student_id.email,
+                phone: enrollment.student_id.phone,
+                enrollment_id: enrollment._id.toString(),
+                payment_status: 'paid' as const
+            }));
+
+            logger.info(`Available students after filtering: ${availableStudents.length}`);
+
+            return new serviceResponse<{ students: any[] }>(
+                true, 
+                200, 
+                availableStudents.length > 0 ? "Available students found successfully" : "All enrolled students are already assigned to batches", 
+                { students: availableStudents }
+            );
+
+        } catch (error) {
+            logger.error("Error fetching available students: " + (error instanceof Error ? error.message : String(error)));
+            return new serviceResponse<null>(false, 500, "Error fetching available students", null);
+        }
     }
 
 }

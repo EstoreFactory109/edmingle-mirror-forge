@@ -395,6 +395,23 @@ class BatchController {
 
         return res.status(getSchedulesResponse.status).json(new asyncResponse(getSchedulesResponse.status, getSchedulesResponse.message, getSchedulesResponse.data));
     });
+
+    getAvailableStudentsForCourse = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { courseId } = req.params;
+
+        if (!courseId) {
+            logger.error("Course ID is required");
+            return res.status(400).json(new asyncError(400, "Course ID is required", []));
+        }
+
+        const getStudentsResponse = await this.service.getAvailableStudentsForCourse(courseId);
+        if (!getStudentsResponse?.success) {
+            logger.error("Available students could not be retrieved");
+            return res.status(getStudentsResponse.status).json(new asyncError(getStudentsResponse.status, getStudentsResponse.message, []));
+        }
+
+        return res.status(getStudentsResponse.status).json(new asyncResponse(getStudentsResponse.status, getStudentsResponse.message, getStudentsResponse.data));
+    });
 }
 
 export default new BatchController();

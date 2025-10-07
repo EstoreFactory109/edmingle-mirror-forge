@@ -11,6 +11,7 @@ router.put("/update-batch/:id",authenticate,batchController.updateBatch);
 router.delete("/delete-batch",authenticate,batchController.deleteBatch);
 router.get("/all-batches",batchController.getAllBatches);
 router.get("/batches-by-courseid/:courseId",batchController.getBatchesByCourseId);
+router.get("/available-students/:courseId",authenticate,batchController.getAvailableStudentsForCourse);
 
 
 //Batch Schedule CRUD Operations

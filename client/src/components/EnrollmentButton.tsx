@@ -41,28 +41,31 @@ const EnrollmentButton: React.FC<EnrollmentButtonProps> = ({
     try {
       setIsEnrolling(true);
       
-      // Get course details and batch information
+      // Get batch information for the course
       const { data: batches, error: batchError } = await supabase
         .from('batches')
-        .select(`
-          id,
-          title,
-          pricing_plans!inner(
-            id,
-            price,
-            name
-          )
-        `)
+        .select('id, title')
         .eq('course_id', courseId)
-        .eq('pricing_plans.is_active', true)
         .limit(1);
 
       if (batchError || !batches || batches.length === 0) {
         throw new Error('No available batches for this course');
       }
 
+      // Get active pricing plan for the course
+      const { data: pricingPlans, error: pricingError } = await supabase
+        .from('pricing_plans')
+        .select('id, name, price')
+        .eq('course_id', courseId)
+        .eq('is_active', true)
+        .limit(1);
+
+      if (pricingError || !pricingPlans || pricingPlans.length === 0) {
+        throw new Error('No active pricing plan found for this course');
+      }
+
       const batch = batches[0];
-      const pricingPlan = batch.pricing_plans[0];
+      const pricingPlan = pricingPlans[0];
 
       if (price > 0) {
         // For paid courses, show message about enrollment process
