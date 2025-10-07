@@ -33,6 +33,7 @@ import AdminCourses from '@/pages/admin/Courses';
 import { default as AdminCourseDetail } from '@/pages/admin/CourseDetail';
 import CurriculumDetail from '@/pages/admin/CurriculumDetail';
 import Batches from '@/pages/admin/Batches';
+import Schedules from '@/pages/admin/Schedules';
 import Sessions from '@/pages/admin/Sessions';
 import Curriculum from '@/pages/admin/Curriculum';
 import Sections from '@/pages/admin/Sections';
@@ -122,6 +123,7 @@ function App() {
           <Route path="curriculum/:id" element={<AdminLayout><CurriculumDetail /></AdminLayout>} />
           <Route path="course-detail/:id" element={<AdminLayout><AdminCourseDetail /></AdminLayout>} />
           <Route path="batches" element={<AdminLayout><Batches /></AdminLayout>} />
+          <Route path="schedules" element={<AdminLayout><Schedules /></AdminLayout>} />
           <Route path="sessions" element={<AdminLayout><Sessions /></AdminLayout>} />
           <Route path="curriculum" element={<AdminLayout><Curriculum /></AdminLayout>} />
           <Route path="sections/:curriculumId" element={<AdminLayout><Sections /></AdminLayout>} />

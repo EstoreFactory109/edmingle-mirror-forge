@@ -69,6 +69,7 @@ export interface IBatch extends Document{
     zoom_join_url?:string;
     zoom_start_url?:string;
     zoom_meeting_recording_url?:string;
+    emailforTheMeeting?:string;
     createdAt?:Date;
     updatedAt?:Date;
 }
@@ -80,7 +81,9 @@ export interface IBatchSchedule extends Document{
     day_of_week:number; // 0=Sunday, 1=Monday, etc.
     start_time:string; // time format
     end_time:string; // time format
+    emailforTheMeeting?:string;
     createdAt?:Date;
+    updatedAt?:Date;
 }
 
 // Curriculum interface

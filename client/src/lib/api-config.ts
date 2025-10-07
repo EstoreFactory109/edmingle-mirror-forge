@@ -63,5 +63,21 @@ export const API_ENDPOINTS = {
   mandatoryInfo: {
     update: '/mandatory-info/update',
   },
+  batch: {
+    create: '/batch/create-batch',
+    getById: '/batch/batch-by-id',
+    update: '/batch/update-batch',
+    delete: '/batch/delete-batch',
+    getAll: '/batch/all-batches',
+    getByCourseId: '/batch/batches-by-courseid',
+  },
+  batchSchedule: {
+    create: '/batch/create-batchschedule',
+    getById: '/batch/batchscheduled-by-id',
+    update: '/batch/update-batchschedule',
+    delete: '/batch/delete-batchschedule',
+    getAll: '/batch/all-batchschedules',
+    getByBatchId: '/batch/all-batchschedule-by-batchid',
+  },
   // Add other endpoints as needed
 };

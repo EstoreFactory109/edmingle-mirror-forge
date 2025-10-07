@@ -37,10 +37,10 @@ export class ZoomService {
     }
   }
 
-  async createZoomMeeting(access_token: string, time: string, duration: number, title: string, batch_id: ObjectId, course_id: ObjectId) {
+  async createZoomMeeting(access_token: string, time: string, duration: number, title: string, batch_id: ObjectId, course_id: ObjectId,email:string) {
     try {
       const response = await axios.post(
-        `${env.zoomBaseUri}/v2/users/me/meetings`,
+        `${env.zoomBaseUri}/v2/users/${email}/meetings`,
         {
           topic: title,
           type: 2,

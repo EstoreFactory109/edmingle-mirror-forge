@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -68,8 +69,12 @@ import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { ZoomMeetingService } from "@/services/ZoomMeetingService";
 import { useTrainers } from "@/hooks/useTrainers";
+import { useBatchOperations } from "@/hooks/useBatchOperations";
+import { CreateBatchRequest, UpdateBatchRequest } from "@/services/BatchService";
+import { useAppSelector, useAppDispatch } from "@/store/hooks";
+import { fetchAllCourses } from "@/store/slices/coursesSlice";
+import { BatchStudentManager } from "@/components/admin/BatchStudentManager";
 
 interface Course {
   id: string;
@@ -86,9 +91,6 @@ interface Batch {
   schedule: string;
   enrolledStudents: number;
   maxStudents: number;
-  hasZoom: boolean;
-  zoomId: string | null;
-  zoomPassword?: string | null;
   trainerId: string | null;
   trainerName: string | null;
 }
@@ -100,10 +102,6 @@ const batchFormSchema = z.object({
   maxStudents: z.number().min(1, "Must have at least 1 student"),
   startDate: z.date(),
   endDate: z.date(),
-  schedule: z.string().min(1, "Schedule is required"),
-  zoomId: z.string().optional(),
-  zoomPassword: z.string().optional(),
-  setupZoom: z.boolean().default(false),
   trainerId: z.string().optional(),
 });
 
@@ -112,11 +110,32 @@ type BatchFormValues = z.infer<typeof batchFormSchema>;
 const Batches = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [batches, setBatches] = useState<Batch[]>([]);
-  const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [openModal, setOpenModal] = useState<"create" | "edit" | "delete" | "view" | null>(null);
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
+
+  // Helper function for time formatting
+  const formatTime = (time: string) => {
+    const [hours, minutes] = time.split(':');
+    const hour = parseInt(hours);
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    const hour12 = hour % 12 || 12;
+    return `${hour12}:${minutes}${ampm}`;
+  };
   const { trainers, loading: trainersLoading, error: trainersError } = useTrainers();
+  
+  // Redux hooks
+  const dispatch = useAppDispatch();
+  const { courses: reduxCourses, loading: coursesLoading, error: coursesError } = useAppSelector((state) => state.courses);
+  
+  // Get batch operations
+  const { 
+    loading: batchLoading,
+    createBatch,
+    updateBatch,
+    deleteBatch,
+    getAllBatches
+  } = useBatchOperations();
 
   // Define form
   const form = useForm<BatchFormValues>({
@@ -127,19 +146,30 @@ const Batches = () => {
       maxStudents: 30,
       startDate: new Date(),
       endDate: new Date(new Date().setMonth(new Date().getMonth() + 3)),
-      schedule: "",
-      zoomId: "",
-      zoomPassword: "",
-      setupZoom: false,
-      trainerId: "none", // Changed from "" to "none"
+      trainerId: "no-trainer",
     },
   });
 
   // Load data on component mount
   useEffect(() => {
     fetchBatches();
-    fetchCourses();
-  }, []);
+    
+    // Try to get courses from Redux store first
+    if (reduxCourses.length === 0 && !coursesLoading) {
+      console.log("No courses in Redux store, fetching from API...");
+      dispatch(fetchAllCourses());
+    } else if (reduxCourses.length > 0) {
+      console.log("Using courses from Redux store:", reduxCourses);
+    }
+  }, [reduxCourses.length, coursesLoading, dispatch]);
+
+  // Handle courses error
+  useEffect(() => {
+    if (coursesError) {
+      console.error("Error fetching courses from Redux:", coursesError);
+      toast.error("Failed to load courses. Please refresh the page.");
+    }
+  }, [coursesError]);
 
   // Add debugging for trainers
   useEffect(() => {
@@ -151,76 +181,55 @@ const Batches = () => {
     try {
       setLoading(true);
       
-      // Get batches from database
-      const { data: batchData, error: batchError } = await supabase
-        .from('batches')
-        .select(`
-          id,
-          title,
-          start_date,
-          end_date,
-          max_students,
-          zoom_meeting_id,
-          zoom_meeting_password,
-          trainer_id,
-          courses (
-            id,
-            title
-          ),
-          trainer:trainer_id (
-            id,
-            first_name,
-            last_name
-          )
-        `);
+      // Get batches from API
+      const apiBatches = await getAllBatches();
       
-      if (batchError) {
-        toast.error("Error loading batches");
-        console.error(batchError);
+      if (apiBatches.length === 0) {
+        setBatches([]);
         return;
       }
 
-      // Get enrolled students count for each batch
-      const formattedBatches = await Promise.all(batchData.map(async (batch) => {
-        // Get enrollment count
-        const { data: enrollmentData, error: enrollmentError } = await supabase
-          .from('enrollments')
-          .select('id', { count: 'exact' })
-          .eq('batch_id', batch.id);
-          
-        const enrolledStudents = enrollmentError ? 0 : (enrollmentData?.length || 0);
+      // Format batches without Supabase enrollment calls
+      const formattedBatches = apiBatches.map((batch) => {
+        // Use students array length or default to 0
+        const enrolledStudents = batch.students?.length || 0;
 
-        // Get batch schedules
-        const { data: scheduleData, error: scheduleError } = await supabase
-          .from('batch_schedules')
-          .select('*')
-          .eq('batch_id', batch.id);
-          
+        // Format schedule data from populated schedule array
         let schedule = "No schedule defined";
-        if (!scheduleError && scheduleData && scheduleData.length > 0) {
-          const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-          schedule = scheduleData.map(s => {
-            return `${days[s.day_of_week - 1]} - ${format12Hour(s.start_time)} to ${format12Hour(s.end_time)}`;
+        if (batch.schedule && Array.isArray(batch.schedule) && batch.schedule.length > 0) {
+          const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+          schedule = batch.schedule.map(s => {
+            const dayName = days[s.day_of_week] || "Unknown";
+            const startTime = formatTime(s.start_time);
+            const endTime = formatTime(s.end_time);
+            return `${dayName} ${startTime}-${endTime}`;
           }).join(', ');
         }
+        
+        // Get course name from populated data
+        const courseName = batch.course_id && typeof batch.course_id === 'object' 
+          ? batch.course_id.title 
+          : "Unknown Course";
+          
+        // Get trainer name from populated data
+        const trainerName = batch.trainer_id && typeof batch.trainer_id === 'object'
+          ? `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}`
+          : null;
         
         return {
           id: batch.id,
           title: batch.title,
-          courseName: batch.courses?.title || "Unknown Course",
-          courseId: batch.courses?.id || "",
+          courseName,
+          courseId: typeof batch.course_id === 'object' ? batch.course_id._id : batch.course_id,
           startDate: batch.start_date,
           endDate: batch.end_date,
           schedule,
           enrolledStudents,
           maxStudents: batch.max_students,
-          hasZoom: Boolean(batch.zoom_meeting_id),
-          zoomId: batch.zoom_meeting_id,
-          zoomPassword: batch.zoom_meeting_password,
-          trainerId: batch.trainer_id,
-          trainerName: batch.trainer ? `${batch.trainer.first_name} ${batch.trainer.last_name}` : null
+          trainerId: typeof batch.trainer_id === 'object' ? batch.trainer_id._id : batch.trainer_id,
+          trainerName
         };
-      }));
+      });
 
       setBatches(formattedBatches);
     } catch (error) {
@@ -241,26 +250,11 @@ const Batches = () => {
     return `${hour12}:${minutes} ${ampm}`;
   };
 
-  // Fetch courses
-  const fetchCourses = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('courses')
-        .select('id, title')
-        .order('title');
-        
-      if (error) {
-        toast.error("Error loading courses");
-        console.error(error);
-        return;
-      }
-      
-      setCourses(data);
-    } catch (error) {
-      toast.error("Error loading courses");
-      console.error(error);
-    }
-  };
+  // Transform Redux courses to the format expected by the dropdown
+  const courses = reduxCourses.map(course => ({
+    id: course._id,
+    title: course.title
+  }));
 
   // Filter batches based on search term
   const filteredBatches = batches.filter(batch => 
@@ -300,11 +294,7 @@ const Batches = () => {
       maxStudents: 30,
       startDate: new Date(),
       endDate: new Date(new Date().setMonth(new Date().getMonth() + 3)),
-      schedule: "",
-      zoomId: "",
-      zoomPassword: "",
-      setupZoom: false,
-      trainerId: "none", // Changed from "" to "none"
+      trainerId: "no-trainer",
     });
     setOpenModal("create");
   };
@@ -318,11 +308,7 @@ const Batches = () => {
       maxStudents: batch.maxStudents,
       startDate: new Date(batch.startDate),
       endDate: new Date(batch.endDate),
-      schedule: batch.schedule,
-      zoomId: batch.zoomId || "",
-      zoomPassword: batch.zoomPassword || "",
-      setupZoom: batch.hasZoom,
-      trainerId: batch.trainerId || "none" // Changed from "" to "none"
+      trainerId: batch.trainerId || "no-trainer"
     });
     setOpenModal("edit");
   };
@@ -346,131 +332,58 @@ const Batches = () => {
     try {
       setLoading(true);
       
-      const { error } = await supabase
-        .from('batches')
-        .delete()
-        .eq('id', selectedBatch.id);
-        
-      if (error) {
-        toast.error("Error deleting batch");
-        console.error(error);
-        return;
-      }
+      const success = await deleteBatch(selectedBatch.id);
       
-      toast.success("Batch deleted successfully");
-      setOpenModal(null);
-      fetchBatches();
+      if (success) {
+        setOpenModal(null);
+        fetchBatches();
+      }
     } catch (error) {
-      toast.error("Error deleting batch");
-      console.error(error);
+      console.error("Error deleting batch:", error);
     } finally {
       setLoading(false);
     }
   };
 
-  // Handle joining Zoom meeting
-  const handleJoinZoom = (zoomId: string, zoomPassword?: string) => {
-    if (!zoomId) {
-      toast.error("No Zoom meeting ID available");
-      return;
-    }
-    
-    // Construct Zoom URL
-    const zoomUrl = `https://zoom.us/j/${zoomId}${zoomPassword ? `?pwd=${zoomPassword}` : ''}`;
-    window.open(zoomUrl, '_blank');
-  };
 
   // Form submission for creating batch
   const onSubmitBatch = async (values: BatchFormValues) => {
     try {
       setLoading(true);
 
-      // Format for database - convert "none" back to null
+      // Format for API
       const batchData = {
         title: values.title,
         course_id: values.courseId,
         max_students: values.maxStudents,
         start_date: values.startDate.toISOString().split('T')[0],
         end_date: values.endDate.toISOString().split('T')[0],
-        zoom_meeting_id: values.zoomId || null,
-        zoom_meeting_password: values.zoomPassword || null,
-        schedule: values.schedule,
-        trainer_id: values.trainerId === "none" ? null : values.trainerId // Convert "none" to null
+        trainer_id: values.trainerId === "none" ? undefined : values.trainerId,
+        description: `Batch for ${values.title}`, // Basic description
       };
 
       console.log("Creating batch with data:", batchData);
-      console.log("Setup Zoom meetings:", values.setupZoom);
 
       // Determine if creating or updating
       let result;
       let newBatchId = null;
       
       if (openModal === "create") {
-        result = await supabase
-          .from('batches')
-          .insert([batchData])
-          .select();
-          
-        if (result?.data && result.data.length > 0) {
-          newBatchId = result.data[0].id;
+        result = await createBatch(batchData as CreateBatchRequest);
+        if (result) {
+          newBatchId = result.id;
         }
       } else if (openModal === "edit" && selectedBatch) {
-        result = await supabase
-          .from('batches')
-          .update(batchData)
-          .eq('id', selectedBatch.id)
-          .select();
-          
-        if (result?.data && result.data.length > 0) {
-          newBatchId = selectedBatch.id;
+        result = await updateBatch(selectedBatch.id, batchData as UpdateBatchRequest);
+        if (result) {
+          newBatchId = result.id;
         }
       }
 
-      if (result?.error) {
-        toast.error(openModal === "create" ? "Error creating batch" : "Error updating batch");
-        console.error(result.error);
+      if (!result) {
         return;
       }
 
-      // If setup Zoom is requested and we're creating a new batch or editing
-      if (values.setupZoom && newBatchId && values.schedule) {
-        try {
-          console.log("Setting up Zoom meetings for batch:", newBatchId);
-          
-          // Parse schedule to get days
-          const { days } = ZoomMeetingService.parseScheduleString(values.schedule);
-          
-          if (days.length === 0) {
-            console.error("Could not parse days from schedule string:", values.schedule);
-            toast.error("Could not create Zoom meetings: Invalid schedule format");
-          } else {
-            // Create recurring Zoom meeting
-            const zoomResult = await ZoomMeetingService.createRecurringMeeting({
-              batchId: newBatchId,
-              title: values.title,
-              startDate: values.startDate.toISOString(),
-              schedule: {
-                days: days,
-                endDate: values.endDate.toISOString()
-              },
-              duration: 60, // Default to 1 hour
-              setupZoom: true // Explicitly set setupZoom to true
-            });
-            
-            console.log("Zoom meeting creation result:", zoomResult);
-            
-            if (zoomResult?.success) {
-              toast.success("Zoom meetings created successfully");
-            } else {
-              toast.error("There was an issue creating Zoom meetings");
-              console.error("Zoom meeting creation failed:", zoomResult);
-            }
-          }
-        } catch (zoomError) {
-          console.error("Error creating Zoom meetings:", zoomError);
-          toast.error("Error creating Zoom meetings: " + (zoomError instanceof Error ? zoomError.message : "Unknown error"));
-        }
-      }
 
       // Success
       toast.success(openModal === "create" ? "Batch created successfully" : "Batch updated successfully");
@@ -603,17 +516,6 @@ const Batches = () => {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end space-x-2">
-                          {batch.hasZoom && (
-                            <Button 
-                              variant="ghost" 
-                              size="sm" 
-                              className="text-blue-500"
-                              onClick={() => handleJoinZoom(batch.zoomId!, batch.zoomPassword)}
-                            >
-                              <ExternalLink className="h-4 w-4" />
-                              <span className="sr-only">Join Zoom</span>
-                            </Button>
-                          )}
                           <Button 
                             variant="ghost" 
                             size="sm"
@@ -661,7 +563,7 @@ const Batches = () => {
 
       {/* Create/Edit Batch Dialog */}
       <Dialog open={openModal === "create" || openModal === "edit"} onOpenChange={(open) => !open && setOpenModal(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{openModal === "create" ? "Create New Batch" : "Edit Batch"}</DialogTitle>
             <DialogDescription>
@@ -702,9 +604,13 @@ const Batches = () => {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {courses.map(course => (
-                            <SelectItem key={course.id} value={course.id}>{course.title}</SelectItem>
-                          ))}
+                          {courses.length > 0 ? (
+                            courses.map(course => (
+                              <SelectItem key={course.id} value={course.id}>{course.title}</SelectItem>
+                            ))
+                          ) : (
+                            <SelectItem value="no-courses" disabled>No courses available</SelectItem>
+                          )}
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -850,74 +756,7 @@ const Batches = () => {
                   )}
                 />
 
-                <FormField
-                  control={form.control}
-                  name="schedule"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Schedule</FormLabel>
-                      <FormControl>
-                        <Input placeholder="e.g. Mon, Wed, Fri - 7:00 PM to 9:00 PM" {...field} />
-                      </FormControl>
-                      <FormDescription>
-                        Describe the class schedule pattern
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="zoomId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Zoom Meeting ID (Optional)</FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g. 123456789" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="zoomPassword"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Zoom Password (Optional)</FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g. abc123" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-
-                {/* After the Zoom fields, add a Setup Zoom checkbox */}
-                <FormField
-                  control={form.control}
-                  name="setupZoom"
-                  render={({ field }) => (
-                    <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
-                      <div className="space-y-0.5">
-                        <FormLabel>Setup Zoom Meetings</FormLabel>
-                        <FormDescription>
-                          Automatically create Zoom meetings for this batch
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch
-                          checked={field.value}
-                          onCheckedChange={field.onChange}
-                        />
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
               </div>
 
               <DialogFooter>
@@ -961,7 +800,13 @@ const Batches = () => {
             </DialogDescription>
           </DialogHeader>
           {selectedBatch && (
-            <div className="py-4 space-y-6">
+            <Tabs defaultValue="details" className="mt-4">
+              <TabsList className="grid grid-cols-2">
+                <TabsTrigger value="details">Batch Details</TabsTrigger>
+                <TabsTrigger value="students">Students</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="details" className="py-4 space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <h3 className="text-sm font-medium text-gray-500">Course</h3>
@@ -1005,26 +850,6 @@ const Batches = () => {
                 </div>
               </div>
 
-              {selectedBatch.hasZoom && (
-                <div>
-                  <h3 className="text-sm font-medium text-gray-500">Zoom Meeting</h3>
-                  <div className="mt-3 flex space-x-2">
-                    <Button
-                      onClick={() => handleJoinZoom(selectedBatch.zoomId!, selectedBatch.zoomPassword)}
-                      className="flex items-center space-x-2"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                      <span>Join Meeting</span>
-                    </Button>
-                    <div className="border p-2 rounded-md bg-gray-50 text-sm">
-                      <p>Meeting ID: {selectedBatch.zoomId}</p>
-                      {selectedBatch.zoomPassword && (
-                        <p>Password: {selectedBatch.zoomPassword}</p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
 
               <div className="space-y-2">
                 <h3 className="text-sm font-medium text-gray-500">Students</h3>
@@ -1039,7 +864,17 @@ const Batches = () => {
                   )}
                 </div>
               </div>
-            </div>
+              </TabsContent>
+              
+              <TabsContent value="students" className="py-4">
+                <BatchStudentManager 
+                  batchId={selectedBatch._id || selectedBatch.id}
+                  batchTitle={selectedBatch.title}
+                  maxStudents={selectedBatch.maxStudents}
+                  currentStudentCount={selectedBatch.enrolledStudents}
+                />
+              </TabsContent>
+            </Tabs>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpenModal(null)}>Close</Button>

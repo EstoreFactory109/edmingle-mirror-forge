@@ -5,8 +5,74 @@ import { IBatch } from "@/Types/Models.Types";
 import { IBatchSchedule } from "@/Types/Models.Types";
 import serviceResponse from "@/utils/serviceResponse";
 import logger from "@/utils/logger";
+import mongoose from "mongoose";
 
 class BatchRepository {
+
+    async checkAvailableEmailForTheMeeting(startTime:Date,endTime:Date) {
+        try {
+            // Available email options
+            const availableEmails = [
+                "vidhi@pregnancy101.in",
+                "rita@pregnancy101.in", 
+                "info@pregnancy101.in"
+            ];
+
+            // Convert time strings to minutes for easier comparison
+            const timeToMinutes = (timeStr: string): number => {
+                const [hours, minutes] = timeStr.split(':').map(Number);
+                return hours * 60 + minutes;
+            };
+
+            const requestedStartTime = startTime.toTimeString().slice(0, 5);
+            const requestedEndTime = endTime.toTimeString().slice(0, 5);
+
+            // Find all batch schedules that have time conflicts with the requested time
+            const conflictingSchedules = await BatchSchedule.find({
+                $or: [
+                    // Meeting starts within existing meeting time
+                    {
+                        start_time: { $lte: requestedStartTime },
+                        end_time: { $gt: requestedStartTime }
+                    },
+                    // Meeting ends within existing meeting time  
+                    {
+                        start_time: { $lt: requestedEndTime },
+                        end_time: { $gte: requestedEndTime }
+                    },
+                    // Meeting completely encompasses existing meeting
+                    {
+                        start_time: { $gte: requestedStartTime },
+                        end_time: { $lte: requestedEndTime }
+                    },
+                    // Existing meeting completely encompasses requested meeting
+                    {
+                        start_time: { $lte: requestedStartTime },
+                        end_time: { $gte: requestedEndTime }
+                    }
+                ]
+            });
+
+            // Get all emails that are currently in use during the conflicting time
+            const usedEmails = new Set(conflictingSchedules.map(schedule => schedule.emailforTheMeeting));
+
+            // Find the first available email that's not in use
+            const availableEmail = availableEmails.find(email => !usedEmails.has(email));
+
+            if (!availableEmail) {
+                logger.error("No available email found for the requested time slot");
+                return new serviceResponse(false, 409, "No available email found for the requested time slot", {availableEmail:""});
+            }
+
+            logger.info(`Available email found: ${availableEmail} for time slot ${startTime} - ${endTime}`);
+            return new serviceResponse<{ availableEmail: string }>(true, 200, "Available email found", { availableEmail });
+
+        } catch (error) {
+            logger.error(`Error checking available email for meeting: ${error}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
     async createBatch(userId:string,batch: IBatch) {
 
         const user = await Profile.findById(userId);
@@ -23,10 +89,28 @@ class BatchRepository {
             logger.error("Batch could not be created");
             return new serviceResponse<null>(false, 400, "Batch could not be created", null);
         }
+        const availableEmail = await this.checkAvailableEmailForTheMeeting(new Date(batch.start_date), new Date(batch.end_date));
+        if(!availableEmail.success){
+            logger.error("No available email found for the requested time slot");
+            return new serviceResponse<null>(false, 409, "No available email found for the requested time slot", null);
+        }
+        newBatch.emailforTheMeeting = availableEmail.data!.availableEmail;
+        await newBatch.save();
         return new serviceResponse<{ batch: IBatch }>(true, 200, "Batch created successfully", { batch: newBatch });
     }
 
     async createBatchSchedule(userId:string,batchSchedule: IBatchSchedule) {
+        console.log("DEBUG: Repository - createBatchSchedule called");
+        console.log("DEBUG: Repository - userId:", userId);
+        console.log("DEBUG: Repository - batchSchedule:", batchSchedule);
+        console.log("DEBUG: Repository - batch_id:", batchSchedule.batch_id);
+        console.log("DEBUG: Repository - batch_id type:", typeof batchSchedule.batch_id);
+
+        // Validate ObjectId format
+        if (!mongoose.Types.ObjectId.isValid(batchSchedule.batch_id.toString())) {
+            logger.error("Invalid batch_id format");
+            return new serviceResponse<null>(false, 400, "Invalid batch_id format", null);
+        }
 
         const user = await Profile.findById(userId);
         if(!user){
@@ -37,10 +121,49 @@ class BatchRepository {
             logger.error("User is not an admin");
             return new serviceResponse<null>(false, 403, "User is not an admin", null);
         }
-        const newBatchSchedule = await BatchSchedule.create(batchSchedule);
-        if (!newBatchSchedule) {
-            logger.error("Batch schedule could not be created");
-            return new serviceResponse<null>(false, 400, "Batch schedule could not be created", null);
+
+        console.log("DEBUG: Repository - Looking for batch with ID:", batchSchedule.batch_id);
+        
+
+        console.log("DEBUG: Repository - Looking for batch with ID:", batchSchedule.batch_id);
+        const getBatchEmail = await Batch.findById(batchSchedule.batch_id)
+        const allBatches = await Batch.find({}, '_id title');
+        console.log("DEBUG: Repository - Sample existing batches:", allBatches);
+
+        console.log("DEBUG: Repository - Found batch:", getBatchEmail);
+        console.log("DEBUG: Repository - Batch email field:", getBatchEmail?.emailforTheMeeting);
+
+        
+        if(!getBatchEmail){
+            logger.error("Batch email not found");
+            return new serviceResponse<null>(false, 404, "Batch email not found", null);
+        }
+
+        // Handle missing emailforTheMeeting field
+        if(!getBatchEmail.emailforTheMeeting){
+            console.log("DEBUG: Repository - Batch exists but emailforTheMeeting field is missing, using default");
+            // Use a default email or generate one
+            batchSchedule.emailforTheMeeting = `batch-${batchSchedule.batch_id}@edmingle.com`;
+        } else {
+            batchSchedule.emailforTheMeeting = getBatchEmail.emailforTheMeeting;
+        }
+        
+        let newBatchSchedule;
+        try {
+            newBatchSchedule = await BatchSchedule.create(batchSchedule);
+            if (!newBatchSchedule) {
+                logger.error("Batch schedule could not be created");
+                return new serviceResponse<null>(false, 400, "Batch schedule could not be created", null);
+            }
+            console.log("DEBUG: Repository - Schedule created successfully:", newBatchSchedule);
+        } catch (error: any) {
+            console.log("DEBUG: Repository - Error creating schedule:", error);
+            if (error.code === 11000) {
+                logger.error("Schedule already exists for this batch and day");
+                return new serviceResponse<null>(false, 409, "Schedule already exists for this batch and day", null);
+            }
+            logger.error(`Error creating batch schedule:${error.message}`);
+            return new serviceResponse<null>(false, 400, `Error creating batch schedule: ${error.message}`, null);
         }
         const batch = await Batch.findById(batchSchedule.batch_id);
         if(!batch){
@@ -56,7 +179,9 @@ class BatchRepository {
     }
 
     async getBatchById(id: string) {
-        const batch = await Batch.findById(id);
+        const batch = await Batch.findById(id)
+            .populate('course_id', 'title')
+            .populate('trainer_id', 'first_name last_name');
         if (!batch) {
             logger.error("Batch not found");
             return new serviceResponse<null>(false, 404, "Batch not found", null);
@@ -128,30 +253,52 @@ class BatchRepository {
     }
 
     async getAllBatches() {
-        const batches = await Batch.find();
-        if (!batches || batches.length === 0) {
-            logger.error("Batches not found");
-            return new serviceResponse<null>(false, 404, "Batches not found", null);
+        const batches = await Batch.find()
+            .populate('course_id', 'title')
+            .populate('trainer_id', 'first_name last_name')
+            .populate({
+                path: 'schedule',
+                select: 'day_of_week start_time end_time',
+                options: { sort: { day_of_week: 1 } } // Sort by day of week
+            });
+        if (!batches) {
+            logger.error("Error fetching batches");
+            return new serviceResponse<null>(false, 500, "Error fetching batches", null);
         }
-        return new serviceResponse<{ batches: IBatch[] }>(true, 200, "Batches found successfully", { batches: batches });
+        // Return success even if array is empty
+        return new serviceResponse<{ batches: IBatch[] }>(true, 200, batches.length > 0 ? "Batches found successfully" : "No batches found", { batches: batches });
     }
 
     async getAllBatchSchedules() {
         const batchSchedules = await BatchSchedule.find();
-        if (!batchSchedules || batchSchedules.length === 0) {
-            logger.error("Batch schedules not found");
-            return new serviceResponse<null>(false, 404, "Batch schedules not found", null);
+        if (!batchSchedules) {
+            logger.error("Error fetching batch schedules");
+            return new serviceResponse<null>(false, 500, "Error fetching batch schedules", null);
         }
-        return new serviceResponse<{ batchSchedules: IBatchSchedule[] }>(true, 200, "Batch schedules found successfully", { batchSchedules: batchSchedules });
+        // Return success even if array is empty
+        return new serviceResponse<IBatchSchedule[]>(true, 200, batchSchedules.length > 0 ? "Batch schedules found successfully" : "No batch schedules found", batchSchedules);
     }
 
     async getAllBatchesByCourseId(courseId: string) {
-        const batches = await Batch.find({ course_id: courseId });
-        if (!batches || batches.length === 0) {
-            logger.error("Batches not found");
-            return new serviceResponse<null>(false, 404, "Batches not found", null);
+        const batches = await Batch.find({ course_id: courseId })
+            .populate('course_id', 'title')
+            .populate('trainer_id', 'first_name last_name')
+            .populate({
+                path: 'schedule',
+                select: 'day_of_week start_time end_time',
+                options: { sort: { day_of_week: 1 } } // Sort by day of week
+            });
+        if (!batches) {
+            logger.error("Error fetching batches");
+            return new serviceResponse<null>(false, 500, "Error fetching batches", null);
         }
-        return new serviceResponse<{ batches: IBatch[] }>(true, 200, "Batches found successfully", { batches: batches });
+        
+        console.log("DEBUG: Repository - getAllBatchesByCourseId - Raw batches:", batches);
+        console.log("DEBUG: Repository - First batch _id:", batches[0]?._id);
+        console.log("DEBUG: Repository - First batch id:", batches[0]?.id);
+        
+        // Return success even if array is empty
+        return new serviceResponse<{ batches: IBatch[] }>(true, 200, batches.length > 0 ? "Batches found successfully" : "No batches found", { batches: batches });
     }
 
     async getAllBatchSchedulesByBatchId(batchId: string) {

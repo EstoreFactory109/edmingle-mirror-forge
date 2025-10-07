@@ -29,7 +29,7 @@ const CourseDetail = () => {
   
   // Use custom hooks
   const { course, loading: courseLoading, refetchCourse } = useCourseDetails(id);
-  const { batches, refetchBatches } = useBatchesData(id);
+  const { batches, refetchBatches } = useBatchesData(id, true); // Use API instead of Supabase
   const { curriculum } = useCurriculumData(id, course);
   const { pricingPlans, refetchPricingPlans } = usePricingPlans(id);
   const { learners } = useLearnersData(id);
