@@ -32,11 +32,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isAuthenticated = useAppSelector(state => state.user.isAuthenticated);
 
   useEffect(() => {
-    console.log("AuthProvider initialized");
-    
     // Check for existing user in Redux store
     if (reduxUser) {
-      console.log("Found user in Redux store:", reduxUser);
       setUser({ id: reduxUser.userId, email: reduxUser.email } as any);
       setUserRole(reduxUser.role);
       setLoading(false);
@@ -46,7 +43,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (storedUser) {
         try {
           const userData = JSON.parse(storedUser);
-          console.log("Found stored user in localStorage:", userData);
           // Dispatch to Redux store
           dispatch(loginSuccess(userData));
           setUser({ id: userData.userId, email: userData.email } as any);
@@ -64,8 +60,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // to fetch user role from your server API instead of Supabase
   const fetchUserRole = async (userId: string) => {
     try {
-      console.log("Fetching role for user:", userId);
-      // For now, default to student role since we're focusing on student signup
+      // First check if we have the role in stored user data
+      const storedUser = localStorage.getItem('user');
+      if (storedUser) {
+        try {
+          const userData = JSON.parse(storedUser);
+          if (userData.role) {
+            setUserRole(userData.role);
+            setLoading(false);
+            return;
+          }
+        } catch (error) {
+          console.error("Error parsing stored user for role:", error);
+        }
+      }
+      
+      // If no role found, default to student
       setUserRole('student');
       setLoading(false);
     } catch (error) {
@@ -131,27 +141,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         navigate('/admin/dashboard');
       } else if (data.data.role === 'trainer') {
         navigate('/trainer/dashboard');
-        } else if (data.data.role === 'student') {
-          // Check if student has completed mandatory info
-          const mandatoryInfo = localStorage.getItem('mandatoryInfo');
-          if (!mandatoryInfo) {
-            navigate('/auth/mandatory-info');
-          } else {
-            try {
-              const parsedInfo = JSON.parse(mandatoryInfo);
-              if (!parsedInfo.contactNumber || !parsedInfo.pregnancyStage || parsedInfo.userId !== userData.userId) {
-                localStorage.removeItem('mandatoryInfo');
-                navigate('/auth/mandatory-info');
-              } else {
-                // Redirect students to home page instead of student dashboard
-                navigate('/');
-              }
-            } catch (error) {
-              localStorage.removeItem('mandatoryInfo');
-              navigate('/auth/mandatory-info');
-            }
-          }
-        } else {
+      } else if (data.data.role === 'student') {
+        // Don't navigate anywhere - let the component handle navigation
+        // This allows students to go to their intended destination
+      } else {
         // Default fallback
         navigate('/');
       }

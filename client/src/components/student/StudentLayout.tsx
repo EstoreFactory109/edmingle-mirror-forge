@@ -39,36 +39,14 @@ const StudentLayout = () => {
   const navigate = useNavigate();
   const location = useLocation();
   
-  // Check for mandatory info
-  useEffect(() => {
-    if (!loading && user && userRole === 'student') {
-      const storedInfo = localStorage.getItem('mandatoryInfo');
-      const isOnMandatoryInfoPage = location.pathname === '/student/mandatory-info';
-      
-      if (!storedInfo || !JSON.parse(storedInfo).contactNumber || !JSON.parse(storedInfo).pregnancyStage) {
-        // User hasn't completed mandatory info
-        if (!isOnMandatoryInfoPage) {
-          navigate('/student/mandatory-info', { replace: true });
-        }
-      } else {
-        // Verify the mandatory info belongs to current user
-        const parsedInfo = JSON.parse(storedInfo);
-        if (parsedInfo.userId !== user.id) {
-          localStorage.removeItem('mandatoryInfo');
-          if (!isOnMandatoryInfoPage) {
-            navigate('/student/mandatory-info', { replace: true });
-          }
-        }
-      }
-    }
-  }, [user, userRole, loading, navigate, location.pathname]);
+  // Remove mandatory info check - let users access their dashboard directly
   
   // Handle loading state
   if (loading) {
     return <div className="flex items-center justify-center h-screen">Loading...</div>;
   }
 
-  // Check if user is logged in and has the appropriate role
+  // Check if user is logged in and has student role
   if (!user || userRole !== 'student') {
     return <Navigate to="/auth/login" replace />;
   }

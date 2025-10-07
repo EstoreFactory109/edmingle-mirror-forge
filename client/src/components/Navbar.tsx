@@ -83,6 +83,24 @@ const Navbar = () => {
                         Admin Dashboard
                       </Link>
                     )}
+                    {userRole === 'student' && (
+                      <Link
+                        to="/student/dashboard"
+                        className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                        onClick={() => setIsMenuOpen(false)}
+                      >
+                        Student Dashboard
+                      </Link>
+                    )}
+                    {userRole === 'trainer' && (
+                      <Link
+                        to="/trainer/dashboard"
+                        className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                        onClick={() => setIsMenuOpen(false)}
+                      >
+                        Trainer Dashboard
+                      </Link>
+                    )}
                     <button
                       onClick={() => {
                         signOut();
@@ -126,6 +144,26 @@ const Navbar = () => {
                     } hover:opacity-80`}
                   >
                     Admin Dashboard
+                  </Link>
+                )}
+                {userRole === 'student' && (
+                  <Link
+                    to="/student/dashboard"
+                    className={`text-base font-medium ${
+                      isScrolled ? 'text-gray-800' : 'text-white'
+                    } hover:opacity-80`}
+                  >
+                    Student Dashboard
+                  </Link>
+                )}
+                {userRole === 'trainer' && (
+                  <Link
+                    to="/trainer/dashboard"
+                    className={`text-base font-medium ${
+                      isScrolled ? 'text-gray-800' : 'text-white'
+                    } hover:opacity-80`}
+                  >
+                    Trainer Dashboard
                   </Link>
                 )}
                 <Button 

@@ -33,6 +33,7 @@ const MandatoryInfoPage = () => {
   const fromOTPVerification = location.state?.fromOTPVerification || false;
   const preFilledPregnancyStage = location.state?.pregnancyStage || '';
   const preFilledTrimester = location.state?.trimester || '';
+  const phone = location.state?.phone || user?.user_metadata?.phone || '';
 
   // Check if user already has mandatory info or if coming from signup
   useEffect(() => {
@@ -60,7 +61,11 @@ const MandatoryInfoPage = () => {
     if (preFilledTrimester) {
       setTrimester(preFilledTrimester);
     }
-  }, [preFilledPregnancyStage, preFilledTrimester]);
+    // Pre-fill phone if available
+    if (phone && !formData.contactNumber) {
+      setFormData(prev => ({ ...prev, contactNumber: phone }));
+    }
+  }, [preFilledPregnancyStage, preFilledTrimester, phone]);
 
   const pregnancyStageOptions = [
     { value: 'Trying to Conceive', label: 'Trying to Conceive' },
@@ -174,12 +179,15 @@ const MandatoryInfoPage = () => {
         return;
       }
 
-      // For users coming from OTP verification (both regular and Google signup), just update pregnancy info
+      // For users coming from OTP verification (both regular and Google signup), update pregnancy info with phone
       const requestBody = {
         email: email,
+        phone: phone || formData.contactNumber || '', // Use phone from location state or the form field
         pregnancy_stage: formData.pregnancyStage,
         trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined
       };
+      
+      console.log('Sending mandatory info update:', requestBody);
       
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.mandatoryInfo.update}`, {
         method: 'POST',
@@ -193,6 +201,7 @@ const MandatoryInfoPage = () => {
       const data = await response.json();
 
       if (!response.ok) {
+        console.error('Mandatory info update failed:', data);
         throw new Error(data.message || 'Failed to update profile');
       }
       

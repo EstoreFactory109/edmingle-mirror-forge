@@ -78,6 +78,18 @@ import PromoCodes from '@/pages/admin/sales/PromoCodes';
 import RouteGuard from '@/components/admin/RouteGuard';
 import StudentLayout from '@/components/student/StudentLayout';
 import AdminLayout from '@/components/admin/AdminLayout';
+import TrainerLayout from '@/components/trainer/TrainerLayout';
+
+// Trainer pages
+import TrainerDashboard from '@/pages/trainer/Dashboard';
+import TrainerProfile from '@/pages/trainer/Profile';
+import TrainerCourses from '@/pages/trainer/Courses';
+import TrainerBatches from '@/pages/trainer/Batches';
+import TrainerSchedule from '@/pages/trainer/Schedule';
+import TrainerRecordings from '@/pages/trainer/Recordings';
+import TrainerAttendance from '@/pages/trainer/Attendance';
+import TrainerReports from '@/pages/trainer/Reports';
+import TrainerSettings from '@/pages/trainer/Settings';
 
 function App() {
   return (
@@ -112,6 +124,20 @@ function App() {
           <Route path="order-history" element={<OrderHistory />} />
           <Route path="profile" element={<Profile />} />
           <Route path="settings" element={<Settings />} />
+        </Route>
+
+        {/* Trainer Routes */}
+        <Route path="/trainer" element={<TrainerLayout />}>
+          <Route index element={<TrainerDashboard />} />
+          <Route path="dashboard" element={<TrainerDashboard />} />
+          <Route path="profile" element={<TrainerProfile />} />
+          <Route path="courses" element={<TrainerCourses />} />
+          <Route path="batches" element={<TrainerBatches />} />
+          <Route path="schedule" element={<TrainerSchedule />} />
+          <Route path="recordings" element={<TrainerRecordings />} />
+          <Route path="attendance" element={<TrainerAttendance />} />
+          <Route path="reports" element={<TrainerReports />} />
+          <Route path="settings" element={<TrainerSettings />} />
         </Route>
 
         {/* Admin Routes */}
