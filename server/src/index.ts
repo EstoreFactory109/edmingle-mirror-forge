@@ -1,4 +1,4 @@
-import app from "@/api/server"
+/*import app from "@/api/server"
 import logger from "@/utils/logger"
 import {env} from "@/config/configurations"
 import ZoomAutomationService from "@/services/BackgroundAutomation/zoomAutomations.service"
@@ -16,10 +16,10 @@ app.listen(port,()=>{
         logger.error(`Failed to initialize Zoom automation service: ${error}`);
     }
 })
-
+*/
 
 //for vercel
-/*
+
 import app from "@/api/server";
 import logger from "@/utils/logger";
 import { Request, Response } from "express";
@@ -42,4 +42,4 @@ export default (req: Request, res: Response) => {
 
     // Log the port (though Vercel doesn't use this)
     logger.info(`Server is running (Vercel serverless function)`);
-};*/
+};

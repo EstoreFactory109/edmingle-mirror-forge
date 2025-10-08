@@ -2,7 +2,6 @@ import { Request, Response, NextFunction } from "express";
 import asyncError from "@/utils/asyncError";
 import asyncResponse from "@/utils/asyncResponse";
 import logger from "@/utils/logger";
-import "@/Types/requests.d.ts";
 import {AuthTokens} from "@/utils/tokens";
 
 
