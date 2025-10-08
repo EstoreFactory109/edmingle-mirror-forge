@@ -26,10 +26,10 @@ import recordingRoutes from "@/routes/recording/recording.routes"
 const app = express();
 
 // Configure CORS
-app.use(cors({
+/*app.use(cors({
   origin: process.env.CLIENT_BASE_URI || "http://localhost:8080",
   credentials: true
-}));
+}));*/
 
 // Set proper Content Security Policy
 app.use((req, res, next) => {
