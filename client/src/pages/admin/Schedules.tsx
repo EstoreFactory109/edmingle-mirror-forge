@@ -7,6 +7,7 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { Clock, Calendar, Pencil, Trash2, Plus, Search } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -17,10 +18,12 @@ import { BatchSchedule, CreateBatchScheduleRequest, UpdateBatchScheduleRequest }
 
 const scheduleFormSchema = z.object({
   batchId: z.string().min(1, "Please select a batch"),
-  dayOfWeek: z.string().min(1, "Please select a day").refine((val) => {
-    const num = parseInt(val);
-    return !isNaN(num) && num >= 0 && num <= 6;
-  }, "Please select a valid day"),
+  daysOfWeek: z.array(z.string()).min(1, "Please select at least one day").refine((days) => {
+    return days.every(day => {
+      const num = parseInt(day);
+      return !isNaN(num) && num >= 0 && num <= 6;
+    });
+  }, "Please select valid days"),
   startTime: z.string().min(1, "Start time is required").regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format (HH:MM)"),
   endTime: z.string().min(1, "End time is required").regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format (HH:MM)"),
 }).refine((data) => {
@@ -83,7 +86,7 @@ const Schedules = () => {
     resolver: zodResolver(scheduleFormSchema),
     defaultValues: {
       batchId: "",
-      dayOfWeek: "",
+      daysOfWeek: [],
       startTime: "",
       endTime: "",
     },
@@ -124,7 +127,7 @@ const Schedules = () => {
   const handleCreateSchedule = () => {
     form.reset({
       batchId: "",
-      dayOfWeek: "",
+      daysOfWeek: [],
       startTime: "",
       endTime: "",
     });
@@ -135,7 +138,7 @@ const Schedules = () => {
     setSelectedSchedule(schedule);
     form.reset({
       batchId: schedule.batch_id,
-      dayOfWeek: schedule.day_of_week.toString(),
+      daysOfWeek: [schedule.day_of_week.toString()],
       startTime: schedule.start_time,
       endTime: schedule.end_time,
     });
@@ -152,32 +155,66 @@ const Schedules = () => {
       setIsLoading(true);
 
       if (openModal === "create") {
-        const dayOfWeek = parseInt(values.dayOfWeek);
-        if (isNaN(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) {
-          toast.error("Please select a valid day of the week");
-          return;
-        }
-
-        if (!values.batchId || !values.startTime || !values.endTime) {
+        if (!values.batchId || !values.startTime || !values.endTime || values.daysOfWeek.length === 0) {
           toast.error("All fields are required");
           return;
         }
 
-        const scheduleData: CreateBatchScheduleRequest = {
-          batch_id: values.batchId,
-          day_of_week: dayOfWeek,
-          start_time: values.startTime,
-          end_time: values.endTime,
-        };
+        // Filter out days that already have schedules for this batch
+        const newDays = values.daysOfWeek.filter(dayStr => {
+          const dayOfWeek = parseInt(dayStr);
+          return !scheduleExists(values.batchId, dayOfWeek);
+        });
 
-        const result = await createBatchSchedule(scheduleData);
-        if (result) {
-          toast.success("Schedule created successfully");
-          setOpenModal(null);
-          fetchSchedules();
+        if (newDays.length === 0) {
+          toast.error("All selected days already have schedules for this batch");
+          return;
+        }
+
+        if (newDays.length < values.daysOfWeek.length) {
+          const existingDays = values.daysOfWeek.filter(dayStr => {
+            const dayOfWeek = parseInt(dayStr);
+            return scheduleExists(values.batchId, dayOfWeek);
+          });
+          const existingDayNames = existingDays.map(day => getDayName(parseInt(day))).join(', ');
+          toast.warning(`Schedules already exist for: ${existingDayNames}. Only creating new schedules.`);
+        }
+
+        // Create multiple schedules for each new day
+        const createPromises = newDays.map(async (dayStr) => {
+          const dayOfWeek = parseInt(dayStr);
+          if (isNaN(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) {
+            throw new Error(`Invalid day: ${dayStr}`);
+          }
+
+          const scheduleData: CreateBatchScheduleRequest = {
+            batch_id: values.batchId,
+            day_of_week: dayOfWeek,
+            start_time: values.startTime,
+            end_time: values.endTime,
+          };
+
+          return createBatchSchedule(scheduleData);
+        });
+
+        try {
+          const results = await Promise.all(createPromises);
+          const successCount = results.filter(result => result !== null).length;
+          
+          if (successCount > 0) {
+            toast.success(`Successfully created ${successCount} schedule${successCount > 1 ? 's' : ''}`);
+            setOpenModal(null);
+            fetchSchedules();
+          } else {
+            toast.error("Failed to create any schedules");
+          }
+        } catch (error) {
+          toast.error("Error creating schedules");
+          console.error(error);
         }
       } else if (openModal === "edit" && selectedSchedule) {
-        const dayOfWeek = parseInt(values.dayOfWeek);
+        // For editing, we only work with the first selected day (should be only one)
+        const dayOfWeek = parseInt(values.daysOfWeek[0]);
         if (isNaN(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) {
           toast.error("Please select a valid day of the week");
           return;
@@ -194,7 +231,12 @@ const Schedules = () => {
           end_time: values.endTime,
         };
 
-        const result = await updateBatchSchedule(selectedSchedule.id!, scheduleData);
+        const scheduleId = selectedSchedule.id || selectedSchedule._id;
+        if (!scheduleId) {
+          toast.error("Cannot update schedule: Missing schedule ID");
+          return;
+        }
+        const result = await updateBatchSchedule(scheduleId, scheduleData);
         if (result) {
           toast.success("Schedule updated successfully");
           setOpenModal(null);
@@ -212,9 +254,17 @@ const Schedules = () => {
   const handleDeleteSchedule = async () => {
     if (!selectedSchedule) return;
 
+    // Check if schedule has an ID (use _id for MongoDB ObjectId)
+    const scheduleId = selectedSchedule.id || selectedSchedule._id;
+    if (!scheduleId) {
+      toast.error("Cannot delete schedule: Missing schedule ID");
+      console.error("Schedule missing ID:", selectedSchedule);
+      return;
+    }
+
     try {
       setIsLoading(true);
-      const success = await deleteBatchSchedule(selectedSchedule.id!);
+      const success = await deleteBatchSchedule(scheduleId);
       
       if (success) {
         toast.success("Schedule deleted successfully");
@@ -259,6 +309,14 @@ const Schedules = () => {
       courseName: batch.course_id?.title || "Unknown Course",
       scheduleInfo
     };
+  };
+
+  // Check if a schedule already exists for the given batch and day
+  const scheduleExists = (batchId: string, dayOfWeek: number) => {
+    return schedules.some(schedule => 
+      (schedule.batch_id === batchId || schedule.batch_id === batchId) && 
+      schedule.day_of_week === dayOfWeek
+    );
   };
 
   // Filter schedules based on search term
@@ -326,7 +384,7 @@ const Schedules = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredSchedules.map((schedule) => {
+                  {filteredSchedules.map((schedule, index) => {
                     const { batchTitle, courseName, scheduleInfo } = getBatchInfo(schedule.batch_id);
                     const start = schedule.start_time.split(':').map(Number);
                     const end = schedule.end_time.split(':').map(Number);
@@ -334,8 +392,11 @@ const Schedules = () => {
                     const hours = Math.floor(duration / 60);
                     const minutes = duration % 60;
 
+                    // Create a unique key using multiple properties to ensure uniqueness
+                    const uniqueKey = schedule.id || schedule._id || `${schedule.batch_id}-${schedule.day_of_week}-${schedule.start_time}-${schedule.end_time}-${index}`;
+
                     return (
-                      <TableRow key={schedule.id}>
+                      <TableRow key={uniqueKey}>
                         <TableCell className="font-medium">{courseName}</TableCell>
                         <TableCell>{batchTitle}</TableCell>
                         <TableCell>
@@ -397,7 +458,7 @@ const Schedules = () => {
             <DialogHeader>
               <DialogTitle>{openModal === "create" ? "Add Schedule" : "Edit Schedule"}</DialogTitle>
               <DialogDescription>
-                {openModal === "create" ? "Add a new class schedule for a batch" : "Update the class schedule"}
+                {openModal === "create" ? "Add class schedules for a batch. You can select multiple days with the same time slot." : "Update the class schedule"}
               </DialogDescription>
             </DialogHeader>
             <Form {...form}>
@@ -440,24 +501,44 @@ const Schedules = () => {
 
                 <FormField
                   control={form.control}
-                  name="dayOfWeek"
+                  name="daysOfWeek"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Day of Week</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select a day" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {DAYS_OF_WEEK.map((day) => (
-                            <SelectItem key={day.value} value={day.value}>
-                              {day.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <FormLabel>Days of Week</FormLabel>
+                      <div className="grid grid-cols-2 gap-3">
+                        {DAYS_OF_WEEK.map((day) => {
+                          const dayOfWeek = parseInt(day.value);
+                          const hasExistingSchedule = openModal === "create" && form.watch("batchId") && scheduleExists(form.watch("batchId"), dayOfWeek);
+                          
+                          return (
+                            <div key={day.value} className="flex items-center space-x-2">
+                              <Checkbox
+                                id={`day-${day.value}`}
+                                checked={field.value?.includes(day.value)}
+                                disabled={hasExistingSchedule}
+                                onCheckedChange={(checked) => {
+                                  if (checked) {
+                                    field.onChange([...(field.value || []), day.value]);
+                                  } else {
+                                    field.onChange(field.value?.filter((value: string) => value !== day.value) || []);
+                                  }
+                                }}
+                              />
+                              <label
+                                htmlFor={`day-${day.value}`}
+                                className={`text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 ${
+                                  hasExistingSchedule ? 'text-muted-foreground' : ''
+                                }`}
+                              >
+                                {day.label}
+                                {hasExistingSchedule && (
+                                  <span className="ml-1 text-xs text-muted-foreground">(already scheduled)</span>
+                                )}
+                              </label>
+                            </div>
+                          );
+                        })}
+                      </div>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -508,7 +589,7 @@ const Schedules = () => {
                     Cancel
                   </Button>
                   <Button type="submit" disabled={isLoading || loading}>
-                    {isLoading ? "Saving..." : openModal === "create" ? "Create" : "Update"}
+                    {isLoading ? "Saving..." : openModal === "create" ? "Create Schedules" : "Update"}
                   </Button>
                 </DialogFooter>
               </form>

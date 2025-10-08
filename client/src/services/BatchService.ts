@@ -25,6 +25,7 @@ export interface Batch {
 
 export interface BatchSchedule {
   id?: string;
+  _id?: string; // MongoDB ObjectId
   batch_id: string;
   day_of_week: number; // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
   start_time: string; // HH:MM format
