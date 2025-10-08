@@ -15,13 +15,12 @@ import PaymentFailure from '@/pages/PaymentFailure';
 import StudentDashboard from '@/pages/student/Dashboard';
 import EnrolledCourses from '@/pages/student/EnrolledCourses';
 import CourseContent from '@/pages/student/CourseContent';
-import Calendar from '@/pages/student/Calendar';
+import ClassSchedules from '@/pages/student/ClassSchedules';
 import QuizAttempts from '@/pages/student/QuizAttempts';
 import QuestionAnswer from '@/pages/student/QuestionAnswer';
 import Reviews from '@/pages/student/Reviews';
 import Wishlist from '@/pages/student/Wishlist';
 import Subscriptions from '@/pages/student/Subscriptions';
-import OrderHistory from '@/pages/student/OrderHistory';
 import Profile from '@/pages/student/Profile';
 import Settings from '@/pages/student/Settings';
 import Recordings from '@/pages/student/Recordings';
@@ -112,16 +111,16 @@ function App() {
         <Route path="/student" element={<StudentLayout />}>
           <Route index element={<StudentDashboard />} />
           <Route path="dashboard" element={<StudentDashboard />} />
+          <Route path="mandatory-info" element={<MandatoryInfoPage />} />
           <Route path="courses" element={<EnrolledCourses />} />
           <Route path="courses/:id" element={<CourseContent />} />
-          <Route path="calendar" element={<Calendar />} />
+          <Route path="schedules" element={<ClassSchedules />} />
           <Route path="recordings" element={<Recordings />} />
           <Route path="quiz-attempts" element={<QuizAttempts />} />
           <Route path="qa" element={<QuestionAnswer />} />
           <Route path="reviews" element={<Reviews />} />
           <Route path="wishlist" element={<Wishlist />} />
           <Route path="subscriptions" element={<Subscriptions />} />
-          <Route path="order-history" element={<OrderHistory />} />
           <Route path="profile" element={<Profile />} />
           <Route path="settings" element={<Settings />} />
         </Route>

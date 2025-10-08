@@ -91,6 +91,31 @@ class EnrollmentController {
         const updateService = await this.service.updatePaymentStatus(id, paymentStatus);
         return res.status(updateService.status).json(new asyncResponse(updateService.status, updateService.message, updateService.data));
     });
+
+    // Get enrollments by student ID
+    getEnrollmentsByStudentId = asyncHandler(async (req: Request, res: Response) => {
+        console.log('=== ENROLLMENT CONTROLLER DEBUG START ===');
+        console.log('getEnrollmentsByStudentId controller called');
+        console.log('Request headers:', req.headers);
+        console.log('Request cookies:', req.cookies);
+        
+        const userDetails = req.User;
+        console.log('User details from request:', userDetails);
+        
+        if (!userDetails) {
+            console.log('No user details found - authentication failed');
+            logger.error("Student not authenticated");
+            return res.status(401).json(new asyncError(401, "Student not authenticated", []));
+        }
+
+        console.log('getEnrollmentsByStudentId controller called for user:', userDetails.userId);
+        
+        const enrollmentsService = await this.service.getEnrollmentsByStudentId(userDetails.userId);
+        
+        console.log('Student enrollments service result:', enrollmentsService);
+        console.log('=== ENROLLMENT CONTROLLER DEBUG END ===');
+        return res.status(enrollmentsService.status).json(new asyncResponse(enrollmentsService.status, enrollmentsService.message, enrollmentsService.data));
+    });
 }
 
 export default new EnrollmentController();

@@ -45,6 +45,11 @@ class EnrollmentService {
 
         return await this.repository.updatePaymentStatus(enrollmentId, paymentStatus);
     }
+
+    // Get enrollments by student ID
+    getEnrollmentsByStudentId = async (studentId: string) => {
+        return await this.repository.getEnrollmentsByStudentId(studentId);
+    }
 }
 
 export default EnrollmentService;

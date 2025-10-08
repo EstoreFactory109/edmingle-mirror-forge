@@ -13,6 +13,9 @@ router.get('/admin/all', EnrollmentController.getAllEnrollments);
 // Get enrollment statistics for admin dashboard
 router.get('/admin/stats', EnrollmentController.getEnrollmentStats);
 
+// Get enrollments by student ID (for logged-in student) - MUST come before /:id route
+router.get('/student/my-enrollments', EnrollmentController.getEnrollmentsByStudentId);
+
 // Get enrollment by ID
 router.get('/:id', EnrollmentController.getEnrollmentById);
 

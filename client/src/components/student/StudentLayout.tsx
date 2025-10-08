@@ -12,8 +12,8 @@ import {
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
 import { 
-  BookOpen, User, Star, Award, ShoppingCart, 
-  Calendar, FileText, Settings, LogOut, LayoutDashboard, Video
+  BookOpen, User, 
+  Calendar, Settings, LogOut, LayoutDashboard, Video
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -23,13 +23,8 @@ const SIDEBAR_ITEMS = [
   { name: 'My Profile', path: '/student/profile', icon: User },
   { name: 'Enrolled Courses', path: '/student/courses', icon: BookOpen },
   { name: 'Recordings', path: '/student/recordings', icon: Video },
-  { name: 'Wishlist', path: '/student/wishlist', icon: Star },
-  { name: 'Reviews', path: '/student/reviews', icon: Star },
-  { name: 'My Quiz Attempts', path: '/student/quiz-attempts', icon: Award },
-  { name: 'Order History', path: '/student/order-history', icon: ShoppingCart },
   { name: 'Subscriptions', path: '/student/subscriptions', icon: Calendar },
-  { name: 'Question & Answer', path: '/student/qa', icon: FileText },
-  { name: 'Calendar', path: '/student/calendar', icon: Calendar },
+  { name: 'Schedules', path: '/student/schedules', icon: Calendar },
   { name: 'Settings', path: '/student/settings', icon: Settings },
   { name: 'Logout', path: '#logout', icon: LogOut }
 ];
@@ -39,29 +34,47 @@ const StudentLayout = () => {
   const navigate = useNavigate();
   const location = useLocation();
   
-  // Check for mandatory info
+  // Check for mandatory info - only redirect if user is coming from signup flow
   useEffect(() => {
     if (!loading && user && userRole === 'student') {
       const storedInfo = localStorage.getItem('mandatoryInfo');
       const isOnMandatoryInfoPage = location.pathname === '/student/mandatory-info';
       
-      if (!storedInfo || !JSON.parse(storedInfo).contactNumber || !JSON.parse(storedInfo).pregnancyStage) {
-        // User hasn't completed mandatory info
-        if (!isOnMandatoryInfoPage) {
-          navigate('/student/mandatory-info', { replace: true });
-        }
-      } else {
-        // Verify the mandatory info belongs to current user
-        const parsedInfo = JSON.parse(storedInfo);
-        if (parsedInfo.userId !== user.id) {
-          localStorage.removeItem('mandatoryInfo');
+      // Only check mandatory info if user is coming from a signup flow
+      // This is indicated by the presence of specific state or URL parameters
+      const isFromSignupFlow = location.state?.fromSignup || 
+                              location.state?.fromGoogleSignup || 
+                              location.state?.fromOTPVerification ||
+                              localStorage.getItem('tempUserId');
+      
+      if (isFromSignupFlow) {
+        if (!storedInfo) {
+          // User is from signup flow but hasn't completed mandatory info
           if (!isOnMandatoryInfoPage) {
             navigate('/student/mandatory-info', { replace: true });
           }
+        } else {
+          try {
+            const parsedInfo = JSON.parse(storedInfo);
+            if (!parsedInfo.pregnancyStage || parsedInfo.userId !== user.id) {
+              // Invalid or incomplete mandatory info
+              localStorage.removeItem('mandatoryInfo');
+              if (!isOnMandatoryInfoPage) {
+                navigate('/student/mandatory-info', { replace: true });
+              }
+            }
+          } catch (error) {
+            // Invalid stored info
+            localStorage.removeItem('mandatoryInfo');
+            if (!isOnMandatoryInfoPage) {
+              navigate('/student/mandatory-info', { replace: true });
+            }
+          }
         }
       }
+      // If not from signup flow, allow access to dashboard without mandatory info check
     }
-  }, [user, userRole, loading, navigate, location.pathname]);
+  }, [user, userRole, loading, navigate, location.pathname, location.state]);
   
   // Handle loading state
   if (loading) {

@@ -3,6 +3,8 @@ import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import Profile from "@/models/Profile/profile.model";
 import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
+import Batch from "@/models/Courses/batches.model";
+import Payment from "@/models/Payments/payments.model";
 import bcrypt from "bcryptjs";
 
 
@@ -142,6 +144,227 @@ class StudentRepository implements IStudentRepository {
             return new serviceResponse<null>(false,404,"Profile not found",null);
         }
         return new serviceResponse<any>(true,200,"Phone number updated successfully",profile);
+    }
+
+    // Get student profile by ID
+    getStudentProfile = async (studentId: string) => {
+        try {
+            console.log('=== BACKEND: Fetching student profile ===');
+            console.log('Student ID:', studentId);
+            
+            const student = await Profile.findById(studentId)
+                .select("-password -otp -otp_expiry");
+            
+            console.log('=== BACKEND: Student data ===');
+            console.log('Student found:', !!student);
+            
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            if (student.role !== "student") {
+                logger.error("User is not a student");
+                return new serviceResponse<null>(false, 403, "User is not a student", null);
+            }
+
+            console.log('Student profile data:', {
+                id: student._id,
+                first_name: student.first_name,
+                last_name: student.last_name,
+                email: student.email,
+                phone: student.phone,
+                role: student.role,
+                pregnancy_stage: student.pregnancy_stage,
+                trimester: student.trimester,
+                verified: student.verified,
+                status: student.status,
+                createdAt: student.createdAt
+            });
+
+            return new serviceResponse<any>(true, 200, "Student profile fetched successfully", student);
+        } catch (error) {
+            logger.error("Error fetching student profile: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to fetch student profile", null);
+        }
+    }
+
+    // Update student profile
+    updateStudentProfile = async (studentId: string, updateData: any) => {
+        try {
+            console.log('=== BACKEND: Updating student profile ===');
+            console.log('Student ID:', studentId);
+            console.log('Update data:', updateData);
+            
+            const student = await Profile.findByIdAndUpdate(
+                studentId,
+                { $set: updateData },
+                { new: true, runValidators: true }
+            ).select("-password -otp -otp_expiry");
+            
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            if (student.role !== "student") {
+                logger.error("User is not a student");
+                return new serviceResponse<null>(false, 403, "User is not a student", null);
+            }
+
+            console.log('Updated student profile:', {
+                id: student._id,
+                first_name: student.first_name,
+                last_name: student.last_name,
+                email: student.email,
+                phone: student.phone,
+                role: student.role,
+                pregnancy_stage: student.pregnancy_stage,
+                trimester: student.trimester,
+                verified: student.verified,
+                status: student.status
+            });
+
+            return new serviceResponse<any>(true, 200, "Student profile updated successfully", student);
+        } catch (error) {
+            logger.error("Error updating student profile: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to update student profile", null);
+        }
+    }
+
+    // Get enrolled courses with batch information for a student
+    getEnrolledCoursesWithBatches = async (studentId: string) => {
+        try {
+            console.log('=== BACKEND: Fetching enrolled courses with batches ===');
+            console.log('Student ID:', studentId);
+            
+            // First verify the student exists
+            const student = await Profile.findById(studentId).select("role");
+            
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            if (student.role !== "student") {
+                logger.error("User is not a student");
+                return new serviceResponse<null>(false, 403, "User is not a student", null);
+            }
+
+            // Get enrollments with populated course information
+            const enrollments = await Enrollment.find({ 
+                student_id: studentId 
+            })
+            .populate({
+                path: 'course_id',
+                select: 'title description image_url duration_hours category is_published types price createdAt',
+                populate: {
+                    path: 'category',
+                    select: 'name'
+                }
+            })
+            .populate({
+                path: 'pricing_plan_id',
+                select: 'name price'
+            })
+            .sort({ createdAt: -1 });
+
+            console.log('Found enrollments for student:', enrollments.length);
+
+            // For each enrollment, find the batch where the student is assigned
+            const enrollmentsWithBatches = await Promise.all(
+                enrollments.map(async (enrollment) => {
+                    // Find batch where student is assigned and course matches
+                    const batch = await Batch.findOne({
+                        course_id: enrollment.course_id._id,
+                        students: studentId
+                    }).select('title start_date end_date zoom_join_url zoom_meeting_id zoom_meeting_password');
+
+                    console.log('Batch found for enrollment:', {
+                        course: enrollment.course_id?.title,
+                        batch: batch?.title || 'No batch found',
+                        payment_status: enrollment.payment_status
+                    });
+
+                    return {
+                        ...enrollment.toObject(),
+                        batch_id: batch
+                    };
+                })
+            );
+
+            return new serviceResponse<any>(true, 200, "Student enrolled courses fetched successfully", {
+                enrollments: enrollmentsWithBatches,
+                totalCount: enrollmentsWithBatches.length
+            });
+        } catch (error) {
+            logger.error("Error fetching student enrolled courses: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to fetch student enrolled courses", null);
+        }
+    }
+
+    // Get student payment history
+    getStudentPaymentHistory = async (studentId: string) => {
+        try {
+            console.log('=== BACKEND: Fetching student payment history ===');
+            console.log('Student ID:', studentId);
+            
+            // First verify the student exists
+            const student = await Profile.findById(studentId).select("role");
+            
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            if (student.role !== "student") {
+                logger.error("User is not a student");
+                return new serviceResponse<null>(false, 403, "User is not a student", null);
+            }
+
+            // Get payments with populated enrollment and course information
+            const payments = await Payment.find({ 
+                student_id: studentId 
+            })
+            .populate({
+                path: 'enrollment_id',
+                select: 'course_id pricing_plan_id status payment_status createdAt',
+                populate: [
+                    {
+                        path: 'course_id',
+                        select: 'title description image_url',
+                        populate: {
+                            path: 'category',
+                            select: 'name'
+                        }
+                    },
+                    {
+                        path: 'pricing_plan_id',
+                        select: 'name price currency'
+                    }
+                ]
+            })
+            .sort({ createdAt: -1 });
+
+            console.log('Found payments for student:', payments.length);
+            if (payments.length > 0) {
+                console.log('First payment:', {
+                    amount: payments[0].amount,
+                    currency: payments[0].currency,
+                    status: payments[0].status,
+                    payment_method: payments[0].payment_method,
+                    course: payments[0].enrollment_id?.course_id?.title || 'No course'
+                });
+            }
+
+            return new serviceResponse<any>(true, 200, "Student payment history fetched successfully", {
+                payments,
+                totalCount: payments.length
+            });
+        } catch (error) {
+            logger.error("Error fetching student payment history: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to fetch student payment history", null);
+        }
     }
 
 }

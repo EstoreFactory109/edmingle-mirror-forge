@@ -378,24 +378,37 @@ var admin_controller_default = new UserController();
 
 // src/middleware/auth/auth.middleware.ts
 var authenticate = async (req, res, next) => {
+  console.log("=== AUTH MIDDLEWARE DEBUG ===");
+  console.log(`Auth middleware called for ${req.method} ${req.url}`);
+  console.log("Request cookies:", req.cookies);
+  console.log("Request headers:", req.headers);
   let token = req.cookies?.accessToken;
+  console.log("Token from cookies:", token);
   if (!token) {
     const authHeader = req.headers.authorization;
+    console.log("Authorization header:", authHeader);
     if (authHeader && authHeader.startsWith("Bearer ")) {
       token = authHeader.substring(7);
+      console.log("Token from Authorization header:", token);
     }
   }
   if (!token) {
+    console.log("No token found - authentication failed");
     logger_default.error(`Token not found for ${req.method} ${req.url} - checked cookies and Authorization header`);
     return res.status(401).json(new asyncError_default(401, "Authentication required - no token provided", []));
   }
+  console.log("Token found, verifying...");
   const authTokens = new AuthTokens(void 0, token);
   const verifiedToken = authTokens.verifyAccessToken();
+  console.log("Verified token:", verifiedToken);
   if (!verifiedToken) {
+    console.log("Token verification failed");
     logger_default.error("Invalid or expired token");
     return res.status(401).json(new asyncError_default(401, "Invalid or expired token", []));
   }
   req.User = verifiedToken;
+  console.log("Authentication successful, user:", req.User);
+  console.log("=== AUTH MIDDLEWARE DEBUG END ===");
   next();
 };
 var auth_middleware_default = authenticate;
@@ -459,6 +472,14 @@ var BatchService = class {
     };
     this.getAvailableStudentsForCourse = async (courseId) => {
       return await this.repository.getAvailableStudentsForCourse(courseId);
+    };
+    // Get student schedules for next class calculation
+    this.getStudentSchedules = async (studentId) => {
+      return await this.repository.getStudentSchedules(studentId);
+    };
+    // Get upcoming meetings for enrolled student
+    this.getUpcomingMeetingsForStudent = async (studentId) => {
+      return await this.repository.getUpcomingMeetingsForStudent(studentId);
     };
     this.repository = repository;
   }
@@ -1070,6 +1091,131 @@ var BatchRepository = class {
       return new serviceResponse_default(false, 500, "Error fetching available students", null);
     }
   }
+  // Get student schedules for next class calculation
+  async getStudentSchedules(studentId) {
+    try {
+      console.log("getStudentSchedules repository called with studentId:", studentId);
+      const enrollments = await enrollments_model_default.find({
+        student_id: studentId,
+        payment_status: "paid"
+      }).populate("course_id", "title description");
+      console.log("Found enrollments for student:", enrollments.length);
+      if (enrollments.length === 0) {
+        return new serviceResponse_default(true, 200, "No enrollments found for student", {
+          schedules: [],
+          totalCount: 0
+        });
+      }
+      const courseIds = enrollments.map((enrollment) => enrollment.course_id._id);
+      console.log("Course IDs from enrollments:", courseIds);
+      const now = /* @__PURE__ */ new Date();
+      const studentBatches = await batches_model_default.find({
+        course_id: { $in: courseIds },
+        students: studentId,
+        // Student must be assigned to this batch
+        start_date: { $lte: now },
+        end_date: { $gte: now }
+      }).populate("course_id", "title description");
+      console.log("Found student batches:", studentBatches.length);
+      if (studentBatches.length === 0) {
+        return new serviceResponse_default(true, 200, "No batches found for student", {
+          schedules: [],
+          totalCount: 0
+        });
+      }
+      const batchIds = studentBatches.map((batch) => batch._id);
+      console.log("Batch IDs:", batchIds);
+      const schedules = await batch_schedules_default.find({
+        batch_id: { $in: batchIds }
+      }).populate({
+        path: "batch_id",
+        select: "title course_id zoom_join_url zoom_meeting_id zoom_meeting_password",
+        populate: {
+          path: "course_id",
+          select: "title"
+        }
+      });
+      console.log("Found schedules for student batches:", schedules.length);
+      console.log("Sample schedule:", schedules[0]);
+      return new serviceResponse_default(true, 200, "Student schedules fetched successfully", {
+        schedules,
+        totalCount: schedules.length
+      });
+    } catch (error) {
+      logger_default.error("Error fetching student schedules: " + error);
+      return new serviceResponse_default(false, 500, "Failed to fetch student schedules", null);
+    }
+  }
+  // Get upcoming batch schedule meetings for enrolled student
+  async getUpcomingMeetingsForStudent(studentId) {
+    try {
+      console.log("getUpcomingMeetingsForStudent repository called with studentId:", studentId);
+      const now = /* @__PURE__ */ new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const currentDayOfWeek = now.getDay();
+      const currentTime = now.toTimeString().slice(0, 5);
+      const enrollments = await enrollments_model_default.find({
+        student_id: studentId,
+        payment_status: "paid"
+      }).populate("course_id", "title description");
+      console.log("Found enrollments for student:", enrollments.length);
+      if (enrollments.length === 0) {
+        return new serviceResponse_default(true, 200, "No enrollments found for student", {
+          upcomingMeetings: [],
+          totalCount: 0
+        });
+      }
+      const courseIds = enrollments.map((enrollment) => enrollment.course_id._id);
+      const liveBatches = await batches_model_default.find({
+        course_id: { $in: courseIds },
+        start_date: { $lte: now },
+        end_date: { $gte: now }
+      }).populate("course_id", "title description");
+      if (liveBatches.length === 0) {
+        return new serviceResponse_default(true, 200, "No live batches found", {
+          upcomingMeetings: [],
+          totalCount: 0
+        });
+      }
+      const batchIds = liveBatches.map((batch) => batch._id);
+      const schedules = await batch_schedules_default.find({
+        batch_id: { $in: batchIds }
+      }).populate({
+        path: "batch_id",
+        select: "title course_id zoom_join_url zoom_meeting_id",
+        populate: {
+          path: "course_id",
+          select: "title"
+        }
+      });
+      console.log("Found schedules:", schedules.length);
+      const upcomingMeetings = schedules.filter((schedule) => {
+        const scheduleDay = schedule.day_of_week;
+        const scheduleTime = schedule.start_time;
+        if (scheduleDay > currentDayOfWeek) {
+          return true;
+        }
+        if (scheduleDay === currentDayOfWeek && scheduleTime > currentTime) {
+          return true;
+        }
+        return false;
+      });
+      upcomingMeetings.sort((a, b) => {
+        if (a.day_of_week !== b.day_of_week) {
+          return a.day_of_week - b.day_of_week;
+        }
+        return a.start_time.localeCompare(b.start_time);
+      });
+      console.log("Found upcoming meetings:", upcomingMeetings.length);
+      return new serviceResponse_default(true, 200, "Upcoming meetings fetched successfully", {
+        upcomingMeetings,
+        totalCount: upcomingMeetings.length
+      });
+    } catch (error) {
+      logger_default.error("Error fetching upcoming meetings for student: " + error);
+      return new serviceResponse_default(false, 500, "Failed to fetch upcoming meetings", null);
+    }
+  }
 };
 var batch_repository_default = new BatchRepository();
 
@@ -1380,6 +1526,30 @@ var BatchController = class {
       }
       return res.status(getStudentsResponse.status).json(new asyncResponse_default(getStudentsResponse.status, getStudentsResponse.message, getStudentsResponse.data));
     });
+    // Get student schedules for next class calculation
+    this.getStudentSchedules = asynchandler_default(async (req, res) => {
+      const userDetails = req.User;
+      if (!userDetails) {
+        logger_default.error("Student not authenticated");
+        return res.status(401).json(new asyncError_default(401, "Student not authenticated", []));
+      }
+      console.log("getStudentSchedules controller called for user:", userDetails.userId);
+      const schedulesResponse = await this.service.getStudentSchedules(userDetails.userId);
+      console.log("Student schedules service result:", schedulesResponse);
+      return res.status(schedulesResponse.status).json(new asyncResponse_default(schedulesResponse.status, schedulesResponse.message, schedulesResponse.data));
+    });
+    // Get upcoming meetings for enrolled student
+    this.getUpcomingMeetingsForStudent = asynchandler_default(async (req, res) => {
+      const userDetails = req.User;
+      if (!userDetails) {
+        logger_default.error("Student not authenticated");
+        return res.status(401).json(new asyncError_default(401, "Student not authenticated", []));
+      }
+      console.log("getUpcomingMeetingsForStudent controller called for user:", userDetails.userId);
+      const upcomingMeetingsResponse = await this.service.getUpcomingMeetingsForStudent(userDetails.userId);
+      console.log("Upcoming meetings service result:", upcomingMeetingsResponse);
+      return res.status(upcomingMeetingsResponse.status).json(new asyncResponse_default(upcomingMeetingsResponse.status, upcomingMeetingsResponse.message, upcomingMeetingsResponse.data));
+    });
   }
 };
 var batch_controller_default = new BatchController();
@@ -1396,9 +1566,11 @@ router2.get("/available-students/:courseId", auth_middleware_default, batch_cont
 router2.post("/create-batchschedule", auth_middleware_default, batch_controller_default.createBatchSchedule);
 router2.get("/batchscheduled-by-id/:id", batch_controller_default.getBatchScheduleById);
 router2.put("/update-batchschedule/:id", auth_middleware_default, batch_controller_default.updateBatchSchedule);
-router2.delete("/delete-batchschedule", batch_controller_default.deleteBatchSchedule);
+router2.delete("/delete-batchschedule/:id", auth_middleware_default, batch_controller_default.deleteBatchSchedule);
 router2.get("/all-batchschedules", batch_controller_default.getAllBatchSchedules);
 router2.get("/all-batchschedule-by-batchid/:batchId", batch_controller_default.getBatchSchedulesByBatchId);
+router2.get("/student/schedules", auth_middleware_default, batch_controller_default.getStudentSchedules);
+router2.get("/student/upcoming-meetings", auth_middleware_default, batch_controller_default.getUpcomingMeetingsForStudent);
 var batch_routes_default = router2;
 
 // src/routes/category/category.routes.ts
@@ -3428,10 +3600,172 @@ var StudentService = class {
       };
       return new serviceResponse_default(true, 200, "Phone number verified successfully", dataToSend);
     };
+    // Get student profile service
+    this.getStudentProfileService = async (studentId) => {
+      return await this.repository.getStudentProfile(studentId);
+    };
+    // Update student profile service
+    this.updateStudentProfileService = async (studentId, updateData) => {
+      return await this.repository.updateStudentProfile(studentId, updateData);
+    };
+    // Get enrolled courses with batches service
+    this.getEnrolledCoursesWithBatchesService = async (studentId) => {
+      return await this.repository.getEnrolledCoursesWithBatches(studentId);
+    };
+    // Get student payment history service
+    this.getStudentPaymentHistoryService = async (studentId) => {
+      return await this.repository.getStudentPaymentHistory(studentId);
+    };
     this.repository = repository;
   }
 };
 var student_service_default = StudentService;
+
+// src/models/Payments/payments.model.ts
+import mongoose3, { Schema as Schema10 } from "mongoose";
+var paymentSchema = new Schema10({
+  enrollment_id: {
+    type: Schema10.Types.ObjectId,
+    ref: "Enrollment",
+    required: false
+    // Made optional since we create enrollment after payment
+  },
+  temporary_enrollment_id: {
+    type: String,
+    required: false
+    // Temporary ID used during checkout
+  },
+  student_id: {
+    type: Schema10.Types.ObjectId,
+    ref: "Profile",
+    required: false
+  },
+  amount: {
+    type: Number,
+    required: true,
+    min: 0
+  },
+  currency: {
+    type: String,
+    required: true,
+    default: "INR",
+    uppercase: true
+  },
+  payment_method: {
+    type: String,
+    required: true,
+    enum: ["razorpay", "stripe", "paypal", "bank_transfer", "cash", "upi", "card"]
+  },
+  status: {
+    type: String,
+    required: true,
+    enum: ["pending", "completed", "failed", "refunded"]
+  },
+  razorpay_payment_id: {
+    type: String,
+    required: false
+  },
+  razorpay_order_id: {
+    type: String,
+    required: false
+  }
+}, {
+  timestamps: true,
+  // This automatically adds createdAt and updatedAt fields
+  collection: "payments"
+});
+paymentSchema.index({ enrollment_id: 1 });
+paymentSchema.index({ student_id: 1 });
+paymentSchema.index({ status: 1 });
+paymentSchema.index({ payment_method: 1 });
+paymentSchema.index({ razorpay_payment_id: 1 });
+paymentSchema.index({ razorpay_order_id: 1 });
+paymentSchema.index({ createdAt: -1 });
+paymentSchema.index({ student_id: 1, status: 1 });
+paymentSchema.virtual("enrollment_details", {
+  ref: "Enrollment",
+  localField: "enrollment_id",
+  foreignField: "_id",
+  justOne: true
+});
+paymentSchema.virtual("student_details", {
+  ref: "Profile",
+  localField: "student_id",
+  foreignField: "_id",
+  justOne: true
+});
+paymentSchema.set("toJSON", { virtuals: true });
+paymentSchema.set("toObject", { virtuals: true });
+paymentSchema.pre("save", function(next) {
+  if (this.amount < 0) {
+    const error = new Error("Payment amount cannot be negative");
+    return next(error);
+  }
+  if (this.payment_method === "razorpay" && this.status === "completed") {
+    if (!this.razorpay_payment_id) {
+      const error = new Error("Razorpay payment ID is required for completed Razorpay payments");
+      return next(error);
+    }
+  }
+  next();
+});
+paymentSchema.statics.findByEnrollment = function(enrollmentId) {
+  return this.find({ enrollment_id: enrollmentId }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
+};
+paymentSchema.statics.findByStudent = function(studentId) {
+  return this.find({ student_id: studentId }).populate("enrollment_id").sort({ createdAt: -1 });
+};
+paymentSchema.statics.findByStatus = function(status) {
+  return this.find({ status }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
+};
+paymentSchema.statics.findByDateRange = function(startDate, endDate) {
+  return this.find({
+    createdAt: {
+      $gte: startDate,
+      $lte: endDate
+    }
+  }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
+};
+paymentSchema.statics.findSuccessful = function() {
+  return this.find({ status: "completed" }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
+};
+paymentSchema.statics.findFailed = function() {
+  return this.find({ status: "failed" }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
+};
+paymentSchema.statics.findRefunded = function() {
+  return this.find({ status: "refunded" }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
+};
+paymentSchema.methods.markCompleted = function(razorpayPaymentId, razorpayOrderId) {
+  this.status = "completed";
+  if (razorpayPaymentId) this.razorpay_payment_id = razorpayPaymentId;
+  if (razorpayOrderId) this.razorpay_order_id = razorpayOrderId;
+  return this.save();
+};
+paymentSchema.methods.markFailed = function() {
+  this.status = "failed";
+  return this.save();
+};
+paymentSchema.methods.markRefunded = function() {
+  this.status = "refunded";
+  return this.save();
+};
+paymentSchema.methods.getFormattedAmount = function() {
+  return `${this.currency} ${this.amount.toFixed(2)}`;
+};
+paymentSchema.methods.isSuccessful = function() {
+  return this.status === "completed";
+};
+paymentSchema.methods.isPending = function() {
+  return this.status === "pending";
+};
+paymentSchema.methods.isFailed = function() {
+  return this.status === "failed";
+};
+paymentSchema.methods.isRefunded = function() {
+  return this.status === "refunded";
+};
+var Payment = mongoose3.model("Payment", paymentSchema);
+var payments_model_default = Payment;
 
 // src/repository/Users/student.repository.ts
 import bcrypt2 from "bcryptjs";
@@ -3542,6 +3876,185 @@ var StudentRepository = class {
         return new serviceResponse_default(false, 404, "Profile not found", null);
       }
       return new serviceResponse_default(true, 200, "Phone number updated successfully", profile);
+    };
+    // Get student profile by ID
+    this.getStudentProfile = async (studentId) => {
+      try {
+        console.log("=== BACKEND: Fetching student profile ===");
+        console.log("Student ID:", studentId);
+        const student = await profile_model_default.findById(studentId).select("-password -otp -otp_expiry");
+        console.log("=== BACKEND: Student data ===");
+        console.log("Student found:", !!student);
+        if (!student) {
+          logger_default.error("Student not found");
+          return new serviceResponse_default(false, 404, "Student not found", null);
+        }
+        if (student.role !== "student") {
+          logger_default.error("User is not a student");
+          return new serviceResponse_default(false, 403, "User is not a student", null);
+        }
+        console.log("Student profile data:", {
+          id: student._id,
+          first_name: student.first_name,
+          last_name: student.last_name,
+          email: student.email,
+          phone: student.phone,
+          role: student.role,
+          pregnancy_stage: student.pregnancy_stage,
+          trimester: student.trimester,
+          verified: student.verified,
+          status: student.status,
+          createdAt: student.createdAt
+        });
+        return new serviceResponse_default(true, 200, "Student profile fetched successfully", student);
+      } catch (error) {
+        logger_default.error("Error fetching student profile: " + error);
+        return new serviceResponse_default(false, 500, "Failed to fetch student profile", null);
+      }
+    };
+    // Update student profile
+    this.updateStudentProfile = async (studentId, updateData) => {
+      try {
+        console.log("=== BACKEND: Updating student profile ===");
+        console.log("Student ID:", studentId);
+        console.log("Update data:", updateData);
+        const student = await profile_model_default.findByIdAndUpdate(
+          studentId,
+          { $set: updateData },
+          { new: true, runValidators: true }
+        ).select("-password -otp -otp_expiry");
+        if (!student) {
+          logger_default.error("Student not found");
+          return new serviceResponse_default(false, 404, "Student not found", null);
+        }
+        if (student.role !== "student") {
+          logger_default.error("User is not a student");
+          return new serviceResponse_default(false, 403, "User is not a student", null);
+        }
+        console.log("Updated student profile:", {
+          id: student._id,
+          first_name: student.first_name,
+          last_name: student.last_name,
+          email: student.email,
+          phone: student.phone,
+          role: student.role,
+          pregnancy_stage: student.pregnancy_stage,
+          trimester: student.trimester,
+          verified: student.verified,
+          status: student.status
+        });
+        return new serviceResponse_default(true, 200, "Student profile updated successfully", student);
+      } catch (error) {
+        logger_default.error("Error updating student profile: " + error);
+        return new serviceResponse_default(false, 500, "Failed to update student profile", null);
+      }
+    };
+    // Get enrolled courses with batch information for a student
+    this.getEnrolledCoursesWithBatches = async (studentId) => {
+      try {
+        console.log("=== BACKEND: Fetching enrolled courses with batches ===");
+        console.log("Student ID:", studentId);
+        const student = await profile_model_default.findById(studentId).select("role");
+        if (!student) {
+          logger_default.error("Student not found");
+          return new serviceResponse_default(false, 404, "Student not found", null);
+        }
+        if (student.role !== "student") {
+          logger_default.error("User is not a student");
+          return new serviceResponse_default(false, 403, "User is not a student", null);
+        }
+        const enrollments = await enrollments_model_default.find({
+          student_id: studentId
+        }).populate({
+          path: "course_id",
+          select: "title description image_url duration_hours category is_published types price createdAt",
+          populate: {
+            path: "category",
+            select: "name"
+          }
+        }).populate({
+          path: "pricing_plan_id",
+          select: "name price"
+        }).sort({ createdAt: -1 });
+        console.log("Found enrollments for student:", enrollments.length);
+        const enrollmentsWithBatches = await Promise.all(
+          enrollments.map(async (enrollment) => {
+            const batch = await batches_model_default.findOne({
+              course_id: enrollment.course_id._id,
+              students: studentId
+            }).select("title start_date end_date zoom_join_url zoom_meeting_id zoom_meeting_password");
+            console.log("Batch found for enrollment:", {
+              course: enrollment.course_id?.title,
+              batch: batch?.title || "No batch found",
+              payment_status: enrollment.payment_status
+            });
+            return {
+              ...enrollment.toObject(),
+              batch_id: batch
+            };
+          })
+        );
+        return new serviceResponse_default(true, 200, "Student enrolled courses fetched successfully", {
+          enrollments: enrollmentsWithBatches,
+          totalCount: enrollmentsWithBatches.length
+        });
+      } catch (error) {
+        logger_default.error("Error fetching student enrolled courses: " + error);
+        return new serviceResponse_default(false, 500, "Failed to fetch student enrolled courses", null);
+      }
+    };
+    // Get student payment history
+    this.getStudentPaymentHistory = async (studentId) => {
+      try {
+        console.log("=== BACKEND: Fetching student payment history ===");
+        console.log("Student ID:", studentId);
+        const student = await profile_model_default.findById(studentId).select("role");
+        if (!student) {
+          logger_default.error("Student not found");
+          return new serviceResponse_default(false, 404, "Student not found", null);
+        }
+        if (student.role !== "student") {
+          logger_default.error("User is not a student");
+          return new serviceResponse_default(false, 403, "User is not a student", null);
+        }
+        const payments = await payments_model_default.find({
+          student_id: studentId
+        }).populate({
+          path: "enrollment_id",
+          select: "course_id pricing_plan_id status payment_status createdAt",
+          populate: [
+            {
+              path: "course_id",
+              select: "title description image_url",
+              populate: {
+                path: "category",
+                select: "name"
+              }
+            },
+            {
+              path: "pricing_plan_id",
+              select: "name price currency"
+            }
+          ]
+        }).sort({ createdAt: -1 });
+        console.log("Found payments for student:", payments.length);
+        if (payments.length > 0) {
+          console.log("First payment:", {
+            amount: payments[0].amount,
+            currency: payments[0].currency,
+            status: payments[0].status,
+            payment_method: payments[0].payment_method,
+            course: payments[0].enrollment_id?.course_id?.title || "No course"
+          });
+        }
+        return new serviceResponse_default(true, 200, "Student payment history fetched successfully", {
+          payments,
+          totalCount: payments.length
+        });
+      } catch (error) {
+        logger_default.error("Error fetching student payment history: " + error);
+        return new serviceResponse_default(false, 500, "Failed to fetch student payment history", null);
+      }
     };
   }
 };
@@ -3737,6 +4250,72 @@ var StudentController = class {
         }
       ));
     });
+    // Get student profile
+    this.getStudentProfile = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      if (!userId) {
+        logger_default.error("User not authenticated in getStudentProfile");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      logger_default.info(`Fetching profile for student: ${userId}`);
+      const getStudentProfileResponse = await this.service.getStudentProfileService(userId);
+      if (!getStudentProfileResponse?.success) {
+        logger_default.error(`Failed to fetch student profile: ${getStudentProfileResponse.message}`);
+        return res.status(getStudentProfileResponse.status).json(new asyncError_default(getStudentProfileResponse.status, getStudentProfileResponse.message, []));
+      }
+      logger_default.info(`Successfully fetched student profile for: ${userId}`);
+      return res.status(getStudentProfileResponse.status).json(new asyncResponse_default(getStudentProfileResponse.status, getStudentProfileResponse.message, getStudentProfileResponse.data));
+    });
+    // Update student profile
+    this.updateStudentProfile = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      const updateData = req.body;
+      if (!userId) {
+        logger_default.error("User not authenticated in updateStudentProfile");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      const { password, otp, otp_expiry, role, googleId, ...allowedUpdateData } = updateData;
+      logger_default.info(`Updating profile for student: ${userId}`);
+      const updateStudentProfileResponse = await this.service.updateStudentProfileService(userId, allowedUpdateData);
+      if (!updateStudentProfileResponse?.success) {
+        logger_default.error(`Failed to update student profile: ${updateStudentProfileResponse.message}`);
+        return res.status(updateStudentProfileResponse.status).json(new asyncError_default(updateStudentProfileResponse.status, updateStudentProfileResponse.message, []));
+      }
+      logger_default.info(`Successfully updated student profile for: ${userId}`);
+      return res.status(updateStudentProfileResponse.status).json(new asyncResponse_default(updateStudentProfileResponse.status, updateStudentProfileResponse.message, updateStudentProfileResponse.data));
+    });
+    // Get enrolled courses with batches
+    this.getEnrolledCoursesWithBatches = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      if (!userId) {
+        logger_default.error("User not authenticated in getEnrolledCoursesWithBatches");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      logger_default.info(`Fetching enrolled courses with batches for student: ${userId}`);
+      const getEnrolledCoursesResponse = await this.service.getEnrolledCoursesWithBatchesService(userId);
+      if (!getEnrolledCoursesResponse?.success) {
+        logger_default.error(`Failed to fetch enrolled courses: ${getEnrolledCoursesResponse.message}`);
+        return res.status(getEnrolledCoursesResponse.status).json(new asyncError_default(getEnrolledCoursesResponse.status, getEnrolledCoursesResponse.message, []));
+      }
+      logger_default.info(`Successfully fetched enrolled courses for student: ${userId}`);
+      return res.status(getEnrolledCoursesResponse.status).json(new asyncResponse_default(getEnrolledCoursesResponse.status, getEnrolledCoursesResponse.message, getEnrolledCoursesResponse.data));
+    });
+    // Get student payment history
+    this.getStudentPaymentHistory = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      if (!userId) {
+        logger_default.error("User not authenticated in getStudentPaymentHistory");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      logger_default.info(`Fetching payment history for student: ${userId}`);
+      const getPaymentHistoryResponse = await this.service.getStudentPaymentHistoryService(userId);
+      if (!getPaymentHistoryResponse?.success) {
+        logger_default.error(`Failed to fetch payment history: ${getPaymentHistoryResponse.message}`);
+        return res.status(getPaymentHistoryResponse.status).json(new asyncError_default(getPaymentHistoryResponse.status, getPaymentHistoryResponse.message, []));
+      }
+      logger_default.info(`Successfully fetched payment history for student: ${userId}`);
+      return res.status(getPaymentHistoryResponse.status).json(new asyncResponse_default(getPaymentHistoryResponse.status, getPaymentHistoryResponse.message, getPaymentHistoryResponse.data));
+    });
   }
 };
 var student_controller_default = new StudentController();
@@ -3770,6 +4349,10 @@ router6.get("/get-all-students", auth_middleware_default, nextTokenForStudent_mi
 router6.post("/verify-phone-number", student_controller_default.verifyPhoneNumber);
 router6.post("/resend-otp", student_controller_default.resendOTP);
 router6.post("/update-phone", student_controller_default.updatePhoneNumber);
+router6.get("/profile", auth_middleware_default, student_controller_default.getStudentProfile);
+router6.put("/profile", auth_middleware_default, student_controller_default.updateStudentProfile);
+router6.get("/enrolled-courses", auth_middleware_default, student_controller_default.getEnrolledCoursesWithBatches);
+router6.get("/payment-history", auth_middleware_default, student_controller_default.getStudentPaymentHistory);
 var student_routes_default = router6;
 
 // src/routes/trainer/trainer.routes.ts
@@ -5919,152 +6502,6 @@ var PaymentsService = class {
 };
 var payments_service_default = PaymentsService;
 
-// src/models/Payments/payments.model.ts
-import mongoose3, { Schema as Schema10 } from "mongoose";
-var paymentSchema = new Schema10({
-  enrollment_id: {
-    type: Schema10.Types.ObjectId,
-    ref: "Enrollment",
-    required: false
-    // Made optional since we create enrollment after payment
-  },
-  temporary_enrollment_id: {
-    type: String,
-    required: false
-    // Temporary ID used during checkout
-  },
-  student_id: {
-    type: Schema10.Types.ObjectId,
-    ref: "Profile",
-    required: false
-  },
-  amount: {
-    type: Number,
-    required: true,
-    min: 0
-  },
-  currency: {
-    type: String,
-    required: true,
-    default: "INR",
-    uppercase: true
-  },
-  payment_method: {
-    type: String,
-    required: true,
-    enum: ["razorpay", "stripe", "paypal", "bank_transfer", "cash", "upi", "card"]
-  },
-  status: {
-    type: String,
-    required: true,
-    enum: ["pending", "completed", "failed", "refunded"]
-  },
-  razorpay_payment_id: {
-    type: String,
-    required: false
-  },
-  razorpay_order_id: {
-    type: String,
-    required: false
-  }
-}, {
-  timestamps: true,
-  // This automatically adds createdAt and updatedAt fields
-  collection: "payments"
-});
-paymentSchema.index({ enrollment_id: 1 });
-paymentSchema.index({ student_id: 1 });
-paymentSchema.index({ status: 1 });
-paymentSchema.index({ payment_method: 1 });
-paymentSchema.index({ razorpay_payment_id: 1 });
-paymentSchema.index({ razorpay_order_id: 1 });
-paymentSchema.index({ createdAt: -1 });
-paymentSchema.index({ student_id: 1, status: 1 });
-paymentSchema.virtual("enrollment_details", {
-  ref: "Enrollment",
-  localField: "enrollment_id",
-  foreignField: "_id",
-  justOne: true
-});
-paymentSchema.virtual("student_details", {
-  ref: "Profile",
-  localField: "student_id",
-  foreignField: "_id",
-  justOne: true
-});
-paymentSchema.set("toJSON", { virtuals: true });
-paymentSchema.set("toObject", { virtuals: true });
-paymentSchema.pre("save", function(next) {
-  if (this.amount < 0) {
-    const error = new Error("Payment amount cannot be negative");
-    return next(error);
-  }
-  if (this.payment_method === "razorpay" && this.status === "completed") {
-    if (!this.razorpay_payment_id) {
-      const error = new Error("Razorpay payment ID is required for completed Razorpay payments");
-      return next(error);
-    }
-  }
-  next();
-});
-paymentSchema.statics.findByEnrollment = function(enrollmentId) {
-  return this.find({ enrollment_id: enrollmentId }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
-};
-paymentSchema.statics.findByStudent = function(studentId) {
-  return this.find({ student_id: studentId }).populate("enrollment_id").sort({ createdAt: -1 });
-};
-paymentSchema.statics.findByStatus = function(status) {
-  return this.find({ status }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
-};
-paymentSchema.statics.findByDateRange = function(startDate, endDate) {
-  return this.find({
-    createdAt: {
-      $gte: startDate,
-      $lte: endDate
-    }
-  }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
-};
-paymentSchema.statics.findSuccessful = function() {
-  return this.find({ status: "completed" }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
-};
-paymentSchema.statics.findFailed = function() {
-  return this.find({ status: "failed" }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
-};
-paymentSchema.statics.findRefunded = function() {
-  return this.find({ status: "refunded" }).populate("enrollment_id").populate("student_id").sort({ createdAt: -1 });
-};
-paymentSchema.methods.markCompleted = function(razorpayPaymentId, razorpayOrderId) {
-  this.status = "completed";
-  if (razorpayPaymentId) this.razorpay_payment_id = razorpayPaymentId;
-  if (razorpayOrderId) this.razorpay_order_id = razorpayOrderId;
-  return this.save();
-};
-paymentSchema.methods.markFailed = function() {
-  this.status = "failed";
-  return this.save();
-};
-paymentSchema.methods.markRefunded = function() {
-  this.status = "refunded";
-  return this.save();
-};
-paymentSchema.methods.getFormattedAmount = function() {
-  return `${this.currency} ${this.amount.toFixed(2)}`;
-};
-paymentSchema.methods.isSuccessful = function() {
-  return this.status === "completed";
-};
-paymentSchema.methods.isPending = function() {
-  return this.status === "pending";
-};
-paymentSchema.methods.isFailed = function() {
-  return this.status === "failed";
-};
-paymentSchema.methods.isRefunded = function() {
-  return this.status === "refunded";
-};
-var Payment = mongoose3.model("Payment", paymentSchema);
-var payments_model_default = Payment;
-
 // src/models/Payments/payment_transactions.model.ts
 import mongoose4, { Schema as Schema11 } from "mongoose";
 var paymentTransactionSchema = new Schema11({
@@ -6636,6 +7073,10 @@ var EnrollmentService = class {
       }
       return await this.repository.updatePaymentStatus(enrollmentId, paymentStatus);
     };
+    // Get enrollments by student ID
+    this.getEnrollmentsByStudentId = async (studentId) => {
+      return await this.repository.getEnrollmentsByStudentId(studentId);
+    };
     this.repository = repository;
   }
 };
@@ -6805,6 +7246,23 @@ var EnrollmentRepository = class {
         return new serviceResponse_default(false, 500, "Failed to update payment status", null);
       }
     };
+    // Get enrollments by student ID
+    this.getEnrollmentsByStudentId = async (studentId) => {
+      try {
+        console.log("getEnrollmentsByStudentId repository called with studentId:", studentId);
+        const enrollments = await enrollments_model_default.find({ student_id: studentId }).populate("course_id", "title description").populate("pricing_plan_id", "name price").sort({ createdAt: -1 });
+        const totalCount = enrollments.length;
+        console.log("Found enrollments for student:", totalCount);
+        console.log("Sample enrollment:", enrollments[0]);
+        return new serviceResponse_default(true, 200, "Student enrollments fetched successfully", {
+          enrollments,
+          totalCount
+        });
+      } catch (error) {
+        logger_default.error("Error fetching student enrollments: " + error);
+        return new serviceResponse_default(false, 500, "Failed to fetch student enrollments", null);
+      }
+    };
   }
 };
 var enrollment_repository_default = EnrollmentRepository;
@@ -6877,6 +7335,25 @@ var EnrollmentController = class {
       const updateService = await this.service.updatePaymentStatus(id, paymentStatus);
       return res.status(updateService.status).json(new asyncResponse_default(updateService.status, updateService.message, updateService.data));
     });
+    // Get enrollments by student ID
+    this.getEnrollmentsByStudentId = asynchandler_default(async (req, res) => {
+      console.log("=== ENROLLMENT CONTROLLER DEBUG START ===");
+      console.log("getEnrollmentsByStudentId controller called");
+      console.log("Request headers:", req.headers);
+      console.log("Request cookies:", req.cookies);
+      const userDetails = req.User;
+      console.log("User details from request:", userDetails);
+      if (!userDetails) {
+        console.log("No user details found - authentication failed");
+        logger_default.error("Student not authenticated");
+        return res.status(401).json(new asyncError_default(401, "Student not authenticated", []));
+      }
+      console.log("getEnrollmentsByStudentId controller called for user:", userDetails.userId);
+      const enrollmentsService = await this.service.getEnrollmentsByStudentId(userDetails.userId);
+      console.log("Student enrollments service result:", enrollmentsService);
+      console.log("=== ENROLLMENT CONTROLLER DEBUG END ===");
+      return res.status(enrollmentsService.status).json(new asyncResponse_default(enrollmentsService.status, enrollmentsService.message, enrollmentsService.data));
+    });
   }
 };
 var enrollment_controller_default = new EnrollmentController();
@@ -6886,6 +7363,7 @@ var router15 = Router8();
 router15.use(auth_middleware_default);
 router15.get("/admin/all", enrollment_controller_default.getAllEnrollments);
 router15.get("/admin/stats", enrollment_controller_default.getEnrollmentStats);
+router15.get("/student/my-enrollments", enrollment_controller_default.getEnrollmentsByStudentId);
 router15.get("/:id", enrollment_controller_default.getEnrollmentById);
 router15.patch("/:id/status", enrollment_controller_default.updateEnrollmentStatus);
 router15.patch("/:id/payment-status", enrollment_controller_default.updatePaymentStatus);
@@ -7948,13 +8426,15 @@ var ZoomAutomationService = class _ZoomAutomationService {
 var zoomAutomations_service_default = ZoomAutomationService.getInstance();
 
 // src/index.ts
-var port = env.port || 4e3;
-server_default.listen(port, () => {
-  logger_default.info(`Server is running on port: ${port}`);
+if (process.env.NODE_ENV === "production") {
   try {
     zoomAutomations_service_default.startAutomation();
     logger_default.info("Zoom automation service initialized successfully");
   } catch (error) {
     logger_default.error(`Failed to initialize Zoom automation service: ${error}`);
   }
-});
+}
+var index_default = server_default;
+export {
+  index_default as default
+};

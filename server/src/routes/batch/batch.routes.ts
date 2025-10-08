@@ -22,7 +22,8 @@ router.delete("/delete-batchschedule/:id",authenticate,batchController.deleteBat
 router.get("/all-batchschedules",batchController.getAllBatchSchedules);
 router.get("/all-batchschedule-by-batchid/:batchId",batchController.getBatchSchedulesByBatchId);
 
-
-//Batch Schedule CRUD Operations
+// Student-specific batch endpoints
+router.get("/student/schedules", authenticate, batchController.getStudentSchedules);
+router.get("/student/upcoming-meetings", authenticate, batchController.getUpcomingMeetingsForStudent);
 
 export default router;
