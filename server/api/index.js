@@ -7948,15 +7948,13 @@ var ZoomAutomationService = class _ZoomAutomationService {
 var zoomAutomations_service_default = ZoomAutomationService.getInstance();
 
 // src/index.ts
-if (process.env.NODE_ENV === "production") {
+var port = env.port || 4e3;
+server_default.listen(port, () => {
+  logger_default.info(`Server is running on port: ${port}`);
   try {
     zoomAutomations_service_default.startAutomation();
     logger_default.info("Zoom automation service initialized successfully");
   } catch (error) {
     logger_default.error(`Failed to initialize Zoom automation service: ${error}`);
   }
-}
-var index_default = server_default;
-export {
-  index_default as default
-};
+});
