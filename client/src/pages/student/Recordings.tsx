@@ -1,42 +1,39 @@
 
 import React, { useState } from 'react';
-import { useRecordings } from '@/hooks/useRecordings';
+import { useStudentRecordings } from '@/hooks/useRecordingData';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { RefreshCw, Video, Calendar, Clock, Filter } from 'lucide-react';
+import { RefreshCw, Video, Calendar, Clock, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
 import { format } from 'date-fns';
 
 const Recordings = () => {
-  const [filterBy, setFilterBy] = useState<'all' | 'course' | 'batch'>('all');
-  const { recordings, loading, syncing, error, refetch, syncRecordings } = useRecordings({
-    autoSync: false
-  });
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  
+  const { data: recordingsData, isLoading: loading, error, refetch } = useStudentRecordings(currentPage, pageSize);
 
-  const formatDuration = (seconds?: number) => {
-    if (!seconds) return 'Unknown';
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+  const recordings = recordingsData?.recordings || [];
+  const totalCount = recordingsData?.totalCount || 0;
+  const totalPages = recordingsData?.totalPages || 0;
+
+  // Pagination handlers
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
   };
 
-  const formatFileSize = (bytes?: number) => {
-    if (!bytes) return 'Unknown';
-    const mb = bytes / (1024 * 1024);
-    return mb > 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb.toFixed(1)} MB`;
+  const handlePageSizeChange = (newPageSize: string) => {
+    setPageSize(Number(newPageSize));
+    setCurrentPage(1);
   };
 
-  // Group recordings by course
-  const groupedRecordings = recordings.reduce((acc, recording) => {
-    const courseTitle = recording.batches?.courses?.title || 'Unknown Course';
-    if (!acc[courseTitle]) {
-      acc[courseTitle] = [];
+  const handlePlayRecording = (recording: any) => {
+    if (recording.recordingLink) {
+      window.open(recording.recordingLink, '_blank');
     }
-    acc[courseTitle].push(recording);
-    return acc;
-  }, {} as Record<string, typeof recordings>);
+  };
 
   if (loading) {
     return (
@@ -80,24 +77,23 @@ const Recordings = () => {
           </p>
         </div>
         <div className="flex gap-2">
-          <Select value={filterBy} onValueChange={(value) => setFilterBy(value as 'all' | 'course' | 'batch')}>
+          <Select value={pageSize.toString()} onValueChange={handlePageSizeChange}>
             <SelectTrigger className="w-40">
-              <Filter className="h-4 w-4 mr-2" />
-              <SelectValue />
+              <SelectValue placeholder="Page Size" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Recordings</SelectItem>
-              <SelectItem value="course">By Course</SelectItem>
-              <SelectItem value="batch">By Batch</SelectItem>
+              <SelectItem value="10">10 per page</SelectItem>
+              <SelectItem value="25">25 per page</SelectItem>
+              <SelectItem value="50">50 per page</SelectItem>
             </SelectContent>
           </Select>
           <Button
-            onClick={syncRecordings}
-            disabled={syncing}
+            onClick={() => refetch()}
+            disabled={loading}
             variant="outline"
           >
-            <RefreshCw className={`h-4 w-4 mr-2 ${syncing ? 'animate-spin' : ''}`} />
-            {syncing ? 'Syncing...' : 'Refresh'}
+            <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
           </Button>
         </div>
       </div>
@@ -112,66 +108,44 @@ const Recordings = () => {
           </p>
         </div>
       ) : (
-        <div className="space-y-8">
-          {filterBy === 'course' ? (
-            // Group by course
-            Object.entries(groupedRecordings).map(([courseTitle, courseRecordings]) => (
-              <div key={courseTitle} className="space-y-4">
-                <h2 className="text-lg font-semibold text-gray-800 border-b pb-2">
-                  {courseTitle} ({courseRecordings.length} recording{courseRecordings.length !== 1 ? 's' : ''})
-                </h2>
+        <div className="space-y-6">
                 <div className="grid gap-4">
-                  {courseRecordings.map((recording) => (
-                    <Card key={recording.id} className="hover:shadow-md transition-shadow">
+            {recordings.map((recording) => (
+              <Card key={recording._id} className="hover:shadow-md transition-shadow">
                       <CardHeader className="pb-3">
                         <div className="flex justify-between items-start">
                           <div className="flex-1">
-                            <CardTitle className="text-lg mb-1">{recording.topic}</CardTitle>
+                      <CardTitle className="text-lg mb-1">{recording.courseName}</CardTitle>
                             <div className="flex items-center gap-4 text-sm text-gray-600">
                               <div className="flex items-center gap-1">
                                 <Calendar className="h-4 w-4" />
-                                {format(new Date(recording.recording_start), 'MMM dd, yyyy')}
+                          {format(new Date(recording.startDate), 'MMM dd, yyyy')}
                               </div>
                               <div className="flex items-center gap-1">
-                                <Clock className="h-4 w-4" />
-                                {format(new Date(recording.recording_start), 'h:mm a')}
+                          {recording.batchTiming}
                               </div>
-                              {recording.duration && (
                                 <Badge variant="secondary">
-                                  {formatDuration(recording.duration)}
+                          {recording.batchName}
                                 </Badge>
-                              )}
                             </div>
                           </div>
-                          <Badge variant={recording.status === 'completed' ? 'default' : 'secondary'}>
-                            {recording.status}
+                    <Badge variant="default">
+                      Available
                           </Badge>
                         </div>
                       </CardHeader>
                       <CardContent className="pt-0">
                         <div className="flex justify-between items-center">
                           <div className="text-sm text-gray-600">
-                            {recording.file_type.toUpperCase()} • {formatFileSize(recording.file_size)}
-                            {recording.batches && (
-                              <span className="ml-2">• {recording.batches.title}</span>
-                            )}
+                      Trainer: {recording.trainerName}
                           </div>
                           <div className="flex gap-2">
-                            {recording.play_url && (
                               <Button
                                 size="sm"
-                                onClick={() => window.open(recording.play_url, '_blank')}
+                        onClick={() => handlePlayRecording(recording)}
                               >
                                 <Video className="h-4 w-4 mr-1" />
                                 Watch
-                              </Button>
-                            )}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => window.open(recording.download_url, '_blank')}
-                            >
-                              Download
                             </Button>
                           </div>
                         </div>
@@ -180,77 +154,70 @@ const Recordings = () => {
                   ))}
                 </div>
               </div>
-            ))
-          ) : (
-            // Show all recordings in chronological order
-            <div className="grid gap-4">
-              {recordings
-                .sort((a, b) => new Date(b.recording_start).getTime() - new Date(a.recording_start).getTime())
-                .map((recording) => (
-                  <Card key={recording.id} className="hover:shadow-md transition-shadow">
-                    <CardHeader className="pb-3">
-                      <div className="flex justify-between items-start">
-                        <div className="flex-1">
-                          <CardTitle className="text-lg mb-1">{recording.topic}</CardTitle>
-                          <div className="flex items-center gap-4 text-sm text-gray-600">
-                            <div className="flex items-center gap-1">
-                              <Calendar className="h-4 w-4" />
-                              {format(new Date(recording.recording_start), 'MMM dd, yyyy')}
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <Clock className="h-4 w-4" />
-                              {format(new Date(recording.recording_start), 'h:mm a')}
-                            </div>
-                            {recording.duration && (
-                              <Badge variant="secondary">
-                                {formatDuration(recording.duration)}
-                              </Badge>
-                            )}
-                          </div>
-                        </div>
-                        <Badge variant={recording.status === 'completed' ? 'default' : 'secondary'}>
-                          {recording.status}
-                        </Badge>
-                      </div>
-                    </CardHeader>
-                    <CardContent className="pt-0">
-                      <div className="flex justify-between items-center">
+      )}
+
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <Card className="mt-6">
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between">
                         <div className="text-sm text-gray-600">
-                          {recording.file_type.toUpperCase()} • {formatFileSize(recording.file_size)}
-                          {recording.batches && (
-                            <span className="ml-2">
-                              • {recording.batches.title}
-                              {recording.batches.courses && (
-                                <span> - {recording.batches.courses.title}</span>
-                              )}
-                            </span>
-                          )}
+                Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, totalCount)} of {totalCount} recordings
                         </div>
-                        <div className="flex gap-2">
-                          {recording.play_url && (
+              <div className="flex items-center gap-2">
                             <Button
+                  variant="outline"
                               size="sm"
-                              onClick={() => window.open(recording.play_url, '_blank')}
+                  onClick={() => handlePageChange(currentPage - 1)}
+                  disabled={currentPage === 1}
+                  className="flex items-center gap-1"
                             >
-                              <Video className="h-4 w-4 mr-1" />
-                              Watch
+                  <ChevronLeft className="h-4 w-4" />
+                  Previous
                             </Button>
-                          )}
+                
+                {/* Page numbers */}
+                <div className="flex items-center gap-1">
+                  {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                    let pageNum;
+                    if (totalPages <= 5) {
+                      pageNum = i + 1;
+                    } else if (currentPage <= 3) {
+                      pageNum = i + 1;
+                    } else if (currentPage >= totalPages - 2) {
+                      pageNum = totalPages - 4 + i;
+                    } else {
+                      pageNum = currentPage - 2 + i;
+                    }
+                    
+                    return (
                           <Button
+                        key={pageNum}
+                        variant={currentPage === pageNum ? "default" : "outline"}
                             size="sm"
+                        onClick={() => handlePageChange(pageNum)}
+                        className="w-8 h-8 p-0"
+                      >
+                        {pageNum}
+                      </Button>
+                    );
+                  })}
+                </div>
+                
+                <Button
                             variant="outline"
-                            onClick={() => window.open(recording.download_url, '_blank')}
+                  size="sm"
+                  onClick={() => handlePageChange(currentPage + 1)}
+                  disabled={currentPage === totalPages}
+                  className="flex items-center gap-1"
                           >
-                            Download
+                  Next
+                  <ChevronRight className="h-4 w-4" />
                           </Button>
                         </div>
                       </div>
                     </CardContent>
                   </Card>
-                ))}
-            </div>
-          )}
-        </div>
       )}
     </div>
   );

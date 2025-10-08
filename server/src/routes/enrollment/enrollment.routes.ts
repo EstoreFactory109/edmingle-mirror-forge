@@ -1,0 +1,25 @@
+import { Router } from "express";
+import EnrollmentController from "@/controller/enrollment.controller";
+import authenticate from "@/middleware/auth/auth.middleware";
+
+const router = Router();
+
+// Apply authentication middleware to all routes
+router.use(authenticate);
+
+// Get all enrollments for admin dashboard
+router.get('/admin/all', EnrollmentController.getAllEnrollments);
+
+// Get enrollment statistics for admin dashboard
+router.get('/admin/stats', EnrollmentController.getEnrollmentStats);
+
+// Get enrollment by ID
+router.get('/:id', EnrollmentController.getEnrollmentById);
+
+// Update enrollment status
+router.patch('/:id/status', EnrollmentController.updateEnrollmentStatus);
+
+// Update payment status
+router.patch('/:id/payment-status', EnrollmentController.updatePaymentStatus);
+
+export default router;

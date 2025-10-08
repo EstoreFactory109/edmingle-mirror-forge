@@ -37,10 +37,14 @@ class BatchController {
         const startDate = new Date(batchData.start_date);
         const endDate = new Date(batchData.end_date);
         const now = new Date();
+        
+        // Set time to start of day for proper date comparison
+        const startDateOnly = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+        const todayOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-        if (startDate <= now) {
-            logger.error("Start date must be in the future");
-            return res.status(400).json(new asyncError(400, "Start date must be in the future", []));
+        if (startDateOnly < todayOnly) {
+            logger.error("Start date must be today or in the future");
+            return res.status(400).json(new asyncError(400, "Start date must be today or in the future", []));
         }
 
         if (endDate <= startDate) {
@@ -105,10 +109,14 @@ class BatchController {
             const startDate = new Date(batchData.start_date);
             const endDate = new Date(batchData.end_date);
             const now = new Date();
+            
+            // Set time to start of day for proper date comparison
+            const startDateOnly = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+            const todayOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-            if (startDate <= now) {
-                logger.error("Start date must be in the future");
-                return res.status(400).json(new asyncError(400, "Start date must be in the future", []));
+            if (startDateOnly < todayOnly) {
+                logger.error("Start date must be today or in the future");
+                return res.status(400).json(new asyncError(400, "Start date must be today or in the future", []));
             }
 
             if (endDate <= startDate) {
@@ -167,7 +175,9 @@ class BatchController {
             return res.status(getAllBatchesResponse.status).json(new asyncError(getAllBatchesResponse.status, getAllBatchesResponse.message, []));
         }
 
-        return res.status(getAllBatchesResponse.status).json(new asyncResponse(getAllBatchesResponse.status, getAllBatchesResponse.message, getAllBatchesResponse.data));
+        // Extract batches array from the response data
+        const batches = getAllBatchesResponse.data?.batches || [];
+        return res.status(getAllBatchesResponse.status).json(new asyncResponse(getAllBatchesResponse.status, getAllBatchesResponse.message, batches));
     });
 
     getBatchesByCourseId = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
@@ -184,13 +194,24 @@ class BatchController {
             return res.status(getBatchesResponse.status).json(new asyncError(getBatchesResponse.status, getBatchesResponse.message, []));
         }
 
-        return res.status(getBatchesResponse.status).json(new asyncResponse(getBatchesResponse.status, getBatchesResponse.message, getBatchesResponse.data));
+        // Extract batches array from the response data
+        const batches = getBatchesResponse.data?.batches || [];
+        
+        console.log("DEBUG: Controller - getBatchesByCourseId - Response batches:", batches);
+        console.log("DEBUG: Controller - First batch _id:", batches[0]?._id);
+        console.log("DEBUG: Controller - First batch id:", batches[0]?.id);
+        
+        return res.status(getBatchesResponse.status).json(new asyncResponse(getBatchesResponse.status, getBatchesResponse.message, batches));
     });
 
     // Batch Schedule CRUD Operations
     createBatchSchedule = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const userId = req.User?.userId;
         const scheduleData: IBatchSchedule = req.body;
+
+        console.log("DEBUG: Backend - Received request body:", req.body);
+        console.log("DEBUG: Backend - scheduleData:", scheduleData);
+        console.log("DEBUG: Backend - userId:", userId);
 
         if (!req.User) {
             logger.error("User not authenticated");
@@ -353,7 +374,9 @@ class BatchController {
             return res.status(getAllSchedulesResponse.status).json(new asyncError(getAllSchedulesResponse.status, getAllSchedulesResponse.message, []));
         }
 
-        return res.status(getAllSchedulesResponse.status).json(new asyncResponse(getAllSchedulesResponse.status, getAllSchedulesResponse.message, getAllSchedulesResponse.data));
+        // Extract schedules array from the response data (now it's directly the array)
+        const schedules = getAllSchedulesResponse.data || [];
+        return res.status(getAllSchedulesResponse.status).json(new asyncResponse(getAllSchedulesResponse.status, getAllSchedulesResponse.message, schedules));
     });
 
     getBatchSchedulesByBatchId = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
@@ -371,6 +394,23 @@ class BatchController {
         }
 
         return res.status(getSchedulesResponse.status).json(new asyncResponse(getSchedulesResponse.status, getSchedulesResponse.message, getSchedulesResponse.data));
+    });
+
+    getAvailableStudentsForCourse = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { courseId } = req.params;
+
+        if (!courseId) {
+            logger.error("Course ID is required");
+            return res.status(400).json(new asyncError(400, "Course ID is required", []));
+        }
+
+        const getStudentsResponse = await this.service.getAvailableStudentsForCourse(courseId);
+        if (!getStudentsResponse?.success) {
+            logger.error("Available students could not be retrieved");
+            return res.status(getStudentsResponse.status).json(new asyncError(getStudentsResponse.status, getStudentsResponse.message, []));
+        }
+
+        return res.status(getStudentsResponse.status).json(new asyncResponse(getStudentsResponse.status, getStudentsResponse.message, getStudentsResponse.data));
     });
 }
 

@@ -1,0 +1,202 @@
+import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
+import serviceResponse from '@/utils/serviceResponse';
+import logger from '@/utils/logger';
+
+class EnrollmentRepository {
+    // Get all enrollments with pagination and filtering
+    getAllEnrollments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string) => {
+        try {
+            console.log('getAllEnrollments repository called with:', { page, limit, startDate, endDate });
+            const skip = (page - 1) * limit;
+            let query: any = {};
+
+            // Add date filtering if provided
+            if (startDate && endDate) {
+                query.createdAt = {
+                    $gte: new Date(startDate),
+                    $lte: new Date(endDate)
+                };
+                console.log('Date filter applied:', { startDate, endDate });
+            } else {
+                console.log('No date filter applied - showing all enrollments');
+            }
+            
+            console.log('Query:', query);
+
+            const enrollments = await Enrollment.find(query)
+                .populate('student_id', 'first_name last_name email contact_number')
+                .populate('course_id', 'title description')
+                .populate('pricing_plan_id', 'name price')
+                .sort({ createdAt: -1 })
+                .skip(skip)
+                .limit(limit);
+
+            const totalCount = await Enrollment.countDocuments(query);
+            
+            console.log('Found enrollments:', enrollments.length);
+            console.log('Total count:', totalCount);
+            console.log('Sample enrollment:', enrollments[0]);
+
+            return new serviceResponse(true, 200, "Enrollments fetched successfully", {
+                enrollments,
+                totalCount,
+                currentPage: page,
+                totalPages: Math.ceil(totalCount / limit)
+            });
+        } catch (error) {
+            logger.error("Error fetching enrollments: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch enrollments", null);
+        }
+    }
+
+    // Get enrollment statistics
+    getEnrollmentStats = async (startDate?: string, endDate?: string) => {
+        try {
+            let matchQuery: any = {};
+
+            // Add date filtering if provided
+            if (startDate && endDate) {
+                matchQuery.createdAt = {
+                    $gte: new Date(startDate),
+                    $lte: new Date(endDate)
+                };
+                console.log('Stats date filter applied:', { startDate, endDate });
+            } else {
+                console.log('No date filter applied for stats - showing all enrollments');
+            }
+
+            const stats = await Enrollment.aggregate([
+                { $match: matchQuery },
+                {
+                    $group: {
+                        _id: null,
+                        totalCount: { $sum: 1 },
+                        activeCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", "active"] }, 1, 0]
+                            }
+                        },
+                        completedCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", "completed"] }, 1, 0]
+                            }
+                        },
+                        pendingCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", "pending"] }, 1, 0]
+                            }
+                        },
+                        cancelledCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0]
+                            }
+                        },
+                        suspendedCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", "suspended"] }, 1, 0]
+                            }
+                        },
+                        paidCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$payment_status", "paid"] }, 1, 0]
+                            }
+                        },
+                        pendingPaymentCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$payment_status", "pending"] }, 1, 0]
+                            }
+                        },
+                        failedPaymentCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$payment_status", "failed"] }, 1, 0]
+                            }
+                        },
+                        refundedCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$payment_status", "refunded"] }, 1, 0]
+                            }
+                        }
+                    }
+                }
+            ]);
+
+            const result = stats[0] || {
+                totalCount: 0,
+                activeCount: 0,
+                completedCount: 0,
+                pendingCount: 0,
+                cancelledCount: 0,
+                suspendedCount: 0,
+                paidCount: 0,
+                pendingPaymentCount: 0,
+                failedPaymentCount: 0,
+                refundedCount: 0
+            };
+
+            console.log('Enrollment stats result:', result);
+            return new serviceResponse(true, 200, "Enrollment statistics fetched successfully", result);
+        } catch (error) {
+            logger.error("Error fetching enrollment statistics: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch enrollment statistics", null);
+        }
+    }
+
+    // Get enrollment by ID
+    getEnrollmentById = async (enrollmentId: string) => {
+        try {
+            const enrollment = await Enrollment.findById(enrollmentId)
+                .populate('student_id', 'first_name last_name email contact_number')
+                .populate('course_id', 'title description')
+                .populate('pricing_plan_id', 'name price');
+
+            if (!enrollment) {
+                return new serviceResponse(false, 404, "Enrollment not found", null);
+            }
+
+            return new serviceResponse(true, 200, "Enrollment fetched successfully", enrollment);
+        } catch (error) {
+            logger.error("Error fetching enrollment by ID: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch enrollment", null);
+        }
+    }
+
+    // Update enrollment status
+    updateEnrollmentStatus = async (enrollmentId: string, status: string) => {
+        try {
+            const enrollment = await Enrollment.findById(enrollmentId);
+            
+            if (!enrollment) {
+                return new serviceResponse(false, 404, "Enrollment not found", null);
+            }
+
+            enrollment.status = status;
+            await enrollment.save();
+
+            return new serviceResponse(true, 200, "Enrollment status updated successfully", enrollment);
+        } catch (error) {
+            logger.error("Error updating enrollment status: " + error);
+            return new serviceResponse(false, 500, "Failed to update enrollment status", null);
+        }
+    }
+
+    // Update payment status
+    updatePaymentStatus = async (enrollmentId: string, paymentStatus: string) => {
+        try {
+            const enrollment = await Enrollment.findById(enrollmentId);
+            
+            if (!enrollment) {
+                return new serviceResponse(false, 404, "Enrollment not found", null);
+            }
+
+            enrollment.payment_status = paymentStatus;
+            await enrollment.save();
+
+            return new serviceResponse(true, 200, "Payment status updated successfully", enrollment);
+        } catch (error) {
+            logger.error("Error updating payment status: " + error);
+            return new serviceResponse(false, 500, "Failed to update payment status", null);
+        }
+    }
+}
+
+export default EnrollmentRepository;

@@ -15,6 +15,7 @@ const Login = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await signIn(email, password);
+    // Navigation is handled in the signIn function in AuthContext
   };
 
   return (

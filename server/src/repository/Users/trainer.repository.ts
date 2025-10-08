@@ -2,8 +2,10 @@ import { ITrainerRepository } from "@/Types/repository.Types";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import Profile from "@/models/Profile/profile.model";
+import Course from "@/models/Courses/course.model";
+import Batch from "@/models/Courses/batches.model";
 import bcrypt from "bcryptjs";
-import { IUser } from "@/Types/Models.Types";
+import { IUser, ICourse, IBatch } from "@/Types/Models.Types";
 
 
 class TrainerRepository implements ITrainerRepository {
@@ -48,7 +50,7 @@ class TrainerRepository implements ITrainerRepository {
             return new serviceResponse<null>(false, 404, "Trainer not found", null);
         }
 
-        const isPasswordCorrect = await bcrypt.compare(password, profile.password);
+        const isPasswordCorrect = await bcrypt.compare(password, profile.password || '');
 
         if (!isPasswordCorrect) {
             logger.error("Invalid password");
@@ -94,6 +96,170 @@ class TrainerRepository implements ITrainerRepository {
             return new serviceResponse<null>(false, 500, "Trainers could not be fetched", null);
         }
 
+    }
+
+    // Get trainer profile by ID with populated courses
+    getTrainerProfile = async (trainerId: string) => {
+        try {
+            console.log('=== BACKEND: Fetching trainer profile ===');
+            console.log('Trainer ID:', trainerId);
+            
+            const trainer = await Profile.findById(trainerId)
+                .select("-password -otp -otp_expiry")
+                .populate({
+                    path: 'courses',
+                    select: 'title description image_url duration_hours category is_published types price createdAt',
+                    populate: {
+                        path: 'category',
+                        select: 'name'
+                    }
+                });
+            
+            console.log('=== BACKEND: Trainer data ===');
+            console.log('Trainer found:', !!trainer);
+            console.log('Trainer courses field:', trainer?.courses);
+            console.log('Number of courses:', trainer?.courses ? trainer.courses.length : 0);
+            if (trainer?.courses && trainer.courses.length > 0) {
+                console.log('First course:', trainer.courses[0]);
+            }
+            
+            // Check if trainer is assigned to any courses
+            const coursesWithTrainer = await Course.find({ trainers: trainerId });
+            console.log('=== BACKEND: Courses with this trainer ===');
+            console.log('Courses where trainer is assigned:', coursesWithTrainer.length);
+            if (coursesWithTrainer.length > 0) {
+                console.log('First course with trainer:', coursesWithTrainer[0]);
+            }
+            
+            if (!trainer) {
+                logger.error("Trainer not found");
+                return new serviceResponse<null>(false, 404, "Trainer not found", null);
+            }
+
+            if (trainer.role !== "trainer") {
+                logger.error("User is not a trainer");
+                return new serviceResponse<null>(false, 403, "User is not a trainer", null);
+            }
+
+            // If trainer has no courses in their profile but is assigned to courses, add them
+            if ((!trainer.courses || trainer.courses.length === 0) && coursesWithTrainer.length > 0) {
+                console.log('=== BACKEND: Adding courses to trainer profile ===');
+                trainer.courses = coursesWithTrainer;
+                console.log('Updated trainer courses:', trainer.courses.length);
+            }
+            
+            console.log('=== BACKEND: Returning trainer data ===');
+            console.log('Full trainer object:', JSON.stringify(trainer, null, 2));
+            
+            return new serviceResponse<IUser>(true, 200, "Trainer profile fetched successfully", trainer);
+        } catch (error) {
+            logger.error(`Error fetching trainer profile: ${error}`);
+            return new serviceResponse<null>(false, 500, "Could not fetch trainer profile", null);
+        }
+    }
+
+    // Update trainer profile
+    updateTrainerProfile = async (trainerId: string, updateData: Partial<IUser>) => {
+        try {
+            const trainer = await Profile.findById(trainerId);
+            
+            if (!trainer) {
+                logger.error("Trainer not found");
+                return new serviceResponse<null>(false, 404, "Trainer not found", null);
+            }
+
+            if (trainer.role !== "trainer") {
+                logger.error("User is not a trainer");
+                return new serviceResponse<null>(false, 403, "User is not a trainer", null);
+            }
+
+            // Only allow updating specific fields
+            const allowedFields = ['first_name', 'last_name', 'phone'];
+            const filteredUpdateData: Partial<IUser> = {};
+            
+            for (const field of allowedFields) {
+                if (updateData[field as keyof IUser] !== undefined) {
+                    filteredUpdateData[field as keyof IUser] = updateData[field as keyof IUser];
+                }
+            }
+
+            const updatedTrainer = await Profile.findByIdAndUpdate(
+                trainerId, 
+                filteredUpdateData, 
+                { new: true, runValidators: true }
+            ).select("-password -otp -otp_expiry");
+
+            if (!updatedTrainer) {
+                logger.error("Could not update trainer profile");
+                return new serviceResponse<null>(false, 400, "Could not update trainer profile", null);
+            }
+
+            return new serviceResponse<IUser>(true, 200, "Trainer profile updated successfully", updatedTrainer);
+        } catch (error) {
+            logger.error(`Error updating trainer profile: ${error}`);
+            return new serviceResponse<null>(false, 500, "Could not update trainer profile", null);
+        }
+    }
+
+    // Get courses assigned to trainer
+    getTrainerCourses = async (trainerId: string) => {
+        try {
+            const trainer = await Profile.findById(trainerId);
+            
+            if (!trainer) {
+                logger.error("Trainer not found");
+                return new serviceResponse<null>(false, 404, "Trainer not found", null);
+            }
+
+            if (trainer.role !== "trainer") {
+                logger.error("User is not a trainer");
+                return new serviceResponse<null>(false, 403, "User is not a trainer", null);
+            }
+
+            const courses = await Course.find({
+                trainers: trainerId
+            }).populate({
+                path: 'category',
+                select: 'name'
+            }).sort({ createdAt: -1 });
+
+            return new serviceResponse<ICourse[]>(true, 200, "Trainer courses fetched successfully", courses);
+        } catch (error) {
+            logger.error("Error fetching trainer courses: " + error);
+            return new serviceResponse<null>(false, 500, "Could not fetch trainer courses", null);
+        }
+    }
+
+    // Get batches assigned to trainer
+    getTrainerBatches = async (trainerId: string) => {
+        try {
+            const trainer = await Profile.findById(trainerId);
+            
+            if (!trainer) {
+                logger.error("Trainer not found");
+                return new serviceResponse<null>(false, 404, "Trainer not found", null);
+            }
+
+            if (trainer.role !== "trainer") {
+                logger.error("User is not a trainer");
+                return new serviceResponse<null>(false, 403, "User is not a trainer", null);
+            }
+
+            const batches = await Batch.find({
+                trainer_id: trainerId
+            }).populate({
+                path: 'course_id',
+                select: 'title description price'
+            }).populate({
+                path: 'students',
+                select: 'first_name last_name email'
+            }).sort({ createdAt: -1 });
+
+            return new serviceResponse<IBatch[]>(true, 200, "Trainer batches fetched successfully", batches);
+        } catch (error) {
+            logger.error("Error fetching trainer batches: " + error);
+            return new serviceResponse<null>(false, 500, "Could not fetch trainer batches", null);
+        }
     }
 
 }

@@ -65,6 +65,10 @@ class BatchService {
     getAllBatchSchedulesByBatchId = async (batchId: string) => {
         return await this.repository.getAllBatchSchedulesByBatchId(batchId);
     }
+
+    getAvailableStudentsForCourse = async (courseId: string) => {
+        return await this.repository.getAvailableStudentsForCourse(courseId);
+    }
 }
 
 export default BatchService;

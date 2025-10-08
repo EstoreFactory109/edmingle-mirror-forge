@@ -9,6 +9,17 @@ import { useStorageSetup } from './hooks/useStorageSetup.ts'
 import { Provider } from 'react-redux'
 import { store } from './store/store'
 import { GoogleOAuthProvider } from '@react-oauth/google'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+// Create a QueryClient instance
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60 * 1000, // 5 minutes
+      retry: 1,
+    },
+  },
+});
 
 // Create a component that sets up storage
 const AppWithStorage = () => {
@@ -19,15 +30,17 @@ const AppWithStorage = () => {
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'your-google-client-id-here';
   
   return (
-    <Provider store={store}>
-      <GoogleOAuthProvider clientId={googleClientId}>
-        <Router>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
-        </Router>
-      </GoogleOAuthProvider>
-    </Provider>
+    <QueryClientProvider client={queryClient}>
+      <Provider store={store}>
+        <GoogleOAuthProvider clientId={googleClientId}>
+          <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </Router>
+        </GoogleOAuthProvider>
+      </Provider>
+    </QueryClientProvider>
   );
 };
 

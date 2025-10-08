@@ -18,9 +18,25 @@ const batchSchema: Schema<IBatch> = new Schema({
         required: true,
         validate: {
             validator: function(v: Date) {
-                return v > new Date(); // Start date should be in the future
+                // For update operations, skip validation if value hasn't changed
+                if (this.isModified && !this.isModified('start_date')) {
+                    return true;
+                }
+                
+                // Skip validation during updates if batch already exists
+                if (this._id && !this.isNew) {
+                    return true;
+                }
+                
+                const now = new Date();
+                
+                // Convert both dates to YYYY-MM-DD format for comparison
+                const startDateStr = v.toISOString().split('T')[0];
+                const todayStr = now.toISOString().split('T')[0];
+                
+                return startDateStr >= todayStr; // Allow today or future dates
             },
-            message: "Start date must be in the future"
+            message: "Start date must be today or in the future"
         }
     },
     end_date: {
@@ -87,6 +103,16 @@ const batchSchema: Schema<IBatch> = new Schema({
             },
             message: "Zoom start URL must be a valid Zoom meeting start URL"
         }
+    },
+    zoom_meeting_recording_url: {
+        type: String,
+        required: false,
+        trim: true
+    },
+    emailforTheMeeting: {
+        type: String,
+        required: false,
+        trim: true
     }
 }, {
     timestamps: true

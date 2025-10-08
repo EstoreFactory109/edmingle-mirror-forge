@@ -11,13 +11,14 @@ router.put("/update-batch/:id",authenticate,batchController.updateBatch);
 router.delete("/delete-batch",authenticate,batchController.deleteBatch);
 router.get("/all-batches",batchController.getAllBatches);
 router.get("/batches-by-courseid/:courseId",batchController.getBatchesByCourseId);
+router.get("/available-students/:courseId",authenticate,batchController.getAvailableStudentsForCourse);
 
 
 //Batch Schedule CRUD Operations
 router.post("/create-batchschedule",authenticate,batchController.createBatchSchedule);
 router.get("/batchscheduled-by-id/:id",batchController.getBatchScheduleById);
 router.put("/update-batchschedule/:id",authenticate,batchController.updateBatchSchedule);
-router.delete("/delete-batchschedule",batchController.deleteBatchSchedule);
+router.delete("/delete-batchschedule/:id",authenticate,batchController.deleteBatchSchedule);
 router.get("/all-batchschedules",batchController.getAllBatchSchedules);
 router.get("/all-batchschedule-by-batchid/:batchId",batchController.getBatchSchedulesByBatchId);
 

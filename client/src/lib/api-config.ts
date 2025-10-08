@@ -18,6 +18,22 @@ export const API_ENDPOINTS = {
     login: '/trainer/login-trainer',
     logout: '/trainer/logout-trainer',
     getAll: '/trainer/get-all-trainers',
+    profile: '/trainer/profile',
+    // New dedicated endpoints
+    courses: {
+      getAll: '/trainer/courses',
+      getById: '/trainer/courses',
+      getCount: '/trainer/courses/count',
+      getPublished: '/trainer/courses/published',
+    },
+    batches: {
+      getAll: '/trainer/batches',
+      getById: '/trainer/batches',
+      getCount: '/trainer/batches/count',
+      getActive: '/trainer/batches/active',
+      getUpcoming: '/trainer/batches/upcoming',
+      getByCourse: '/trainer/batches/course',
+    },
   },
   course: {
     create: '/course/create-course',
@@ -62,6 +78,52 @@ export const API_ENDPOINTS = {
   },
   mandatoryInfo: {
     update: '/mandatory-info/update',
+  },
+  batch: {
+    create: '/batch/create-batch',
+    getById: '/batch/batch-by-id',
+    update: '/batch/update-batch',
+    delete: '/batch/delete-batch',
+    getAll: '/batch/all-batches',
+    getByCourseId: '/batch/batches-by-courseid',
+  },
+  batchSchedule: {
+    create: '/batch/create-batchschedule',
+    getById: '/batch/batchscheduled-by-id',
+    update: '/batch/update-batchschedule',
+    delete: '/batch/delete-batchschedule',
+    getAll: '/batch/all-batchschedules',
+    getByBatchId: '/batch/all-batchschedule-by-batchid',
+  },
+  payments: {
+    createOrder: '/payments/razorpay/order',
+    verifyPayment: '/payments/razorpay/verify',
+    getAll: '/payments/admin/all',
+    getAllNoFilter: '/payments/admin/all-no-filter',
+    getStats: '/payments/admin/stats',
+    getChart: '/payments/admin/chart',
+  },
+  enrollment: {
+    getAll: '/enrollment/admin/all',
+    getStats: '/enrollment/admin/stats',
+    getById: '/enrollment',
+    updateStatus: '/enrollment',
+    updatePaymentStatus: '/enrollment',
+  },
+  dashboard: {
+    getStats: '/dashboard/stats',
+    getRecentActivity: '/dashboard/recent-activity',
+  },
+  recording: {
+    getAll: '/recording/admin/all',
+    getStudent: '/recording/student',
+    getTrainer: '/recording/trainer',
+  },
+  trainerDashboard: {
+    getStats: '/trainer/dashboard/stats',
+    getUpcomingClasses: '/trainer/dashboard/upcoming-classes',
+    getRecentRecordings: '/trainer/dashboard/recent-recordings',
+    getStudentProgress: '/trainer/dashboard/student-progress',
   },
   // Add other endpoints as needed
 };

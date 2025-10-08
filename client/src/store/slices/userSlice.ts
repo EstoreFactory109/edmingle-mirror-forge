@@ -1,5 +1,22 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
+interface Course {
+  _id: string;
+  title: string;
+  description: string;
+  image_url?: string;
+  duration_hours: number;
+  category: {
+    _id: string;
+    name: string;
+  } | null;
+  is_published: boolean;
+  types: 'live' | 'video';
+  price: number;
+  createdAt: string;
+  trainers?: string[];
+}
+
 interface UserState {
   user: {
     userId: string;
@@ -9,6 +26,7 @@ interface UserState {
     role: string;
     phone: string;
     accessToken: string;
+    courses?: Course[];
   } | null;
   isAuthenticated: boolean;
   loading: boolean;
@@ -45,8 +63,13 @@ const userSlice = createSlice({
     setLoading: (state, action: PayloadAction<boolean>) => {
       state.loading = action.payload;
     },
+    updateUserCourses: (state, action: PayloadAction<Course[]>) => {
+      if (state.user) {
+        state.user.courses = action.payload;
+      }
+    },
   },
 });
 
-export const { loginStart, loginSuccess, loginFailure, logout, setLoading } = userSlice.actions;
+export const { loginStart, loginSuccess, loginFailure, logout, setLoading, updateUserCourses } = userSlice.actions;
 export default userSlice.reducer;

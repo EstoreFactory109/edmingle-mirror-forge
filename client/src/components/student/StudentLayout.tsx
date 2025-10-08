@@ -23,13 +23,9 @@ const SIDEBAR_ITEMS = [
   { name: 'My Profile', path: '/student/profile', icon: User },
   { name: 'Enrolled Courses', path: '/student/courses', icon: BookOpen },
   { name: 'Recordings', path: '/student/recordings', icon: Video },
-  { name: 'Wishlist', path: '/student/wishlist', icon: Star },
-  { name: 'Reviews', path: '/student/reviews', icon: Star },
-  { name: 'My Quiz Attempts', path: '/student/quiz-attempts', icon: Award },
   { name: 'Order History', path: '/student/order-history', icon: ShoppingCart },
   { name: 'Subscriptions', path: '/student/subscriptions', icon: Calendar },
-  { name: 'Question & Answer', path: '/student/qa', icon: FileText },
-  { name: 'Calendar', path: '/student/calendar', icon: Calendar },
+  { name: 'Classes', path: '/student/calendar', icon: Calendar },
   { name: 'Settings', path: '/student/settings', icon: Settings },
   { name: 'Logout', path: '#logout', icon: LogOut }
 ];

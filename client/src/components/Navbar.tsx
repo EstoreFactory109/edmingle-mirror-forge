@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuth } from '@/contexts/AuthContext';
@@ -9,6 +9,7 @@ const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const isMobile = useIsMobile();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const navigate = useNavigate();
   
   // Use try/catch to help debug the useAuth issue
   let user, userRole, signOut;
@@ -81,6 +82,24 @@ const Navbar = () => {
                         Admin Dashboard
                       </Link>
                     )}
+                    {userRole === 'student' && (
+                      <Link
+                        to="/student/dashboard"
+                        className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                        onClick={() => setIsMenuOpen(false)}
+                      >
+                        Student Dashboard
+                      </Link>
+                    )}
+                    {userRole === 'trainer' && (
+                      <Link
+                        to="/trainer/dashboard"
+                        className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                        onClick={() => setIsMenuOpen(false)}
+                      >
+                        Trainer Dashboard
+                      </Link>
+                    )}
                     <button
                       onClick={() => {
                         signOut();
@@ -120,6 +139,26 @@ const Navbar = () => {
                     className="text-base font-medium transition-colors duration-200 text-gray-800 hover:text-[#d9176d]"
                   >
                     Admin Dashboard
+                  </Link>
+                )}
+                {userRole === 'student' && (
+                  <Link
+                    to="/student/dashboard"
+                    className={`text-base font-medium ${
+                      isScrolled ? 'text-gray-800' : 'text-white'
+                    } hover:opacity-80`}
+                  >
+                    Student Dashboard
+                  </Link>
+                )}
+                {userRole === 'trainer' && (
+                  <Link
+                    to="/trainer/dashboard"
+                    className={`text-base font-medium ${
+                      isScrolled ? 'text-gray-800' : 'text-white'
+                    } hover:opacity-80`}
+                  >
+                    Trainer Dashboard
                   </Link>
                 )}
                 <Button 

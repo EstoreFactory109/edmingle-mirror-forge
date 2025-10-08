@@ -12,6 +12,8 @@ interface CheckoutData {
   title: string;
   email: string;
   phone: string;
+  courseId?: string;
+  pricingPlanId?: string;
 }
 
 const CheckoutPage = () => {
@@ -131,6 +133,8 @@ const CheckoutPage = () => {
                 userName={`${user.first_name} ${user.last_name}`}
                 userEmail={checkoutData.email || user.email}
                 userPhone={checkoutData.phone || user.phone}
+                courseId={checkoutData.courseId}
+                pricingPlanId={checkoutData.pricingPlanId}
               />
             </div>
 

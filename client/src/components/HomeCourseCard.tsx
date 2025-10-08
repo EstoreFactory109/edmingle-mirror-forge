@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -34,24 +34,54 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
 }) => {
   const navigate = useNavigate();
   const user = useSelector((state: RootState) => state.user.user);
+  const [isLoading, setIsLoading] = useState(false);
   
   const defaultImage = "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1000&q=80";
   
-  const handleBuyNow = () => {
+  const handleBuyNow = async () => {
     if (!user) {
       toast.error('Please login to purchase courses');
       navigate('/auth/login');
       return;
     }
+
+    try {
+      setIsLoading(true);
+      
+      // Get course details from server API
+      const response = await fetch(`${import.meta.env.VITE_API_BASE || 'http://localhost:3000'}/api/course/course-by-id/${id}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include'
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch course details');
+      }
+
+      const courseData = await response.json();
+      
+      // For now, we'll skip pricing_plan_id since it's optional
+      // You might want to add a pricing plans API endpoint later
     
-    const checkoutUrl = createCheckoutUrl({
-      amount: price,
-      title: title,
-      email: user.email,
-      phone: user.phone || '+919999999999' // Default phone if not available
-    });
-    
-    navigate(checkoutUrl);
+      const checkoutUrl = createCheckoutUrl({
+        amount: price,
+        title: title,
+        email: user.email,
+        phone: user.phone || '+919999999999',
+        courseId: id
+        // pricingPlanId: undefined (optional)
+      });
+      
+      navigate(checkoutUrl);
+    } catch (error) {
+      console.error('Error getting batch data:', error);
+      toast.error(error instanceof Error ? error.message : 'Failed to initiate purchase');
+    } finally {
+      setIsLoading(false);
+    }
   };
   
   const handleViewDetails = () => {
@@ -119,8 +149,9 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
           onMouseEnter={(e) => e.target.style.backgroundColor = '#d4943f'}
           onMouseLeave={(e) => e.target.style.backgroundColor = '#eaa351'}
           onClick={handleBuyNow}
+          disabled={isLoading}
         >
-          {price === 0 ? 'Enroll Now' : 'Buy Now'}
+          {isLoading ? 'Loading...' : (price === 0 ? 'Enroll Now' : 'Buy Now')}
         </Button>
       </CardFooter>
     </Card>

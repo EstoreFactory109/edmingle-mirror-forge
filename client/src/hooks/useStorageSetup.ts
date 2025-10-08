@@ -5,6 +5,14 @@ import { supabase } from "@/integrations/supabase/client";
 export const useStorageSetup = () => {
   useEffect(() => {
     const setupStorage = async () => {
+      // Skip storage setup if using MongoDB backend instead of Supabase
+      const useSupabaseStorage = import.meta.env.VITE_USE_SUPABASE_STORAGE === 'true';
+      
+      if (!useSupabaseStorage) {
+        console.log("Skipping Supabase storage setup - using MongoDB backend");
+        return;
+      }
+
       try {
         // Check if the buckets exist
         const { data: buckets } = await supabase.storage.listBuckets();
@@ -35,7 +43,8 @@ export const useStorageSetup = () => {
           console.log("course-materials bucket already exists");
         }
       } catch (error) {
-        console.error("Error setting up storage buckets:", error);
+        console.warn("Supabase storage not available:", error.message);
+        // Silently fail - storage setup is optional when using MongoDB backend
       }
     };
     

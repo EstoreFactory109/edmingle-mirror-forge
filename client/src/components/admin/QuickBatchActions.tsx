@@ -11,6 +11,13 @@ const QuickBatchActions = () => {
     queryFn: async () => {
       console.log("QuickBatchActions - Fetching batches");
       try {
+        // Check if Supabase is available
+        const useSupabase = import.meta.env.VITE_USE_SUPABASE_STORAGE === 'true';
+        if (!useSupabase) {
+          console.log('Supabase disabled, returning empty batches data');
+          return [];
+        }
+
         // Get batches that don't have any meetings
         const { data: batchesData, error } = await supabase
           .from('batches')
@@ -80,6 +87,11 @@ const QuickBatchActions = () => {
         return batchesWithoutMeetings;
       } catch (err) {
         console.error("QuickBatchActions - Exception in queryFn:", err);
+        // If it's a network error, return empty array instead of throwing
+        if (err.message?.includes('ERR_NAME_NOT_RESOLVED') || err.message?.includes('Failed to fetch')) {
+          console.log("QuickBatchActions - Network error, returning empty data");
+          return [];
+        }
         throw err;
       }
     },

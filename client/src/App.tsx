@@ -5,6 +5,7 @@ import Courses from '@/pages/Courses';
 import CourseDetail from '@/pages/CourseDetail';
 import Login from '@/pages/auth/Login';
 import Signup from '@/pages/auth/Signup';
+import OTPVerification from '@/pages/auth/OTPVerification';
 import NotFound from '@/pages/NotFound';
 import CheckoutPage from '@/pages/checkout';
 import PaymentSuccess from '@/pages/PaymentSuccess';
@@ -32,6 +33,7 @@ import AdminCourses from '@/pages/admin/Courses';
 import { default as AdminCourseDetail } from '@/pages/admin/CourseDetail';
 import CurriculumDetail from '@/pages/admin/CurriculumDetail';
 import Batches from '@/pages/admin/Batches';
+import Schedules from '@/pages/admin/Schedules';
 import Sessions from '@/pages/admin/Sessions';
 import Curriculum from '@/pages/admin/Curriculum';
 import Sections from '@/pages/admin/Sections';
@@ -49,7 +51,7 @@ import Users from '@/pages/admin/Users';
 import AdminSettings from '@/pages/admin/Settings';
 
 // Admin reports
-import EnrollmentsReport from '@/pages/admin/reports/EnrollmentsReport';
+import EnrollmentReport from '@/pages/admin/reports/EnrollmentReport';
 import CourseWiseEnrollmentsReport from '@/pages/admin/reports/CourseWiseEnrollmentsReport';
 import SalesReport from '@/pages/admin/reports/SalesReport';
 import PromoCodeStatisticsReport from '@/pages/admin/reports/PromoCodeStatisticsReport';
@@ -76,6 +78,18 @@ import PromoCodes from '@/pages/admin/sales/PromoCodes';
 import RouteGuard from '@/components/admin/RouteGuard';
 import StudentLayout from '@/components/student/StudentLayout';
 import AdminLayout from '@/components/admin/AdminLayout';
+import TrainerLayout from '@/components/trainer/TrainerLayout';
+
+// Trainer pages
+import TrainerDashboard from '@/pages/trainer/Dashboard';
+import TrainerProfile from '@/pages/trainer/Profile';
+import TrainerCourses from '@/pages/trainer/Courses';
+import TrainerBatches from '@/pages/trainer/Batches';
+import TrainerSchedule from '@/pages/trainer/Schedule';
+import TrainerRecordings from '@/pages/trainer/Recordings';
+import TrainerAttendance from '@/pages/trainer/Attendance';
+import TrainerReports from '@/pages/trainer/Reports';
+import TrainerSettings from '@/pages/trainer/Settings';
 
 function App() {
   return (
@@ -91,6 +105,7 @@ function App() {
         <Route path="/payment/failure" element={<PaymentFailure />} />
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/signup" element={<Signup />} />
+        <Route path="/auth/otp-verification" element={<OTPVerification />} />
         <Route path="/auth/mandatory-info" element={<MandatoryInfoPage />} />
 
         {/* Student Routes */}
@@ -111,6 +126,20 @@ function App() {
           <Route path="settings" element={<Settings />} />
         </Route>
 
+        {/* Trainer Routes */}
+        <Route path="/trainer" element={<TrainerLayout />}>
+          <Route index element={<TrainerDashboard />} />
+          <Route path="dashboard" element={<TrainerDashboard />} />
+          <Route path="profile" element={<TrainerProfile />} />
+          <Route path="courses" element={<TrainerCourses />} />
+          <Route path="batches" element={<TrainerBatches />} />
+          <Route path="schedule" element={<TrainerSchedule />} />
+          <Route path="recordings" element={<TrainerRecordings />} />
+          <Route path="attendance" element={<TrainerAttendance />} />
+          <Route path="reports" element={<TrainerReports />} />
+          <Route path="settings" element={<TrainerSettings />} />
+        </Route>
+
         {/* Admin Routes */}
         <Route path="/admin" element={<RouteGuard roles={['admin']} />}>
           <Route index element={<AdminLayout><AdminDashboard /></AdminLayout>} />
@@ -120,6 +149,7 @@ function App() {
           <Route path="curriculum/:id" element={<AdminLayout><CurriculumDetail /></AdminLayout>} />
           <Route path="course-detail/:id" element={<AdminLayout><AdminCourseDetail /></AdminLayout>} />
           <Route path="batches" element={<AdminLayout><Batches /></AdminLayout>} />
+          <Route path="schedules" element={<AdminLayout><Schedules /></AdminLayout>} />
           <Route path="sessions" element={<AdminLayout><Sessions /></AdminLayout>} />
           <Route path="curriculum" element={<AdminLayout><Curriculum /></AdminLayout>} />
           <Route path="sections/:curriculumId" element={<AdminLayout><Sections /></AdminLayout>} />
@@ -140,7 +170,7 @@ function App() {
           <Route path="settings" element={<Navigate to="/admin/settings/your-profile" replace />} />
 
           {/* Admin Reports */}
-          <Route path="reports/enrollments" element={<AdminLayout><EnrollmentsReport /></AdminLayout>} />
+          <Route path="reports/enrollments" element={<AdminLayout><EnrollmentReport /></AdminLayout>} />
           <Route path="reports/course-wise-enrollments" element={<AdminLayout><CourseWiseEnrollmentsReport /></AdminLayout>} />
           <Route path="reports/sales" element={<AdminLayout><SalesReport /></AdminLayout>} />
           <Route path="reports/promo-code-statistics" element={<AdminLayout><PromoCodeStatisticsReport /></AdminLayout>} />

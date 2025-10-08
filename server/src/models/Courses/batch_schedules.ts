@@ -50,6 +50,10 @@ const batchScheduleSchema: Schema<IBatchSchedule> = new Schema({
             },
             message: "End time must be in HH:MM format (24-hour) and after start time"
         }
+    },
+    emailforTheMeeting:{
+        type: String,
+        required: true,
     }
 }, {
     timestamps: { createdAt: true, updatedAt: false } // Only track creation time

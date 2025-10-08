@@ -14,4 +14,10 @@ router.get("/logout-student", authenticate,studentController.logoutUser);
 
 router.get("/get-all-students", authenticate, nextTokenMiddlewareForStudent, studentController.getAllStudents);
 
+router.post("/verify-phone-number", studentController.verifyPhoneNumber);
+
+router.post("/resend-otp", studentController.resendOTP);
+
+router.post("/update-phone", studentController.updatePhoneNumber);
+
 export default router ;

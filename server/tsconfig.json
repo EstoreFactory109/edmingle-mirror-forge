@@ -1,5 +1,4 @@
 {
-  // Visit https://aka.ms/tsconfig to read more about this file
   "compilerOptions": {
     "module": "ESNext",
     "target": "ES2020",
@@ -10,8 +9,10 @@
     "moduleResolution": "node",
     "strict": true,
     "skipLibCheck": true,
+    "baseUrl": "./src",  // Add baseUrl to resolve the @ alias correctly
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./*"],  // This makes sure @/ resolves to ./src/*
+      "@Types/*": ["./Types/*"]  // Explicit mapping for @Types alias if needed
     },
     "typeRoots": ["./node_modules/@types", "./src/Types"]
   },

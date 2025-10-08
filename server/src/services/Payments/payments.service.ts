@@ -15,13 +15,19 @@ class PaymentsService {
         this.repository = repository;
     }
 
-    createOrder = async (enrollment_id: string, student_id: string, user_id: string, amount: number) => {
+    createOrder = async (enrollment_id: string, student_id: string, user_id: string, amount: number, course_id?: string, pricing_plan_id?: string) => {
         const receiptId = generateReceiptId();
         const order = await this.razorpay.orders.create({
             amount: Math.round(Number(amount) * 100),
             currency: 'INR',
             receipt: receiptId,
-            notes: { enrollment_id, student_id, user_id }
+            notes: { 
+                enrollment_id, 
+                student_id, 
+                user_id,
+                course_id: course_id || '',
+                pricing_plan_id: pricing_plan_id || ''
+            }
         });
 
         const paymentDetails = await this.repository.createPayment(enrollment_id, student_id, Number(amount), "INR", "razorpay", "pending", order.id, user_id);
@@ -54,6 +60,26 @@ class PaymentsService {
         }
 
         return new serviceResponse(true, 200, "Payment verified successfully", { verified: true });
+    }
+
+    // Get all payments for admin dashboard
+    getAllPayments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string) => {
+        return await this.repository.getAllPayments(page, limit, startDate, endDate);
+    }
+
+    // Get all payments without date filtering (for testing)
+    getAllPaymentsNoFilter = async () => {
+        return await this.repository.getAllPaymentsNoFilter();
+    }
+
+    // Get payment statistics for admin dashboard
+    getPaymentStats = async (startDate?: string, endDate?: string) => {
+        return await this.repository.getPaymentStats(startDate, endDate);
+    }
+
+    // Get payment chart data for admin dashboard
+    getPaymentChartData = async (startDate: string, endDate: string, groupBy: string = 'day') => {
+        return await this.repository.getPaymentChartData(startDate, endDate, groupBy);
     }
 }
 

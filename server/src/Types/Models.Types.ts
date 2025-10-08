@@ -9,13 +9,16 @@ export interface IUser extends Document{
     phone:string;
     role:string;
     password?:string; // Made optional since it's conditional
+    otp?:string;
+    otp_expiry?:Date;
+    verified?:boolean;
     googleId?:string; // Added Google ID field
     status?:string;
     pregnancy_stage?:string;
     trimester?:string; // Only required when pregnancy_stage is "Pregnant"
     createdAt?:Date;
     updatedAt?:Date;
-    courses?:string[]; // Array of course ObjectIds
+    courses?:string[] | ICourse[]; // Array of course ObjectIds or populated course objects
 }
 
 // Categories interface
@@ -65,6 +68,8 @@ export interface IBatch extends Document{
     zoom_recurring_meeting_settings?:any; // jsonb
     zoom_join_url?:string;
     zoom_start_url?:string;
+    zoom_meeting_recording_url?:string;
+    emailforTheMeeting?:string;
     createdAt?:Date;
     updatedAt?:Date;
 }
@@ -76,7 +81,9 @@ export interface IBatchSchedule extends Document{
     day_of_week:number; // 0=Sunday, 1=Monday, etc.
     start_time:string; // time format
     end_time:string; // time format
+    emailforTheMeeting?:string;
     createdAt?:Date;
+    updatedAt?:Date;
 }
 
 // Curriculum interface
@@ -138,8 +145,8 @@ export interface IPricingPlan extends Document{
 export interface IEnrollment extends Document{
     _id:string;
     student_id:ObjectId; // references profiles.id
-    batch_id:ObjectId; // references batches.id
-    pricing_plan_id:ObjectId; // references pricing_plans.id
+    course_id:ObjectId; // references courses.id
+    pricing_plan_id?:ObjectId; // references pricing_plans.id (optional)
     status:string; // 'pending', 'active', 'completed', 'cancelled', 'suspended'
     payment_status:string; // 'pending', 'paid', 'failed', 'refunded'
     payment_intent_id?:string;

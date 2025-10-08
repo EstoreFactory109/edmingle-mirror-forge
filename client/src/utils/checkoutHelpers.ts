@@ -9,6 +9,8 @@ export function createCheckoutUrl(data: {
   title: string;
   email: string;
   phone: string;
+  courseId?: string;
+  pricingPlanId?: string;
 }): string {
   // Convert data to JSON string
   const jsonString = JSON.stringify(data);
