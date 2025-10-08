@@ -5586,10 +5586,10 @@ import path from "path";
 var router11 = Router4();
 var __dirname = path.resolve();
 router11.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "view", "index.html"));
+  res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 router11.get("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "view", "index.html"));
+  res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 var static_routes_default = router11;
 
@@ -7320,7 +7320,7 @@ app.use((req, res, next) => {
   next();
 });
 var __dirname2 = path2.resolve();
-app.use(express8.static(path2.join(__dirname2, "view")));
+app.use(express8.static(path2.join(__dirname2, "public")));
 app.use(cookieParser());
 app.use(express8.json({ limit: "16kb" }));
 app.use(express8.urlencoded({ extended: true, limit: "16kb" }));
