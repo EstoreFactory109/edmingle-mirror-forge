@@ -168,7 +168,13 @@ export class ZoomAutomationService {
                 const batch = schedule.batch_id as any;
                 
                 // Check if batch has a Zoom meeting and doesn't already have recording
-                if (!batch.zoom_meeting_id || batch.zoom_meeting_recording_url) {
+                if (!batch.zoom_meeting_id) {
+                    logger.info(`Batch ${batch._id} has no Zoom meeting ID, skipping recording fetch`);
+                    continue;
+                }
+
+                if (batch.zoom_meeting_recording_url) {
+                    logger.info(`Batch ${batch._id} already has recording URL, skipping`);
                     continue;
                 }
 
@@ -177,9 +183,11 @@ export class ZoomAutomationService {
                 const batchEndDate = new Date(batch.end_date);
                 
                 if (now < batchStartDate || now > batchEndDate) {
+                    logger.info(`Batch ${batch._id} is not in active period, skipping recording fetch`);
                     continue;
                 }
 
+                logger.info(`Processing batch ${batch._id} for recording fetch`);
                 await this.fetchRecordingForBatch(batch);
             }
         } catch (error) {
@@ -237,26 +245,34 @@ export class ZoomAutomationService {
      */
     private async fetchRecordingForBatch(batch: any): Promise<void> {
         try {
-            logger.info(`Fetching recording for batch ${batch._id}`);
+            logger.info(`Fetching recording for batch ${batch._id} (meeting ID: ${batch.zoom_meeting_id})`);
+
+            // Validate batch has a Zoom meeting ID
+            if (!batch.zoom_meeting_id) {
+                logger.warn(`Batch ${batch._id} has no Zoom meeting ID, skipping recording fetch`);
+                return;
+            }
 
             // Get access token
             const tokenResponse = await ZoomService.getAccessToken();
             if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
-                logger.error('Failed to get Zoom access token');
+                logger.error('Failed to get Zoom access token for recording fetch');
                 return;
             }
+
+            logger.info(`Got Zoom access token, fetching recording for meeting ${batch.zoom_meeting_id}`);
 
             // Fetch the recording
             const recordingResponse = await ZoomService.getZoomMeetingRecordingLink(
                 batch.zoom_meeting_id,
                 tokenResponse.data.access_token,
-                batch._id
+                batch._id.toString()
             );
 
             if (recordingResponse?.success) {
-                logger.info(`Successfully fetched recording for batch ${batch._id}`);
+                logger.info(`Successfully fetched and stored recording for batch ${batch._id}`);
             } else {
-                logger.error(`Failed to fetch recording for batch ${batch._id}`);
+                logger.error(`Failed to fetch recording for batch ${batch._id}: ${recordingResponse?.message || 'Unknown error'}`);
             }
         } catch (error) {
             logger.error(`Error fetching recording for batch ${batch._id}: ${error}`);

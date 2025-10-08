@@ -100,15 +100,22 @@ class ZoomRepository {
     }
 
     async addMeetingRecordingUrl(batch_id: string, recording_url: string) {
+        logger.info(`Attempting to add recording URL to batch ${batch_id}: ${recording_url}`);
+        
         const batch = await Batch.findById(batch_id);
         if (!batch) {
-            logger.error("Batch not found");
+            logger.error(`Batch not found with ID: ${batch_id}`);
             return new serviceResponse<null>(false, 404, "Batch not found", null);
         }
 
+        logger.info(`Found batch: ${batch._id}, current recording URL: ${batch.zoom_meeting_recording_url}`);
+        
         batch.zoom_meeting_recording_url = recording_url;
-        await batch.save();
-        return new serviceResponse<{ batch: IBatch }>(true, 200, "Meeting recording url added successfully", { batch: batch });
+        const savedBatch = await batch.save();
+        
+        logger.info(`Successfully saved batch ${batch_id} with recording URL: ${savedBatch.zoom_meeting_recording_url}`);
+        
+        return new serviceResponse<{ batch: IBatch }>(true, 200, "Meeting recording url added successfully", { batch: savedBatch });
     }
 }
 

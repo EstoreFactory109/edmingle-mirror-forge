@@ -69,7 +69,7 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
         { name: 'Courses', path: '/admin/courses', icon: <BookOpenCheck className="h-4 w-4" /> },
         { name: 'Batches', path: '/admin/batches', icon: <Calendar className="h-4 w-4" /> },
         { name: 'Schedules', path: '/admin/schedules', icon: <Clock className="h-4 w-4" /> },
-        { name: 'Curriculum', path: '/admin/curriculum', icon: <FileText className="h-4 w-4" />, isNew: true },
+        { name: 'Curriculum', path: '/admin/curriculum', icon: <FileText className="h-4 w-4" /> },
         { name: 'Categories', path: '/admin/categories', icon: <Layers className="h-4 w-4" /> },
         { name: 'Recordings', path: '/admin/recordings', icon: <FileText className="h-4 w-4" /> },
       ]
@@ -85,30 +85,15 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
         { name: 'Trainers', path: '/admin/admins-instructors', icon: <Users className="h-4 w-4" /> },
       ]
     },
-    { 
-      name: 'Sales', 
-      path: '#', 
-      icon: <DollarSign className="h-5 w-5" />,
-      hasDropdown: true,
-      children: [
-        { name: 'Payments Transactions', path: '/admin/sales/transactions', icon: <DollarSign className="h-4 w-4" /> },
-        { name: 'Payment Settlements', path: '/admin/sales/settlements', icon: <DollarSign className="h-4 w-4" /> },
-        { name: 'Fee Details', path: '/admin/sales/fee-details', icon: <FileText className="h-4 w-4" /> },
-        { name: 'Promo Codes', path: '/admin/sales/promo-codes', icon: <Tag className="h-4 w-4" /> },
-      ]
-    },
+    { name: 'Payments', path: '/admin/reports/payments', icon: <DollarSign className="h-5 w-5" /> },
     { 
       name: 'Reports', 
       path: '#', 
       icon: <BarChart className="h-5 w-5" />,
       hasDropdown: true,
       children: [
-        { name: 'Sales', path: '/admin/reports/sales', icon: <DollarSign className="h-4 w-4" /> },
         { name: 'Enrollments', path: '/admin/reports/enrollments', icon: <Users className="h-4 w-4" /> },
-        { name: 'Payments', path: '/admin/reports/payments', icon: <DollarSign className="h-4 w-4" /> },
         { name: 'Attendance', path: '/admin/reports/attendance', icon: <Calendar className="h-4 w-4" /> },
-        { name: 'Course Wise Enrollments', path: '/admin/reports/course-wise-enrollments', icon: <BookOpen className="h-4 w-4" /> },
-        { name: 'Promo Code Statistics', path: '/admin/reports/promo-code-statistics', icon: <Tag className="h-4 w-4" /> },
       ]
     },
      { 

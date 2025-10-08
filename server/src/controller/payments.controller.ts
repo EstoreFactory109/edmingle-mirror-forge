@@ -43,6 +43,64 @@ class PaymentsController{
         return res.status(verifyPaymentService.status).json(new asyncResponse(verifyPaymentService.status,verifyPaymentService.message,[verifyPaymentService.data]));
         
     })
+
+    // Get all payments for admin dashboard
+    getAllPayments = asyncHandler(async(req:Request,res:Response)=>{
+        console.log('getAllPayments called with query:', req.query);
+        console.log('User:', req.User);
+        
+        const { page = 1, limit = 50, startDate, endDate } = req.query;
+
+        const paymentsService = await this.service.getAllPayments(
+            Number(page), 
+            Number(limit), 
+            startDate as string, 
+            endDate as string
+        );
+
+        console.log('Payments service result:', paymentsService);
+        return res.status(paymentsService.status).json(new asyncResponse(paymentsService.status, paymentsService.message, paymentsService.data));
+    })
+
+    // Get all payments without date filtering (for testing)
+    getAllPaymentsNoFilter = asyncHandler(async(req:Request,res:Response)=>{
+        console.log('getAllPaymentsNoFilter called');
+        
+        const paymentsService = await this.service.getAllPaymentsNoFilter();
+
+        console.log('All payments service result:', paymentsService);
+        return res.status(paymentsService.status).json(new asyncResponse(paymentsService.status, paymentsService.message, paymentsService.data));
+    })
+
+    // Get payment statistics for admin dashboard
+    getPaymentStats = asyncHandler(async(req:Request,res:Response)=>{
+        const { startDate, endDate } = req.query;
+
+        const statsService = await this.service.getPaymentStats(
+            startDate as string, 
+            endDate as string
+        );
+
+        return res.status(statsService.status).json(new asyncResponse(statsService.status, statsService.message, statsService.data));
+    })
+
+    // Get payment chart data for admin dashboard
+    getPaymentChartData = asyncHandler(async(req:Request,res:Response)=>{
+        const { startDate, endDate, groupBy = 'day' } = req.query;
+
+        if (!startDate || !endDate) {
+            logger.error("Missing required date parameters");
+            return res.status(400).json(new asyncError(400, "Start date and end date are required", []));
+        }
+
+        const chartService = await this.service.getPaymentChartData(
+            startDate as string, 
+            endDate as string, 
+            groupBy as string
+        );
+
+        return res.status(chartService.status).json(new asyncResponse(chartService.status, chartService.message, chartService.data));
+    })
 }
 
 export default new PaymentsController();

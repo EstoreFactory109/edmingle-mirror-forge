@@ -255,8 +255,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signOut
   };
 
-  console.log("AuthProvider rendering - User:", user?.id, "Role:", userRole, "Loading:", loading);
-  
   return (
     <AuthContext.Provider value={contextValue}>
       {children}

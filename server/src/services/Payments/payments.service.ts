@@ -61,6 +61,26 @@ class PaymentsService {
 
         return new serviceResponse(true, 200, "Payment verified successfully", { verified: true });
     }
+
+    // Get all payments for admin dashboard
+    getAllPayments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string) => {
+        return await this.repository.getAllPayments(page, limit, startDate, endDate);
+    }
+
+    // Get all payments without date filtering (for testing)
+    getAllPaymentsNoFilter = async () => {
+        return await this.repository.getAllPaymentsNoFilter();
+    }
+
+    // Get payment statistics for admin dashboard
+    getPaymentStats = async (startDate?: string, endDate?: string) => {
+        return await this.repository.getPaymentStats(startDate, endDate);
+    }
+
+    // Get payment chart data for admin dashboard
+    getPaymentChartData = async (startDate: string, endDate: string, groupBy: string = 'day') => {
+        return await this.repository.getPaymentChartData(startDate, endDate, groupBy);
+    }
 }
 
 export default PaymentsService;

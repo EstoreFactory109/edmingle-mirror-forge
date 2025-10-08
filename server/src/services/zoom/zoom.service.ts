@@ -98,6 +98,7 @@ export class ZoomService {
   }
 
   async getAttendanceData(uuid: string, batch_id: string) {
+    
     const BASE_URI = `${env.zoomBaseUri}/v2/meetings/${uuid}/participants`;
     let next_page_token = "";
     let allParticipantsAttendance: IAttendance[] = [];
@@ -140,13 +141,18 @@ export class ZoomService {
   }
 
   async getZoomMeetingRecordingLink(meeting_id: string, access_token: string, batch_id: string) {
-
+    console.log("getZoomMeetingRecordingLink");
+    console.log("meeting_id", meeting_id);
+    console.log("access_token", access_token);
+    console.log("batch_id", batch_id);
     const response = await axios.get(`${env.zoomBaseUri}/v2/meetings/${meeting_id}/recordings`, {
       headers: {
         Authorization: `Bearer ${access_token}`,
         "Content-Type": "application/json",
       }
     });
+
+    console.log("response.data.share_url", response.data);
 
     const addRecordingUrlToBatch = await ZoomRepository.addMeetingRecordingUrl(batch_id, response.data.share_url);
     if (!addRecordingUrlToBatch?.success) {

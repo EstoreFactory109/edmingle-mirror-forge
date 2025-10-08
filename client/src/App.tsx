@@ -51,7 +51,7 @@ import Users from '@/pages/admin/Users';
 import AdminSettings from '@/pages/admin/Settings';
 
 // Admin reports
-import EnrollmentsReport from '@/pages/admin/reports/EnrollmentsReport';
+import EnrollmentReport from '@/pages/admin/reports/EnrollmentReport';
 import CourseWiseEnrollmentsReport from '@/pages/admin/reports/CourseWiseEnrollmentsReport';
 import SalesReport from '@/pages/admin/reports/SalesReport';
 import PromoCodeStatisticsReport from '@/pages/admin/reports/PromoCodeStatisticsReport';
@@ -170,7 +170,7 @@ function App() {
           <Route path="settings" element={<Navigate to="/admin/settings/your-profile" replace />} />
 
           {/* Admin Reports */}
-          <Route path="reports/enrollments" element={<AdminLayout><EnrollmentsReport /></AdminLayout>} />
+          <Route path="reports/enrollments" element={<AdminLayout><EnrollmentReport /></AdminLayout>} />
           <Route path="reports/course-wise-enrollments" element={<AdminLayout><CourseWiseEnrollmentsReport /></AdminLayout>} />
           <Route path="reports/sales" element={<AdminLayout><SalesReport /></AdminLayout>} />
           <Route path="reports/promo-code-statistics" element={<AdminLayout><PromoCodeStatisticsReport /></AdminLayout>} />

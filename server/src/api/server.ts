@@ -12,11 +12,16 @@ import courseRoutes from "@/routes/course/course.routes"
 import curriculumRoutes from "@/routes/curriculum/curriculum.routes"
 import studentRoutes from "@/routes/student/student.routes"
 import trainerRoutes from "@/routes/trainer/trainer.routes"
+import trainerCoursesRoutes from "@/routes/trainer/trainer-courses.routes"
+import trainerBatchesRoutes from "@/routes/trainer/trainer-batches.routes"
 import commonRoutes from "@/routes/common/common.routes"
 import staticRoutes from "@/routes/static/static.routes"
 import googleRoutes from "@/routes/google/google.route"
 import mandatoryInfoRoutes from "@/routes/mandatoryInfo/mandatoryInfo.route"
 import paymentsRoutes from "@/routes/payments/payments.routes"
+import enrollmentRoutes from "@/routes/enrollment/enrollment.routes"
+import dashboardRoutes from "@/routes/dashboard/dashboard.routes"
+import recordingRoutes from "@/routes/recording/recording.routes"
 
 const app = express();
 
@@ -28,7 +33,7 @@ app.use(cors({
 
 // Set proper Content Security Policy
 app.use((req, res, next) => {
-  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:;");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com; img-src 'self' data: https:;");
   next();
 });
 
@@ -48,10 +53,15 @@ app.use("/api/course",courseRoutes);
 app.use("/api/curriculum",curriculumRoutes);
 app.use("/api/student",studentRoutes);
 app.use("/api/trainer",trainerRoutes);
+app.use("/api/trainer/courses",trainerCoursesRoutes);
+app.use("/api/trainer/batches",trainerBatchesRoutes);
 app.use("/api/common",commonRoutes);
 app.use("/api/google",googleRoutes);
 app.use("/api/mandatory-info",mandatoryInfoRoutes);
 app.use("/api/payments",paymentsRoutes);
+app.use("/api/enrollment",enrollmentRoutes);
+app.use("/api/dashboard",dashboardRoutes);
+app.use("/api/recording",recordingRoutes);
 // Static routes (SPA) - must come after API routes
 app.use("/",staticRoutes);
 

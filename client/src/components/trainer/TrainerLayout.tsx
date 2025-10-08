@@ -11,8 +11,8 @@ import {
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
 import { 
-  BookOpen, Users, Calendar, Video, LayoutDashboard, 
-  ClipboardList, Settings, LogOut, User, BarChart3
+  BookOpen, Users, Video, LayoutDashboard, 
+  Settings, LogOut, User
 } from 'lucide-react';
 
 // Define the sidebar navigation items for trainers
@@ -21,10 +21,7 @@ const SIDEBAR_ITEMS = [
   { name: 'My Profile', path: '/trainer/profile', icon: User },
   { name: 'My Courses', path: '/trainer/courses', icon: BookOpen },
   { name: 'My Batches', path: '/trainer/batches', icon: Users },
-  { name: 'Schedule', path: '/trainer/schedule', icon: Calendar },
   { name: 'Recordings', path: '/trainer/recordings', icon: Video },
-  { name: 'Attendance', path: '/trainer/attendance', icon: ClipboardList },
-  { name: 'Performance Reports', path: '/trainer/reports', icon: BarChart3 },
   { name: 'Settings', path: '/trainer/settings', icon: Settings },
   { name: 'Logout', path: '#logout', icon: LogOut }
 ];

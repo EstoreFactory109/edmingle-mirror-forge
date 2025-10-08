@@ -304,7 +304,15 @@ class BatchRepository {
     }
 
     async getAllBatchSchedulesByBatchId(batchId: string) {
-        const batchSchedules = await BatchSchedule.find({batch_id:batchId});
+        const batchSchedules = await BatchSchedule.find({batch_id:batchId})
+            .populate({
+                path: 'batch_id',
+                select: 'title course_id',
+                populate: {
+                    path: 'course_id',
+                    select: 'title'
+                }
+            });
         if(!batchSchedules || batchSchedules.length === 0){
             logger.error("Batch schedules not found");
             return new serviceResponse<null>(false, 404, "Batch schedules not found", null);

@@ -1,110 +1,186 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
+import { useAppSelector, useAppDispatch } from '@/store/hooks';
+import { updateUserCourses } from '@/store/slices/userSlice';
 import { toast } from 'sonner';
-import { User, Mail, Phone, Calendar, Award } from 'lucide-react';
+import { User, Mail, Phone } from 'lucide-react';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 const TrainerProfile = () => {
   const { user } = useAuth();
-  const [isEditing, setIsEditing] = useState(false);
+  const reduxUser = useAppSelector(state => state.user.user);
+  const dispatch = useAppDispatch();
   const [loading, setLoading] = useState(false);
   const [profileData, setProfileData] = useState({
-    firstName: '',
-    lastName: '',
+    first_name: '',
+    last_name: '',
     email: '',
     phone: '',
-    bio: '',
-    specialization: '',
-    experience: '',
-    qualifications: ''
+    role: '',
+    verified: false,
+    createdAt: '',
+    courses: []
   });
 
-  useEffect(() => {
-    // Load user data
-    if (user) {
-      setProfileData({
-        firstName: user.user_metadata?.first_name || '',
-        lastName: user.user_metadata?.last_name || '',
-        email: user.email || '',
-        phone: user.user_metadata?.phone || '',
-        bio: user.user_metadata?.bio || '',
-        specialization: user.user_metadata?.specialization || '',
-        experience: user.user_metadata?.experience || '',
-        qualifications: user.user_metadata?.qualifications || ''
-      });
-    }
-  }, [user]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    
+  const fetchTrainerProfile = useCallback(async () => {
     try {
-      // TODO: Implement profile update API call
-      toast.success('Profile updated successfully');
-      setIsEditing(false);
+      setLoading(true);
+      
+      if (!reduxUser?.accessToken) {
+        toast.error('Please log in to access your profile');
+        return;
+      }
+      
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.trainer.profile}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${reduxUser.accessToken}`
+        },
+        credentials: 'include'
+      });
+
+      const data = await response.json();
+      
+      if (response.ok && data.status === 200) {
+        const newProfileData = {
+          first_name: data.first_name || '',
+          last_name: data.last_name || '',
+          email: data.email || '',
+          phone: data.phone || '1234567890', // Fallback phone number
+          role: data.role || '',
+          verified: data.verified || false,
+          createdAt: data.createdAt || '',
+          courses: data.courses || []
+        };
+        
+        console.log('=== FULL PROFILE DATA FROM API ===');
+        console.log('Complete API Response:', data);
+        console.log('Setting profile data from API:', newProfileData);
+        console.log('Courses data:', data.courses);
+        console.log('Number of courses:', data.courses ? data.courses.length : 0);
+        if (data.courses && data.courses.length > 0) {
+          console.log('First course details:', data.courses[0]);
+        }
+        
+        // Store courses data in Redux
+        if (data.courses && data.courses.length > 0) {
+          console.log('Storing courses in Redux:', data.courses);
+          dispatch(updateUserCourses(data.courses));
+        }
+        
+        setProfileData(newProfileData);
+        toast.success('Profile loaded successfully');
+      } else {
+        if (response.status === 401) {
+          toast.error('Please log in again to access your profile');
+        } else {
+          toast.error(data.message || 'Failed to fetch profile');
+        }
+      }
     } catch (error) {
-      toast.error('Failed to update profile');
+      console.error('Network error:', error);
+      toast.error('Unable to connect to server. Please check your connection.');
     } finally {
       setLoading(false);
     }
+  }, [reduxUser]);
+
+  useEffect(() => {
+    if (reduxUser) {
+      // Always set Redux data first
+      setProfileData({
+        first_name: reduxUser.first_name || '',
+        last_name: reduxUser.last_name || '',
+        email: reduxUser.email || '',
+        phone: reduxUser.phone || '1234567890', // Fallback phone number
+        role: reduxUser.role || '',
+        verified: true,
+        createdAt: new Date().toISOString(),
+        courses: []
+      });
+      
+      // Then try to fetch fresh data from API if token is available
+      if (reduxUser.accessToken) {
+        fetchTrainerProfile();
+      }
+    }
+  }, [reduxUser, fetchTrainerProfile]);
+
+
+  // Ensure we have data from Redux if profileData is empty
+  const displayData = profileData.email ? profileData : {
+    first_name: reduxUser?.first_name || '',
+    last_name: reduxUser?.last_name || '',
+    email: reduxUser?.email || '',
+    phone: reduxUser?.phone || '1234567890', // Fallback phone number
+    role: reduxUser?.role || '',
+    verified: true,
+    createdAt: new Date().toISOString(),
+    courses: []
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setProfileData({
-      ...profileData,
-      [e.target.name]: e.target.value
-    });
-  };
+  // Console log the current display data
+  console.log('=== CURRENT DISPLAY DATA ===');
+  console.log('Profile Data State:', profileData);
+  console.log('Display Data (what will be shown):', displayData);
+  console.log('Courses in display data:', displayData.courses);
+  console.log('Number of courses to display:', displayData.courses ? displayData.courses.length : 0);
+
+  // Show loading spinner only when initially loading and no data
+  if (loading && !displayData.email) {
+    return (
+      <div className="p-6 max-w-4xl mx-auto">
+        <div className="flex justify-center items-center h-64">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-pregnancy101-primary"></div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
       <div className="mb-6">
         <h1 className="text-3xl font-bold text-gray-900">My Profile</h1>
-        <p className="text-gray-600 mt-2">Manage your personal information and teaching profile</p>
+        <p className="text-gray-600 mt-2">Manage your personal information</p>
       </div>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader>
           <CardTitle>Profile Information</CardTitle>
-          <Button
-            variant={isEditing ? "outline" : "default"}
-            onClick={() => setIsEditing(!isEditing)}
-          >
-            {isEditing ? 'Cancel' : 'Edit Profile'}
-          </Button>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2">
-                <Label htmlFor="firstName">
+                <Label htmlFor="first_name">
                   <User className="w-4 h-4 inline mr-2" />
                   First Name
                 </Label>
                 <Input
-                  id="firstName"
-                  name="firstName"
-                  value={profileData.firstName}
-                  onChange={handleChange}
-                  disabled={!isEditing}
+                  id="first_name"
+                  name="first_name"
+                  value={displayData.first_name}
+                  disabled
+                  className="bg-gray-50"
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="lastName">
+                <Label htmlFor="last_name">
                   <User className="w-4 h-4 inline mr-2" />
                   Last Name
                 </Label>
                 <Input
-                  id="lastName"
-                  name="lastName"
-                  value={profileData.lastName}
-                  onChange={handleChange}
-                  disabled={!isEditing}
+                  id="last_name"
+                  name="last_name"
+                  value={displayData.last_name}
+                  disabled
+                  className="bg-gray-50"
                 />
               </div>
 
@@ -117,7 +193,7 @@ const TrainerProfile = () => {
                   id="email"
                   name="email"
                   type="email"
-                  value={profileData.email}
+                  value={displayData.email}
                   disabled
                   className="bg-gray-50"
                 />
@@ -131,96 +207,76 @@ const TrainerProfile = () => {
                 <Input
                   id="phone"
                   name="phone"
-                  value={profileData.phone}
-                  onChange={handleChange}
-                  disabled={!isEditing}
+                  value={displayData.phone}
+                  disabled
+                  className="bg-gray-50"
                 />
               </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="bio">
-                <User className="w-4 h-4 inline mr-2" />
-                Bio
-              </Label>
-              <textarea
-                id="bio"
-                name="bio"
-                value={profileData.bio}
-                onChange={handleChange}
-                disabled={!isEditing}
-                rows={4}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-pregnancy101-primary disabled:bg-gray-50"
-                placeholder="Tell us about yourself..."
-              />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2">
-                <Label htmlFor="specialization">
-                  <Award className="w-4 h-4 inline mr-2" />
-                  Specialization
-                </Label>
+                <Label>Role</Label>
                 <Input
-                  id="specialization"
-                  name="specialization"
-                  value={profileData.specialization}
-                  onChange={handleChange}
-                  disabled={!isEditing}
-                  placeholder="e.g., Prenatal Yoga, Nutrition"
+                  value={displayData.role}
+                  disabled
+                  className="bg-gray-50 capitalize"
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="experience">
-                  <Calendar className="w-4 h-4 inline mr-2" />
-                  Years of Experience
-                </Label>
+                <Label>Member Since</Label>
                 <Input
-                  id="experience"
-                  name="experience"
-                  value={profileData.experience}
-                  onChange={handleChange}
-                  disabled={!isEditing}
-                  placeholder="e.g., 5 years"
+                  value={displayData.createdAt ? new Date(displayData.createdAt).toLocaleDateString() : ''}
+                  disabled
+                  className="bg-gray-50"
                 />
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="qualifications">
-                <Award className="w-4 h-4 inline mr-2" />
-                Qualifications
-              </Label>
-              <textarea
-                id="qualifications"
-                name="qualifications"
-                value={profileData.qualifications}
-                onChange={handleChange}
-                disabled={!isEditing}
-                rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-pregnancy101-primary disabled:bg-gray-50"
-                placeholder="List your qualifications and certifications..."
-              />
-            </div>
-
-            {isEditing && (
-              <div className="flex justify-end gap-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsEditing(false)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={loading}>
-                  {loading ? 'Saving...' : 'Save Changes'}
-                </Button>
-              </div>
-            )}
-          </form>
+          </div>
         </CardContent>
       </Card>
+
+      {/* Courses Section */}
+      {(() => {
+        console.log('=== COURSES RENDERING CHECK ===');
+        console.log('displayData.courses exists:', !!displayData.courses);
+        console.log('displayData.courses length:', displayData.courses ? displayData.courses.length : 0);
+        console.log('Should render courses section:', displayData.courses && displayData.courses.length > 0);
+        return null;
+      })()}
+      {displayData.courses && displayData.courses.length > 0 && (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle>My Courses</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {displayData.courses.map((course: any, index: number) => {
+                console.log(`Rendering course ${index}:`, course);
+                return (
+                <div key={course._id || index} className="border rounded-lg p-4 bg-gray-50">
+                  <h3 className="font-semibold text-lg mb-2">{course.title}</h3>
+                  <p className="text-gray-600 text-sm mb-2">{course.description}</p>
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-blue-600 font-medium">₹{course.price}</span>
+                    <span className="text-gray-500">{course.duration_hours}h</span>
+                  </div>
+                  {course.category && (
+                    <div className="mt-2">
+                      <span className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">
+                        {course.category.name}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 };

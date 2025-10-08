@@ -2,6 +2,7 @@ import { IStudentRepository } from "@/Types/repository.Types";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import Profile from "@/models/Profile/profile.model";
+import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
 import bcrypt from "bcryptjs";
 
 
@@ -79,6 +80,20 @@ class StudentRepository implements IStudentRepository {
             return new serviceResponse<null>(false,404,"Students could not be fetched",null);
         }
         
+        // Check enrollment status for each student
+        const studentsWithEnrollmentStatus = await Promise.all(
+            getStudents.map(async (student) => {
+                // Check if student has any enrollments
+                const enrollment = await Enrollment.findOne({ student_id: student._id });
+                
+                // Update status based on enrollment
+                const updatedStudent = student.toObject();
+                updatedStudent.status = enrollment ? 'Enrolled' : 'Not-Enrolled';
+                
+                return updatedStudent;
+            })
+        );
+        
         // Check if there are more students after the current batch
         let hasMore = false;
         if(getStudents.length === 10){
@@ -88,7 +103,7 @@ class StudentRepository implements IStudentRepository {
         }
         
         return new serviceResponse<{students:any[],hasMore:boolean}>(true,200,"Students fetched successfully",{
-            students:getStudents,
+            students:studentsWithEnrollmentStatus,
             hasMore:hasMore
         });
     }

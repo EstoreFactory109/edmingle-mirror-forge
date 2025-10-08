@@ -18,7 +18,7 @@ export interface IUser extends Document{
     trimester?:string; // Only required when pregnancy_stage is "Pregnant"
     createdAt?:Date;
     updatedAt?:Date;
-    courses?:string[]; // Array of course ObjectIds
+    courses?:string[] | ICourse[]; // Array of course ObjectIds or populated course objects
 }
 
 // Categories interface
