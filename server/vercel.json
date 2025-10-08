@@ -1,8 +1,27 @@
 {
   "version": 2,
+  "builds": [
+    {
+      "src": "api/index.js",
+      "use": "@vercel/node"
+    },
+    {
+      "src": "view/**",
+      "use": "@vercel/static"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "/api/index.js"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/view/$1"
+    }
+  ],
   "env": {
     "NODE_ENV": "production"
-  },
-  "outputDirectory": "api"
+  }
 }
   
