@@ -37,13 +37,8 @@ app.use((req, res, next) => {
   next();
 });
 
-// Handle path resolution for both local and Vercel environments
-const __dirname = process.env.NODE_ENV === 'production' 
-  ? path.resolve(process.cwd(), 'public')
-  : path.resolve();
-  
-// Serve static files from public directory
-app.use(express.static(__dirname));
+const __dirname = path.resolve();
+app.use(express.static(path.join(__dirname,"public")));
 
 app.use(cookieParser() as any);
 app.use(express.json({limit:"16kb"}));
