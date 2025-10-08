@@ -38,7 +38,7 @@ app.use((req, res, next) => {
 });
 
 const __dirname = path.resolve();
-app.use(express.static(path.join(__dirname,"view")));
+app.use(express.static(path.join(__dirname,"public")));
 
 app.use(cookieParser() as any);
 app.use(express.json({limit:"16kb"}));
