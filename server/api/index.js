@@ -5584,12 +5584,12 @@ var common_routes_default = router10;
 import { Router as Router4 } from "express";
 import path from "path";
 var router11 = Router4();
-var __dirname = path.resolve();
+var __dirname = process.env.NODE_ENV === "production" ? path.resolve(process.cwd(), "public") : path.resolve();
 router11.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+  res.sendFile(path.join(__dirname, "index.html"));
 });
 router11.get("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+  res.sendFile(path.join(__dirname, "index.html"));
 });
 var static_routes_default = router11;
 
@@ -7319,8 +7319,8 @@ app.use((req, res, next) => {
   res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com; img-src 'self' data: https:;");
   next();
 });
-var __dirname2 = path2.resolve();
-app.use(express8.static(path2.join(__dirname2, "public")));
+var __dirname2 = process.env.NODE_ENV === "production" ? path2.resolve(process.cwd(), "public") : path2.resolve();
+app.use(express8.static(__dirname2));
 app.use(cookieParser());
 app.use(express8.json({ limit: "16kb" }));
 app.use(express8.urlencoded({ extended: true, limit: "16kb" }));
