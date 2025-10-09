@@ -142,8 +142,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else if (data.data.role === 'trainer') {
         navigate('/trainer/dashboard');
       } else if (data.data.role === 'student') {
-        // Don't navigate anywhere - let the component handle navigation
-        // This allows students to go to their intended destination
+        // Redirect students to student dashboard
+        navigate('/student/dashboard');
       } else {
         // Default fallback
         navigate('/');
