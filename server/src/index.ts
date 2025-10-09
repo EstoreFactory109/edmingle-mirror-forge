@@ -15,8 +15,8 @@ app.listen(port,()=>{
     } catch (error) {
         logger.error(`Failed to initialize Zoom automation service: ${error}`);
     }
-})
-*/
+})*/
+
 
 //for vercel
 

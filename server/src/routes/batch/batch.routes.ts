@@ -18,11 +18,12 @@ router.get("/available-students/:courseId",authenticate,batchController.getAvail
 router.post("/create-batchschedule",authenticate,batchController.createBatchSchedule);
 router.get("/batchscheduled-by-id/:id",batchController.getBatchScheduleById);
 router.put("/update-batchschedule/:id",authenticate,batchController.updateBatchSchedule);
-router.delete("/delete-batchschedule",batchController.deleteBatchSchedule);
+router.delete("/delete-batchschedule/:id",authenticate,batchController.deleteBatchSchedule);
 router.get("/all-batchschedules",batchController.getAllBatchSchedules);
 router.get("/all-batchschedule-by-batchid/:batchId",batchController.getBatchSchedulesByBatchId);
 
-
-//Batch Schedule CRUD Operations
+// Student-specific batch endpoints
+router.get("/student/schedules", authenticate, batchController.getStudentSchedules);
+router.get("/student/upcoming-meetings", authenticate, batchController.getUpcomingMeetingsForStudent);
 
 export default router;

@@ -819,10 +819,34 @@ const Courses = () => {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => fetchCourses()}>
+          <Button 
+            variant="outline" 
+            onClick={() => fetchCourses()}
+            className="transition-colors duration-200"
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = "#b8145a";
+              e.currentTarget.style.color = "white";
+              e.currentTarget.style.borderColor = "#b8145a";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = "";
+              e.currentTarget.style.color = "";
+              e.currentTarget.style.borderColor = "";
+            }}
+          >
             Refresh
           </Button>
-          <Button className="flex items-center gap-2" onClick={() => setOpenModal("create")}>
+          <Button 
+            className="flex items-center gap-2 transition-colors duration-200" 
+            onClick={() => setOpenModal("create")}
+            style={{ backgroundColor: "#d9176d", color: "white" }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = "#b8145a";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = "#d9176d";
+            }}
+          >
             <Plus className="h-4 w-4" />
             <span>Create Course</span>
           </Button>
@@ -889,7 +913,24 @@ const Courses = () => {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={course.type === "live" ? "default" : "secondary"} className="flex w-fit items-center gap-1">
+                      <Badge 
+                        variant={course.type === "live" ? "default" : "secondary"} 
+                        className="flex w-fit items-center gap-1 transition-colors duration-200"
+                        style={course.type === "live" ? { 
+                          backgroundColor: "#fce7f3", 
+                          color: "#8b1538" 
+                        } : {}}
+                        onMouseEnter={(e) => {
+                          if (course.type === "live") {
+                            e.currentTarget.style.backgroundColor = "#fbcfe8";
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          if (course.type === "live") {
+                            e.currentTarget.style.backgroundColor = "#fce7f3";
+                          }
+                        }}
+                      >
                         {course.type === "live" ? (
                           <>
                             <Calendar className="h-3 w-3" />

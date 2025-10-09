@@ -183,6 +183,94 @@ class StudentController{
             }
         ));
     })
+
+    // Get student profile
+    getStudentProfile = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        
+        if (!userId) {
+            logger.error("User not authenticated in getStudentProfile");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        logger.info(`Fetching profile for student: ${userId}`);
+        const getStudentProfileResponse = await this.service.getStudentProfileService(userId);
+        
+        if (!getStudentProfileResponse?.success) {
+            logger.error(`Failed to fetch student profile: ${getStudentProfileResponse.message}`);
+            return res.status(getStudentProfileResponse.status).json(new asyncError(getStudentProfileResponse.status, getStudentProfileResponse.message, []));
+        }
+
+        logger.info(`Successfully fetched student profile for: ${userId}`);
+        return res.status(getStudentProfileResponse.status).json(new asyncResponse(getStudentProfileResponse.status, getStudentProfileResponse.message, getStudentProfileResponse.data));
+    });
+
+    // Update student profile
+    updateStudentProfile = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        const updateData = req.body;
+        
+        if (!userId) {
+            logger.error("User not authenticated in updateStudentProfile");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        // Remove sensitive fields that shouldn't be updated through this endpoint
+        const { password, otp, otp_expiry, role, googleId, ...allowedUpdateData } = updateData;
+
+        logger.info(`Updating profile for student: ${userId}`);
+        const updateStudentProfileResponse = await this.service.updateStudentProfileService(userId, allowedUpdateData);
+        
+        if (!updateStudentProfileResponse?.success) {
+            logger.error(`Failed to update student profile: ${updateStudentProfileResponse.message}`);
+            return res.status(updateStudentProfileResponse.status).json(new asyncError(updateStudentProfileResponse.status, updateStudentProfileResponse.message, []));
+        }
+
+        logger.info(`Successfully updated student profile for: ${userId}`);
+        return res.status(updateStudentProfileResponse.status).json(new asyncResponse(updateStudentProfileResponse.status, updateStudentProfileResponse.message, updateStudentProfileResponse.data));
+    });
+
+    // Get enrolled courses with batches
+    getEnrolledCoursesWithBatches = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        
+        if (!userId) {
+            logger.error("User not authenticated in getEnrolledCoursesWithBatches");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        logger.info(`Fetching enrolled courses with batches for student: ${userId}`);
+        const getEnrolledCoursesResponse = await this.service.getEnrolledCoursesWithBatchesService(userId);
+        
+        if (!getEnrolledCoursesResponse?.success) {
+            logger.error(`Failed to fetch enrolled courses: ${getEnrolledCoursesResponse.message}`);
+            return res.status(getEnrolledCoursesResponse.status).json(new asyncError(getEnrolledCoursesResponse.status, getEnrolledCoursesResponse.message, []));
+        }
+
+        logger.info(`Successfully fetched enrolled courses for student: ${userId}`);
+        return res.status(getEnrolledCoursesResponse.status).json(new asyncResponse(getEnrolledCoursesResponse.status, getEnrolledCoursesResponse.message, getEnrolledCoursesResponse.data));
+    });
+
+    // Get student payment history
+    getStudentPaymentHistory = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        
+        if (!userId) {
+            logger.error("User not authenticated in getStudentPaymentHistory");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        logger.info(`Fetching payment history for student: ${userId}`);
+        const getPaymentHistoryResponse = await this.service.getStudentPaymentHistoryService(userId);
+        
+        if (!getPaymentHistoryResponse?.success) {
+            logger.error(`Failed to fetch payment history: ${getPaymentHistoryResponse.message}`);
+            return res.status(getPaymentHistoryResponse.status).json(new asyncError(getPaymentHistoryResponse.status, getPaymentHistoryResponse.message, []));
+        }
+
+        logger.info(`Successfully fetched payment history for student: ${userId}`);
+        return res.status(getPaymentHistoryResponse.status).json(new asyncResponse(getPaymentHistoryResponse.status, getPaymentHistoryResponse.message, getPaymentHistoryResponse.data));
+    });
 }
 
 export default new StudentController();

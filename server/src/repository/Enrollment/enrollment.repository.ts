@@ -197,6 +197,31 @@ class EnrollmentRepository {
             return new serviceResponse(false, 500, "Failed to update payment status", null);
         }
     }
+
+    // Get enrollments by student ID
+    getEnrollmentsByStudentId = async (studentId: string) => {
+        try {
+            console.log('getEnrollmentsByStudentId repository called with studentId:', studentId);
+            
+            const enrollments = await Enrollment.find({ student_id: studentId })
+                .populate('course_id', 'title description')
+                .populate('pricing_plan_id', 'name price')
+                .sort({ createdAt: -1 });
+
+            const totalCount = enrollments.length;
+            
+            console.log('Found enrollments for student:', totalCount);
+            console.log('Sample enrollment:', enrollments[0]);
+
+            return new serviceResponse(true, 200, "Student enrollments fetched successfully", {
+                enrollments,
+                totalCount
+            });
+        } catch (error) {
+            logger.error("Error fetching student enrollments: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch student enrollments", null);
+        }
+    }
 }
 
 export default EnrollmentRepository;

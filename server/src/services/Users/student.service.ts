@@ -82,6 +82,26 @@ class StudentService{
         return new serviceResponse(true,200,"Phone number verified successfully",dataToSend);
     }
 
+    // Get student profile service
+    getStudentProfileService = async (studentId: string) => {
+        return await this.repository.getStudentProfile(studentId);
+    }
+
+    // Update student profile service
+    updateStudentProfileService = async (studentId: string, updateData: any) => {
+        return await this.repository.updateStudentProfile(studentId, updateData);
+    }
+
+    // Get enrolled courses with batches service
+    getEnrolledCoursesWithBatchesService = async (studentId: string) => {
+        return await this.repository.getEnrolledCoursesWithBatches(studentId);
+    }
+
+    // Get student payment history service
+    getStudentPaymentHistoryService = async (studentId: string) => {
+        return await this.repository.getStudentPaymentHistory(studentId);
+    }
+
 
 }
 

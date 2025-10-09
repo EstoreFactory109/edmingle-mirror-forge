@@ -20,4 +20,14 @@ router.post("/resend-otp", studentController.resendOTP);
 
 router.post("/update-phone", studentController.updatePhoneNumber);
 
+// Student profile routes
+router.get("/profile", authenticate, studentController.getStudentProfile);
+router.put("/profile", authenticate, studentController.updateStudentProfile);
+
+// Student enrolled courses routes
+router.get("/enrolled-courses", authenticate, studentController.getEnrolledCoursesWithBatches);
+
+// Student payment history routes
+router.get("/payment-history", authenticate, studentController.getStudentPaymentHistory);
+
 export default router ;

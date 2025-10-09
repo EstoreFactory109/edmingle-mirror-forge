@@ -412,6 +412,40 @@ class BatchController {
 
         return res.status(getStudentsResponse.status).json(new asyncResponse(getStudentsResponse.status, getStudentsResponse.message, getStudentsResponse.data));
     });
+
+    // Get student schedules for next class calculation
+    getStudentSchedules = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userDetails = req.User;
+        
+        if (!userDetails) {
+            logger.error("Student not authenticated");
+            return res.status(401).json(new asyncError(401, "Student not authenticated", []));
+        }
+
+        console.log('getStudentSchedules controller called for user:', userDetails.userId);
+        
+        const schedulesResponse = await this.service.getStudentSchedules(userDetails.userId);
+        
+        console.log('Student schedules service result:', schedulesResponse);
+        return res.status(schedulesResponse.status).json(new asyncResponse(schedulesResponse.status, schedulesResponse.message, schedulesResponse.data));
+    });
+
+    // Get upcoming meetings for enrolled student
+    getUpcomingMeetingsForStudent = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userDetails = req.User;
+        
+        if (!userDetails) {
+            logger.error("Student not authenticated");
+            return res.status(401).json(new asyncError(401, "Student not authenticated", []));
+        }
+
+        console.log('getUpcomingMeetingsForStudent controller called for user:', userDetails.userId);
+        
+        const upcomingMeetingsResponse = await this.service.getUpcomingMeetingsForStudent(userDetails.userId);
+        
+        console.log('Upcoming meetings service result:', upcomingMeetingsResponse);
+        return res.status(upcomingMeetingsResponse.status).json(new asyncResponse(upcomingMeetingsResponse.status, upcomingMeetingsResponse.message, upcomingMeetingsResponse.data));
+    });
 }
 
 export default new BatchController();

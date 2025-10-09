@@ -46,9 +46,7 @@ const Navbar = () => {
       <div className="container flex justify-between items-center">
         <Link
           to="/"
-          className={`text-2xl font-bold ${
-            isScrolled ? 'text-pregnancy101-primary' : 'text-white'
-          }`}
+          className="text-2xl font-bold text-[#d72920]"
         >
           Pregnancy101
         </Link>
@@ -67,7 +65,7 @@ const Navbar = () => {
               <div className="absolute top-16 right-0 w-full bg-white shadow-lg p-4 space-y-3">
                 <Link
                   to="/courses"
-                  className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                  className="block px-4 py-2 text-gray-800 hover:text-[#d9176d] rounded transition-colors duration-200"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   Courses
@@ -78,7 +76,7 @@ const Navbar = () => {
                     {userRole === 'admin' && (
                       <Link
                         to="/admin/dashboard"
-                        className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                        className="block px-4 py-2 text-gray-800 hover:text-[#d9176d] rounded transition-colors duration-200"
                         onClick={() => setIsMenuOpen(false)}
                       >
                         Admin Dashboard
@@ -107,7 +105,7 @@ const Navbar = () => {
                         signOut();
                         setIsMenuOpen(false);
                       }}
-                      className="block w-full text-left px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                      className="block w-full text-left px-4 py-2 text-gray-800 hover:text-[#d9176d] rounded transition-colors duration-200"
                     >
                       Sign Out
                     </button>
@@ -128,9 +126,7 @@ const Navbar = () => {
           <div className="flex items-center space-x-6">
             <Link
               to="/courses"
-              className={`text-base font-medium ${
-                isScrolled ? 'text-gray-800' : 'text-white'
-              } hover:opacity-80`}
+              className="text-base font-medium transition-colors duration-200 text-gray-800 hover:text-[#d9176d]"
             >
               Courses
             </Link>
@@ -140,9 +136,7 @@ const Navbar = () => {
                 {userRole === 'admin' && (
                   <Link
                     to="/admin/dashboard"
-                    className={`text-base font-medium ${
-                      isScrolled ? 'text-gray-800' : 'text-white'
-                    } hover:opacity-80`}
+                    className="text-base font-medium transition-colors duration-200 text-gray-800 hover:text-[#d9176d]"
                   >
                     Admin Dashboard
                   </Link>
@@ -170,6 +164,7 @@ const Navbar = () => {
                 <Button 
                   onClick={signOut} 
                   variant={isScrolled ? "outline" : "secondary"}
+                  className="text-gray-800 hover:text-[#d9176d] transition-colors duration-200"
                 >
                   Sign Out
                 </Button>

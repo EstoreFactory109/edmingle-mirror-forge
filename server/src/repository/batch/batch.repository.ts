@@ -393,6 +393,175 @@ class BatchRepository {
         }
     }
 
+    // Get student schedules for next class calculation
+    async getStudentSchedules(studentId: string) {
+        try {
+            console.log('getStudentSchedules repository called with studentId:', studentId);
+            
+            // Get all enrollments for the student
+            const enrollments = await Enrollment.find({ 
+                student_id: studentId,
+                payment_status: 'paid'
+            }).populate('course_id', 'title description');
+            
+            console.log('Found enrollments for student:', enrollments.length);
+            
+            if (enrollments.length === 0) {
+                return new serviceResponse(true, 200, "No enrollments found for student", {
+                    schedules: [],
+                    totalCount: 0
+                });
+            }
+            
+            // Get course IDs from enrollments
+            const courseIds = enrollments.map(enrollment => enrollment.course_id._id);
+            console.log('Course IDs from enrollments:', courseIds);
+            
+            // Get live batches for these courses where the student is actually assigned
+            const now = new Date();
+            const studentBatches = await Batch.find({
+                course_id: { $in: courseIds },
+                students: studentId, // Student must be assigned to this batch
+                start_date: { $lte: now },
+                end_date: { $gte: now }
+            }).populate('course_id', 'title description');
+            
+            console.log('Found student batches:', studentBatches.length);
+            
+            if (studentBatches.length === 0) {
+                return new serviceResponse(true, 200, "No batches found for student", {
+                    schedules: [],
+                    totalCount: 0
+                });
+            }
+            
+            // Get batch IDs
+            const batchIds = studentBatches.map(batch => batch._id);
+            console.log('Batch IDs:', batchIds);
+            
+            // Get all schedules for these specific batches
+            const schedules = await BatchSchedule.find({
+                batch_id: { $in: batchIds }
+            }).populate({
+                path: 'batch_id',
+                select: 'title course_id zoom_join_url zoom_meeting_id zoom_meeting_password',
+                populate: {
+                    path: 'course_id',
+                    select: 'title'
+                }
+            });
+            
+            console.log('Found schedules for student batches:', schedules.length);
+            console.log('Sample schedule:', schedules[0]);
+            
+            return new serviceResponse(true, 200, "Student schedules fetched successfully", {
+                schedules,
+                totalCount: schedules.length
+            });
+        } catch (error) {
+            logger.error("Error fetching student schedules: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch student schedules", null);
+        }
+    }
+
+    // Get upcoming batch schedule meetings for enrolled student
+    async getUpcomingMeetingsForStudent(studentId: string) {
+        try {
+            console.log('getUpcomingMeetingsForStudent repository called with studentId:', studentId);
+            
+            // Get current date and time
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const currentDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
+            const currentTime = now.toTimeString().slice(0, 5); // HH:MM format
+            
+            // Get all enrollments for the student
+            const enrollments = await Enrollment.find({ 
+                student_id: studentId,
+                payment_status: 'paid'
+            }).populate('course_id', 'title description');
+            
+            console.log('Found enrollments for student:', enrollments.length);
+            
+            if (enrollments.length === 0) {
+                return new serviceResponse(true, 200, "No enrollments found for student", {
+                    upcomingMeetings: [],
+                    totalCount: 0
+                });
+            }
+            
+            // Get course IDs from enrollments
+            const courseIds = enrollments.map(enrollment => enrollment.course_id._id);
+            
+            // Get live batches for these courses
+            const liveBatches = await Batch.find({
+                course_id: { $in: courseIds },
+                start_date: { $lte: now },
+                end_date: { $gte: now }
+            }).populate('course_id', 'title description');
+            
+            if (liveBatches.length === 0) {
+                return new serviceResponse(true, 200, "No live batches found", {
+                    upcomingMeetings: [],
+                    totalCount: 0
+                });
+            }
+            
+            // Get batch IDs
+            const batchIds = liveBatches.map(batch => batch._id);
+            
+            // Get all schedules for these batches
+            const schedules = await BatchSchedule.find({
+                batch_id: { $in: batchIds }
+            }).populate({
+                path: 'batch_id',
+                select: 'title course_id zoom_join_url zoom_meeting_id',
+                populate: {
+                    path: 'course_id',
+                    select: 'title'
+                }
+            });
+            
+            console.log('Found schedules:', schedules.length);
+            
+            // Filter for upcoming meetings (today or future, and if today, then after current time)
+            const upcomingMeetings = schedules.filter(schedule => {
+                const scheduleDay = schedule.day_of_week;
+                const scheduleTime = schedule.start_time;
+                
+                // If it's a future day of the week
+                if (scheduleDay > currentDayOfWeek) {
+                    return true;
+                }
+                
+                // If it's today and the time is in the future
+                if (scheduleDay === currentDayOfWeek && scheduleTime > currentTime) {
+                    return true;
+                }
+                
+                return false;
+            });
+            
+            // Sort by day of week and time
+            upcomingMeetings.sort((a, b) => {
+                if (a.day_of_week !== b.day_of_week) {
+                    return a.day_of_week - b.day_of_week;
+                }
+                return a.start_time.localeCompare(b.start_time);
+            });
+            
+            console.log('Found upcoming meetings:', upcomingMeetings.length);
+            
+            return new serviceResponse(true, 200, "Upcoming meetings fetched successfully", {
+                upcomingMeetings,
+                totalCount: upcomingMeetings.length
+            });
+        } catch (error) {
+            logger.error("Error fetching upcoming meetings for student: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch upcoming meetings", null);
+        }
+    }
+
 }
 
 export default new BatchRepository();

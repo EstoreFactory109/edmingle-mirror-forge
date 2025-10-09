@@ -69,6 +69,16 @@ class BatchService {
     getAvailableStudentsForCourse = async (courseId: string) => {
         return await this.repository.getAvailableStudentsForCourse(courseId);
     }
+
+    // Get student schedules for next class calculation
+    getStudentSchedules = async (studentId: string) => {
+        return await this.repository.getStudentSchedules(studentId);
+    }
+
+    // Get upcoming meetings for enrolled student
+    getUpcomingMeetingsForStudent = async (studentId: string) => {
+        return await this.repository.getUpcomingMeetingsForStudent(studentId);
+    }
 }
 
 export default BatchService;

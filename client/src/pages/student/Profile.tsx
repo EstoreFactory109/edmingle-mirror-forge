@@ -6,7 +6,6 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
-import { supabase } from '@/integrations/supabase/client';
 import { format } from 'date-fns';
 
 const Profile = () => {
@@ -14,50 +13,59 @@ const Profile = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [profileData, setProfileData] = useState({
-    firstName: '',
-    lastName: '',
+    first_name: '',
+    last_name: '',
     email: '',
     phone: '',
-    occupation: '',
-    biography: '',
-    username: '',
+    pregnancy_stage: '',
+    trimester: '',
+    verified: false,
+    status: '',
+    createdAt: '',
   });
 
-  // Fetch profile data from Supabase
+  // Fetch profile data from server API
   useEffect(() => {
     const fetchProfileData = async () => {
       if (!user) return;
 
       try {
         setLoading(true);
+        console.log('Fetching student profile from server...');
         
-        // Get profile data from the database
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', user.id)
-          .single();
-        
-        if (error) {
-          console.error('Error fetching profile:', error);
+        const response = await fetch('http://localhost:3000/api/student/profile', {
+          method: 'GET',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+
+        if (response.ok) {
+          const result = await response.json();
+          console.log('Student profile API response:', result);
+          
+          if (result.status === 200 && result.data) {
+            const profile = result.data;
+            setProfileData({
+              first_name: profile.first_name || '',
+              last_name: profile.last_name || '',
+              email: profile.email || '',
+              phone: profile.phone || '',
+              pregnancy_stage: profile.pregnancy_stage || '',
+              trimester: profile.trimester || '',
+              verified: profile.verified || false,
+              status: profile.status || '',
+              createdAt: profile.createdAt || '',
+            });
+            console.log('Profile data loaded:', profile);
+          }
+        } else {
+          console.error('Failed to fetch profile:', response.status);
           toast.error('Failed to load profile data');
-          return;
-        }
-        
-        // Update profile data from database and user metadata
-        if (data) {
-          setProfileData({
-            firstName: user.user_metadata?.first_name || data.first_name || '',
-            lastName: user.user_metadata?.last_name || data.last_name || '',
-            email: user.email || data.email || '',
-            phone: user.user_metadata?.phone || data.phone || '',
-            occupation: user.user_metadata?.occupation || '',
-            biography: user.user_metadata?.biography || '',
-            username: user.email?.split('@')[0] || '',
-          });
         }
       } catch (error) {
-        console.error('Error:', error);
+        console.error('Error fetching profile:', error);
         toast.error('An error occurred while loading profile data');
       } finally {
         setLoading(false);
@@ -80,44 +88,39 @@ const Profile = () => {
     
     try {
       setLoading(true);
+      console.log('Updating student profile via server API...');
       
-      // Update user metadata through Supabase Auth
-      const { error: updateError } = await supabase.auth.updateUser({
-        data: {
-          first_name: profileData.firstName,
-          last_name: profileData.lastName,
+      const response = await fetch('http://localhost:3000/api/student/profile', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          first_name: profileData.first_name,
+          last_name: profileData.last_name,
           phone: profileData.phone,
-          occupation: profileData.occupation,
-          biography: profileData.biography
-        }
+          pregnancy_stage: profileData.pregnancy_stage,
+          trimester: profileData.trimester
+        }),
       });
-      
-      if (updateError) {
-        console.error('Error updating user metadata:', updateError);
+
+      if (response.ok) {
+        const result = await response.json();
+        console.log('Profile update response:', result);
+        
+        if (result.status === 200) {
+          toast.success('Profile updated successfully');
+          setIsEditing(false);
+        } else {
+          toast.error(result.message || 'Failed to update profile');
+        }
+      } else {
+        console.error('Failed to update profile:', response.status);
         toast.error('Failed to update profile');
-        return;
       }
-      
-      // Also update the profile in the profiles table
-      const { error: profileUpdateError } = await supabase
-        .from('profiles')
-        .update({
-          first_name: profileData.firstName,
-          last_name: profileData.lastName,
-          phone: profileData.phone
-        })
-        .eq('id', user.id);
-      
-      if (profileUpdateError) {
-        console.error('Error updating profile in database:', profileUpdateError);
-        toast.error('Failed to update profile in database');
-        return;
-      }
-      
-      toast.success('Profile updated successfully');
-      setIsEditing(false);
     } catch (error) {
-      console.error('Error:', error);
+      console.error('Error updating profile:', error);
       toast.error('An error occurred while updating profile');
     } finally {
       setLoading(false);
@@ -127,8 +130,8 @@ const Profile = () => {
   // Format registration date safely
   const registrationDate = (() => {
     try {
-      if (user && user.created_at) {
-        const date = new Date(user.created_at);
+      if (profileData.createdAt) {
+        const date = new Date(profileData.createdAt);
         if (!isNaN(date.getTime())) {
           return format(date, 'MMMM dd, yyyy h:mm a');
         }
@@ -161,21 +164,21 @@ const Profile = () => {
             </div>
             
             <div>
-              <label className="block text-gray-500 mb-2">Username</label>
-              <div className="font-semibold">{profileData.username}</div>
+              <label className="block text-gray-500 mb-2">Email</label>
+              <div className="font-semibold">{profileData.email}</div>
             </div>
             
             <div>
               <label className="block text-gray-500 mb-2">First Name</label>
               {isEditing ? (
                 <Input 
-                  name="firstName" 
-                  value={profileData.firstName} 
+                  name="first_name" 
+                  value={profileData.first_name} 
                   onChange={handleInputChange} 
                   placeholder="First name"
                 />
               ) : (
-                <div className="font-semibold">{profileData.firstName || 'Not set'}</div>
+                <div className="font-semibold">{profileData.first_name || 'Not set'}</div>
               )}
             </div>
             
@@ -183,13 +186,13 @@ const Profile = () => {
               <label className="block text-gray-500 mb-2">Last Name</label>
               {isEditing ? (
                 <Input 
-                  name="lastName" 
-                  value={profileData.lastName} 
+                  name="last_name" 
+                  value={profileData.last_name} 
                   onChange={handleInputChange} 
                   placeholder="Last name"
                 />
               ) : (
-                <div className="font-semibold">{profileData.lastName || 'Not set'}</div>
+                <div className="font-semibold">{profileData.last_name || 'Not set'}</div>
               )}
             </div>
           </div>
@@ -198,11 +201,6 @@ const Profile = () => {
           
           <h2 className="text-xl font-semibold mb-4">Contact Information</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-gray-500 mb-2">Email</label>
-              <div className="font-semibold">{profileData.email}</div>
-            </div>
-            
             <div>
               <label className="block text-gray-500 mb-2">Phone Number</label>
               {isEditing ? (
@@ -216,41 +214,69 @@ const Profile = () => {
                 <div className="font-semibold">{profileData.phone || 'Not set'}</div>
               )}
             </div>
+            
+            <div>
+              <label className="block text-gray-500 mb-2">Verification Status</label>
+              <div className="font-semibold">
+                <span className={`px-2 py-1 rounded-full text-xs ${
+                  profileData.verified 
+                    ? 'bg-green-100 text-green-800' 
+                    : 'bg-red-100 text-red-800'
+                }`}>
+                  {profileData.verified ? 'Verified' : 'Not Verified'}
+                </span>
+              </div>
+            </div>
           </div>
           
           <Separator className="my-6" />
           
-          <h2 className="text-xl font-semibold mb-4">Additional Information</h2>
-          <div className="grid grid-cols-1 gap-6">
+          <h2 className="text-xl font-semibold mb-4">Pregnancy Information</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="block text-gray-500 mb-2">Skill/Occupation</label>
+              <label className="block text-gray-500 mb-2">Pregnancy Stage</label>
               {isEditing ? (
-                <Input 
-                  name="occupation" 
-                  value={profileData.occupation} 
-                  onChange={handleInputChange} 
-                  placeholder="Your occupation or primary skill"
-                />
+                <select 
+                  name="pregnancy_stage" 
+                  value={profileData.pregnancy_stage} 
+                  onChange={handleInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">Select pregnancy stage</option>
+                  <option value="Trying to Conceive">Trying to Conceive</option>
+                  <option value="Pregnant">Pregnant</option>
+                  <option value="Postpartum">Postpartum</option>
+                </select>
               ) : (
-                <div className="font-semibold">{profileData.occupation || 'Not set'}</div>
+                <div className="font-semibold">{profileData.pregnancy_stage || 'Not set'}</div>
               )}
             </div>
             
             <div>
-              <label className="block text-gray-500 mb-2">Biography</label>
-              {isEditing ? (
-                <Textarea 
-                  name="biography" 
-                  value={profileData.biography} 
+              <label className="block text-gray-500 mb-2">Trimester</label>
+              {isEditing && profileData.pregnancy_stage === 'Pregnant' ? (
+                <select 
+                  name="trimester" 
+                  value={profileData.trimester} 
                   onChange={handleInputChange}
-                  placeholder="Tell us about yourself"
-                  rows={4}
-                />
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">Select trimester</option>
+                  <option value="1st">1st Trimester</option>
+                  <option value="2nd">2nd Trimester</option>
+                  <option value="3rd">3rd Trimester</option>
+                </select>
               ) : (
-                <div className="font-semibold">{profileData.biography || 'Not set'}</div>
+                <div className="font-semibold">
+                  {profileData.pregnancy_stage === 'Pregnant' 
+                    ? (profileData.trimester ? `${profileData.trimester} Trimester` : 'Not set')
+                    : 'N/A'
+                  }
+                </div>
               )}
             </div>
           </div>
+          
         </div>
       </div>
     </div>

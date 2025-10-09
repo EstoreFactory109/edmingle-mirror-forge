@@ -50,45 +50,9 @@ const GoogleLoginButton = () => {
                 localStorage.setItem('user', JSON.stringify(userData));
                 
                 // Check if student has completed mandatory info
-                const mandatoryInfo = localStorage.getItem('mandatoryInfo');
-                if (!mandatoryInfo || !userData.phone) {
-                  navigate('/auth/mandatory-info', { 
-                    state: { 
-                      email: userData.email,
-                      firstName: userData.first_name,
-                      lastName: userData.last_name,
-                      fromGoogleSignup: true
-                    } 
-                  });
-                } else {
-                  try {
-                    const parsedInfo = JSON.parse(mandatoryInfo);
-                    if (!parsedInfo.contactNumber || !parsedInfo.pregnancyStage || parsedInfo.userId !== userData.userId) {
-                      localStorage.removeItem('mandatoryInfo');
-                      navigate('/auth/mandatory-info', { 
-                        state: { 
-                          email: userData.email,
-                          firstName: userData.first_name,
-                          lastName: userData.last_name,
-                          fromGoogleSignup: true
-                        } 
-                      });
-                    } else {
-                      // Redirect students to home page instead of student dashboard
-                      navigate('/');
-                    }
-                  } catch (error) {
-                    localStorage.removeItem('mandatoryInfo');
-                    navigate('/auth/mandatory-info', { 
-                      state: { 
-                        email: userData.email,
-                        firstName: userData.first_name,
-                        lastName: userData.last_name,
-                        fromGoogleSignup: true
-                      } 
-                    });
-                  }
-                }
+                // For existing users signing in, redirect directly to student dashboard
+                // Mandatory info check should only happen for new signups
+                navigate('/student/dashboard');
             } else {
                 console.log("Login failed - response structure:", response.data);
                 alert('Login failed - check console for details');

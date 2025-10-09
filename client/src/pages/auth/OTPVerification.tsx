@@ -114,8 +114,8 @@ const OTPVerification = () => {
         } else if (data.data.role === 'trainer') {
           navigate('/trainer/dashboard');
         } else if (data.data.role === 'student') {
-          // For both normal and Google signup: redirect to home page
-          navigate('/');
+          // For both normal and Google signup: redirect to student dashboard
+          navigate('/student/dashboard');
         } else {
           // Default fallback
           navigate('/');

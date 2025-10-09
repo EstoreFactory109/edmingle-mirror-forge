@@ -144,7 +144,10 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
           View Details
         </Button>
         <Button 
-          className="flex-1"
+          className="flex-1 transition-colors duration-200"
+          style={{ backgroundColor: '#eaa351', color: 'white' }}
+          onMouseEnter={(e) => e.target.style.backgroundColor = '#d4943f'}
+          onMouseLeave={(e) => e.target.style.backgroundColor = '#eaa351'}
           onClick={handleBuyNow}
           disabled={isLoading}
         >
