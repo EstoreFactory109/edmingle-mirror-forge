@@ -33,6 +33,8 @@ function loadScript(src: string) {
 }
 
 import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Loader2 } from 'lucide-react';
 
 export default function PayButton(props: {
   apiBase: string;               // e.g. import.meta.env.VITE_API_BASE
@@ -48,9 +50,15 @@ export default function PayButton(props: {
   pricingPlanId?: string;        // pricing plan ID for enrollment creation
 }) {
   const navigate = useNavigate();
+  const [isLoading, setIsLoading] = useState(false);
+  
   const pay = async () => {
+    setIsLoading(true);
     const ok = await loadScript('https://checkout.razorpay.com/v1/checkout.js');
-    if (!ok) return alert('Failed to load Razorpay');
+    if (!ok) {
+      setIsLoading(false);
+      return alert('Failed to load Razorpay');
+    }
 
     // 1) create server order + pending DB records
     const response = await postJSON(`${props.apiBase}/api/payments/razorpay/order`, {
@@ -67,6 +75,7 @@ export default function PayButton(props: {
     console.log('Razorpay init data:', init); // Debug log
     
     if (!init.keyId) {
+      setIsLoading(false);
       alert('Razorpay key not configured. Please check server configuration.');
       return;
     }
@@ -114,6 +123,7 @@ export default function PayButton(props: {
         ondismiss: () => {
           // user closed the popup without paying
           console.log('Checkout closed');
+          setIsLoading(false);
         }
       }
     });
@@ -121,6 +131,7 @@ export default function PayButton(props: {
     rzp.on('payment.failed', (resp: any) => {
       console.error('Payment failed:', resp);
       const reason = resp.error?.description || 'Payment failed';
+      setIsLoading(false);
       navigate(`/payment/failure?reason=${encodeURIComponent(reason)}&order_id=${init.orderId}&amount=${props.amountRupees}&course_name=${encodeURIComponent(props.title)}`);
     });
 
@@ -130,26 +141,31 @@ export default function PayButton(props: {
   return (
     <button 
       onClick={pay}
-      className="w-full text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-200 flex items-center justify-center gap-2"
+      disabled={isLoading}
+      className="w-full text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-200 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
       style={{ backgroundColor: '#eaa351' }}
-      onMouseEnter={(e) => e.target.style.backgroundColor = '#d4943f'}
-      onMouseLeave={(e) => e.target.style.backgroundColor = '#eaa351'}
+      onMouseEnter={(e) => !isLoading && (e.target.style.backgroundColor = '#d4943f')}
+      onMouseLeave={(e) => !isLoading && (e.target.style.backgroundColor = '#eaa351')}
     >
-      <svg
-        className="w-5 h-5"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-        />
-      </svg>
-      Proceed to Payment
+      {isLoading ? (
+        <Loader2 className="w-5 h-5 animate-spin" />
+      ) : (
+        <svg
+          className="w-5 h-5"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+          />
+        </svg>
+      )}
+      {isLoading ? 'Processing...' : 'Proceed to Payment'}
     </button>
   );
 }

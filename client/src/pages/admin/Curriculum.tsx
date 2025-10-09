@@ -262,14 +262,6 @@ const CurriculumPage: React.FC = () => {
                   </td>
                   <td className="px-4 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-gray-900">{getCourseName(curriculum.course_id)}</div>
-                    {curriculum.course_id && (
-                      <div className="text-xs text-gray-500">
-                        ID: {typeof curriculum.course_id === 'string' 
-                          ? curriculum.course_id 
-                          : (curriculum.course_id as any)?._id || (curriculum.course_id as any)?.id || 'Invalid ID'
-                        }
-                      </div>
-                    )}
                     {!curriculum.course_id && (
                       <div className="text-xs text-orange-500 mt-1">
                         <button 

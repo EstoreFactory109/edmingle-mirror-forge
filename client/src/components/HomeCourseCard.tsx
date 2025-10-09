@@ -38,6 +38,7 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
   
   const defaultImage = "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1000&q=80";
   
+  
   const handleBuyNow = async () => {
     if (!user) {
       toast.error('Please login to purchase courses');
@@ -95,12 +96,17 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
           src={imageUrl || defaultImage} 
           alt={title}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          onError={(e) => {
+            console.error(`Image failed to load for course: ${title}`, {
+              imageUrl: imageUrl || defaultImage,
+              error: e
+            });
+          }}
         />
       </div>
       
       <CardHeader>
         <div className="flex items-center justify-between mb-2">
-          <Badge variant="secondary">{category}</Badge>
           {price === 0 && <Badge className="bg-green-500 text-white">FREE</Badge>}
         </div>
         

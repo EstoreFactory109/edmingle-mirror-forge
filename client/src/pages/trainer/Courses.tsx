@@ -357,9 +357,6 @@ const TrainerCourses = () => {
                     </Button>
                   </div>
 
-                  <div className="mt-2 text-center">
-                    <span className="text-xs text-gray-500">Course ID: {course._id.slice(-8)}</span>
-                  </div>
                 </div>
               </CardContent>
             </Card>

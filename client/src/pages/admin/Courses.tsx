@@ -129,6 +129,25 @@ const Courses = () => {
   // Use the trainers hook
   const { trainers, loading: trainersLoading, error: trainersError } = useTrainers();
 
+  // Reset form when modal opens
+  useEffect(() => {
+    if (openModal === "create") {
+      resetCreateForm();
+    }
+  }, [openModal]);
+
+  // Cleanup image preview URL on unmount
+  useEffect(() => {
+    return () => {
+      if (imagePreview) {
+        // Only revoke blob URLs, not data URLs
+        if (imagePreview.startsWith('blob:')) {
+          URL.revokeObjectURL(imagePreview);
+        }
+      }
+    };
+  }, [imagePreview]);
+
   const [newCourse, setNewCourse] = useState({
     title: "",
     description: "",
@@ -351,33 +370,79 @@ const Courses = () => {
   // Image upload functions
   const handleImageSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    
     if (file) {
       // Validate file type
       if (!file.type.startsWith('image/')) {
         toast.error("Please select a valid image file");
+        event.target.value = ''; // Clear the input
         return;
       }
       
       // Validate file size (max 5MB)
       if (file.size > 5 * 1024 * 1024) {
         toast.error("Image size must be less than 5MB");
+        event.target.value = ''; // Clear the input
         return;
       }
       
       setSelectedImage(file);
       
-      // Create preview URL
-      const previewUrl = URL.createObjectURL(file);
-      setImagePreview(previewUrl);
+      try {
+        // Use FileReader to create preview
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const result = e.target?.result as string;
+          setImagePreview(result);
+        };
+        reader.onerror = (e) => {
+          console.error("FileReader error:", e);
+          toast.error("Failed to create image preview");
+          setSelectedImage(null);
+          event.target.value = '';
+        };
+        reader.readAsDataURL(file);
+      } catch (error) {
+        console.error("Error creating preview:", error);
+        toast.error("Error creating image preview");
+        setSelectedImage(null);
+        event.target.value = ''; // Clear the input
+      }
     }
   };
 
   const removeImage = () => {
     setSelectedImage(null);
     if (imagePreview) {
-      URL.revokeObjectURL(imagePreview);
+      // Only revoke blob URLs, not data URLs
+      if (imagePreview.startsWith('blob:')) {
+        URL.revokeObjectURL(imagePreview);
+      }
     }
     setImagePreview(null);
+  };
+
+  const resetCreateForm = () => {
+    setNewCourse({
+      title: '',
+      description: '',
+      duration_hours: 1,
+      category: '',
+      status: 'draft',
+      type: 'live',
+      trainers: [],
+      price: 0
+    });
+    // Clean up any existing image preview
+    if (imagePreview) {
+      // Only revoke blob URLs, not data URLs
+      if (imagePreview.startsWith('blob:')) {
+        URL.revokeObjectURL(imagePreview);
+      }
+    }
+    setImagePreview(null);
+    setSelectedImage(null);
+    setSelectedTrainers([]);
   };
 
 
@@ -838,7 +903,10 @@ const Courses = () => {
           </Button>
           <Button 
             className="flex items-center gap-2 transition-colors duration-200" 
-            onClick={() => setOpenModal("create")}
+            onClick={() => {
+              resetCreateForm();
+              setOpenModal("create");
+            }}
             style={{ backgroundColor: "#d9176d", color: "white" }}
             onMouseEnter={(e) => {
               e.currentTarget.style.backgroundColor = "#b8145a";
@@ -1062,7 +1130,7 @@ const Courses = () => {
             <div className="space-y-2">
               <Label htmlFor="course_image">Course Image</Label>
               <div className="space-y-4">
-                {!imagePreview ? (
+                {!imagePreview || !selectedImage ? (
                   <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-gray-400 transition-colors">
                     <input
                       type="file"
@@ -1070,6 +1138,7 @@ const Courses = () => {
                       accept="image/*"
                       onChange={handleImageSelect}
                       className="hidden"
+                      key={openModal === "create" ? "create-input" : "default-input"}
                     />
                     <label htmlFor="course_image" className="cursor-pointer">
                       <Upload className="mx-auto h-12 w-12 text-gray-400" />
@@ -1082,21 +1151,51 @@ const Courses = () => {
                     </label>
                   </div>
                 ) : (
-                  <div className="relative">
-                    <img
-                      src={imagePreview}
-                      alt="Course preview"
-                      className="w-full h-48 object-cover rounded-lg"
-                    />
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      className="absolute top-2 right-2"
-                      onClick={removeImage}
-                    >
-                      <X className="h-4 w-4" />
-                    </Button>
+                  <div className="space-y-4">
+                    {/* Show the preview */}
+                    <div className="relative">
+                      <div className="w-full h-48 bg-gray-100 rounded-lg border flex items-center justify-center">
+                        <img
+                          key={imagePreview} // Force re-render when URL changes
+                          src={imagePreview}
+                          alt="Course preview"
+                          className="max-w-full max-h-full object-contain"
+                          onLoad={() => console.log("Image loaded successfully")}
+                          onError={(e) => {
+                            console.error("Image failed to load:", e);
+                            console.error("Image src:", imagePreview);
+                            toast.error("Failed to load image preview");
+                          }}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        className="absolute top-2 right-2"
+                        onClick={removeImage}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    
+                    {/* Show upload area below for changing image */}
+                    <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-gray-400 transition-colors">
+                      <input
+                        type="file"
+                        id="course_image_change"
+                        accept="image/*"
+                        onChange={handleImageSelect}
+                        className="hidden"
+                        key={`change-${openModal === "create" ? "create-input" : "default-input"}`}
+                      />
+                      <label htmlFor="course_image_change" className="cursor-pointer">
+                        <Upload className="mx-auto h-8 w-8 text-gray-400" />
+                        <p className="mt-1 text-sm text-gray-600">
+                          Click to change image
+                        </p>
+                      </label>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1220,8 +1319,8 @@ const Courses = () => {
           </div>
           
           <DialogFooter>
-            <Button type="submit" onClick={handleCreateCourse}>
-              Create Course
+            <Button type="submit" onClick={handleCreateCourse} disabled={loading}>
+              {loading ? 'Creating...' : 'Create Course'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1258,8 +1357,8 @@ const Courses = () => {
           </div>
           
           <DialogFooter>
-            <Button type="submit" onClick={handleDeleteCourse} className="bg-red-500 text-white hover:bg-red-600">
-              Delete Course
+            <Button type="submit" onClick={handleDeleteCourse} disabled={loading} className="bg-red-500 text-white hover:bg-red-600">
+              {loading ? 'Deleting...' : 'Delete Course'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1506,8 +1605,8 @@ const Courses = () => {
           </div>
           
           <DialogFooter>
-            <Button type="submit" onClick={handleUpdateCourse}>
-              Update Course
+            <Button type="submit" onClick={handleUpdateCourse} disabled={loading}>
+              {loading ? 'Updating...' : 'Update Course'}
             </Button>
           </DialogFooter>
         </DialogContent>

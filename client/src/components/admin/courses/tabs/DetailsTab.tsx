@@ -54,6 +54,7 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     price: courseData.price || 0
   });
   const [isUploading, setIsUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(courseData.image_url);
   const user = useAppSelector(state => state.user.user);
 
@@ -87,6 +88,7 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     if (!courseId || !user?.accessToken) return;
     
     try {
+      setIsSaving(true);
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.update}/${courseId}`, {
         method: 'PUT',
         headers: {
@@ -118,6 +120,8 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     } catch (error) {
       console.error("Error saving course details:", error);
       toast.error("Error saving course details");
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -125,18 +129,32 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     const file = e.target.files?.[0];
     if (!file) return;
     
+    // Clear the input so the same file can be selected again if needed
+    e.target.value = '';
+    
+    // Validate file size
+    if (file.size > 5 * 1024 * 1024) { // 5MB limit
+      toast.error("File size should be less than 5MB");
+      return;
+    }
+    
+    // Validate file type
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+      toast.error("Only JPEG, PNG, WebP, and GIF files are allowed");
+      return;
+    }
+
+    // Create immediate preview using FileReader
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const result = e.target?.result as string;
+      setPreviewUrl(result);
+    };
+    reader.readAsDataURL(file);
+    
     setIsUploading(true);
     
     try {
-      // Validate file size
-      if (file.size > 5 * 1024 * 1024) { // 5MB limit
-        throw new Error("File size should be less than 5MB");
-      }
-      
-      // Validate file type
-      if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
-        throw new Error("Only JPEG, PNG, WebP, and GIF files are allowed");
-      }
       
       // Create a unique file path for the image
       const fileExt = file.name.split('.').pop();
@@ -173,9 +191,17 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     } catch (error) {
       console.error("Error uploading image:", error);
       toast.error(error instanceof Error ? error.message : "Error uploading image");
+      // Reset preview on error - keep the local preview but don't update form data
+      // The user can try uploading again
     } finally {
       setIsUploading(false);
     }
+  };
+
+  const handleRemoveImage = () => {
+    setPreviewUrl(null);
+    setFormData(prev => ({ ...prev, image_url: null }));
+    toast.success("Image removed");
   };
 
   return (
@@ -201,9 +227,31 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
                       alt="Course thumbnail" 
                       className="mx-auto max-h-[200px] object-contain mb-2"
                     />
-                    <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 opacity-0 hover:opacity-100 transition-opacity">
-                      <p className="text-white text-sm">Click to change image</p>
-                    </div>
+                    {isUploading && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50">
+                        <div className="flex flex-col items-center">
+                          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white mb-2"></div>
+                          <p className="text-white text-sm">Uploading...</p>
+                        </div>
+                      </div>
+                    )}
+                    {!isUploading && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 opacity-0 hover:opacity-100 transition-opacity">
+                        <div className="flex flex-col items-center gap-2">
+                          <p className="text-white text-sm">Click to change image</p>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveImage();
+                            }}
+                            className="px-3 py-1 bg-red-500 text-white text-xs rounded hover:bg-red-600 transition-colors"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="flex flex-col items-center">
@@ -343,7 +391,9 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
           </div>
 
           <div className="pt-4 flex flex-wrap gap-2">
-            <Button onClick={handleSaveDetails} className="w-full sm:w-auto">Save Changes</Button>
+            <Button onClick={handleSaveDetails} disabled={isSaving} className="w-full sm:w-auto">
+              {isSaving ? 'Saving...' : 'Save Changes'}
+            </Button>
             <Button variant="outline" className="w-full sm:w-auto">Cancel</Button>
           </div>
         </CardContent>

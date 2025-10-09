@@ -1,15 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GoogleLogin } from '@react-oauth/google';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAppDispatch } from '@/store/hooks';
 import { loginSuccess } from '@/store/slices/userSlice';
+import { Loader2 } from 'lucide-react';
 
 const GoogleLoginButton = () => {
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
+    const [isLoading, setIsLoading] = useState(false);
 
     const handleLoginSuccess = async (response) => {
+        setIsLoading(true);
         const token = response.credential; // Google token received
         console.log("Google token received:", token);
 
@@ -60,6 +63,8 @@ const GoogleLoginButton = () => {
         } catch (error) {
             console.error('Login Error:', error);
             alert('Login failed. Please try again.');
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -68,12 +73,19 @@ const GoogleLoginButton = () => {
     };
 
     return (
-        <GoogleLogin
-            onSuccess={handleLoginSuccess}
-            onError={handleLoginFailure}
-            text="continue_with"
-            useOneTap
-        />
+        <div className="relative">
+            <GoogleLogin
+                onSuccess={handleLoginSuccess}
+                onError={handleLoginFailure}
+                text="continue_with"
+                useOneTap
+            />
+            {isLoading && (
+                <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 rounded-lg">
+                    <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+                </div>
+            )}
+        </div>
     );
 };
 

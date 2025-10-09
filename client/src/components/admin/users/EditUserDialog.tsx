@@ -21,6 +21,7 @@ export const EditUserDialog = ({ user, isOpen, onClose, onUserUpdated }: EditUse
     last_name: user?.last_name || '',
     role: user?.role || 'student' as 'student' | 'trainer' | 'admin'
   });
+  const [isLoading, setIsLoading] = useState(false);
 
   // Update form data when user prop changes
   useState(() => {
@@ -53,6 +54,7 @@ export const EditUserDialog = ({ user, isOpen, onClose, onUserUpdated }: EditUse
     if (!user) return;
     
     try {
+      setIsLoading(true);
       const { error } = await supabase
         .from('profiles')
         .update({
@@ -74,6 +76,8 @@ export const EditUserDialog = ({ user, isOpen, onClose, onUserUpdated }: EditUse
     } catch (error) {
       console.error('Unexpected error:', error);
       toast.error('An unexpected error occurred');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -124,7 +128,9 @@ export const EditUserDialog = ({ user, isOpen, onClose, onUserUpdated }: EditUse
         
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSaveUser}>Save Changes</Button>
+          <Button onClick={handleSaveUser} disabled={isLoading}>
+            {isLoading ? 'Saving...' : 'Save Changes'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
