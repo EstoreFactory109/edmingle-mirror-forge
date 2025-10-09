@@ -33,7 +33,7 @@ class CourseController{
             title, description, duration_hours, category, is_published, types, trainers, price
         });
 
-        const tempImageUrl = req.file?.path;
+        const fileData = req.file;
         
         if(!req.User){
             logger.error("User not authenticated");
@@ -43,12 +43,14 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
-        if(!title || !description || !tempImageUrl || !duration_hours  || !category){
+        if(!title || !description || !fileData || !duration_hours  || !category){
             logger.error("All fields are required");
             return res.status(400).json(new asyncError(400,"All fields are required",[]));
         }
 
-        const image_url = await uploadToCloudinary(tempImageUrl);
+        // Handle both file path (local) and buffer (serverless)
+        const fileInput = fileData.buffer || fileData.path;
+        const image_url = await uploadToCloudinary(fileInput);
         if(!image_url){
             logger.error("Image could not be uploaded");
             return res.status(400).json(new asyncError(400,"Image could not be uploaded",[]));
