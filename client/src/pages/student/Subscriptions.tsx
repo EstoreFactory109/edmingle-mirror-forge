@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { PaymentService, PaymentDetails } from '@/services/PaymentService';
 import { toast } from 'sonner';
 import { AlertCircle, Download, Calendar, CreditCard, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { API_BASE_URL } from '@/lib/api-config';
 
 interface EnrollmentData {
   id: string;
@@ -91,7 +92,7 @@ const Subscriptions = () => {
       setLoading(true);
       console.log('Fetching enrollments from server...');
       
-      const response = await fetch('http://localhost:3000/api/student/enrolled-courses', {
+      const response = await fetch(`${API_BASE_URL}/student/enrolled-courses`, {
         method: 'GET',
         credentials: 'include',
         headers: {
@@ -157,7 +158,7 @@ const Subscriptions = () => {
       setPaymentHistoryLoading(true);
       console.log('Fetching payment history from server...');
       
-      const response = await fetch('http://localhost:3000/api/student/payment-history', {
+      const response = await fetch(`${API_BASE_URL}/student/payment-history`, {
         method: 'GET',
         credentials: 'include',
         headers: {
@@ -206,7 +207,7 @@ const Subscriptions = () => {
       }
       
       // Get user profile details from server
-      const profileResponse = await fetch('http://localhost:3000/api/student/profile', {
+      const profileResponse = await fetch(`${API_BASE_URL}/student/profile`, {
         method: 'GET',
         credentials: 'include',
         headers: {

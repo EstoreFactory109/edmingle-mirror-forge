@@ -8,6 +8,7 @@ import { BookOpen, Award, Trophy, Calendar, Clock } from 'lucide-react';
 // Removed supabase import - using server API instead
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { API_BASE_URL } from '@/lib/api-config';
 
 const Dashboard = () => {
   const { user, loading: authLoading } = useAuth();
@@ -144,7 +145,7 @@ const Dashboard = () => {
         console.log('Document cookies:', document.cookie);
 
         // Fetch enrollments for the current user from server API
-        const apiUrl = 'http://localhost:3000/api/enrollment/student/my-enrollments';
+        const apiUrl = `${API_BASE_URL}/enrollment/student/my-enrollments`;
         console.log('Making API call to:', apiUrl);
         const response = await fetch(apiUrl, {
           method: 'GET',
@@ -215,7 +216,7 @@ const Dashboard = () => {
         // Fetch student schedules data
         console.log('Fetching student schedules data...');
         try {
-          const schedulesResponse = await fetch('http://localhost:3000/api/batch/student/schedules', {
+          const schedulesResponse = await fetch(`${API_BASE_URL}/batch/student/schedules`, {
             method: 'GET',
             credentials: 'include',
             headers: {

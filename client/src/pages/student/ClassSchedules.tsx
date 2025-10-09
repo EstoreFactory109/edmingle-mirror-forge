@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Calendar, Clock, Users, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
+import { API_BASE_URL } from '@/lib/api-config';
 
 // Helper function to convert day number to day name
 const getDayName = (dayNumber: number) => {
@@ -55,7 +56,7 @@ const ClassSchedules = () => {
         setLoading(true);
         console.log('Fetching schedules...');
         
-        const response = await fetch('http://localhost:3000/api/batch/student/schedules', {
+        const response = await fetch(`${API_BASE_URL}/batch/student/schedules`, {
           method: 'GET',
           credentials: 'include',
           headers: {

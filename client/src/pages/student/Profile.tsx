@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
+import { API_BASE_URL } from '@/lib/api-config';
 
 const Profile = () => {
   const { user } = useAuth();
@@ -33,7 +34,7 @@ const Profile = () => {
         setLoading(true);
         console.log('Fetching student profile from server...');
         
-        const response = await fetch('http://localhost:3000/api/student/profile', {
+        const response = await fetch(`${API_BASE_URL}/student/profile`, {
           method: 'GET',
           credentials: 'include',
           headers: {
@@ -90,7 +91,7 @@ const Profile = () => {
       setLoading(true);
       console.log('Updating student profile via server API...');
       
-      const response = await fetch('http://localhost:3000/api/student/profile', {
+      const response = await fetch(`${API_BASE_URL}/student/profile`, {
         method: 'PUT',
         credentials: 'include',
         headers: {

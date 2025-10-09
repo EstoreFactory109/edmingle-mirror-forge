@@ -7,6 +7,7 @@ import { Progress } from '@/components/ui/progress';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL } from '@/lib/api-config';
 
 interface EnrolledCourse {
   _id: string;
@@ -65,7 +66,7 @@ const EnrolledCourses = () => {
       setLoading(true);
       console.log('Fetching enrolled courses from server...');
       
-      const response = await fetch('http://localhost:3000/api/student/enrolled-courses', {
+      const response = await fetch(`${API_BASE_URL}/student/enrolled-courses`, {
         method: 'GET',
         credentials: 'include',
         headers: {
