@@ -417,16 +417,20 @@ class BatchRepository {
             const courseIds = enrollments.map(enrollment => enrollment.course_id._id);
             console.log('Course IDs from enrollments:', courseIds);
             
-            // Get live batches for these courses where the student is actually assigned
+            // Get live batches for these courses - include both assigned and unassigned batches
             const now = new Date();
             const studentBatches = await Batch.find({
                 course_id: { $in: courseIds },
-                students: studentId, // Student must be assigned to this batch
+                $or: [
+                    { students: studentId }, // Student is explicitly assigned to this batch
+                    { students: { $exists: false } }, // Batch has no students assigned yet
+                    { students: { $size: 0 } } // Batch has empty students array
+                ],
                 start_date: { $lte: now },
                 end_date: { $gte: now }
             }).populate('course_id', 'title description');
             
-            console.log('Found student batches:', studentBatches.length);
+            console.log('Found student batches (assigned + available):', studentBatches.length);
             
             if (studentBatches.length === 0) {
                 return new serviceResponse(true, 200, "No batches found for student", {

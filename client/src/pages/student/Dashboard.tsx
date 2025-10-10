@@ -110,6 +110,7 @@ const Dashboard = () => {
       })
     };
   };
+
   const [loading, setLoading] = useState(true);
   const [courseStats, setCourseStats] = useState({
     enrolled: 0,
