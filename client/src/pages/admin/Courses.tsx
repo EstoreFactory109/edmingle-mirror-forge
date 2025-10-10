@@ -887,32 +887,15 @@ const Courses = () => {
           <Button 
             variant="outline" 
             onClick={() => fetchCourses()}
-            className="transition-colors duration-200"
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = "#b8145a";
-              e.currentTarget.style.color = "white";
-              e.currentTarget.style.borderColor = "#b8145a";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = "";
-              e.currentTarget.style.color = "";
-              e.currentTarget.style.borderColor = "";
-            }}
+            className="border-pregnancy101-primary text-pregnancy101-primary hover:bg-pregnancy101-primary hover:text-white transition-colors duration-200"
           >
             Refresh
           </Button>
           <Button 
-            className="flex items-center gap-2 transition-colors duration-200" 
+            className="flex items-center gap-2 bg-pregnancy101-primary text-white hover:bg-pregnancy101-dark transition-colors duration-200" 
             onClick={() => {
               resetCreateForm();
               setOpenModal("create");
-            }}
-            style={{ backgroundColor: "#d9176d", color: "white" }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = "#b8145a";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = "#d9176d";
             }}
           >
             <Plus className="h-4 w-4" />

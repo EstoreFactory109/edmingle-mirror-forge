@@ -190,7 +190,12 @@ const Batches = () => {
       }
 
       // Format batches without Supabase enrollment calls
-      const formattedBatches = apiBatches.map((batch) => {
+      const formattedBatches = apiBatches.map((batch, index) => {
+        // Debug logging for problematic batches
+        if (!batch.trainer_id) {
+          console.warn(`Batch ${index + 1} (${batch.title}) has null trainer_id:`, batch);
+        }
+        
         // Use students array length or default to 0
         const enrolledStudents = batch.students?.length || 0;
 
@@ -211,6 +216,11 @@ const Batches = () => {
           ? batch.course_id.title 
           : "Unknown Course";
           
+        // Debug logging for problematic course_id
+        if (!batch.course_id) {
+          console.warn(`Batch ${index + 1} (${batch.title}) has null course_id:`, batch);
+        }
+          
         // Get trainer name from populated data
         const trainerName = batch.trainer_id && typeof batch.trainer_id === 'object'
           ? `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}`
@@ -227,7 +237,7 @@ const Batches = () => {
           schedule,
           enrolledStudents,
           maxStudents: batch.max_students,
-          trainerId: typeof batch.trainer_id === 'object' ? batch.trainer_id._id : batch.trainer_id,
+          trainerId: batch.trainer_id && typeof batch.trainer_id === 'object' ? batch.trainer_id._id : batch.trainer_id,
           trainerName
         };
       });

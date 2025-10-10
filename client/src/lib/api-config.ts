@@ -12,6 +12,9 @@ export const API_ENDPOINTS = {
     login: '/student/login-student',
     logout: '/student/logout-student',
     getAll: '/student/get-all-students',
+    profile: '/student/profile',
+    enrolledCourses: '/student/enrolled-courses',
+    paymentHistory: '/student/payment-history',
   },
   trainer: {
     create: '/trainer/create-trainer',

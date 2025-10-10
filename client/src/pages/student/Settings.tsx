@@ -1,21 +1,97 @@
 
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuth } from '@/contexts/AuthContext';
+import { useStudentProfile } from '@/hooks/useStudentProfile';
+import { toast } from '@/hooks/use-toast';
 
 const Settings = () => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('profile');
+  const { profile, loading, error, updateProfile } = useStudentProfile();
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    
+    const formData = new FormData(e.currentTarget);
+    const pregnancyStage = formData.get('pregnancy_stage') as string;
+    const trimester = formData.get('trimester') as string;
+    
+    const updateData = {
+      first_name: formData.get('first_name') as string,
+      last_name: formData.get('last_name') as string,
+      phone: formData.get('phone') as string,
+      pregnancy_stage: pregnancyStage,
+      // Only include trimester if pregnancy stage is "Pregnant" and trimester is not empty
+      ...(pregnancyStage === 'Pregnant' && trimester ? { trimester } : {}),
+    };
+    
+    console.log('Sending update data:', updateData);
+    
+    try {
+      const success = await updateProfile(updateData);
+      if (success) {
+        setIsEditing(false);
+        toast({
+          title: "Success",
+          description: "Profile updated successfully!",
+        });
+      } else {
+        toast({
+          title: "Error",
+          description: "Failed to update profile. Please try again.",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "An error occurred while updating your profile.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCancel = () => {
+    setIsEditing(false);
+  };
 
   // Profile tab content
-  const ProfileTab = () => {
+  const ProfileTab = useCallback(() => {
+    if (loading) {
+      return (
+        <div className="flex items-center justify-center py-12">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-pregnancy101-primary mx-auto mb-4"></div>
+            <p className="text-gray-600">Loading profile...</p>
+          </div>
+        </div>
+      );
+    }
+
+    if (error) {
+      return (
+        <div className="text-center py-12">
+          <p className="text-red-600 mb-4">Error loading profile: {error}</p>
+          <Button onClick={() => window.location.reload()}>Retry</Button>
+        </div>
+      );
+    }
+
+    const getInitials = (firstName: string, lastName: string) => {
+      return `${firstName?.charAt(0) || ''}${lastName?.charAt(0) || ''}`.toUpperCase();
+    };
+
     return (
       <div>
-        <div className="bg-purple-900 h-48 rounded-md relative mb-16 overflow-hidden">
+        <div className="bg-pregnancy101-primary h-48 rounded-md relative mb-16 overflow-hidden">
           <Button variant="ghost" className="absolute right-4 top-4 text-white bg-black/20 hover:bg-black/30">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 19l-4 1 1-4L17.4 4.6a2 2 0 0 1 2.8 0l.2.2a2 2 0 0 1 0 2.8L9 19Z"></path></svg>
           </Button>
@@ -23,15 +99,18 @@ const Settings = () => {
           <div className="absolute -bottom-12 left-8">
             <div className="relative">
               <Avatar className="h-24 w-24 ring-4 ring-white bg-gray-300">
-                <AvatarFallback className="text-2xl">PT</AvatarFallback>
+                <AvatarFallback className="text-2xl">
+                  {getInitials(profile?.first_name || '', profile?.last_name || '')}
+                </AvatarFallback>
                 <AvatarImage src="" />
               </Avatar>
-              <div className="absolute bottom-0 right-0 bg-red-500 p-1 rounded-full text-white cursor-pointer">
+              <div className="absolute bottom-0 right-0 bg-pregnancy101-primary p-1 rounded-full text-white cursor-pointer">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 4h-5L7 7H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
               </div>
             </div>
           </div>
         </div>
+        
         
         <div className="mb-4 text-sm text-gray-500 flex flex-wrap">
           <div className="mr-6">
@@ -42,56 +121,115 @@ const Settings = () => {
           </div>
         </div>
         
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-          <div>
-            <label className="block text-sm font-medium mb-2">First Name</label>
-            <div className="relative">
-              <Input defaultValue="Parth" className="pr-10" />
-              <div className="absolute right-3 top-2.5 bg-gray-200 p-1 rounded">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-              </div>
+        <form onSubmit={handleSave} className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-sm font-medium mb-2">First Name</label>
+              <input 
+                type="text"
+                name="first_name"
+                value={profile?.first_name || ''}
+                disabled={!isEditing}
+                className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Last Name</label>
+              <input 
+                type="text"
+                name="last_name"
+                value={profile?.last_name || ''}
+                disabled={!isEditing}
+                className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium mb-2">Email</label>
+              <input 
+                type="email"
+                value={profile?.email || ''}
+                disabled
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 bg-gray-50"
+              />
+              <p className="text-xs text-gray-500 mt-1">Email cannot be changed</p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Phone Number</label>
+              <input 
+                type="text"
+                name="phone"
+                value={profile?.phone || ''}
+                disabled={!isEditing}
+                className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium mb-2">Pregnancy Stage</label>
+              <select 
+                name="pregnancy_stage"
+                value={profile?.pregnancy_stage || ''}
+                disabled={!isEditing}
+                className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
+              >
+                <option value="">Select pregnancy stage</option>
+                <option value="Pregnant">Pregnant</option>
+                <option value="Planning">Planning</option>
+                <option value="Postpartum">Postpartum</option>
+                <option value="Other">Other</option>
+                <option value="Trying to Conceive">Trying to Conceive</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Trimester</label>
+              <select 
+                name="trimester"
+                value={profile?.trimester || ''}
+                disabled={!isEditing}
+                className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
+              >
+                <option value="">Select trimester</option>
+                <option value="1st">First Trimester</option>
+                <option value="2nd">Second Trimester</option>
+                <option value="3rd">Third Trimester</option>
+              </select>
             </div>
           </div>
-          <div>
-            <label className="block text-sm font-medium mb-2">Last Name</label>
-            <Input defaultValue="Trivedi" />
+
+          <div className="flex justify-end space-x-4">
+            {!isEditing ? (
+              <Button 
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="bg-pregnancy101-primary hover:bg-pregnancy101-dark text-white"
+              >
+                Edit Profile
+              </Button>
+            ) : (
+              <>
+                <Button 
+                  type="button"
+                  variant="outline" 
+                  onClick={handleCancel}
+                  disabled={isSubmitting}
+                >
+                  Cancel
+                </Button>
+                <Button 
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="bg-pregnancy101-primary hover:bg-pregnancy101-dark text-white"
+                >
+                  {isSubmitting ? 'Saving...' : 'Save Changes'}
+                </Button>
+              </>
+            )}
           </div>
-          
-          <div>
-            <label className="block text-sm font-medium mb-2">User Name</label>
-            <div className="relative">
-              <Input defaultValue="parth" className="pr-10" />
-              <div className="absolute right-3 top-2.5 bg-gray-200 p-1 rounded">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-              </div>
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-2">Phone Number</label>
-            <Input placeholder="Phone Number" />
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium mb-2">Skill/Occupation</label>
-            <Input defaultValue="UX Designer" />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-2">Timezone</label>
-            <Select defaultValue="asia-calcutta">
-              <SelectTrigger>
-                <SelectValue placeholder="Select timezone" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="asia-calcutta">Asia/Calcutta</SelectItem>
-                <SelectItem value="america-new_york">America/New York</SelectItem>
-                <SelectItem value="europe-london">Europe/London</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+        </form>
       </div>
     );
-  };
+  }, [loading, error, user, profile, isEditing, isSubmitting, handleSave, handleCancel]);
 
   // Password tab content
   const PasswordTab = () => {
@@ -230,37 +368,37 @@ const Settings = () => {
         <TabsList className="mb-6 border-b w-full justify-start rounded-none p-0 h-auto">
           <TabsTrigger 
             value="profile" 
-            className={`px-4 py-2 border-b-2 data-[state=active]:border-red-500 border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
+            className={`px-4 py-2 border-b-2 data-[state=active]:border-pregnancy101-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
           >
             Profile
           </TabsTrigger>
           <TabsTrigger 
             value="password" 
-            className={`px-4 py-2 border-b-2 data-[state=active]:border-red-500 border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
+            className={`px-4 py-2 border-b-2 data-[state=active]:border-pregnancy101-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
           >
             Password
           </TabsTrigger>
           <TabsTrigger 
             value="social" 
-            className={`px-4 py-2 border-b-2 data-[state=active]:border-red-500 border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
+            className={`px-4 py-2 border-b-2 data-[state=active]:border-pregnancy101-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
           >
             Social Profile
           </TabsTrigger>
           <TabsTrigger 
             value="billing" 
-            className={`px-4 py-2 border-b-2 data-[state=active]:border-red-500 border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
+            className={`px-4 py-2 border-b-2 data-[state=active]:border-pregnancy101-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
           >
             Billing
           </TabsTrigger>
           <TabsTrigger 
             value="login" 
-            className={`px-4 py-2 border-b-2 data-[state=active]:border-red-500 border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
+            className={`px-4 py-2 border-b-2 data-[state=active]:border-pregnancy101-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
           >
             Manage Login Sessions
           </TabsTrigger>
           <TabsTrigger 
-            value="notification" 
-            className={`px-4 py-2 border-b-2 data-[state=active]:border-red-500 border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
+            value="notification"
+            className={`px-4 py-2 border-b-2 data-[state=active]:border-pregnancy101-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
           >
             Notification
           </TabsTrigger>

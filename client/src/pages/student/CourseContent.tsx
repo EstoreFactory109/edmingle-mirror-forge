@@ -16,6 +16,7 @@ import { useZoomMeetings } from '@/hooks/useZoomMeetings';
 import ZoomMeetingCard from '@/components/student/ZoomMeetingCard';
 import YouTubeVideoDisplay from '@/components/student/YouTubeVideoDisplay';
 import RecordingsTab from '@/components/student/RecordingsTab';
+import { useBatchesData } from '@/hooks/useBatchesData';
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
@@ -40,11 +41,39 @@ const CourseContent = () => {
     id ? { courseId: id } : undefined
   );
 
+  // Fetch batch data for this course
+  const { batches, loading: batchesLoading } = useBatchesData(id, true);
+
   useEffect(() => {
     if (id && user) {
       verifyEnrollmentAndFetchCourse();
     }
   }, [id, user]);
+
+  // Console log batch data when it's fetched
+  useEffect(() => {
+    if (batches && batches.length > 0) {
+      console.log('=== BATCH DATA FOR COURSE ===');
+      console.log('Course ID:', id);
+      console.log('Number of batches:', batches.length);
+      console.log('Batch data:', batches);
+      
+      // Log each batch individually for better readability
+      batches.forEach((batch, index) => {
+        console.log(`Batch ${index + 1}:`, {
+          id: batch.id,
+          title: batch.title,
+          start_date: batch.start_date,
+          end_date: batch.end_date,
+          max_students: batch.max_students,
+          schedule: batch.schedule,
+          trainer: batch.trainer,
+          course: batch.courses
+        });
+      });
+      console.log('=== END BATCH DATA ===');
+    }
+  }, [batches, id]);
 
   const verifyEnrollmentAndFetchCourse = async () => {
     try {
