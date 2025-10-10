@@ -5,7 +5,7 @@ import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.mode
 import logger from "@/utils/logger";
 import { razorpayConfig } from "@/config/configurations";
 import razorpay from "razorpay";
-import { Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 // import { format } from "date-fns";
 
 class PaymentsRepository{
@@ -76,33 +76,67 @@ class PaymentsRepository{
             const order = await this.razorpay.orders.fetch(razorpay_order_id);
             const notes = order.notes || {};
             
+            logger.info(`Razorpay order notes for payment ${payment._id}: ${JSON.stringify(notes, null, 2)}`);
+            
             // Check if we have enrollment details in notes
-            if (notes.course_id && notes.student_id) {
-              logger.info(`Creating enrollment record for payment ${payment._id}`);
+            if (notes.course_id && notes.course_id !== '' && notes.student_id && notes.student_id !== '') {
+              logger.info(`Processing enrollment record for payment ${payment._id}`);
               
-              // Create enrollment record
-              const enrollmentData: any = {
-                student_id: notes.student_id,
-                course_id: notes.course_id,
-                status: 'active',
-                payment_status: 'paid',
-                payment_id: razorpay_payment_id,
-                payment_intent_id: razorpay_order_id
-              };
-
-              // Only add pricing_plan_id if it exists and is a valid ObjectId
-              if (notes.pricing_plan_id && typeof notes.pricing_plan_id === 'string' && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
-                enrollmentData.pricing_plan_id = notes.pricing_plan_id;
-              }
-
-              const enrollment = await Enrollment.create(enrollmentData);
+              // Check if enrollment already exists
+              const existingEnrollment = await Enrollment.findOne({
+                student_id: new mongoose.Types.ObjectId(notes.student_id),
+                course_id: new mongoose.Types.ObjectId(notes.course_id)
+              });
               
-              if (enrollment) {
-                enrollmentId = enrollment._id;
-                logger.info(`Created enrollment record ${enrollmentId} for payment ${payment._id}`);
+              if (existingEnrollment) {
+                logger.info(`Found existing enrollment ${existingEnrollment._id} for student ${notes.student_id}`);
+                
+                // Update existing enrollment
+                existingEnrollment.status = 'active';
+                existingEnrollment.payment_status = 'paid';
+                existingEnrollment.payment_id = razorpay_payment_id;
+                existingEnrollment.payment_intent_id = razorpay_order_id;
+                
+                // Only update pricing_plan_id if it exists and is a valid ObjectId
+                if (notes.pricing_plan_id && typeof notes.pricing_plan_id === 'string' && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
+                  existingEnrollment.pricing_plan_id = notes.pricing_plan_id as any;
+                }
+                
+                await existingEnrollment.save();
+                enrollmentId = existingEnrollment._id;
+                logger.info(`Successfully updated existing enrollment record ${enrollmentId} for payment ${payment._id}`);
+              } else {
+                logger.info(`No existing enrollment found for student ${notes.student_id} in course ${notes.course_id}`);
+                // Create new enrollment record
+                const enrollmentData: any = {
+                  student_id: new mongoose.Types.ObjectId(notes.student_id),
+                  course_id: new mongoose.Types.ObjectId(notes.course_id),
+                  status: 'active',
+                  payment_status: 'paid',
+                  payment_id: razorpay_payment_id,
+                  payment_intent_id: razorpay_order_id
+                };
+
+                // Only add pricing_plan_id if it exists and is a valid ObjectId
+                if (notes.pricing_plan_id && typeof notes.pricing_plan_id === 'string' && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
+                  enrollmentData.pricing_plan_id = notes.pricing_plan_id as any;
+                }
+
+                logger.info(`Attempting to create enrollment with data: ${JSON.stringify(enrollmentData, null, 2)}`);
+                
+                const enrollment = await Enrollment.create(enrollmentData);
+                
+                if (enrollment) {
+                  enrollmentId = enrollment._id;
+                  logger.info(`Successfully created new enrollment record ${enrollmentId} for payment ${payment._id}`);
+                } else {
+                  logger.error(`Failed to create enrollment - Enrollment.create returned null/undefined`);
+                }
               }
             } else {
               logger.warn(`No enrollment data found in order notes for payment ${payment._id}`);
+              logger.warn(`Missing data - course_id: ${notes.course_id}, student_id: ${notes.student_id}`);
+              logger.warn(`Available notes keys: ${Object.keys(notes).join(', ')}`);
             }
           } catch (enrollmentError) {
             logger.error("Failed to create enrollment record: " + (enrollmentError instanceof Error ? enrollmentError.message : String(enrollmentError)));

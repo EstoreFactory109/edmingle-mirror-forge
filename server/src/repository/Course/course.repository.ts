@@ -51,9 +51,9 @@ class CourseRepository{
     getAllCourses = async(afterId:string | undefined)=>{
         let getCourses = [];
         if(!afterId){
-            getCourses = await Course.find().populate('trainers', '_id first_name last_name').sort({_id:-1}).limit(10);
+            getCourses = await Course.find().populate('trainers', '_id first_name last_name').populate('category', '_id name').sort({_id:-1}).limit(10);
         }else{
-            getCourses = await Course.find({_id:{$gt:afterId}}).populate('trainers', '_id first_name last_name').sort({_id:-1}).limit(10);
+            getCourses = await Course.find({_id:{$gt:afterId}}).populate('trainers', '_id first_name last_name').populate('category', '_id name').sort({_id:-1}).limit(10);
         }
         if(!getCourses || getCourses.length === 0){
             logger.error("Courses could not be fetched");

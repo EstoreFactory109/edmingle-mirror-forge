@@ -260,7 +260,6 @@ const TrainerProfile = () => {
                   <h3 className="font-semibold text-lg mb-2">{course.title}</h3>
                   <p className="text-gray-600 text-sm mb-2">{course.description}</p>
                   <div className="flex justify-between items-center text-sm">
-                    <span className="text-blue-600 font-medium">₹{course.price}</span>
                     <span className="text-gray-500">{course.duration_hours}h</span>
                   </div>
                   {course.category && (

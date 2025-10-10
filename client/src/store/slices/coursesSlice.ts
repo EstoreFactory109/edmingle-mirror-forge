@@ -9,7 +9,10 @@ export interface Course {
   image_url?: string;
   is_published: boolean;
   duration_hours?: number;
-  category?: string;
+  category?: string | {
+    _id: string;
+    name: string;
+  };
   price?: number;
   createdAt?: string;
   updatedAt?: string;

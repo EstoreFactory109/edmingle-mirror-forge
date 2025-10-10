@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { useAuth } from '@/contexts/AuthContext';
-import { BookOpen, Award, Trophy, Calendar, Clock } from 'lucide-react';
+import { BookOpen, Award, Trophy, Calendar, Clock, Search } from 'lucide-react';
 // Removed supabase import - using server API instead
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -297,6 +297,13 @@ const Dashboard = () => {
     <div className="container p-6 max-w-6xl">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold text-gray-800">Welcome back, {firstName}!</h1>
+        <Button 
+          className="bg-edmingle-primary hover:bg-edmingle-dark text-white"
+          onClick={() => navigate('/courses')}
+        >
+          <Search className="h-4 w-4 mr-2" />
+          Browse Courses
+        </Button>
       </div>
 
       {/* Profile Completion Banner */}

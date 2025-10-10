@@ -50,7 +50,7 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
       setIsLoading(true);
       
       // Get course details from server API
-      const response = await fetch(`${import.meta.env.VITE_API_BASE || 'http://localhost:3000'}/api/course/course-by-id/${id}`, {
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/course/course-by-id/${id}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -59,7 +59,16 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
       });
 
       if (!response.ok) {
-        throw new Error('Failed to fetch course details');
+        const errorText = await response.text();
+        console.error('API Error Response:', errorText);
+        throw new Error(`Failed to fetch course details: ${response.status} ${response.statusText}`);
+      }
+
+      const contentType = response.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) {
+        const responseText = await response.text();
+        console.error('Non-JSON response received:', responseText);
+        throw new Error('Server returned non-JSON response');
       }
 
       const courseData = await response.json();
@@ -78,7 +87,7 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
       
       navigate(checkoutUrl);
     } catch (error) {
-      console.error('Error getting batch data:', error);
+      console.error('Error getting course data:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to initiate purchase');
     } finally {
       setIsLoading(false);
@@ -152,8 +161,8 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
         <Button 
           className="flex-1 transition-colors duration-200"
           style={{ backgroundColor: '#eaa351', color: 'white' }}
-          onMouseEnter={(e) => e.target.style.backgroundColor = '#d4943f'}
-          onMouseLeave={(e) => e.target.style.backgroundColor = '#eaa351'}
+          onMouseEnter={(e) => (e.target as HTMLButtonElement).style.backgroundColor = '#d4943f'}
+          onMouseLeave={(e) => (e.target as HTMLButtonElement).style.backgroundColor = '#eaa351'}
           onClick={handleBuyNow}
           disabled={isLoading}
         >

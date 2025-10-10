@@ -4,6 +4,8 @@ import { Outlet, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSelector } from 'react-redux';
+import { RootState } from '@/store/store';
 import {
   Sidebar,
   SidebarContent,
@@ -15,7 +17,6 @@ import {
   BookOpen, User, 
   Calendar, Settings, LogOut, LayoutDashboard, Video
 } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
 
 // Define the sidebar navigation items
 const SIDEBAR_ITEMS = [
@@ -31,6 +32,7 @@ const SIDEBAR_ITEMS = [
 
 const StudentLayout = () => {
   const { user, userRole, loading, signOut } = useAuth();
+  const reduxUser = useSelector((state: RootState) => state.user.user);
   const navigate = useNavigate();
   const location = useLocation();
   
@@ -94,22 +96,21 @@ const StudentLayout = () => {
 
   // Get user initials for avatar fallback
   const getUserInitials = () => {
-    if (!user?.user_metadata) return 'ST';
+    if (!reduxUser) return 'ST';
     
-    const firstName = user.user_metadata.first_name || '';
-    const lastName = user.user_metadata.last_name || '';
+    const firstName = reduxUser.first_name || '';
+    const lastName = reduxUser.last_name || '';
     
     return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() || 'ST';
   };
 
-  // Get user's full name
-  const getUserFullName = () => {
-    if (!user?.user_metadata) return 'Student User';
+  // Get user's first name
+  const getUserFirstName = () => {
+    if (!reduxUser) return 'Student';
     
-    const firstName = user.user_metadata.first_name || '';
-    const lastName = user.user_metadata.last_name || '';
+    const firstName = reduxUser.first_name || '';
     
-    return `${firstName} ${lastName}`.trim() || 'Student User';
+    return firstName || 'Student';
   };
 
   return (
@@ -120,11 +121,11 @@ const StudentLayout = () => {
             <div className="flex flex-col items-center p-6 border-b border-gray-200 bg-white">
               <Avatar className="w-20 h-20 bg-pregnancy101-primary text-white border-4 border-white shadow-md">
                 <AvatarFallback className="text-2xl font-bold">{getUserInitials()}</AvatarFallback>
-                <AvatarImage src={user.user_metadata?.avatar_url} />
+                <AvatarImage src={reduxUser?.avatar_url} />
               </Avatar>
               <div className="mt-3 text-center">
                 <p className="text-sm font-medium text-gray-500">Welcome,</p>
-                <p className="text-lg font-bold text-gray-800">{getUserFullName()}</p>
+                <p className="text-lg font-bold text-gray-800">{getUserFirstName()}</p>
               </div>
             </div>
             

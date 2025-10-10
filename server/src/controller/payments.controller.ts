@@ -18,6 +18,15 @@ class PaymentsController{
         console.log(user_id);
         const { enrollment_id, student_id, amount, course_id, pricing_plan_id } = req.body;
 
+        logger.info(`Payment order request received: ${JSON.stringify({
+            user_id,
+            enrollment_id,
+            student_id,
+            amount,
+            course_id,
+            pricing_plan_id
+        }, null, 2)}`);
+
         if(!enrollment_id || !student_id || !user_id || !amount){
             logger.error("Missing required fields");
             return res.status(400).json(new asyncError(400,"Missing required fields",[]));

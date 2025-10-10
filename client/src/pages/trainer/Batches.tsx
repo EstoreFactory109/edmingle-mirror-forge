@@ -268,135 +268,155 @@ const TrainerBatches = () => {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900">My Batches</h1>
-        <p className="text-gray-600 mt-2">
-          Manage your assigned teaching batches
-          {batchCount > 0 && (
-            <span className="ml-2 text-sm bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
-              {typeof batchCount === 'number' ? batchCount : 0} total batches
-            </span>
-          )}
-        </p>
+      <div className="mb-8">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">My Batches</h1>
+            <p className="text-gray-600 mt-2">
+              Manage your assigned teaching batches
+              {batchCount > 0 && (
+                <span className="ml-2 text-sm bg-pregnancy101-primary text-white px-3 py-1 rounded-full">
+                  {typeof batchCount === 'number' ? batchCount : 0} total batches
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
         
         {/* Data Summary */}
         {batches.length > 0 && (
-          <div className="mt-4 grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-white p-4 rounded-lg border border-gray-200">
-              <div className="flex items-center">
-                <div className="p-2 bg-blue-100 rounded-lg">
-                  <Users className="h-6 w-6 text-blue-600" />
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <Card className="hover:shadow-lg transition-shadow cursor-pointer" onClick={() => setFilterStatus('all')}>
+              <CardContent className="p-6">
+                <div className="flex items-center">
+                  <div className="p-3 bg-pregnancy101-light rounded-lg">
+                    <Users className="h-6 w-6 text-pregnancy101-primary" />
+                  </div>
+                  <div className="ml-4">
+                    <p className="text-sm font-medium text-gray-500">Total Batches</p>
+                    <p className="text-2xl font-bold text-gray-900">{Array.isArray(batches) ? batches.length : 0}</p>
+                  </div>
                 </div>
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-gray-500">Total Batches</p>
-                  <p className="text-2xl font-bold text-gray-900">{Array.isArray(batches) ? batches.length : 0}</p>
-                </div>
-              </div>
-            </div>
+              </CardContent>
+            </Card>
             
-            <div className="bg-white p-4 rounded-lg border border-gray-200">
-              <div className="flex items-center">
-                <div className="p-2 bg-green-100 rounded-lg">
-                  <Calendar className="h-6 w-6 text-green-600" />
+            <Card className="hover:shadow-lg transition-shadow cursor-pointer" onClick={() => setFilterStatus('active')}>
+              <CardContent className="p-6">
+                <div className="flex items-center">
+                  <div className="p-3 bg-green-100 rounded-lg">
+                    <Calendar className="h-6 w-6 text-green-600" />
+                  </div>
+                  <div className="ml-4">
+                    <p className="text-sm font-medium text-gray-500">Active</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {Array.isArray(batches) ? batches.filter(b => getBatchStatus(b) === 'active').length : 0}
+                    </p>
+                  </div>
                 </div>
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-gray-500">Active</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {Array.isArray(batches) ? batches.filter(b => getBatchStatus(b) === 'active').length : 0}
-                  </p>
-                </div>
-              </div>
-            </div>
+              </CardContent>
+            </Card>
             
-            <div className="bg-white p-4 rounded-lg border border-gray-200">
-              <div className="flex items-center">
-                <div className="p-2 bg-yellow-100 rounded-lg">
-                  <Clock className="h-6 w-6 text-yellow-600" />
+            <Card className="hover:shadow-lg transition-shadow cursor-pointer" onClick={() => setFilterStatus('upcoming')}>
+              <CardContent className="p-6">
+                <div className="flex items-center">
+                  <div className="p-3 bg-yellow-100 rounded-lg">
+                    <Clock className="h-6 w-6 text-yellow-600" />
+                  </div>
+                  <div className="ml-4">
+                    <p className="text-sm font-medium text-gray-500">Upcoming</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {Array.isArray(batches) ? batches.filter(b => getBatchStatus(b) === 'upcoming').length : 0}
+                    </p>
+                  </div>
                 </div>
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-gray-500">Upcoming</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {Array.isArray(batches) ? batches.filter(b => getBatchStatus(b) === 'upcoming').length : 0}
-                  </p>
-                </div>
-              </div>
-            </div>
+              </CardContent>
+            </Card>
             
-            <div className="bg-white p-4 rounded-lg border border-gray-200">
-              <div className="flex items-center">
-                <div className="p-2 bg-gray-100 rounded-lg">
-                  <Users className="h-6 w-6 text-gray-600" />
+            <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+              <CardContent className="p-6">
+                <div className="flex items-center">
+                  <div className="p-3 bg-blue-100 rounded-lg">
+                    <Users className="h-6 w-6 text-blue-600" />
+                  </div>
+                  <div className="ml-4">
+                    <p className="text-sm font-medium text-gray-500">Total Students</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {Array.isArray(batches) ? batches.reduce((sum, b) => sum + (b.students?.length || 0), 0) : 0}
+                    </p>
+                  </div>
                 </div>
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-gray-500">Total Students</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {Array.isArray(batches) ? batches.reduce((sum, b) => sum + (b.students?.length || 0), 0) : 0}
-                  </p>
-                </div>
-              </div>
-            </div>
+              </CardContent>
+            </Card>
           </div>
         )}
       </div>
 
       {/* Filters */}
-      <div className="mb-6 flex flex-col md:flex-row gap-4">
-        <div className="flex-1">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
-            <Input
-              type="text"
-              placeholder="Search batches..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
+      <Card className="mb-6">
+        <CardContent className="p-6">
+          <div className="flex flex-col md:flex-row gap-4">
+            <div className="flex-1">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
+                <Input
+                  type="text"
+                  placeholder="Search batches by title or course..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+            
+            <div className="flex gap-2">
+              <Button
+                variant={filterStatus === 'all' ? 'default' : 'outline'}
+                size="sm"
+                className={filterStatus === 'all' ? 'bg-pregnancy101-primary hover:bg-pregnancy101-dark' : ''}
+                onClick={() => {
+                  setFilterStatus('all');
+                  fetchBatches();
+                }}
+              >
+                All
+              </Button>
+              <Button
+                variant={filterStatus === 'active' ? 'default' : 'outline'}
+                size="sm"
+                className={filterStatus === 'active' ? 'bg-green-600 hover:bg-green-700' : ''}
+                onClick={() => {
+                  setFilterStatus('active');
+                  fetchBatches('active');
+                }}
+              >
+                Active
+              </Button>
+              <Button
+                variant={filterStatus === 'upcoming' ? 'default' : 'outline'}
+                size="sm"
+                className={filterStatus === 'upcoming' ? 'bg-yellow-600 hover:bg-yellow-700' : ''}
+                onClick={() => {
+                  setFilterStatus('upcoming');
+                  fetchBatches('upcoming');
+                }}
+              >
+                Upcoming
+              </Button>
+              <Button
+                variant={filterStatus === 'completed' ? 'default' : 'outline'}
+                size="sm"
+                className={filterStatus === 'completed' ? 'bg-gray-600 hover:bg-gray-700' : ''}
+                onClick={() => {
+                  setFilterStatus('completed');
+                  fetchBatches(); // Completed batches will be filtered client-side
+                }}
+              >
+                Completed
+              </Button>
+            </div>
           </div>
-        </div>
-        
-        <div className="flex gap-2">
-          <Button
-            variant={filterStatus === 'all' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => {
-              setFilterStatus('all');
-              fetchBatches();
-            }}
-          >
-            All
-          </Button>
-          <Button
-            variant={filterStatus === 'active' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => {
-              setFilterStatus('active');
-              fetchBatches('active');
-            }}
-          >
-            Active
-          </Button>
-          <Button
-            variant={filterStatus === 'upcoming' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => {
-              setFilterStatus('upcoming');
-              fetchBatches('upcoming');
-            }}
-          >
-            Upcoming
-          </Button>
-          <Button
-            variant={filterStatus === 'completed' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => {
-              setFilterStatus('completed');
-              fetchBatches(); // Completed batches will be filtered client-side
-            }}
-          >
-            Completed
-          </Button>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
      
 
@@ -406,78 +426,78 @@ const TrainerBatches = () => {
           filteredBatches.map((batch) => {
             console.log('Rendering batch:', batch.title, batch);
             return (
-            <Card key={batch._id} className="hover:shadow-lg transition-shadow">
-              <CardHeader>
+            <Card key={batch._id} className="hover:shadow-xl transition-all duration-300 border border-gray-200 hover:border-pregnancy101-primary/20 hover:-translate-y-1">
+              <CardHeader className="pb-3">
                 <div className="flex justify-between items-start">
-                  <div>
-                    <CardTitle className="text-lg">{batch.title}</CardTitle>
-                    <p className="text-sm text-gray-500 mt-1">{batch.course_id.title}</p>
+                  <div className="flex-1">
+                    <CardTitle className="text-lg font-bold text-gray-900 mb-1">{batch.title}</CardTitle>
+                    <p className="text-sm text-gray-600">{batch.course_id.title}</p>
                   </div>
-                  <Badge className={getStatusColor(getBatchStatus(batch))}>
+                  <Badge className={`${getStatusColor(getBatchStatus(batch))} font-medium`}>
                     {getBatchStatus(batch)}
                   </Badge>
                 </div>
               </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
+              <CardContent className="pt-0">
+                <div className="space-y-4">
                   <div className="flex items-center justify-between text-sm">
                     <span className="flex items-center text-gray-500">
-                      <Calendar className="h-4 w-4 mr-1" />
+                      <Calendar className="h-4 w-4 mr-2" />
                       Duration
                     </span>
-                    <span className="font-medium">
+                    <span className="font-semibold text-gray-900">
                       {formatDate(batch.start_date)} - {formatDate(batch.end_date)}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between text-sm">
                     <span className="flex items-center text-gray-500">
-                      <Users className="h-4 w-4 mr-1" />
+                      <Users className="h-4 w-4 mr-2" />
                       Students
                     </span>
-                    <span className="font-medium">
+                    <span className="font-semibold text-gray-900">
                       {batch.students.length} / {batch.max_students}
                     </span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-gray-500">Price</span>
-                    <span className="font-medium">₹{batch.course_id.price}</span>
                   </div>
 
                   {batch.zoom_join_url && (
                     <div className="flex items-center justify-between text-sm">
                       <span className="flex items-center text-gray-500">
-                        <Video className="h-4 w-4 mr-1" />
+                        <Video className="h-4 w-4 mr-2" />
                         Meeting
                       </span>
-                      <Badge variant="outline">Zoom Enabled</Badge>
+                      <Badge variant="outline" className="border-green-200 text-green-700 bg-green-50">
+                        Zoom Enabled
+                      </Badge>
                     </div>
                   )}
                 </div>
 
-                <div className="mt-4 flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => navigate(`/trainer/attendance?batch=${batch._id}`)}
-                  >
-                    Attendance
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => navigate(`/trainer/schedule?batch=${batch._id}`)}
-                  >
-                    <CalendarDays className="h-4 w-4 mr-1" />
-                    Schedule
-                  </Button>
+                <div className="mt-6 pt-4 border-t border-gray-100">
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1 border-pregnancy101-primary text-pregnancy101-primary hover:bg-pregnancy101-light"
+                      onClick={() => navigate(`/trainer/attendance?batch=${batch._id}`)}
+                    >
+                      Attendance
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1 border-pregnancy101-primary text-pregnancy101-primary hover:bg-pregnancy101-light"
+                      onClick={() => navigate(`/trainer/schedule?batch=${batch._id}`)}
+                    >
+                      <CalendarDays className="h-4 w-4 mr-1" />
+                      Schedule
+                    </Button>
+                  </div>
+                  
                   {batch.zoom_join_url && (
                     <Button
                       size="sm"
-                      className="flex-1"
+                      className="w-full mt-2 bg-pregnancy101-primary hover:bg-pregnancy101-dark text-white"
                       onClick={() => window.open(batch.zoom_join_url, '_blank')}
                     >
                       <Video className="h-4 w-4 mr-1" />
@@ -490,13 +510,32 @@ const TrainerBatches = () => {
             );
           })
         ) : (
-          <div className="col-span-full text-center py-12">
-            <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-500">
-              {searchTerm || filterStatus !== 'all' 
-                ? 'No batches found matching your criteria' 
-                : 'No batches assigned yet'}
-            </p>
+          <div className="col-span-full">
+            <Card className="border-dashed border-2 border-gray-300">
+              <CardContent className="text-center py-12">
+                <Users className="h-16 w-16 text-gray-300 mx-auto mb-4" />
+                <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                  {searchTerm || filterStatus !== 'all' 
+                    ? 'No batches found' 
+                    : 'No batches assigned'}
+                </h3>
+                <p className="text-gray-500 mb-4">
+                  {searchTerm 
+                    ? `No batches match your search "${searchTerm}"`
+                    : 'You haven\'t been assigned to any batches yet. Contact your administrator.'
+                  }
+                </p>
+                {searchTerm && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setSearchTerm('')}
+                    className="mt-2"
+                  >
+                    Clear Search
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
           </div>
         )}
       </div>

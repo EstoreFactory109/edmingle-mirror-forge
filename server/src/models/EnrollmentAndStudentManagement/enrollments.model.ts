@@ -48,7 +48,9 @@ enrollmentSchema.index({ student_id: 1 });
 enrollmentSchema.index({ pricing_plan_id: 1 });
 enrollmentSchema.index({ status: 1 });
 enrollmentSchema.index({ payment_status: 1 });
-enrollmentSchema.index({ student_id: 1, course_id: 1 }, { unique: true }); // Prevent duplicate enrollments
+
+// Create compound index for course enrollments (non-unique to allow multiple enrollments)
+enrollmentSchema.index({ student_id: 1, course_id: 1 }); // Allow multiple enrollments per course
 
 // Virtual for course details
 enrollmentSchema.virtual('course_details', {
@@ -78,21 +80,16 @@ enrollmentSchema.virtual('pricing_plan_details', {
 enrollmentSchema.set('toJSON', { virtuals: true });
 enrollmentSchema.set('toObject', { virtuals: true });
 
-// Pre-save middleware to validate enrollment
+// Pre-save middleware for enrollment validation
 enrollmentSchema.pre('save', async function(next) {
-    // Check if student is already enrolled in this course
-    const existingEnrollment = await (this.constructor as any).findOne({
-        student_id: this.student_id,
-        course_id: this.course_id,
-        _id: { $ne: this._id }
-    });
-
-    if (existingEnrollment) {
-        const error = new Error('Student is already enrolled in this course');
-        return next(error);
+    try {
+        // Add any other validation logic here if needed
+        // Multiple enrollments in the same course are now allowed
+        next();
+    } catch (error) {
+        console.error('Error in enrollment pre-save middleware:', error);
+        next(error as Error);
     }
-
-    next();
 });
 
 // Static method to get enrollments by student

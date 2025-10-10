@@ -141,8 +141,6 @@ const TrainerCourses = () => {
     });
   };
 
-  const inr = (v: number) =>
-    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(v || 0);
 
   if (loading) {
     return (
@@ -295,15 +293,6 @@ const TrainerCourses = () => {
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center text-gray-500">
-                      <span className="text-lg mr-2">₹</span>
-                      Price
-                    </span>
-                    <span className="font-bold text-lg text-green-600">
-                      {inr(course.price)}
-                    </span>
-                  </div>
 
                   <div className="flex items-center justify-between">
                     <span className="flex items-center text-gray-500">

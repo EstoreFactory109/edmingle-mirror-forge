@@ -16,6 +16,15 @@ class PaymentsService {
     }
 
     createOrder = async (enrollment_id: string, student_id: string, user_id: string, amount: number, course_id?: string, pricing_plan_id?: string) => {
+        logger.info(`Creating Razorpay order with data: ${JSON.stringify({
+            enrollment_id,
+            student_id,
+            user_id,
+            amount,
+            course_id,
+            pricing_plan_id
+        }, null, 2)}`);
+        
         const receiptId = generateReceiptId();
         const order = await this.razorpay.orders.create({
             amount: Math.round(Number(amount) * 100),
@@ -29,6 +38,8 @@ class PaymentsService {
                 pricing_plan_id: pricing_plan_id || ''
             }
         });
+        
+        logger.info(`Razorpay order created with ID: ${order.id}`);
 
         const paymentDetails = await this.repository.createPayment(enrollment_id, student_id, Number(amount), "INR", "razorpay", "pending", order.id, user_id);
         if (paymentDetails.success === false) {

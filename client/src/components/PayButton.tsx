@@ -8,9 +8,27 @@ async function postJSON(url: string, data: any) {
     credentials: 'include' // Include cookies and authentication credentials
   });
   
-  const responseData = await r.json();
-  
   console.log('Response status:', r.status, 'OK:', r.ok); // Debug log
+  
+  // Check if response has content and is JSON
+  const contentType = r.headers.get('content-type');
+  const hasJsonContent = contentType && contentType.includes('application/json');
+  
+  let responseData;
+  if (hasJsonContent) {
+    try {
+      responseData = await r.json();
+    } catch (error) {
+      console.error('Failed to parse JSON response:', error);
+      throw new Error('Invalid JSON response from server');
+    }
+  } else {
+    // If not JSON, get text response for error details
+    const textResponse = await r.text();
+    console.error('Non-JSON response received:', textResponse);
+    throw new Error(`Server returned non-JSON response: ${r.status} ${r.statusText}`);
+  }
+  
   console.log('Response data:', responseData); // Debug log
   
   // Consider 200-299 as success
@@ -61,7 +79,7 @@ export default function PayButton(props: {
     }
 
     // 1) create server order + pending DB records
-    const response = await postJSON(`${props.apiBase}/api/payments/razorpay/order`, {
+    const response = await postJSON(`${props.apiBase}/payments/razorpay/order`, {
       enrollment_id: props.enrollmentId,
       student_id: props.studentId,
       user_id: props.userId,
@@ -97,7 +115,7 @@ export default function PayButton(props: {
       handler: async (response: any) => {
         // response has: razorpay_payment_id, razorpay_order_id, razorpay_signature
         try {
-          const verify = await postJSON(`${props.apiBase}/api/payments/razorpay/verify`, {
+          const verify = await postJSON(`${props.apiBase}/payments/razorpay/verify`, {
             ...response,
             user_id: props.userId
           });

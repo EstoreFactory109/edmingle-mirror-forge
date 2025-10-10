@@ -66,11 +66,11 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
       icon: <BookOpen className="h-5 w-5" />,
       hasDropdown: true,
       children: [
+        { name: 'Categories', path: '/admin/categories', icon: <Layers className="h-4 w-4" /> },
         { name: 'Courses', path: '/admin/courses', icon: <BookOpenCheck className="h-4 w-4" /> },
         { name: 'Batches', path: '/admin/batches', icon: <Calendar className="h-4 w-4" /> },
         { name: 'Schedules', path: '/admin/schedules', icon: <Clock className="h-4 w-4" /> },
         { name: 'Curriculum', path: '/admin/curriculum', icon: <FileText className="h-4 w-4" /> },
-        { name: 'Categories', path: '/admin/categories', icon: <Layers className="h-4 w-4" /> },
         { name: 'Recordings', path: '/admin/recordings', icon: <FileText className="h-4 w-4" /> },
       ]
     },
