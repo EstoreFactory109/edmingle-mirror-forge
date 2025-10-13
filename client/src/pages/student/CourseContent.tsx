@@ -5,19 +5,17 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AspectRatio } from '@/components/ui/aspect-ratio';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '@/lib/api-config';
-import { ChevronDown, BookOpen, Calendar, Clock, Users, ExternalLink, CheckCircle, AlertCircle, User, CreditCard, MapPin } from 'lucide-react';
+import { ChevronDown, ChevronRight, BookOpen, Calendar, Clock, Users, ExternalLink, CheckCircle, AlertCircle, User, CreditCard, MapPin, Video, FileText, HelpCircle, Edit, Activity, File } from 'lucide-react';
 import { useCurriculumSections } from '@/hooks/useCurriculumSections';
 import { Material } from '@/types/curriculum';
 import { useZoomMeetings } from '@/hooks/useZoomMeetings';
 import ZoomMeetingCard from '@/components/student/ZoomMeetingCard';
-import YouTubeVideoDisplay from '@/components/student/YouTubeVideoDisplay';
 import RecordingsTab from '@/components/student/RecordingsTab';
 import { useBatchesData } from '@/hooks/useBatchesData';
 
@@ -29,8 +27,6 @@ const CourseContent = () => {
   const [loading, setLoading] = useState(true);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [activeTab, setActiveTab] = useState('details');
-  const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null);
-  const [activeMaterial, setActiveMaterial] = useState<Material | null>(null);
   const [enrollmentVerified, setEnrollmentVerified] = useState(false);
   const [curriculums, setCurriculums] = useState<any[]>([]);
   const [activeCurriculumId, setActiveCurriculumId] = useState<string | null>(null);
@@ -163,7 +159,7 @@ const CourseContent = () => {
       
       // Fetch curriculum data from server API
       try {
-        const curriculumResponse = await fetch(`${API_BASE_URL}/curriculum/course/${id}`, {
+        const curriculumResponse = await fetch(`${API_BASE_URL}/curriculum/curriculum-by-course/${id}`, {
           method: 'GET',
           credentials: 'include',
           headers: {
@@ -174,7 +170,7 @@ const CourseContent = () => {
         if (curriculumResponse.ok) {
           const curriculumResult = await curriculumResponse.json();
           if (curriculumResult.status === 200 && curriculumResult.data) {
-            const curriculumData = curriculumResult.data.curriculums || [];
+            const curriculumData = curriculumResult.data || [];
             setCurriculums(curriculumData);
             if (curriculumData.length > 0) {
               setActiveCurriculumId(curriculumData[0]._id || curriculumData[0].id);
@@ -212,20 +208,12 @@ const CourseContent = () => {
   };
 
   useEffect(() => {
-    // Set the first material as active if available when sections load
+    // Initialize expanded sections state when sections load
     if (sections.length > 0) {
-      // Initialize expanded sections state
       const initialExpandedState: Record<string, boolean> = {};
       sections.forEach((section) => {
         initialExpandedState[section.id] = false;
       });
-      
-      // Expand the first section if it has materials
-      if (sections[0].materials && sections[0].materials.length > 0) {
-        initialExpandedState[sections[0].id] = true;
-        setActiveMaterialId(sections[0].materials[0].id);
-        setActiveMaterial(sections[0].materials[0]);
-      }
       
       setExpandedSections(initialExpandedState);
     }
@@ -238,39 +226,11 @@ const CourseContent = () => {
     });
   };
 
-  const handleMaterialSelect = (material: Material) => {
-    setActiveMaterialId(material.id);
-    setActiveMaterial(material);
-  };
 
   const handleCurriculumChange = (curriculumId: string) => {
     setActiveCurriculumId(curriculumId);
-    // Reset active material when changing curriculum
-    setActiveMaterial(null);
-    setActiveMaterialId(null);
   };
 
-  // Helper function to extract YouTube video ID
-  const getYoutubeVideoId = (url: string): string | null => {
-    if (!url) return null;
-    
-    // Try to match various YouTube URL formats
-    const regExp = /^(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:embed\/|watch\?v=|v\/)|youtu\.be\/)([\w-]{11})(?:\S+)?$/;
-    const match = url.match(regExp);
-    
-    return match ? match[1] : null;
-  };
-
-  // Helper function to get full YouTube embed URL
-  const getYoutubeEmbedUrl = (url: string): string | null => {
-    const videoId = getYoutubeVideoId(url);
-    return videoId ? `https://www.youtube.com/embed/${videoId}` : null;
-  };
-
-  // Helper function to check if URL is a YouTube URL
-  const isYoutubeUrl = (url: string): boolean => {
-    return !!getYoutubeVideoId(url);
-  };
 
   // Helper function to format dates
   const formatDate = (dateString: string) => {
@@ -298,145 +258,32 @@ const CourseContent = () => {
     }
   };
 
+  // Helper function to get material icon based on type
+  const getMaterialIcon = (type: string) => {
+    switch (type.toLowerCase()) {
+      case 'video':
+        return <Video className="h-4 w-4 text-red-500" />;
+      case 'document':
+        return <FileText className="h-4 w-4 text-blue-500" />;
+      case 'quiz':
+        return <HelpCircle className="h-4 w-4 text-yellow-500" />;
+      case 'assignment':
+        return <Edit className="h-4 w-4 text-green-500" />;
+      case 'reading':
+        return <BookOpen className="h-4 w-4 text-purple-500" />;
+      case 'exercise':
+        return <Activity className="h-4 w-4 text-orange-500" />;
+      default:
+        return <File className="h-4 w-4 text-gray-500" />;
+    }
+  };
+
   // Helper function to get day name from day number
   const getDayName = (dayNumber: number) => {
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     return days[dayNumber] || 'Unknown';
   };
 
-  const renderMaterialContent = () => {
-    if (!activeMaterial) {
-      return (
-        <div className="flex items-center justify-center h-64">
-          <p className="text-gray-500">Select a lesson to start learning</p>
-        </div>
-      );
-    }
-
-    switch (activeMaterial.type.toLowerCase()) {
-      case 'youtube':
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-2">{activeMaterial.title}</h3>
-            {activeMaterial.url ? (
-              <div className="relative w-full rounded-lg overflow-hidden">
-                <YouTubeVideoDisplay videoId={getYoutubeVideoId(activeMaterial.url) || ''} />
-              </div>
-            ) : (
-              <div className="bg-gray-200 p-8 text-center rounded-md">
-                <p>YouTube video URL not available</p>
-              </div>
-            )}
-            {activeMaterial.description && (
-              <div className="mt-4">
-                <h4 className="font-semibold mb-2">Description</h4>
-                <p className="text-gray-700">{activeMaterial.description}</p>
-              </div>
-            )}
-          </div>
-        );
-      
-      case 'video':
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-2">{activeMaterial.title}</h3>
-            {activeMaterial.url ? (
-              <div>
-                {isYoutubeUrl(activeMaterial.url) ? (
-                  // Use our custom component for YouTube videos
-                  <div className="relative w-full rounded-lg overflow-hidden">
-                    <YouTubeVideoDisplay videoId={getYoutubeVideoId(activeMaterial.url) || ''} />
-                  </div>
-                ) : (
-                  // Regular video player for non-YouTube videos
-                  <div className="relative w-full rounded-lg overflow-hidden">
-                    <AspectRatio ratio={16 / 9}>
-                      <video 
-                        controls 
-                        className="absolute top-0 left-0 w-full h-full"
-                      >
-                        <source src={activeMaterial.url} type="video/mp4" />
-                        Your browser does not support the video tag.
-                      </video>
-                    </AspectRatio>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="bg-gray-200 p-8 text-center rounded-md">
-                <p>Video URL not available</p>
-              </div>
-            )}
-            {activeMaterial.description && (
-              <div className="mt-4">
-                <h4 className="font-semibold mb-2">Description</h4>
-                <p className="text-gray-700">{activeMaterial.description}</p>
-              </div>
-            )}
-          </div>
-        );
-      
-      case 'document':
-      case 'pdf':
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-4">{activeMaterial.title}</h3>
-            {activeMaterial.url ? (
-              <div className="border rounded-lg overflow-hidden">
-                <iframe 
-                  src={`${activeMaterial.url}#toolbar=0&navpanes=0`}
-                  className="w-full h-[600px]"
-                ></iframe>
-              </div>
-            ) : (
-              <div className="bg-gray-200 p-8 text-center rounded-md">
-                <p>Document not available</p>
-              </div>
-            )}
-            {activeMaterial.description && (
-              <div className="mt-4">
-                <h4 className="font-semibold mb-2">Description</h4>
-                <p className="text-gray-700">{activeMaterial.description}</p>
-              </div>
-            )}
-          </div>
-        );
-      
-      case 'text':
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-4">{activeMaterial.title}</h3>
-            <div className="prose max-w-none">
-              {activeMaterial.content ? (
-                <div dangerouslySetInnerHTML={{ __html: activeMaterial.content }} />
-              ) : (
-                <p className="text-gray-500">No content available for this document</p>
-              )}
-            </div>
-          </div>
-        );
-      
-      case 'quiz':
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-4">{activeMaterial.title}</h3>
-            <div className="bg-yellow-50 border border-yellow-200 p-4 rounded-md">
-              <p>This quiz will be available soon. Stay tuned!</p>
-            </div>
-          </div>
-        );
-      
-      default:
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-4">{activeMaterial.title}</h3>
-            {activeMaterial.description && (
-              <p className="text-gray-700">{activeMaterial.description}</p>
-            )}
-          </div>
-        );
-    }
-  };
 
   if (loading || sectionsLoading) {
     return (
@@ -474,7 +321,7 @@ const CourseContent = () => {
   }
 
   // Find active curriculum name
-  const activeCurriculumName = curriculums.find(c => c.id === activeCurriculumId)?.name || 'Curriculum';
+  const activeCurriculumName = curriculums.find(c => (c._id || c.id) === activeCurriculumId)?.name || 'Curriculum';
 
   return (
     <div className="container max-w-7xl p-6">
@@ -487,7 +334,7 @@ const CourseContent = () => {
 
       <div className="flex flex-col md:flex-row gap-6">
         {/* Main Content Area */}
-        <div className="flex-grow md:w-3/4">
+        <div className="flex-grow w-full">
           <Tabs defaultValue={activeTab} onValueChange={setActiveTab}>
             <TabsList className="border-b w-full justify-start rounded-none p-0 h-auto">
               <TabsTrigger 
@@ -686,7 +533,140 @@ const CourseContent = () => {
             </TabsContent>
 
             <TabsContent value="curriculum" className="pt-6">
-              {renderMaterialContent()}
+              <div className="space-y-6">
+                {/* Curriculum Selector */}
+                {curriculums.length > 0 && (
+                  <div className="bg-gray-50 p-4 rounded-lg border">
+                    <h4 className="text-sm font-medium text-gray-700 mb-3">Select Curriculum</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {curriculums.map((curriculum) => (
+                        <Button
+                          key={curriculum._id || curriculum.id}
+                          variant={activeCurriculumId === (curriculum._id || curriculum.id) ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => handleCurriculumChange(curriculum._id || curriculum.id)}
+                          className="text-sm"
+                        >
+                          {curriculum.name}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Active Curriculum Display */}
+                {activeCurriculumId && sections.length > 0 ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-3 mb-4">
+                      <BookOpen className="h-5 w-5 text-blue-600" />
+                      <div>
+                        <h2 className="text-xl font-semibold">{activeCurriculumName}</h2>
+                        <div className="flex items-center gap-2 mt-1">
+                          <Badge variant="secondary" className="text-xs">
+                            <Users className="h-3 w-3 mr-1" />
+                            {sections.length} sections
+                          </Badge>
+                          <Badge variant="outline" className="text-xs">
+                            <Clock className="h-3 w-3 mr-1" />
+                            {sections.reduce((total, section) => total + section.materials.length, 0)} materials
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Sections with Materials */}
+                    <div className="space-y-3">
+                      {sections.map((section) => (
+                        <Collapsible
+                          key={section.id}
+                          open={expandedSections[section.id]}
+                          onOpenChange={() => handleSectionToggle(section.id)}
+                        >
+                          <CollapsibleTrigger asChild>
+                            <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 cursor-pointer transition-colors border">
+                              <div className="flex items-center gap-3">
+                                {expandedSections[section.id] ? (
+                                  <ChevronDown className="h-4 w-4 text-gray-500" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4 text-gray-500" />
+                                )}
+                                <div>
+                                  <h4 className="font-medium text-sm">{section.name}</h4>
+                                  <p className="text-xs text-gray-500">{section.description || 'No description'}</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {section.isPrerequisite && (
+                                  <Badge variant="destructive" className="text-xs">Prerequisite</Badge>
+                                )}
+                                <Badge variant="outline" className="text-xs">
+                                  {section.materials?.length || 0} materials
+                                </Badge>
+                              </div>
+                            </div>
+                          </CollapsibleTrigger>
+                          
+                          <CollapsibleContent>
+                            <div className="ml-6 mt-3 space-y-2">
+                              {section.materials && section.materials.length > 0 ? (
+                                section.materials.map((material) => (
+                                  <div
+                                    key={material.id}
+                                    className="flex items-center gap-3 p-3 bg-white border rounded-lg hover:bg-gray-50 transition-colors"
+                                  >
+                                    <div className="flex-shrink-0">
+                                      {getMaterialIcon(material.type)}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center gap-2">
+                                        <h5 className="font-medium text-sm truncate">{material.title}</h5>
+                                        {material.isRequired && (
+                                          <Badge variant="secondary" className="text-xs">Required</Badge>
+                                        )}
+                                      </div>
+                                      <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
+                                      {material.url && (
+                                        <a
+                                          href={material.url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="text-xs text-blue-600 hover:text-blue-800 truncate block"
+                                        >
+                                          {material.url}
+                                        </a>
+                                      )}
+                                    </div>
+                                    <div className="flex-shrink-0">
+                                      <Badge variant="outline" className="text-xs">
+                                        {material.type}
+                                      </Badge>
+                                    </div>
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="text-center py-4 text-gray-500 text-sm">
+                                  No materials in this section
+                                </div>
+                              )}
+                            </div>
+                          </CollapsibleContent>
+                        </Collapsible>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center py-12 border border-dashed rounded-lg">
+                    <div className="bg-gray-100 p-3 rounded-full mb-3 mx-auto w-fit">
+                      <BookOpen className="h-6 w-6 text-gray-500" />
+                    </div>
+                    <h3 className="font-medium mb-1">No curriculum available</h3>
+                    <p className="text-sm text-gray-500">
+                      The curriculum for this course is not available yet.
+                    </p>
+                  </div>
+                )}
+
+              </div>
             </TabsContent>
 
             <TabsContent value="overview" className="pt-6">
@@ -697,13 +677,11 @@ const CourseContent = () => {
                 {course.imageUrl && (
                   <div className="mt-4">
                     <div className="w-full">
-                      <AspectRatio ratio={16 / 9}>
-                        <img 
-                          src={course.imageUrl} 
-                          alt={course.title} 
-                          className="rounded-lg object-cover w-full h-full" 
-                        />
-                      </AspectRatio>
+                      <img 
+                        src={course.imageUrl} 
+                        alt={course.title} 
+                        className="rounded-lg object-cover w-full h-auto max-h-96" 
+                      />
                     </div>
                   </div>
                 )}
@@ -741,98 +719,6 @@ const CourseContent = () => {
           </Tabs>
         </div>
 
-        {/* Curriculum Sidebar */}
-        <div className="md:w-1/4">
-          <div className="bg-white rounded-lg border shadow-sm">
-            <div className="p-4 border-b">
-              <h3 className="font-bold">Course Content</h3>
-              <div className="flex justify-between text-sm mt-1">
-                <span>{sections.length} sections</span>
-                <span>
-                  {sections.reduce((acc, section) => acc + section.materials.length, 0)} lessons
-                </span>
-              </div>
-            </div>
-            
-            <div className="p-2">
-              <Progress value={course.progress} className="h-2 my-2" />
-              <div className="text-right text-xs text-gray-500">
-                {course.progress}% complete
-              </div>
-            </div>
-
-            {/* Curriculum Selector - Moved here from top of page */}
-            {curriculums.length > 0 && (
-              <div className="px-4 py-3 bg-gray-50 border-t border-b">
-                <h4 className="text-xs font-medium text-gray-500 uppercase mb-2">Select Curriculum</h4>
-                <div className="flex flex-wrap gap-2">
-                  {curriculums.map((curriculum) => (
-                    <Button
-                      key={curriculum.id}
-                      variant={activeCurriculumId === curriculum.id ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => handleCurriculumChange(curriculum.id)}
-                      className="text-xs"
-                    >
-                      {curriculum.name}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Active Curriculum Name Display */}
-            {activeCurriculumId && (
-              <div className="px-4 py-2 bg-edmingle-light">
-                <h3 className="font-medium text-edmingle-primary text-sm">
-                  {activeCurriculumName}
-                </h3>
-              </div>
-            )}
-
-            <div className="divide-y">
-              {sections.map((section) => (
-                <Collapsible 
-                  key={section.id} 
-                  open={expandedSections[section.id]} 
-                  onOpenChange={() => handleSectionToggle(section.id)}
-                >
-                  <CollapsibleTrigger className="w-full p-4 flex items-center justify-between hover:bg-gray-50 cursor-pointer">
-                    <div className="flex flex-col items-start text-left">
-                      <span className="font-medium">{section.name}</span>
-                      <span className="text-xs text-gray-500">
-                        {section.materials.length} lessons
-                      </span>
-                    </div>
-                    <ChevronDown 
-                      className={`h-5 w-5 transition-transform ${
-                        expandedSections[section.id] ? "transform rotate-180" : ""
-                      }`} 
-                    />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <div className="py-1 px-2 bg-gray-50">
-                      {section.materials.map((material) => (
-                        <button
-                          key={material.id}
-                          className={`flex items-center w-full px-4 py-3 text-left text-sm rounded-md ${
-                            activeMaterialId === material.id 
-                              ? "bg-edmingle-light text-edmingle-primary" 
-                              : "hover:bg-gray-100"
-                          }`}
-                          onClick={() => handleMaterialSelect(material)}
-                        >
-                          <BookOpen className="h-4 w-4 mr-2 flex-shrink-0" />
-                          <span className="line-clamp-1">{material.title}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </CollapsibleContent>
-                </Collapsible>
-              ))}
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   );

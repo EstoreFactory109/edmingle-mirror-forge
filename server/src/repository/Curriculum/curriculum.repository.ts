@@ -84,7 +84,7 @@ class CurriculumRepository implements ICurriculumRepository {
             }
 
             const curriculums = await Curriculum.find({ course_id: new Types.ObjectId(course_id) })
-                .populate('course_id', 'title description', 'curriculums')
+                .populate('course_id', 'title description')
                 .populate({
                     path: 'sections',
                     populate: {

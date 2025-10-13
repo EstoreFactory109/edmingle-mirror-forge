@@ -216,12 +216,14 @@ export const deleteCurriculum = createAsyncThunk<
       const state = getState();
       const token = state.user.user?.accessToken;
       
-      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.delete}/${id}`, {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.delete}`, {
         method: 'DELETE',
         headers: {
+          'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
         credentials: 'include',
+        body: JSON.stringify({ id }),
       });
 
       if (!response.ok) {

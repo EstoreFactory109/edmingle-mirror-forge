@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { ChevronDown, Loader2, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -91,29 +90,30 @@ export const CourseSelect: React.FC<CourseSelectProps> = ({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="w-full justify-between"
+          className="w-full justify-between h-10 px-3 py-2 text-sm"
           disabled={disabled}
         >
-          {selectedCourse ? selectedCourse.name : placeholder}
+          <span className="truncate">
+            {selectedCourse ? selectedCourse.name : placeholder}
+          </span>
           <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverPrimitive.Portal container={document.body}>
-        <PopoverContent 
-          className="w-full p-0 max-h-[300px] overflow-hidden" 
-          align="start" 
-          side="bottom" 
-          sideOffset={4}
-          style={{ zIndex: 9999 }}
-        >
+      <PopoverContent 
+        className="w-[var(--radix-popover-trigger-width)] p-0 max-h-[300px] overflow-hidden shadow-lg border border-gray-200 bg-white rounded-md" 
+        align="start" 
+        side="bottom" 
+        sideOffset={4}
+        style={{ zIndex: 9999 }}
+      >
         <Command>
-          <div className="flex items-center border-b px-3">
-            <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
+          <div className="flex items-center border-b px-3 py-2">
+            <Search className="mr-2 h-4 w-4 shrink-0 opacity-50 text-gray-400" />
             <Input
               placeholder="Search courses..."
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              className="flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex h-8 w-full rounded-md bg-transparent py-2 text-sm outline-none placeholder:text-gray-400 disabled:cursor-not-allowed disabled:opacity-50 border-0 focus:ring-0"
             />
           </div>
           <CommandList>
@@ -135,16 +135,17 @@ export const CourseSelect: React.FC<CourseSelectProps> = ({
                   key={course._id}
                   value={course._id}
                   onSelect={() => handleCourseSelect(course._id, course.title)}
-                  className="flex items-center space-x-2"
+                  className="flex items-center space-x-3 px-3 py-2 cursor-pointer hover:bg-gray-50 focus:bg-gray-50"
                 >
                   <Checkbox
                     checked={selectedCourse?.id === course._id}
                     onChange={() => handleCourseSelect(course._id, course.title)}
+                    className="flex-shrink-0"
                   />
-                  <div className="flex-1">
-                    <div className="font-medium">{course.title}</div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-medium text-gray-900 truncate">{course.title}</div>
                     {course.description && (
-                      <div className="text-sm text-muted-foreground truncate">
+                      <div className="text-sm text-gray-500 truncate">
                         {course.description}
                       </div>
                     )}
@@ -156,10 +157,10 @@ export const CourseSelect: React.FC<CourseSelectProps> = ({
               {hasMore && (
                 <CommandItem
                   onSelect={handleLoadMore}
-                  className="flex items-center justify-center py-2"
+                  className="flex items-center justify-center py-3 border-t border-gray-100"
                 >
                   {loading ? (
-                    <div className="flex items-center">
+                    <div className="flex items-center text-sm text-gray-500">
                       <Loader2 className="h-4 w-4 animate-spin mr-2" />
                       Loading more...
                     </div>
@@ -168,7 +169,7 @@ export const CourseSelect: React.FC<CourseSelectProps> = ({
                       variant="ghost"
                       size="sm"
                       onClick={handleLoadMore}
-                      className="w-full"
+                      className="w-full text-sm text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                     >
                       View More ({courses.length} loaded)
                     </Button>
@@ -179,7 +180,6 @@ export const CourseSelect: React.FC<CourseSelectProps> = ({
           </CommandList>
         </Command>
       </PopoverContent>
-      </PopoverPrimitive.Portal>
     </Popover>
   );
 };

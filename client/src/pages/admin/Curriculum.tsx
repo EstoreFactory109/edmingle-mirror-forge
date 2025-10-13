@@ -334,7 +334,7 @@ const CurriculumPage: React.FC = () => {
 
       {/* Add Curriculum Dialog */}
       <Dialog open={addCurriculumDialog} onOpenChange={setAddCurriculumDialog}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>Add New Curriculum</DialogTitle>
           </DialogHeader>
@@ -388,7 +388,7 @@ const CurriculumPage: React.FC = () => {
 
       {/* Edit Curriculum Dialog */}
       <Dialog open={editCurriculumDialog} onOpenChange={setEditCurriculumDialog}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>Edit Curriculum</DialogTitle>
           </DialogHeader>

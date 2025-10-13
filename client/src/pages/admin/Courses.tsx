@@ -887,12 +887,12 @@ const Courses = () => {
           <Button 
             variant="outline" 
             onClick={() => fetchCourses()}
-            className="border-pregnancy101-primary text-pregnancy101-primary hover:bg-pregnancy101-primary hover:text-white transition-colors duration-200"
+            className="border-blue-500 text-blue-500 hover:bg-blue-500 hover:text-white transition-colors duration-200"
           >
             Refresh
           </Button>
           <Button 
-            className="flex items-center gap-2 bg-pregnancy101-primary text-white hover:bg-pregnancy101-dark transition-colors duration-200" 
+            className="flex items-center gap-2 bg-blue-500 text-white hover:bg-blue-600 transition-colors duration-200" 
             onClick={() => {
               resetCreateForm();
               setOpenModal("create");
@@ -968,17 +968,17 @@ const Courses = () => {
                         variant={course.type === "live" ? "default" : "secondary"} 
                         className="flex w-fit items-center gap-1 transition-colors duration-200"
                         style={course.type === "live" ? { 
-                          backgroundColor: "#fce7f3", 
-                          color: "#8b1538" 
+                          backgroundColor: "#dbeafe", 
+                          color: "#1e40af" 
                         } : {}}
                         onMouseEnter={(e) => {
                           if (course.type === "live") {
-                            e.currentTarget.style.backgroundColor = "#fbcfe8";
+                            e.currentTarget.style.backgroundColor = "#bfdbfe";
                           }
                         }}
                         onMouseLeave={(e) => {
                           if (course.type === "live") {
-                            e.currentTarget.style.backgroundColor = "#fce7f3";
+                            e.currentTarget.style.backgroundColor = "#dbeafe";
                           }
                         }}
                       >

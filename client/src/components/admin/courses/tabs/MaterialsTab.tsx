@@ -1,0 +1,654 @@
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "sonner";
+import { useForm } from "react-hook-form";
+import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
+import { useAppSelector } from "@/store/hooks";
+import { Plus, FileText, Trash2, Edit, ExternalLink, Video, Image, File } from "lucide-react";
+
+interface Material {
+  _id: string;
+  id: string;
+  title: string;
+  description: string;
+  type: string;
+  url?: string;
+  content?: string;
+  material_order: number;
+  is_required: boolean;
+  section_id: string;
+  created_at: string;
+}
+
+interface Section {
+  _id: string;
+  id: string;
+  name: string;
+  description: string;
+  section_order: number;
+  is_prerequisite: boolean;
+  curriculum_id: string;
+  created_at: string;
+  materials?: Material[];
+}
+
+interface MaterialsTabProps {
+  courseId: string;
+  curriculum: any[];
+  onUpdateSuccess?: () => void;
+}
+
+export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: MaterialsTabProps) => {
+  const [materials, setMaterials] = useState<Material[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [addMaterialDialog, setAddMaterialDialog] = useState(false);
+  const [editMaterialDialog, setEditMaterialDialog] = useState(false);
+  const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
+  const user = useAppSelector(state => state.user.user);
+
+  const form = useForm<{
+    title: string;
+    description: string;
+    type: string;
+    url?: string;
+    content?: string;
+    material_order: number;
+    is_required: boolean;
+    section_id: string;
+  }>({
+    defaultValues: {
+      title: "",
+      description: "",
+      type: "text",
+      url: "",
+      content: "",
+      material_order: 1,
+      is_required: false,
+      section_id: "",
+    },
+  });
+
+  // Get all materials from all sections
+  useEffect(() => {
+    const allMaterials: Material[] = [];
+    const allSections: Section[] = [];
+    
+    curriculum.forEach(curriculumItem => {
+      if (curriculumItem.sections && Array.isArray(curriculumItem.sections)) {
+        curriculumItem.sections.forEach((section: any) => {
+          const sectionData = {
+            _id: section._id,
+            id: section._id,
+            name: section.name,
+            description: section.description || "",
+            section_order: section.section_order || 0,
+            is_prerequisite: section.is_prerequisite || false,
+            curriculum_id: section.curriculum_id || curriculumItem._id,
+            created_at: section.createdAt || "",
+            materials: section.materials || []
+          };
+          allSections.push(sectionData);
+          
+          if (section.materials && Array.isArray(section.materials)) {
+            section.materials.forEach((material: any) => {
+              allMaterials.push({
+                _id: material._id,
+                id: material._id,
+                title: material.title,
+                description: material.description || "",
+                type: material.type || "text",
+                url: material.url || "",
+                content: material.content || "",
+                material_order: material.material_order || 0,
+                is_required: material.is_required || false,
+                section_id: material.section_id || section._id,
+                created_at: material.createdAt || ""
+              });
+            });
+          }
+        });
+      }
+    });
+    
+    setMaterials(allMaterials);
+    setSections(allSections);
+    setLoading(false);
+  }, [curriculum]);
+
+  const getMaterialIcon = (type: string) => {
+    switch (type) {
+      case "video":
+        return <Video className="h-4 w-4" />;
+      case "image":
+        return <Image className="h-4 w-4" />;
+      case "file":
+        return <File className="h-4 w-4" />;
+      default:
+        return <FileText className="h-4 w-4" />;
+    }
+  };
+
+  const getSectionName = (sectionId: string) => {
+    const section = sections.find(s => s._id === sectionId);
+    return section ? section.name : "Unknown Section";
+  };
+
+  const handleAddMaterial = async (data: any) => {
+    if (!user?.accessToken) {
+      toast.error("Authentication required");
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.createMaterial}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.accessToken}`
+        },
+        credentials: 'include',
+        body: JSON.stringify(data)
+      });
+
+      const responseData = await response.json();
+
+      if (!response.ok) {
+        toast.error(responseData.message || "Failed to create material");
+        return;
+      }
+
+      toast.success("Material created successfully");
+      setAddMaterialDialog(false);
+      form.reset();
+      
+      if (onUpdateSuccess) {
+        onUpdateSuccess();
+      }
+    } catch (error) {
+      console.error("Error adding material:", error);
+      toast.error("An error occurred");
+    }
+  };
+
+  const handleEditMaterial = async (data: any) => {
+    if (!user?.accessToken || !selectedMaterial) {
+      toast.error("Authentication required");
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.updateMaterial}/${selectedMaterial._id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.accessToken}`
+        },
+        credentials: 'include',
+        body: JSON.stringify(data)
+      });
+
+      const responseData = await response.json();
+
+      if (!response.ok) {
+        toast.error(responseData.message || "Failed to update material");
+        return;
+      }
+
+      toast.success("Material updated successfully");
+      setEditMaterialDialog(false);
+      setSelectedMaterial(null);
+      form.reset();
+      
+      if (onUpdateSuccess) {
+        onUpdateSuccess();
+      }
+    } catch (error) {
+      console.error("Error updating material:", error);
+      toast.error("An error occurred");
+    }
+  };
+
+  const handleDeleteMaterial = async (materialId: string) => {
+    if (!user?.accessToken) {
+      toast.error("Authentication required");
+      return;
+    }
+
+    if (!confirm("Are you sure you want to delete this material?")) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.deleteMaterial}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.accessToken}`
+        },
+        credentials: 'include',
+        body: JSON.stringify({ id: materialId })
+      });
+
+      const responseData = await response.json();
+
+      if (!response.ok) {
+        toast.error(responseData.message || "Failed to delete material");
+        return;
+      }
+
+      toast.success("Material deleted successfully");
+      
+      if (onUpdateSuccess) {
+        onUpdateSuccess();
+      }
+    } catch (error) {
+      console.error("Error deleting material:", error);
+      toast.error("An error occurred");
+    }
+  };
+
+  const openEditDialog = (material: Material) => {
+    setSelectedMaterial(material);
+    form.reset({
+      title: material.title,
+      description: material.description,
+      type: material.type,
+      url: material.url || "",
+      content: material.content || "",
+      material_order: material.material_order,
+      is_required: material.is_required,
+      section_id: material.section_id,
+    });
+    setEditMaterialDialog(true);
+  };
+
+  if (loading) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-lg text-gray-500">Loading materials...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="flex justify-between items-center mb-6">
+        <h2 className="text-xl font-semibold">Materials</h2>
+        <Button onClick={() => setAddMaterialDialog(true)}>
+          <Plus className="mr-2 h-4 w-4" /> Add Material
+        </Button>
+      </div>
+
+      {materials.length === 0 ? (
+        <div className="py-12 border border-dashed rounded-lg flex flex-col items-center justify-center text-center">
+          <div className="bg-gray-100 p-3 rounded-full mb-3">
+            <FileText className="h-6 w-6 text-gray-500" />
+          </div>
+          <h3 className="font-medium mb-1">No materials created yet</h3>
+          <p className="text-sm text-gray-500 mb-4">
+            Start by adding materials to your course sections
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            onClick={() => setAddMaterialDialog(true)}
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Create Material
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {materials.map((material) => (
+            <Card key={material._id} className="w-full">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    {getMaterialIcon(material.type)}
+                    <div>
+                      <CardTitle className="text-lg">{material.title}</CardTitle>
+                      <p className="text-sm text-gray-500 mt-1">{material.description}</p>
+                      <div className="flex items-center gap-2 mt-2">
+                        <Badge variant="secondary" className="text-xs">
+                          {getSectionName(material.section_id)}
+                        </Badge>
+                        <Badge variant="outline" className="text-xs">
+                          {material.type}
+                        </Badge>
+                        <Badge variant="secondary" className="text-xs">
+                          Order: {material.material_order}
+                        </Badge>
+                        {material.is_required && (
+                          <Badge variant="destructive" className="text-xs">Required</Badge>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {material.url && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => window.open(material.url, '_blank')}
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openEditDialog(material)}
+                    >
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDeleteMaterial(material._id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              </CardHeader>
+              
+              {material.content && (
+                <CardContent className="pt-0">
+                  <div className="bg-gray-50 p-3 rounded-lg">
+                    <p className="text-sm text-gray-700">{material.content}</p>
+                  </div>
+                </CardContent>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Add Material Dialog */}
+      <Dialog open={addMaterialDialog} onOpenChange={setAddMaterialDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add New Material</DialogTitle>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(handleAddMaterial)}>
+              <FormField
+                control={form.control}
+                name="section_id"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Section</FormLabel>
+                    <FormControl>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select Section" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {sections.map((section) => (
+                            <SelectItem key={section._id} value={section._id}>
+                              {section.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Title</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g. Introduction Video" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Description</FormLabel>
+                    <FormControl>
+                      <Textarea placeholder="Material description..." {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="type"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Type</FormLabel>
+                    <FormControl>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select Type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="text">Text</SelectItem>
+                          <SelectItem value="video">Video</SelectItem>
+                          <SelectItem value="image">Image</SelectItem>
+                          <SelectItem value="file">File</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="url"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>URL (Optional)</FormLabel>
+                    <FormControl>
+                      <Input placeholder="https://example.com" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="content"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Content (Optional)</FormLabel>
+                    <FormControl>
+                      <Textarea placeholder="Material content..." {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="material_order"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Order</FormLabel>
+                    <FormControl>
+                      <Input type="number" min="1" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="is_required"
+                render={({ field }) => (
+                  <FormItem className="flex items-center justify-between mb-4">
+                    <FormLabel>Is Required</FormLabel>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setAddMaterialDialog(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit">Add Material</Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Material Dialog */}
+      <Dialog open={editMaterialDialog} onOpenChange={setEditMaterialDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Material</DialogTitle>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(handleEditMaterial)}>
+              <FormField
+                control={form.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Title</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g. Introduction Video" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Description</FormLabel>
+                    <FormControl>
+                      <Textarea placeholder="Material description..." {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="type"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Type</FormLabel>
+                    <FormControl>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select Type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="text">Text</SelectItem>
+                          <SelectItem value="video">Video</SelectItem>
+                          <SelectItem value="image">Image</SelectItem>
+                          <SelectItem value="file">File</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="url"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>URL (Optional)</FormLabel>
+                    <FormControl>
+                      <Input placeholder="https://example.com" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="content"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Content (Optional)</FormLabel>
+                    <FormControl>
+                      <Textarea placeholder="Material content..." {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="material_order"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Order</FormLabel>
+                    <FormControl>
+                      <Input type="number" min="1" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="is_required"
+                render={({ field }) => (
+                  <FormItem className="flex items-center justify-between mb-4">
+                    <FormLabel>Is Required</FormLabel>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditMaterialDialog(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit">Update Material</Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
