@@ -3,6 +3,10 @@ import serviceResponse from "@/utils/serviceResponse";
 export interface IAdminRepository{
     createUser:(first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>Promise<serviceResponse<any> | undefined>;
     loginUser:(email:string,password:string)=>Promise<serviceResponse<any> | undefined>;
+    getAdminProfile:(adminId:string)=>Promise<serviceResponse<any> | undefined>;
+    updateAdminProfile:(adminId:string,updateData:any)=>Promise<serviceResponse<any> | undefined>;
+    verifyCurrentPassword:(adminId:string,currentPassword:string)=>Promise<serviceResponse<any> | undefined>;
+    changePassword:(adminId:string,newPassword:string)=>Promise<serviceResponse<any> | undefined>;
 }
 
 export interface IStudentRepository{
@@ -16,6 +20,13 @@ export interface IStudentRepository{
 export interface ITrainerRepository{
     createUser:(userId:string,first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>Promise<serviceResponse<any> | undefined>;
     loginUser:(email:string,password:string)=>Promise<serviceResponse<any> | undefined>;
+    getAllTrainers:(afterId:string|undefined,userId:string)=>Promise<serviceResponse<any> | undefined>;
+    getTrainerProfile:(trainerId:string)=>Promise<serviceResponse<any> | undefined>;
+    updateTrainerProfile:(trainerId:string,updateData:any)=>Promise<serviceResponse<any> | undefined>;
+    getTrainerCourses:(trainerId:string)=>Promise<serviceResponse<any> | undefined>;
+    getTrainerBatches:(trainerId:string)=>Promise<serviceResponse<any> | undefined>;
+    verifyCurrentPassword:(trainerId:string,currentPassword:string)=>Promise<serviceResponse<any> | undefined>;
+    changePassword:(trainerId:string,newPassword:string)=>Promise<serviceResponse<any> | undefined>;
 }
 
 export interface ICurriculumRepository{

@@ -18,6 +18,15 @@ router.get("/get-all-trainers", authenticate, nextTokenMiddlewareForTrainer, tra
 router.get("/profile", authenticate, trainerController.getTrainerProfile);
 router.put("/profile", authenticate, trainerController.updateTrainerProfile);
 
+// Trainer password routes
+router.post("/verify-current-password", authenticate, trainerController.verifyCurrentPassword);
+router.post("/change-password", authenticate, trainerController.changePassword);
+
+// Test route (no authentication required)
+router.get("/test", (req, res) => {
+    res.json({ status: 200, message: "Trainer routes are working", timestamp: new Date().toISOString() });
+});
+
 // Trainer courses and batches routes
 router.get("/courses", authenticate, trainerController.getTrainerCourses);
 router.get("/batches", authenticate, trainerController.getTrainerBatches);

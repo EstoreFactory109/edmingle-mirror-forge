@@ -11,4 +11,12 @@ router.post("/create-admin", adminController.createUser);
 
 router.get("/logout-admin", authenticate,adminController.logoutUser);
 
+// Admin profile routes
+router.get("/profile", authenticate, adminController.getAdminProfile);
+router.put("/profile", authenticate, adminController.updateAdminProfile);
+
+// Admin password routes
+router.post("/verify-current-password", authenticate, adminController.verifyCurrentPassword);
+router.post("/change-password", authenticate, adminController.changePassword);
+
 export default router ;

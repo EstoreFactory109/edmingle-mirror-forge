@@ -262,6 +262,81 @@ class TrainerRepository implements ITrainerRepository {
         }
     }
 
+    // Verify current password
+    verifyCurrentPassword = async (trainerId: string, currentPassword: string) => {
+        try {
+            const trainer = await Profile.findById(trainerId).select("password googleId");
+            
+            if (!trainer) {
+                logger.error("Trainer not found");
+                return new serviceResponse<null>(false, 404, "Trainer not found", null);
+            }
+
+            // Check if trainer has Google ID (logged in with Google)
+            if (trainer.googleId) {
+                logger.error("Trainer logged in with Google, cannot verify password");
+                return new serviceResponse<null>(false, 400, "You logged in with Google, so you don't have a password to verify", null);
+            }
+
+            // Check if trainer has a password
+            if (!trainer.password) {
+                logger.error("Trainer has no password set");
+                return new serviceResponse<null>(false, 400, "No password set for this account", null);
+            }
+
+            // Verify the current password
+            const isPasswordCorrect = await bcrypt.compare(currentPassword, trainer.password);
+            
+            if (!isPasswordCorrect) {
+                logger.error("Current password is incorrect");
+                return new serviceResponse<null>(false, 401, "Current password is incorrect", null);
+            }
+
+            return new serviceResponse<{ verified: boolean }>(true, 200, "Current password verified successfully", { verified: true });
+        } catch (error) {
+            logger.error(`Error verifying current password: ${error}`);
+            return new serviceResponse<null>(false, 500, "Could not verify current password", null);
+        }
+    }
+
+    // Change password
+    changePassword = async (trainerId: string, newPassword: string) => {
+        try {
+            const trainer = await Profile.findById(trainerId).select("googleId");
+            
+            if (!trainer) {
+                logger.error("Trainer not found");
+                return new serviceResponse<null>(false, 404, "Trainer not found", null);
+            }
+
+            // Check if trainer has Google ID (logged in with Google)
+            if (trainer.googleId) {
+                logger.error("Trainer logged in with Google, cannot change password");
+                return new serviceResponse<null>(false, 400, "You logged in with Google, so you cannot change your password", null);
+            }
+
+            // Hash the new password
+            const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+            // Update the password
+            const updatedTrainer = await Profile.findByIdAndUpdate(
+                trainerId,
+                { password: hashedPassword },
+                { new: true, runValidators: true }
+            ).select("-password -otp -otp_expiry");
+
+            if (!updatedTrainer) {
+                logger.error("Could not update trainer password");
+                return new serviceResponse<null>(false, 400, "Could not update password", null);
+            }
+
+            return new serviceResponse<IUser>(true, 200, "Password changed successfully", updatedTrainer);
+        } catch (error) {
+            logger.error(`Error changing password: ${error}`);
+            return new serviceResponse<null>(false, 500, "Could not change password", null);
+        }
+    }
+
 }
 
 export default TrainerRepository;

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
 import GoogleSignUpButton from '@/components/student/GoogleSignUpButton';
+import { Eye, EyeOff } from 'lucide-react';
 
 // Define the type for the main stage selection
 type PregnancyStage = 'none' | 'TTC' | 'Pregnant' | 'AfterBirth';
@@ -18,6 +19,7 @@ const Signup = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [contactNumber, setContactNumber] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   
   // State for the main dropdown
   const [pregnancyStage, setPregnancyStage] = useState<PregnancyStage>('none');
@@ -157,14 +159,30 @@ const Signup = () => {
             </div>
             <div className="space-y-2">
               <label htmlFor="password" className="text-sm font-medium">Password</label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={6}
-              />
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  className="pr-10"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4 text-gray-400" />
+                  ) : (
+                    <Eye className="h-4 w-4 text-gray-400" />
+                  )}
+                </Button>
+              </div>
               <p className="text-xs text-gray-500">Password must be at least 6 characters long</p>
             </div>
             <Button type="submit" className="w-full" disabled={loading}>

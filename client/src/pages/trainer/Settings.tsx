@@ -1,428 +1,769 @@
-import React, { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import React, { useState, useEffect, useRef } from 'react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
-import { toast } from 'sonner';
-import { 
-  Bell, Lock, User, Globe, Mail, 
-  Smartphone, Calendar, Video, Shield 
-} from 'lucide-react';
+import { toast } from '@/hooks/use-toast';
+import { API_BASE_URL } from '@/lib/api-config';
 
 const TrainerSettings = () => {
   const { user } = useAuth();
-  const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState('notifications');
+  const [activeTab, setActiveTab] = useState('profile');
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   
-  // Notification settings
-  const [notifications, setNotifications] = useState({
-    emailNewStudent: true,
-    emailClassReminder: true,
-    emailAttendanceAlert: false,
-    smsClassReminder: false,
-    smsEmergencyAlert: true,
-    pushNotifications: true
-  });
+  // Password state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [isVerified, setIsVerified] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  
+  // Refs for uncontrolled inputs
+  const currentPasswordRef = useRef<HTMLInputElement>(null);
+  const newPasswordRef = useRef<HTMLInputElement>(null);
+  const confirmPasswordRef = useRef<HTMLInputElement>(null);
+  
+  // Trainer profile state
+  const [trainerProfile, setTrainerProfile] = useState<any>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  
 
-  // Privacy settings
-  const [privacy, setPrivacy] = useState({
-    showProfile: true,
-    showEmail: false,
-    showPhone: false,
-    allowStudentContact: true
-  });
-
-  // Password change
-  const [passwordData, setPasswordData] = useState({
-    currentPassword: '',
-    newPassword: '',
-    confirmPassword: ''
-  });
-
-  const handleNotificationChange = (key: string) => {
-    setNotifications(prev => ({
-      ...prev,
-      [key]: !prev[key]
-    }));
-  };
-
-  const handlePrivacyChange = (key: string) => {
-    setPrivacy(prev => ({
-      ...prev,
-      [key]: !prev[key]
-    }));
-  };
-
-  const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setPasswordData({
-      ...passwordData,
-      [e.target.name]: e.target.value
-    });
-  };
-
-  const saveNotificationSettings = async () => {
-    setLoading(true);
-    try {
-      // TODO: Implement API call to save notification settings
-      toast.success('Notification settings updated');
-    } catch (error) {
-      toast.error('Failed to update notification settings');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const savePrivacySettings = async () => {
-    setLoading(true);
-    try {
-      // TODO: Implement API call to save privacy settings
-      toast.success('Privacy settings updated');
-    } catch (error) {
-      toast.error('Failed to update privacy settings');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const updatePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Fetch trainer profile
+  const fetchTrainerProfile = async () => {
+    setProfileLoading(true);
+    setProfileError(null);
     
-    if (passwordData.newPassword !== passwordData.confirmPassword) {
-      toast.error('New passwords do not match');
-      return;
-    }
-
-    if (passwordData.newPassword.length < 6) {
-      toast.error('Password must be at least 6 characters');
-      return;
-    }
-
-    setLoading(true);
     try {
-      // TODO: Implement password update API call
-      toast.success('Password updated successfully');
-      setPasswordData({
-        currentPassword: '',
-        newPassword: '',
-        confirmPassword: ''
+      // Get token from localStorage
+      const storedUser = localStorage.getItem('user');
+      let token = null;
+      
+      if (storedUser) {
+        try {
+          const userData = JSON.parse(storedUser);
+          token = userData.accessToken;
+        } catch (error) {
+          console.error('Error parsing stored user data:', error);
+        }
+      }
+
+      const response = await fetch(`${API_BASE_URL}/trainer/profile`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { 'Authorization': `Bearer ${token}` }),
+        },
+        credentials: 'include',
       });
+
+      const responseText = await response.text();
+      
+      if (!responseText) {
+        throw new Error('Empty response from server');
+      }
+
+      const data = JSON.parse(responseText);
+
+      if (data.status === 200 && data.data) {
+        setTrainerProfile(data.data);
+      } else {
+        throw new Error(data.message || 'Failed to fetch trainer profile');
+      }
     } catch (error) {
-      toast.error('Failed to update password');
+      console.error('Error fetching trainer profile:', error);
+      setProfileError(error instanceof Error ? error.message : 'Failed to fetch trainer profile');
     } finally {
-      setLoading(false);
+      setProfileLoading(false);
     }
   };
 
-  const tabs = [
-    { id: 'notifications', label: 'Notifications', icon: Bell },
-    { id: 'privacy', label: 'Privacy', icon: Shield },
-    { id: 'password', label: 'Change Password', icon: Lock },
-    { id: 'preferences', label: 'Preferences', icon: User }
-  ];
+  // Update trainer profile
+  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    
+    const formData = new FormData(e.currentTarget);
+    const first_name = formData.get('firstName') as string;
+    const last_name = formData.get('lastName') as string;
+    const phone = formData.get('phone') as string;
+
+    try {
+      // Get token from localStorage
+      const storedUser = localStorage.getItem('user');
+      let token = null;
+      
+      if (storedUser) {
+        try {
+          const userData = JSON.parse(storedUser);
+          token = userData.accessToken;
+        } catch (error) {
+          console.error('Error parsing stored user data:', error);
+        }
+      }
+
+      const response = await fetch(`${API_BASE_URL}/trainer/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { 'Authorization': `Bearer ${token}` }),
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          first_name,
+          last_name,
+          phone
+        })
+      });
+
+      const responseText = await response.text();
+      
+      if (!responseText) {
+        throw new Error('Empty response from server');
+      }
+
+      const data = JSON.parse(responseText);
+
+      if (data.status === 200) {
+        toast({
+          title: "Success",
+          description: data.message || "Profile updated successfully!",
+        });
+        setIsEditing(false);
+        // Refresh profile data
+        await fetchTrainerProfile();
+      } else {
+        throw new Error(data.message || 'Failed to update profile');
+      }
+    } catch (error) {
+      console.error('Error updating profile:', error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to update profile. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Fetch profile when component mounts
+  useEffect(() => {
+    if (activeTab === 'profile') {
+      fetchTrainerProfile();
+    }
+  }, [activeTab]);
+
+  // Test server connection function
+  const testServerConnection = async () => {
+    try {
+      console.log('Testing server connection...');
+      const response = await fetch('/api/trainer/test', {
+        method: 'GET',
+        credentials: 'include',
+      });
+
+      const responseText = await response.text();
+      console.log('Server test response:', responseText);
+
+      if (response.ok) {
+        toast({
+          title: "Server Test",
+          description: "Server connection successful!",
+        });
+      } else {
+        toast({
+          title: "Server Test",
+          description: `Server responded with status: ${response.status}`,
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error('Server test error:', error);
+      toast({
+        title: "Server Test",
+        description: "Failed to connect to server",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Password verification function
+  const handleVerifyPassword = async () => {
+    const currentPasswordValue = currentPasswordRef.current?.value || '';
+    if (!currentPasswordValue) {
+      toast({
+        title: "Error",
+        description: "Please enter your current password",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsVerifying(true);
+    try {
+      console.log('Verifying password...');
+
+      // Get token from localStorage
+      const storedUser = localStorage.getItem('user');
+      let token = null;
+
+      if (storedUser) {
+        try {
+          const userData = JSON.parse(storedUser);
+          token = userData.accessToken;
+        } catch (error) {
+          console.error('Error parsing stored user data:', error);
+        }
+      }
+
+      const response = await fetch('/api/trainer/verify-current-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { 'Authorization': `Bearer ${token}` }),
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          currentPassword: currentPasswordValue
+        })
+      });
+
+      const responseText = await response.text();
+      console.log('Password verification response:', responseText);
+
+      if (!responseText) {
+        throw new Error('Empty response from server');
+      }
+
+      const data = JSON.parse(responseText);
+
+      if (data.status === 200) {
+        toast({
+          title: "Success",
+          description: data.message || "Password verified successfully!",
+        });
+        setIsVerified(true);
+      } else {
+        toast({
+          title: "Error",
+          description: data.message || "Password verification failed",
+          variant: "destructive",
+        });
+        setIsVerified(false);
+      }
+    } catch (error) {
+      console.error('Password verification error:', error);
+      let errorMessage = "An error occurred while verifying your password";
+
+      if (error instanceof Error) {
+        if (error.message.includes('HTTP 404')) {
+          errorMessage = "Server endpoint not found. Please check if the server is running.";
+        } else if (error.message.includes('HTTP 500')) {
+          errorMessage = "Server error occurred. Please try again later.";
+        } else if (error.message.includes('Empty response')) {
+          errorMessage = "Server returned empty response. Please check server logs.";
+        } else {
+          errorMessage = error.message;
+        }
+      }
+
+      toast({
+        title: "Error",
+        description: errorMessage,
+        variant: "destructive",
+      });
+      setIsVerified(false);
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  // Password change function
+  const handleChangePassword = async () => {
+    const newPasswordValue = newPasswordRef.current?.value || '';
+    const confirmPasswordValue = confirmPasswordRef.current?.value || '';
+    
+    console.log('=== RESET PASSWORD DEBUG ===');
+    console.log('New Password Value:', newPasswordValue);
+    console.log('Confirm Password Value:', confirmPasswordValue);
+    console.log('Is Verified:', isVerified);
+    console.log('Is Changing Password:', isChangingPassword);
+    
+    if (!newPasswordValue || !confirmPasswordValue) {
+      toast({
+        title: "Error",
+        description: "Please fill in both password fields",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (newPasswordValue !== confirmPasswordValue) {
+      toast({
+        title: "Error",
+        description: "New passwords do not match",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (newPasswordValue.length < 8) {
+      toast({
+        title: "Error",
+        description: "Password must be at least 8 characters long",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      console.log('Changing password...');
+
+      // Get token from localStorage
+      const storedUser = localStorage.getItem('user');
+      let token = null;
+
+      if (storedUser) {
+        try {
+          const userData = JSON.parse(storedUser);
+          token = userData.accessToken;
+        } catch (error) {
+          console.error('Error parsing stored user data:', error);
+        }
+      }
+
+      console.log('Making API call to change password...');
+      console.log('Token available:', !!token);
+      console.log('Request body:', { newPassword: newPasswordValue });
+
+      const response = await fetch('/api/trainer/change-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { 'Authorization': `Bearer ${token}` }),
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          newPassword: newPasswordValue
+        })
+      });
+
+      console.log('Response status:', response.status);
+      console.log('Response headers:', response.headers);
+      
+      const responseText = await response.text();
+      console.log('Password change response:', responseText);
+
+      if (!responseText) {
+        throw new Error('Empty response from server');
+      }
+
+      const data = JSON.parse(responseText);
+
+      if (data.status === 200) {
+        toast({
+          title: "Success",
+          description: data.message || "Password changed successfully!",
+        });
+
+        // Reset form
+        if (currentPasswordRef.current) currentPasswordRef.current.value = '';
+        if (newPasswordRef.current) newPasswordRef.current.value = '';
+        if (confirmPasswordRef.current) confirmPasswordRef.current.value = '';
+        setIsVerified(false);
+      } else {
+        toast({
+          title: "Error",
+          description: data.message || "Failed to change password",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error('Password change error:', error);
+      let errorMessage = "An error occurred while changing your password";
+
+      if (error instanceof Error) {
+        if (error.message.includes('HTTP 404')) {
+          errorMessage = "Server endpoint not found. Please check if the server is running.";
+        } else if (error.message.includes('HTTP 500')) {
+          errorMessage = "Server error occurred. Please try again later.";
+        } else if (error.message.includes('Empty response')) {
+          errorMessage = "Server returned empty response. Please check server logs.";
+        } else {
+          errorMessage = error.message;
+        }
+      }
+
+      toast({
+        title: "Error",
+        description: errorMessage,
+        variant: "destructive",
+      });
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
+
+
+  // Profile tab content
+  const ProfileTab = () => {
+    if (profileLoading) {
+      return (
+        <div className="flex items-center justify-center py-12">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-pregnancy101-primary mx-auto mb-4"></div>
+            <p className="text-gray-600">Loading trainer profile...</p>
+          </div>
+        </div>
+      );
+    }
+
+    if (profileError) {
+      return (
+        <div className="text-center py-12">
+          <p className="text-red-600 mb-4">Error loading profile: {profileError}</p>
+          <Button onClick={fetchTrainerProfile}>Retry</Button>
+        </div>
+      );
+    }
+
+    if (!trainerProfile) {
+      return (
+        <div className="text-center py-12">
+          <p className="text-gray-600">No profile data available</p>
+        </div>
+      );
+    }
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900">Settings</h1>
-        <p className="text-gray-600 mt-2">Manage your account settings and preferences</p>
+      <div className="max-w-4xl">
+        <form onSubmit={handleSave} className="space-y-8">
+          {/* Profile Header */}
+          <div className="flex items-center space-x-6 p-6 bg-gray-50 rounded-lg">
+            <Avatar className="h-24 w-24">
+              <AvatarImage src={trainerProfile.avatar || ''} alt={`${trainerProfile.first_name} ${trainerProfile.last_name}`} />
+              <AvatarFallback className="text-xl">
+                {trainerProfile.first_name?.charAt(0)?.toUpperCase()}{trainerProfile.last_name?.charAt(0)?.toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex-1">
+              <h2 className="text-2xl font-bold text-gray-900">
+                {trainerProfile.first_name} {trainerProfile.last_name}
+              </h2>
+              <p className="text-gray-600">{trainerProfile.email}</p>
+              <div className="flex items-center gap-2 mt-2">
+                <Badge variant="outline" className="text-pregnancy101-primary border-pregnancy101-primary">
+                  {trainerProfile.role?.charAt(0).toUpperCase() + trainerProfile.role?.slice(1)}
+                </Badge>
+              </div>
+              <Button type="button" variant="outline" size="sm" className="mt-3">
+                Change Photo
+              </Button>
+      </div>
       </div>
 
-      {/* Tab Navigation */}
-      <div className="flex space-x-1 mb-6 border-b">
-        {tabs.map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center px-4 py-2 border-b-2 transition-colors ${
-              activeTab === tab.id
-                ? 'border-pregnancy101-primary text-pregnancy101-primary'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <tab.icon className="h-4 w-4 mr-2" />
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Notifications Tab */}
-      {activeTab === 'notifications' && (
+          {/* Personal Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Notification Preferences</CardTitle>
-            <CardDescription>
-              Choose how you want to be notified about important updates
-            </CardDescription>
+              <CardTitle>Personal Information</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <h3 className="font-semibold mb-4 flex items-center">
-                <Mail className="h-4 w-4 mr-2" />
-                Email Notifications
-              </h3>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="emailNewStudent" className="flex flex-col">
-                    <span>New Student Enrollment</span>
-                    <span className="text-sm text-gray-500">Get notified when a student joins your batch</span>
-                  </Label>
-                  <Switch
-                    id="emailNewStudent"
-                    checked={notifications.emailNewStudent}
-                    onCheckedChange={() => handleNotificationChange('emailNewStudent')}
+                  <label className="block text-sm font-medium mb-2">First Name *</label>
+                  <Input 
+                    name="firstName" 
+                    defaultValue={trainerProfile.first_name || ''} 
+                    disabled={!isEditing}
+                    className={!isEditing ? "bg-gray-50" : ""}
+                    required
                   />
                 </div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="emailClassReminder" className="flex flex-col">
-                    <span>Class Reminders</span>
-                    <span className="text-sm text-gray-500">Receive reminders before your classes</span>
-                  </Label>
-                  <Switch
-                    id="emailClassReminder"
-                    checked={notifications.emailClassReminder}
-                    onCheckedChange={() => handleNotificationChange('emailClassReminder')}
+                <div>
+                  <label className="block text-sm font-medium mb-2">Last Name *</label>
+                  <Input 
+                    name="lastName" 
+                    defaultValue={trainerProfile.last_name || ''} 
+                    disabled={!isEditing}
+                    className={!isEditing ? "bg-gray-50" : ""}
+                    required
                   />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="emailAttendanceAlert" className="flex flex-col">
-                    <span>Low Attendance Alerts</span>
-                    <span className="text-sm text-gray-500">Get notified about low attendance in your classes</span>
-                  </Label>
-                  <Switch
-                    id="emailAttendanceAlert"
-                    checked={notifications.emailAttendanceAlert}
-                    onCheckedChange={() => handleNotificationChange('emailAttendanceAlert')}
-                  />
-                </div>
               </div>
             </div>
 
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <h3 className="font-semibold mb-4 flex items-center">
-                <Smartphone className="h-4 w-4 mr-2" />
-                SMS Notifications
-              </h3>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="smsClassReminder" className="flex flex-col">
-                    <span>Class Reminders</span>
-                    <span className="text-sm text-gray-500">Get SMS reminders for your classes</span>
-                  </Label>
-                  <Switch
-                    id="smsClassReminder"
-                    checked={notifications.smsClassReminder}
-                    onCheckedChange={() => handleNotificationChange('smsClassReminder')}
+                  <label className="block text-sm font-medium mb-2">Email</label>
+                  <Input 
+                    name="email" 
+                    type="email" 
+                    defaultValue={trainerProfile.email || ''} 
+                    disabled={true}
+                    className="bg-gray-50"
                   />
+                  <p className="text-xs text-gray-500 mt-1">Email cannot be changed</p>
                 </div>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="smsEmergencyAlert" className="flex flex-col">
-                    <span>Emergency Alerts</span>
-                    <span className="text-sm text-gray-500">Receive urgent notifications via SMS</span>
-                  </Label>
-                  <Switch
-                    id="smsEmergencyAlert"
-                    checked={notifications.smsEmergencyAlert}
-                    onCheckedChange={() => handleNotificationChange('smsEmergencyAlert')}
+                <div>
+                  <label className="block text-sm font-medium mb-2">Phone *</label>
+                  <Input 
+                    name="phone" 
+                    type="tel" 
+                    defaultValue={trainerProfile.phone || ''} 
+                    disabled={!isEditing}
+                    className={!isEditing ? "bg-gray-50" : ""}
+                    required
                   />
                 </div>
               </div>
-            </div>
-
-            <Button onClick={saveNotificationSettings} disabled={loading}>
-              {loading ? 'Saving...' : 'Save Notification Settings'}
-            </Button>
           </CardContent>
         </Card>
-      )}
 
-      {/* Privacy Tab */}
-      {activeTab === 'privacy' && (
+          {/* Account Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Privacy Settings</CardTitle>
-            <CardDescription>
-              Control what information is visible to others
-            </CardDescription>
+              <CardTitle>Account Information</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="showProfile" className="flex flex-col">
-                  <span>Public Profile</span>
-                  <span className="text-sm text-gray-500">Allow students to view your profile</span>
-                </Label>
-                <Switch
-                  id="showProfile"
-                  checked={privacy.showProfile}
-                  onCheckedChange={() => handlePrivacyChange('showProfile')}
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-sm font-medium mb-2">Role</label>
+                  <Input 
+                    value={trainerProfile.role || ''} 
+                    disabled={true}
+                    className="bg-gray-50"
                 />
               </div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="showEmail" className="flex flex-col">
-                  <span>Show Email Address</span>
-                  <span className="text-sm text-gray-500">Display your email on your profile</span>
-                </Label>
-                <Switch
-                  id="showEmail"
-                  checked={privacy.showEmail}
-                  onCheckedChange={() => handlePrivacyChange('showEmail')}
+                <div>
+                  <label className="block text-sm font-medium mb-2">Member Since</label>
+                  <Input 
+                    value={trainerProfile.createdAt ? new Date(trainerProfile.createdAt).toLocaleDateString() : 'N/A'} 
+                    disabled={true}
+                    className="bg-gray-50"
                 />
               </div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="showPhone" className="flex flex-col">
-                  <span>Show Phone Number</span>
-                  <span className="text-sm text-gray-500">Display your phone number on your profile</span>
-                </Label>
-                <Switch
-                  id="showPhone"
-                  checked={privacy.showPhone}
-                  onCheckedChange={() => handlePrivacyChange('showPhone')}
-                />
               </div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="allowStudentContact" className="flex flex-col">
-                  <span>Allow Student Messages</span>
-                  <span className="text-sm text-gray-500">Let students contact you directly</span>
-                </Label>
-                <Switch
-                  id="allowStudentContact"
-                  checked={privacy.allowStudentContact}
-                  onCheckedChange={() => handlePrivacyChange('allowStudentContact')}
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-sm font-medium mb-2">Last Updated</label>
+                  <Input 
+                    value={trainerProfile.updatedAt ? new Date(trainerProfile.updatedAt).toLocaleDateString() : 'N/A'} 
+                    disabled={true}
+                    className="bg-gray-50"
                 />
               </div>
             </div>
-
-            <Button onClick={savePrivacySettings} disabled={loading}>
-              {loading ? 'Saving...' : 'Save Privacy Settings'}
-            </Button>
           </CardContent>
         </Card>
-      )}
 
-      {/* Password Tab */}
-      {activeTab === 'password' && (
+          {/* Courses Information */}
+          {trainerProfile.courses && trainerProfile.courses.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Change Password</CardTitle>
-            <CardDescription>
-              Update your account password
-            </CardDescription>
+                <CardTitle>Assigned Courses ({trainerProfile.courses.length})</CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={updatePassword} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="currentPassword">Current Password</Label>
-                <Input
-                  id="currentPassword"
-                  name="currentPassword"
-                  type="password"
-                  value={passwordData.currentPassword}
-                  onChange={handlePasswordChange}
-                  required
-                />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {trainerProfile.courses.map((course: any, index: number) => (
+                    <div key={course._id || index} className="p-4 border rounded-lg">
+                      <h4 className="font-medium text-lg">{course.title}</h4>
+                      {course.category && (
+                        <p className="text-sm text-gray-600">{course.category.name}</p>
+                      )}
+                      <div className="flex items-center gap-2 mt-2">
+                        <Badge variant="outline" className="text-xs">
+                          {course.duration_hours || 0} hours
+                        </Badge>
+                        <Badge variant={course.is_published ? "default" : "secondary"} className="text-xs">
+                          {course.is_published ? 'Published' : 'Draft'}
+                        </Badge>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="newPassword">New Password</Label>
-                <Input
-                  id="newPassword"
-                  name="newPassword"
-                  type="password"
-                  value={passwordData.newPassword}
-                  onChange={handlePasswordChange}
-                  required
-                />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="confirmPassword">Confirm New Password</Label>
-                <Input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type="password"
-                  value={passwordData.confirmPassword}
-                  onChange={handlePasswordChange}
-                  required
-                />
+                  ))}
               </div>
-              <Button type="submit" disabled={loading}>
-                {loading ? 'Updating...' : 'Update Password'}
+          </CardContent>
+        </Card>
+      )}
+
+          {/* Action Buttons */}
+          <div className="flex gap-4 pt-6">
+            {isEditing ? (
+              <>
+                <Button type="submit" disabled={isSubmitting} className="bg-pregnancy101-primary hover:bg-pregnancy101-primary/90">
+                  {isSubmitting ? 'Saving...' : 'Save Changes'}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setIsEditing(false)}>
+                  Cancel
+                </Button>
+              </>
+            ) : (
+              <Button type="button" onClick={() => setIsEditing(true)} className="bg-pregnancy101-primary hover:bg-pregnancy101-primary/90">
+                Edit Profile
               </Button>
-            </form>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Preferences Tab */}
-      {activeTab === 'preferences' && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Teaching Preferences</CardTitle>
-            <CardDescription>
-              Set your teaching preferences and availability
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor="timezone">Timezone</Label>
-                <select
-                  id="timezone"
-                  className="w-full mt-2 px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-pregnancy101-primary"
-                >
-                  <option value="UTC">UTC</option>
-                  <option value="EST">Eastern Time</option>
-                  <option value="PST">Pacific Time</option>
-                  <option value="IST">India Standard Time</option>
-                </select>
-              </div>
-
-              <div>
-                <Label htmlFor="language">Preferred Language</Label>
-                <select
-                  id="language"
-                  className="w-full mt-2 px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-pregnancy101-primary"
-                >
-                  <option value="en">English</option>
-                  <option value="hi">Hindi</option>
-                  <option value="es">Spanish</option>
-                </select>
-              </div>
-
-              <div>
-                <Label htmlFor="availability">Weekly Availability</Label>
-                <p className="text-sm text-gray-500 mt-1 mb-3">
-                  Set your general availability for teaching
-                </p>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="minHours">Minimum Hours/Week</Label>
-                    <Input
-                      id="minHours"
-                      type="number"
-                      placeholder="10"
-                      className="mt-1"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="maxHours">Maximum Hours/Week</Label>
-                    <Input
-                      id="maxHours"
-                      type="number"
-                      placeholder="30"
-                      className="mt-1"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <Button onClick={() => toast.info('Preferences feature coming soon')} disabled={loading}>
-              Save Preferences
+            )}
+            <Button type="button" variant="outline" onClick={fetchTrainerProfile}>
+              Refresh
             </Button>
-          </CardContent>
-        </Card>
-      )}
+          </div>
+        </form>
+              </div>
+    );
+  };
+
+  // Password tab content
+  const PasswordTab = () => {
+    return (
+      <div className="max-w-lg">
+        <div className="mb-6">
+          <label className="block text-sm font-medium mb-2">Current Password</label>
+          <div className="flex gap-2">
+            <input
+              ref={currentPasswordRef}
+              type="password"
+              placeholder="Enter Current Password"
+              className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              autoComplete="current-password"
+            />
+            <Button
+              type="button"
+              onClick={handleVerifyPassword}
+              disabled={isVerifying}
+              className="px-4"
+            >
+              {isVerifying ? 'Verifying...' : 'Verify'}
+            </Button>
+          </div>
+          {isVerified && (
+            <p className="text-green-600 text-sm mt-1 flex items-center">
+              ✓ Password verified successfully
+            </p>
+          )}
+        </div>
+
+        <div className="mb-6">
+          <label className="block text-sm font-medium mb-2">
+            New Password
+            {isVerified && (
+              <span className="ml-2 text-green-600 text-xs">✓ Ready to change</span>
+            )}
+          </label>
+          <input
+            ref={newPasswordRef}
+            type="password"
+            placeholder={isVerified ? "Type New Password" : "Verify current password first"}
+            disabled={!isVerified}
+            className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${!isVerified ? "bg-gray-50" : ""}`}
+            autoComplete="new-password"
+          />
+          {!isVerified && (
+            <p className="text-xs text-gray-500 mt-1">Please verify your current password first</p>
+          )}
+        </div>
+
+        <div className="mb-6">
+          <label className="block text-sm font-medium mb-2">
+            Re-type New Password
+            {isVerified && (
+              <span className="ml-2 text-green-600 text-xs">✓ Ready to change</span>
+            )}
+          </label>
+          <input
+            ref={confirmPasswordRef}
+            type="password"
+            placeholder={isVerified ? "Confirm New Password" : "Verify current password first"}
+            disabled={!isVerified}
+            className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${!isVerified ? "bg-gray-50" : ""}`}
+            autoComplete="new-password"
+          />
+          {!isVerified && (
+            <p className="text-xs text-gray-500 mt-1">Please verify your current password first</p>
+          )}
+        </div>
+
+        <div className="flex gap-2">
+          <Button
+            className="bg-red-500 hover:bg-red-600"
+            onClick={handleChangePassword}
+            disabled={!isVerified || isChangingPassword}
+          >
+            {isChangingPassword ? 'Changing...' : 'RESET PASSWORD'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={testServerConnection}
+            className="px-4"
+          >
+            Test Server
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={async () => {
+              try {
+                const response = await fetch('/api/trainer/test');
+                const data = await response.json();
+                console.log('Trainer test response:', data);
+                toast({
+                  title: "Trainer Routes Test",
+                  description: data.message || "Trainer routes are working",
+                });
+              } catch (error) {
+                console.error('Trainer test error:', error);
+                toast({
+                  title: "Error",
+                  description: "Failed to test trainer routes",
+                  variant: "destructive",
+                });
+              }
+            }}
+            className="px-4"
+          >
+            Test Trainer Routes
+          </Button>
+        </div>
+      </div>
+    );
+  };
+
+
+  return (
+    <div className="container p-6 max-w-6xl">
+      <h1 className="text-2xl font-bold mb-6">Settings</h1>
+
+      <Tabs defaultValue="profile" value={activeTab} onValueChange={setActiveTab}>
+        <TabsList className="mb-6 border-b w-full justify-start rounded-none p-0 h-auto">
+          <TabsTrigger 
+            value="profile" 
+            className={`px-4 py-2 border-b-2 data-[state=active]:border-pregnancy101-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
+          >
+            Profile
+          </TabsTrigger>
+          <TabsTrigger 
+            value="password" 
+            className={`px-4 py-2 border-b-2 data-[state=active]:border-pregnancy101-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}
+          >
+            Password
+          </TabsTrigger>
+        </TabsList>
+        
+        <TabsContent value="profile">
+          <ProfileTab />
+        </TabsContent>
+        
+        <TabsContent value="password">
+          <PasswordTab />
+        </TabsContent>
+        
+      </Tabs>
     </div>
   );
 };

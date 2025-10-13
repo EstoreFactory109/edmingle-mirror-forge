@@ -278,6 +278,56 @@ class TrainerController{
 
         return res.status(studentProgressResponse.status).json(new asyncResponse(studentProgressResponse.status, studentProgressResponse.message, studentProgressResponse.data));
     })
+
+    // Verify current password
+    verifyCurrentPassword = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        const { currentPassword } = req.body;
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!currentPassword) {
+            logger.error("Current password is required");
+            return res.status(400).json(new asyncError(400, "Current password is required", []));
+        }
+
+        const verifyPasswordResponse = await this.service.verifyCurrentPasswordService(userId, currentPassword);
+
+        if (!verifyPasswordResponse?.success) {
+            logger.error("Password verification failed");
+            return res.status(verifyPasswordResponse.status).json(new asyncError(verifyPasswordResponse.status, verifyPasswordResponse.message, []));
+        }
+
+        return res.status(verifyPasswordResponse.status).json(new asyncResponse(verifyPasswordResponse.status, verifyPasswordResponse.message, verifyPasswordResponse.data));
+    })
+
+    // Change password
+    changePassword = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        const { newPassword } = req.body;
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!newPassword || newPassword.length < 8) {
+            logger.error("New password must be at least 8 characters long");
+            return res.status(400).json(new asyncError(400, "New password must be at least 8 characters long", []));
+        }
+
+        const changePasswordResponse = await this.service.changePasswordService(userId, newPassword);
+
+        if (!changePasswordResponse?.success) {
+            logger.error("Password change failed");
+            return res.status(changePasswordResponse.status).json(new asyncError(changePasswordResponse.status, changePasswordResponse.message, []));
+        }
+
+        return res.status(changePasswordResponse.status).json(new asyncResponse(changePasswordResponse.status, changePasswordResponse.message, changePasswordResponse.data));
+    })
 }
 
 export default new TrainerController();

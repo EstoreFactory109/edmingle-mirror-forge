@@ -51,6 +51,14 @@ class TrainerService{
     getTrainerBatchesService = async(trainerId: string) => {
         return await this.repository.getTrainerBatches(trainerId);
     }
+
+    verifyCurrentPasswordService = async(trainerId: string, currentPassword: string) => {
+        return await this.repository.verifyCurrentPassword(trainerId, currentPassword);
+    }
+
+    changePasswordService = async(trainerId: string, newPassword: string) => {
+        return await this.repository.changePassword(trainerId, newPassword);
+    }
 }
 
 export default TrainerService;
