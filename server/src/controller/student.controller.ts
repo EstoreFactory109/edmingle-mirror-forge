@@ -271,6 +271,65 @@ class StudentController{
         logger.info(`Successfully fetched payment history for student: ${userId}`);
         return res.status(getPaymentHistoryResponse.status).json(new asyncResponse(getPaymentHistoryResponse.status, getPaymentHistoryResponse.message, getPaymentHistoryResponse.data));
     });
+
+    // Verify current password controller
+    verifyCurrentPassword = asyncHandler(async (req: Request, res: Response) => {
+        const { currentPassword } = req.body;
+        const userId = req.User?.userId;
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!currentPassword) {
+            logger.error("Current password is required");
+            return res.status(400).json(new asyncError(400, "Current password is required", []));
+        }
+
+        logger.info(`Verifying current password for user: ${userId}`);
+        const verifyPasswordResponse = await this.service.verifyCurrentPasswordService(userId, currentPassword);
+        
+        if (!verifyPasswordResponse?.success) {
+            logger.error(`Password verification failed: ${verifyPasswordResponse.message}`);
+            return res.status(verifyPasswordResponse.status).json(new asyncError(verifyPasswordResponse.status, verifyPasswordResponse.message, []));
+        }
+
+        logger.info(`Successfully verified current password for user: ${userId}`);
+        return res.status(verifyPasswordResponse.status).json(new asyncResponse(verifyPasswordResponse.status, verifyPasswordResponse.message, verifyPasswordResponse.data));
+    });
+
+    // Change password controller
+    changePassword = asyncHandler(async (req: Request, res: Response) => {
+        const { newPassword } = req.body;
+        const userId = req.User?.userId;
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!newPassword) {
+            logger.error("New password is required");
+            return res.status(400).json(new asyncError(400, "New password is required", []));
+        }
+
+        if (newPassword.length < 8) {
+            logger.error("Password must be at least 8 characters long");
+            return res.status(400).json(new asyncError(400, "Password must be at least 8 characters long", []));
+        }
+
+        logger.info(`Changing password for user: ${userId}`);
+        const changePasswordResponse = await this.service.changePasswordService(userId, newPassword);
+        
+        if (!changePasswordResponse?.success) {
+            logger.error(`Password change failed: ${changePasswordResponse.message}`);
+            return res.status(changePasswordResponse.status).json(new asyncError(changePasswordResponse.status, changePasswordResponse.message, []));
+        }
+
+        logger.info(`Successfully changed password for user: ${userId}`);
+        return res.status(changePasswordResponse.status).json(new asyncResponse(changePasswordResponse.status, changePasswordResponse.message, changePasswordResponse.data));
+    });
 }
 
 export default new StudentController();

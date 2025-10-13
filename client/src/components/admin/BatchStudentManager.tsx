@@ -12,6 +12,7 @@ import { Users, UserPlus, UserMinus, Search, Mail, Phone, Calendar } from "lucid
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
+import { API_BASE_URL } from "@/lib/api-config";
 
 interface BatchStudentManagerProps {
   batchId: string;
@@ -78,10 +79,8 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
 
   const fetchBatchStudents = async () => {
     try {
-      console.log("Fetching students for batch:", batchId);
-      
       // Get batch details including populated students
-      const batchResponse = await fetch(`${import.meta.env.VITE_API_BASE || 'http://localhost:3000'}/api/batch/batch-by-id/${batchId}`, {
+      const batchResponse = await fetch(`${API_BASE_URL}/batch/batch-by-id/${batchId}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -90,7 +89,6 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
       });
 
       if (!batchResponse.ok) {
-        console.warn("Failed to fetch batch details, setting empty students list");
         setStudents([]);
         return;
       }
@@ -110,10 +108,8 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
           payment_status: 'paid' as const
         }));
         
-        console.log("Setting batch students:", studentsWithDetails);
         setStudents(studentsWithDetails);
       } else {
-        console.log("No students found in batch or students not populated");
         setStudents([]);
       }
     } catch (error) {
@@ -125,16 +121,13 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
 
   const fetchAvailableStudents = async () => {
     try {
-      console.log("Fetching available students for course:", courseId);
-      
       if (!courseId) {
-        console.error("No courseId provided");
         setAvailableStudents([]);
         return;
       }
 
       // Get available students for this course
-      const studentsResponse = await fetch(`${import.meta.env.VITE_API_BASE || 'http://localhost:3000'}/api/batch/available-students/${courseId}`, {
+      const studentsResponse = await fetch(`${API_BASE_URL}/batch/available-students/${courseId}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -143,14 +136,12 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
       });
 
       if (!studentsResponse.ok) {
-        throw new Error('Failed to fetch available students');
+        const errorText = await studentsResponse.text();
+        throw new Error(`Failed to fetch available students: ${studentsResponse.status} ${errorText}`);
       }
 
       const studentsData = await studentsResponse.json();
-      console.log("Available students response:", studentsData);
-      
       const students = studentsData.data?.students || [];
-      console.log("Setting available students:", students);
       setAvailableStudents(students);
     } catch (error) {
       console.error("Error fetching available students:", error);
@@ -191,10 +182,9 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
         return;
       }
 
-      console.log("Adding student to batch:", { batchId, studentId: values.studentId, studentName: `${student.first_name} ${student.last_name}` });
 
       // First get current batch data to get existing students
-      const batchResponse = await fetch(`${import.meta.env.VITE_API_BASE || 'http://localhost:3000'}/api/batch/batch-by-id/${batchId}`, {
+      const batchResponse = await fetch(`${API_BASE_URL}/batch/batch-by-id/${batchId}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -217,10 +207,8 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
       const currentStudents = currentBatch.students || [];
       const updatedStudents = [...currentStudents, values.studentId];
 
-      console.log("Updating batch with students:", updatedStudents);
-
       // Update the batch with the new student
-      const updateResponse = await fetch(`${import.meta.env.VITE_API_BASE || 'http://localhost:3000'}/api/batch/update-batch/${batchId}`, {
+      const updateResponse = await fetch(`${API_BASE_URL}/batch/update-batch/${batchId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -233,12 +221,8 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
 
       if (!updateResponse.ok) {
         const errorText = await updateResponse.text();
-        console.error("Update batch error:", errorText);
         throw new Error(`Failed to update batch: ${errorText}`);
       }
-
-      const updateResult = await updateResponse.json();
-      console.log("Batch updated successfully:", updateResult);
 
       toast.success(`${student.first_name} ${student.last_name} added to batch successfully!`);
       
@@ -264,10 +248,66 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
     try {
       setIsLoading(true);
       
-      // TODO: Replace with actual API call to remove student from batch
-      console.log("Removing student from batch:", { batchId, studentId: selectedStudent._id });
+      // First get current batch data to get existing students
+      const batchResponse = await fetch(`${API_BASE_URL}/batch/batch-by-id/${batchId}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include'
+      });
+
+      if (!batchResponse.ok) {
+        throw new Error('Failed to fetch current batch data');
+      }
+
+      const batchData = await batchResponse.json();
+      const currentBatch = batchData.data?.batch;
       
-      // Placeholder success
+      if (!currentBatch) {
+        throw new Error('Batch data not found');
+      }
+
+      // Remove the selected student from the students array
+      const currentStudents = currentBatch.students || [];
+      
+      // Handle both cases: if students is an array of IDs or an array of student objects
+      let studentIds: string[] = [];
+      
+      if (currentStudents.length > 0) {
+        // Check if the first element is an object (student object) or a string (student ID)
+        if (typeof currentStudents[0] === 'object' && currentStudents[0]._id) {
+          // It's an array of student objects, extract the IDs
+          studentIds = currentStudents.map((student: any) => student._id.toString());
+        } else {
+          // It's an array of student IDs
+          studentIds = currentStudents.map((id: any) => id.toString());
+        }
+      }
+      
+      // Remove the selected student ID from the array
+      const updatedStudentIds = studentIds.filter((studentId: string) => {
+        const selectedIdStr = selectedStudent._id.toString();
+        return studentId !== selectedIdStr;
+      });
+
+      // Update the batch with the updated students list
+      const updateResponse = await fetch(`${API_BASE_URL}/batch/update-batch/${batchId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          students: updatedStudentIds
+        })
+      });
+
+      if (!updateResponse.ok) {
+        const errorText = await updateResponse.text();
+        throw new Error(`Failed to remove student: ${updateResponse.status} ${errorText}`);
+      }
+      
       toast.success(`${selectedStudent.first_name} ${selectedStudent.last_name} removed from batch successfully!`);
       
       // Refresh data
@@ -310,15 +350,22 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
                 Manage student enrollments for {batchTitle}
               </CardDescription>
             </div>
-            <Button
-              onClick={handleAddStudent}
-              disabled={isFullBatch}
-              className={`gap-2 ${isFullBatch ? 'opacity-50 cursor-not-allowed' : ''}`}
-              title={isFullBatch ? 'Batch is full' : 'Add student to batch'}
-            >
-              <UserPlus className="mr-2 h-4 w-4" />
-              Add Student
-            </Button>
+            <div className="flex flex-col items-end gap-2">
+              <Button
+                onClick={handleAddStudent}
+                disabled={isFullBatch}
+                className={`gap-2 ${isFullBatch ? 'opacity-50 cursor-not-allowed' : ''}`}
+                title={isFullBatch ? 'Batch is full' : 'Add student to batch'}
+              >
+                <UserPlus className="mr-2 h-4 w-4" />
+                Add Student
+              </Button>
+              {availableStudents.length === 0 && (
+                <p className="text-xs text-gray-500 text-right max-w-xs">
+                  No students available to add
+                </p>
+              )}
+            </div>
           </div>
         </CardHeader>
         <CardContent>
@@ -466,7 +513,21 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger className="h-16 text-left border-2 hover:border-blue-300 focus:border-blue-500 transition-colors">
-                          <SelectValue placeholder="🔍 Choose a student to add to this batch" />
+                          <SelectValue placeholder="🔍 Choose a student to add to this batch">
+                            {field.value && availableStudents.find(s => (s._id || s.id) === field.value) && (
+                              <div className="flex items-center gap-3">
+                                <div className="w-8 h-8 bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-500 rounded-full flex items-center justify-center flex-shrink-0">
+                                  <span className="text-sm font-bold text-white">
+                                    {availableStudents.find(s => (s._id || s.id) === field.value)?.first_name.charAt(0).toUpperCase()}
+                                    {availableStudents.find(s => (s._id || s.id) === field.value)?.last_name.charAt(0).toUpperCase()}
+                                  </span>
+                                </div>
+                                <span className="font-medium text-gray-900">
+                                  {availableStudents.find(s => (s._id || s.id) === field.value)?.first_name} {availableStudents.find(s => (s._id || s.id) === field.value)?.last_name}
+                                </span>
+                              </div>
+                            )}
+                          </SelectValue>
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent className="max-h-96">
@@ -476,9 +537,14 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
                               <Users className="h-10 w-10 text-gray-400" />
                             </div>
                             <h4 className="font-semibold text-gray-900 mb-2">No Available Students</h4>
-                            <p className="text-sm text-gray-500 max-w-xs mx-auto leading-relaxed">
-                              All students who have paid for this course are already assigned to batches, or no students have enrolled yet.
+                            <p className="text-sm text-gray-500 max-w-xs mx-auto leading-relaxed mb-4">
+                              No students are available to add to this batch. This could be because:
                             </p>
+                            <ul className="text-xs text-gray-500 text-left max-w-sm mx-auto space-y-1">
+                              <li>• No students have enrolled in this course yet</li>
+                              <li>• Students haven't completed payment</li>
+                              <li>• All enrolled students are already assigned to other batches</li>
+                            </ul>
                           </div>
                         ) : (
                           <>

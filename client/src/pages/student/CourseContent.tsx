@@ -6,10 +6,13 @@ import { Progress } from '@/components/ui/progress';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AspectRatio } from '@/components/ui/aspect-ratio';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-import { ChevronDown, BookOpen } from 'lucide-react';
+import { API_BASE_URL } from '@/lib/api-config';
+import { ChevronDown, BookOpen, Calendar, Clock, Users, ExternalLink, CheckCircle, AlertCircle, User, CreditCard, MapPin } from 'lucide-react';
 import { useCurriculumSections } from '@/hooks/useCurriculumSections';
 import { Material } from '@/types/curriculum';
 import { useZoomMeetings } from '@/hooks/useZoomMeetings';
@@ -25,13 +28,16 @@ const CourseContent = () => {
   const [course, setCourse] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
-  const [activeTab, setActiveTab] = useState('curriculum');
+  const [activeTab, setActiveTab] = useState('details');
   const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null);
   const [activeMaterial, setActiveMaterial] = useState<Material | null>(null);
   const [enrollmentVerified, setEnrollmentVerified] = useState(false);
   const [curriculums, setCurriculums] = useState<any[]>([]);
   const [activeCurriculumId, setActiveCurriculumId] = useState<string | null>(null);
   const [batchId, setBatchId] = useState<string | null>(null);
+  const [enrollmentDetails, setEnrollmentDetails] = useState<any>(null);
+  const [batchDetails, setBatchDetails] = useState<any>(null);
+  const [schedules, setSchedules] = useState<any[]>([]);
   
   // Use the improved curriculum sections hook
   const { sections, isLoading: sectionsLoading } = useCurriculumSections(activeCurriculumId || undefined);
@@ -88,82 +94,111 @@ const CourseContent = () => {
       console.log('Checking enrollment for course:', id);
       console.log('User ID:', user.id);
       
-      // First, validate the course and ensure the user is enrolled
-      // Updated to use .maybeSingle() instead of .single() to handle multiple results
-      const { data: enrollment, error: enrollmentError } = await supabase
-        .from('enrollments')
-        .select(`
-          id,
-          status,
-          batches!inner(
-            id,
-            title,
-            courses!inner(
-              id,
-              title,
-              description,
-              image_url
-            )
-          )
-        `)
-        .eq('student_id', user.id)
-        .eq('batches.courses.id', id)
-        .maybeSingle();
-      
-      if (enrollmentError) {
-        console.error('Error fetching enrollment:', enrollmentError);
+      // Fetch enrollment data from server API using student enrolled courses endpoint
+      const response = await fetch(`${API_BASE_URL}/student/enrolled-courses`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('API Error Response:', errorText);
         toast.error('Failed to load course data');
         setLoading(false);
         return;
       }
-      
-      console.log('Enrollment data:', enrollment);
-      
+
+      const result = await response.json();
+      console.log('Enrollment API response:', result);
+
+      if (result.status !== 200 || !result.data) {
+        toast.error('Failed to load enrollment data');
+        setLoading(false);
+        return;
+      }
+
+      const enrollments = result.data.enrollments || [];
+      console.log('Found enrollments:', enrollments.length);
+
+      // Find enrollment for this specific course
+      const enrollment = enrollments.find((e: any) => 
+        e.course_id && (e.course_id._id === id || e.course_id.id === id)
+      );
+
+      console.log('Found enrollment for course:', enrollment);
+
       if (!enrollment) {
         toast.error('You are not enrolled in this course');
         navigate('/student/courses');
         setLoading(false);
         return;
       }
-      
+
       setEnrollmentVerified(true);
-      const courseData = enrollment.batches.courses;
-      setBatchId(enrollment.batches.id);
+      const courseData = enrollment.course_id;
+      setBatchId(enrollment.batch_id?._id || enrollment.batch_id?.id);
       
-      // Fetch ALL curriculum data for the course
-      const { data: curriculumData, error: curriculumError } = await supabase
-        .from('curriculum')
-        .select('id, name, created_at')
-        .eq('course_id', id)
-        .order('created_at', { ascending: false });
-        
-      if (curriculumError) {
-        console.error('Error fetching curriculum:', curriculumError);
-        toast.error('Failed to load course curriculum');
-        setLoading(false);
-        return;
+      // Store detailed enrollment and batch information
+      setEnrollmentDetails(enrollment);
+      setBatchDetails(enrollment.batch_id);
+      
+      // Set course data
+      setCourse(courseData);
+      
+      // Parse schedule information if available
+      if (enrollment.batch_id?.schedule) {
+        try {
+          const scheduleData = typeof enrollment.batch_id.schedule === 'string' 
+            ? JSON.parse(enrollment.batch_id.schedule) 
+            : enrollment.batch_id.schedule;
+          setSchedules(Array.isArray(scheduleData) ? scheduleData : []);
+        } catch (error) {
+          console.error('Error parsing schedule data:', error);
+          setSchedules([]);
+        }
       }
       
-      if (!curriculumData || curriculumData.length === 0) {
-        console.error('No curriculum found for course:', id);
+      // Fetch curriculum data from server API
+      try {
+        const curriculumResponse = await fetch(`${API_BASE_URL}/curriculum/course/${id}`, {
+          method: 'GET',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+
+        if (curriculumResponse.ok) {
+          const curriculumResult = await curriculumResponse.json();
+          if (curriculumResult.status === 200 && curriculumResult.data) {
+            const curriculumData = curriculumResult.data.curriculums || [];
+            setCurriculums(curriculumData);
+            if (curriculumData.length > 0) {
+              setActiveCurriculumId(curriculumData[0]._id || curriculumData[0].id);
+            }
+            console.log('Found curriculums:', curriculumData.length);
+          }
+        } else {
+          console.log('No curriculums found for this course');
+          setCurriculums([]);
+        }
+      } catch (curriculumError) {
+        console.error('Error fetching curriculum:', curriculumError);
         setCurriculums([]);
-      } else {
-        // Set all available curriculums
-        console.log('Curriculum data found:', curriculumData.length, 'curricula');
-        setCurriculums(curriculumData);
-        
-        // Set the first curriculum as active
-        setActiveCurriculumId(curriculumData[0].id);
       }
       
       // Format the course data
       const formattedCourse = {
-        id: courseData.id,
+        id: courseData._id || courseData.id,
         title: courseData.title,
         description: courseData.description,
         imageUrl: courseData.image_url,
         progress: 0, // Will implement progress tracking later
-        instructor: "Course Instructor"
+        instructor: courseData.instructor || "Course Instructor",
+        duration_hours: courseData.duration_hours
       };
       
       setCourse(formattedCourse);
@@ -235,6 +270,38 @@ const CourseContent = () => {
   // Helper function to check if URL is a YouTube URL
   const isYoutubeUrl = (url: string): boolean => {
     return !!getYoutubeVideoId(url);
+  };
+
+  // Helper function to format dates
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
+  };
+
+  // Helper function to get status color
+  const getStatusColor = (status: string) => {
+    switch (status.toLowerCase()) {
+      case 'active':
+      case 'completed':
+      case 'paid':
+        return 'bg-green-100 text-green-800';
+      case 'pending':
+        return 'bg-yellow-100 text-yellow-800';
+      case 'failed':
+      case 'cancelled':
+        return 'bg-red-100 text-red-800';
+      default:
+        return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  // Helper function to get day name from day number
+  const getDayName = (dayNumber: number) => {
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    return days[dayNumber] || 'Unknown';
   };
 
   const renderMaterialContent = () => {
@@ -424,6 +491,12 @@ const CourseContent = () => {
           <Tabs defaultValue={activeTab} onValueChange={setActiveTab}>
             <TabsList className="border-b w-full justify-start rounded-none p-0 h-auto">
               <TabsTrigger 
+                value="details" 
+                className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+              >
+                Course Details
+              </TabsTrigger>
+              <TabsTrigger 
                 value="curriculum" 
                 className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
               >
@@ -447,13 +520,170 @@ const CourseContent = () => {
               >
                 Recordings
               </TabsTrigger>
-              <TabsTrigger 
-                value="qa" 
-                className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
-              >
-                Q&A
-              </TabsTrigger>
             </TabsList>
+
+            <TabsContent value="details" className="pt-6">
+              <div className="space-y-6">
+                {/* Course Information */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <BookOpen className="h-5 w-5" />
+                      Course Information
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Course Title</label>
+                        <p className="text-lg font-semibold">{course?.title}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Instructor</label>
+                        <p className="text-lg">{course?.instructor || 'Not specified'}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Duration</label>
+                        <p className="text-lg">{course?.duration_hours ? `${course.duration_hours} hours` : 'Not specified'}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Course ID</label>
+                        <p className="font-mono text-sm">{course?.id}</p>
+                      </div>
+                    </div>
+                    {course?.description && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Description</label>
+                        <p className="text-gray-700 mt-1">{course.description}</p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Enrollment Information */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <User className="h-5 w-5" />
+                      Your Enrollment
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Enrollment Status</label>
+                        <div className="mt-1">
+                          <Badge className={getStatusColor(enrollmentDetails?.status || '')}>
+                            {enrollmentDetails?.status || 'Unknown'}
+                          </Badge>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Payment Status</label>
+                        <div className="mt-1">
+                          <Badge className={getStatusColor(enrollmentDetails?.payment_status || '')}>
+                            {enrollmentDetails?.payment_status || 'Unknown'}
+                          </Badge>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Enrolled Date</label>
+                        <p className="text-lg">{enrollmentDetails?.created_at ? formatDate(enrollmentDetails.created_at) : 'Not available'}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Enrollment ID</label>
+                        <p className="font-mono text-sm">{enrollmentDetails?.id}</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Batch Information */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Users className="h-5 w-5" />
+                      Batch Information
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Batch Name</label>
+                        <p className="text-lg font-semibold">{batchDetails?.title || 'Not specified'}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Max Students</label>
+                        <p className="text-lg">{batchDetails?.max_students || 'Not specified'}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Start Date</label>
+                        <p className="text-lg">{batchDetails?.start_date ? formatDate(batchDetails.start_date) : 'Not specified'}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">End Date</label>
+                        <p className="text-lg">{batchDetails?.end_date ? formatDate(batchDetails.end_date) : 'Not specified'}</p>
+                      </div>
+                    </div>
+                    {batchDetails?.zoom_join_url && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Join Meeting Link</label>
+                        <div className="mt-2">
+                          <Button 
+                            onClick={() => window.open(batchDetails.zoom_join_url, '_blank')}
+                            className="bg-blue-600 hover:bg-blue-700 text-white"
+                          >
+                            <ExternalLink className="h-4 w-4 mr-2" />
+                            Join Live Class
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Class Schedule */}
+                {schedules.length > 0 && (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <Calendar className="h-5 w-5" />
+                        Class Schedule
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {schedules.map((schedule, index) => (
+                          <div key={index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <div className="flex items-center gap-4">
+                              <div className="flex items-center gap-2">
+                                <Calendar className="h-4 w-4 text-gray-500" />
+                                <span className="font-medium">{getDayName(schedule.day_of_week)}</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Clock className="h-4 w-4 text-gray-500" />
+                                <span>{schedule.start_time} - {schedule.end_time}</span>
+                              </div>
+                            </div>
+                            {schedule.zoom_join_url && (
+                              <Button 
+                                size="sm"
+                                onClick={() => window.open(schedule.zoom_join_url, '_blank')}
+                                className="bg-blue-600 hover:bg-blue-700 text-white"
+                              >
+                                <ExternalLink className="h-3 w-3 mr-1" />
+                                Join
+                              </Button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
+              </div>
+            </TabsContent>
 
             <TabsContent value="curriculum" className="pt-6">
               {renderMaterialContent()}
@@ -508,15 +738,6 @@ const CourseContent = () => {
               <RecordingsTab courseId={id} batchId={batchId} />
             </TabsContent>
 
-            <TabsContent value="qa" className="pt-6">
-              <div className="bg-gray-50 p-8 rounded-lg text-center">
-                <h3 className="text-lg font-semibold mb-2">Have a question?</h3>
-                <p className="text-gray-600 mb-4">Ask your instructor anything about the course content.</p>
-                <Button className="bg-edmingle-primary hover:bg-edmingle-dark">
-                  Ask a Question
-                </Button>
-              </div>
-            </TabsContent>
           </Tabs>
         </div>
 

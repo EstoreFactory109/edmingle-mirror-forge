@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/sidebar';
 import { 
   BookOpen, User, 
-  Calendar, Settings, LogOut, LayoutDashboard, Video
+  Calendar, Settings, LogOut, LayoutDashboard, Video, Clock
 } from 'lucide-react';
 
 // Define the sidebar navigation items
@@ -23,6 +23,7 @@ const SIDEBAR_ITEMS = [
   { name: 'Dashboard', path: '/student/dashboard', icon: LayoutDashboard },
   { name: 'My Profile', path: '/student/profile', icon: User },
   { name: 'Enrolled Courses', path: '/student/courses', icon: BookOpen },
+  { name: 'Upcoming Classes', path: '/student/upcoming-classes', icon: Clock },
   { name: 'Recordings', path: '/student/recordings', icon: Video },
   { name: 'Subscriptions', path: '/student/subscriptions', icon: Calendar },
   { name: 'Schedules', path: '/student/schedules', icon: Calendar },

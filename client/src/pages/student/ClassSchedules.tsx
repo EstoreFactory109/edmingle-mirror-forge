@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Calendar, Clock, Users, ExternalLink } from 'lucide-react';
@@ -126,6 +125,31 @@ const ClassSchedules = () => {
     return pastClasses.sort((a, b) => b.calculatedDate.getTime() - a.calculatedDate.getTime());
   };
 
+  // Combine all classes and sort by date
+  const getAllClasses = () => {
+    const upcomingClasses = getUpcomingClasses();
+    const pastClasses = getPastClasses();
+    const allClasses = [...upcomingClasses, ...pastClasses];
+    
+    return allClasses.sort((a, b) => {
+      // Upcoming classes first, then past classes
+      const now = new Date();
+      const aIsUpcoming = a.calculatedDate >= now;
+      const bIsUpcoming = b.calculatedDate >= now;
+      
+      if (aIsUpcoming && !bIsUpcoming) return -1;
+      if (!aIsUpcoming && bIsUpcoming) return 1;
+      
+      // Within each group, sort by date
+      if (aIsUpcoming && bIsUpcoming) {
+        return a.calculatedDate.getTime() - b.calculatedDate.getTime();
+      } else {
+        return b.calculatedDate.getTime() - a.calculatedDate.getTime();
+      }
+    });
+  };
+
+  const allClasses = getAllClasses();
   const upcomingClasses = getUpcomingClasses();
   const pastClasses = getPastClasses();
 
@@ -136,170 +160,128 @@ const ClassSchedules = () => {
         <p className="text-gray-600">View your upcoming and past live classes</p>
       </div>
 
-      <Tabs defaultValue="upcoming" className="w-full">
-        <TabsList className="mb-6">
-          <TabsTrigger value="upcoming">Upcoming Classes</TabsTrigger>
-          <TabsTrigger value="past">Past Classes</TabsTrigger>
-        </TabsList>
-        
-        <TabsContent value="upcoming">
-          {loading ? (
-            <div className="space-y-6">
-              {[...Array(3)].map((_, i) => (
-                <Card key={i}>
-                  <CardContent className="p-6">
-                    <div className="flex flex-col space-y-3">
-                      <Skeleton className="h-8 w-3/4" />
-                      <Skeleton className="h-4 w-1/2" />
-                      <Skeleton className="h-4 w-2/3" />
-                      <Skeleton className="h-10 w-1/4 ml-auto" />
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          ) : upcomingClasses.length > 0 ? (
-            <div className="space-y-6">
-              {upcomingClasses.map((classData, index) => (
-                <Card key={`upcoming-${classData._id}-${index}`} className="border-0 shadow-md hover:shadow-lg transition-shadow duration-200">
-                  <CardContent className="p-6">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between">
-                      <div className="flex-1 mb-4 md:mb-0">
-                        <div className="flex items-start justify-between mb-3">
-                          <h3 className="text-lg font-semibold text-gray-800">
-                            {classData.batch_id?.course_id?.title}
-                          </h3>
-                          <span className="text-xs bg-edmingle-primary text-white px-3 py-1 rounded-full font-medium">
-                            {classData.batch_id?.title}
-                          </span>
-                        </div>
-                        
-                        <div className="space-y-2">
-                          <div className="flex items-center text-sm text-gray-600">
-                            <Calendar className="h-4 w-4 mr-2 text-edmingle-primary" />
-                            <span className="font-medium">{classData.formattedDate}</span>
-                          </div>
-                          
-                          <div className="flex items-center text-sm text-gray-600">
-                            <Clock className="h-4 w-4 mr-2 text-edmingle-primary" />
-                            <span className="font-medium">{classData.start_time} - {classData.end_time}</span>
-                          </div>
-                          
-                          <div className="flex items-center text-sm text-gray-600">
-                            <Users className="h-4 w-4 mr-2 text-edmingle-primary" />
-                            <span className="font-medium">{getDayName(classData.day_of_week)}</span>
-                          </div>
-                        </div>
-                      </div>
-                      
-                      {classData.batch_id?.zoom_join_url && (
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <Button 
-                            size="sm" 
-                            className="bg-edmingle-primary hover:bg-edmingle-primary/90 text-white font-medium"
-                            onClick={() => window.open(classData.batch_id.zoom_join_url, '_blank')}
-                          >
-                            Join Class
-                            <ExternalLink className="h-4 w-4 ml-2" />
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          ) : (
-            <Card>
-              <CardContent className="p-6 text-center">
-                <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Calendar className="h-8 w-8 text-gray-400" />
+      {loading ? (
+        <div className="space-y-6">
+          {[...Array(5)].map((_, i) => (
+            <Card key={i}>
+              <CardContent className="p-6">
+                <div className="flex flex-col space-y-3">
+                  <Skeleton className="h-8 w-3/4" />
+                  <Skeleton className="h-4 w-1/2" />
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-10 w-1/4 ml-auto" />
                 </div>
-                <p className="text-gray-500 font-medium">No upcoming classes scheduled</p>
-                <p className="text-gray-400 text-sm mt-1">Check back later for new classes</p>
               </CardContent>
             </Card>
-          )}
-        </TabsContent>
-
-        <TabsContent value="past">
-          {loading ? (
-            <div className="space-y-6">
-              {[...Array(2)].map((_, i) => (
-                <Card key={i}>
-                  <CardContent className="p-6">
-                    <div className="flex flex-col space-y-3">
-                      <Skeleton className="h-8 w-3/4" />
-                      <Skeleton className="h-4 w-1/2" />
-                      <Skeleton className="h-4 w-2/3" />
-                      <Skeleton className="h-10 w-1/4 ml-auto" />
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          ) : pastClasses.length > 0 ? (
-            <div className="space-y-6">
-              {pastClasses.map((classData, index) => (
-                <Card key={`past-${classData._id}-${index}`} className="border-0 shadow-md opacity-75">
-                  <CardContent className="p-6">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between">
-                      <div className="flex-1 mb-4 md:mb-0">
-                        <div className="flex items-start justify-between mb-3">
-                          <h3 className="text-lg font-semibold text-gray-600">
-                            {classData.batch_id?.course_id?.title}
-                          </h3>
-                          <span className="text-xs bg-gray-400 text-white px-3 py-1 rounded-full font-medium">
+          ))}
+        </div>
+      ) : allClasses.length > 0 ? (
+        <div className="space-y-6">
+          {allClasses.map((classData, index) => {
+            const isUpcoming = classData.calculatedDate >= new Date();
+            
+            return (
+              <Card 
+                key={`class-${classData._id}-${index}`} 
+                className={`border-0 shadow-md transition-shadow duration-200 ${
+                  isUpcoming 
+                    ? 'hover:shadow-lg' 
+                    : 'opacity-75'
+                }`}
+              >
+                <CardContent className="p-6">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between">
+                    <div className="flex-1 mb-4 md:mb-0">
+                      <div className="flex items-start justify-between mb-3">
+                        <h3 className={`text-lg font-semibold ${
+                          isUpcoming ? 'text-gray-800' : 'text-gray-600'
+                        }`}>
+                          {classData.batch_id?.course_id?.title}
+                        </h3>
+                        <div className="flex items-center gap-2">
+                          <span className={`text-xs px-3 py-1 rounded-full font-medium ${
+                            isUpcoming 
+                              ? 'bg-edmingle-primary text-white' 
+                              : 'bg-gray-400 text-white'
+                          }`}>
                             {classData.batch_id?.title}
                           </span>
-                        </div>
-                        
-                        <div className="space-y-2">
-                          <div className="flex items-center text-sm text-gray-500">
-                            <Calendar className="h-4 w-4 mr-2 text-gray-400" />
-                            <span className="font-medium">{classData.formattedDate}</span>
-                          </div>
-                          
-                          <div className="flex items-center text-sm text-gray-500">
-                            <Clock className="h-4 w-4 mr-2 text-gray-400" />
-                            <span className="font-medium">{classData.start_time} - {classData.end_time}</span>
-                          </div>
-                          
-                          <div className="flex items-center text-sm text-gray-500">
-                            <Users className="h-4 w-4 mr-2 text-gray-400" />
-                            <span className="font-medium">{getDayName(classData.day_of_week)}</span>
-                          </div>
+                          {isUpcoming && (
+                            <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full font-medium">
+                              Upcoming
+                            </span>
+                          )}
                         </div>
                       </div>
                       
-                      <div className="flex flex-col sm:flex-row gap-2">
+                      <div className="space-y-2">
+                        <div className={`flex items-center text-sm ${
+                          isUpcoming ? 'text-gray-600' : 'text-gray-500'
+                        }`}>
+                          <Calendar className={`h-4 w-4 mr-2 ${
+                            isUpcoming ? 'text-edmingle-primary' : 'text-gray-400'
+                          }`} />
+                          <span className="font-medium">{classData.formattedDate}</span>
+                        </div>
+                        
+                        <div className={`flex items-center text-sm ${
+                          isUpcoming ? 'text-gray-600' : 'text-gray-500'
+                        }`}>
+                          <Clock className={`h-4 w-4 mr-2 ${
+                            isUpcoming ? 'text-edmingle-primary' : 'text-gray-400'
+                          }`} />
+                          <span className="font-medium">{classData.start_time} - {classData.end_time}</span>
+                        </div>
+                        
+                        <div className={`flex items-center text-sm ${
+                          isUpcoming ? 'text-gray-600' : 'text-gray-500'
+                        }`}>
+                          <Users className={`h-4 w-4 mr-2 ${
+                            isUpcoming ? 'text-edmingle-primary' : 'text-gray-400'
+                          }`} />
+                          <span className="font-medium">{getDayName(classData.day_of_week)}</span>
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      {isUpcoming && classData.batch_id?.zoom_join_url ? (
+                        <Button 
+                          size="sm" 
+                          className="bg-edmingle-primary hover:bg-edmingle-primary/90 text-white font-medium"
+                          onClick={() => window.open(classData.batch_id.zoom_join_url, '_blank')}
+                        >
+                          Join Class
+                          <ExternalLink className="h-4 w-4 ml-2" />
+                        </Button>
+                      ) : (
                         <Button 
                           size="sm" 
                           variant="outline"
                           className="text-gray-500 border-gray-300"
                           disabled
                         >
-                          Class Completed
+                          {isUpcoming ? 'Class Not Available' : 'Class Completed'}
                         </Button>
-                      </div>
+                      )}
                     </div>
-                  </CardContent>
-                </Card>
-              ))}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      ) : (
+        <Card>
+          <CardContent className="p-6 text-center">
+            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Calendar className="h-8 w-8 text-gray-400" />
             </div>
-          ) : (
-            <Card>
-              <CardContent className="p-6 text-center">
-                <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Calendar className="h-8 w-8 text-gray-400" />
-                </div>
-                <p className="text-gray-500 font-medium">No past class records found</p>
-                <p className="text-gray-400 text-sm mt-1">Your class history will appear here</p>
-              </CardContent>
-            </Card>
-          )}
-        </TabsContent>
-      </Tabs>
+            <p className="text-gray-500 font-medium">No classes scheduled</p>
+            <p className="text-gray-400 text-sm mt-1">Check back later for new classes</p>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 };

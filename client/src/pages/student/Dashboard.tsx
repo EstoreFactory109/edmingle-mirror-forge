@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { useAuth } from '@/contexts/AuthContext';
-import { BookOpen, Award, Trophy, Calendar, Clock, Search } from 'lucide-react';
+import { BookOpen, Award, Trophy, Calendar, Clock, Search, Users, ExternalLink, Play, ChevronRight } from 'lucide-react';
 // Removed supabase import - using server API instead
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -19,6 +19,64 @@ const Dashboard = () => {
   const getDayName = (dayNumber: number) => {
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     return days[dayNumber] || 'Unknown';
+  };
+
+  // Helper function to calculate time until next class
+  const getTimeUntilClass = (classDate: Date) => {
+    const now = new Date();
+    const timeDiff = classDate.getTime() - now.getTime();
+    
+    if (timeDiff <= 0) return null;
+    
+    const days = Math.floor(timeDiff / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((timeDiff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    const minutes = Math.floor((timeDiff % (1000 * 60 * 60)) / (1000 * 60));
+    
+    if (days > 0) {
+      return `${days}d ${hours}h`;
+    } else if (hours > 0) {
+      return `${hours}h ${minutes}m`;
+    } else {
+      return `${minutes}m`;
+    }
+  };
+
+  // Helper function to get upcoming classes (next 3)
+  const getUpcomingClasses = (schedules: any[]) => {
+    if (!schedules || schedules.length === 0) return [];
+
+    const now = new Date();
+    const upcomingClasses = [];
+
+    // Generate upcoming classes for the next 2 weeks
+    for (let week = 0; week < 2; week++) {
+      schedules.forEach(schedule => {
+        // Create a modified schedule for the specific week
+        const modifiedSchedule = { ...schedule };
+        const classData = calculateNextClassDate([modifiedSchedule]);
+        if (classData && classData.calculatedDate >= now) {
+          // Adjust the date for the week offset
+          const adjustedDate = new Date(classData.calculatedDate);
+          adjustedDate.setDate(adjustedDate.getDate() + (week * 7));
+          
+          upcomingClasses.push({
+            ...classData,
+            calculatedDate: adjustedDate,
+            formattedDate: adjustedDate.toLocaleDateString('en-US', {
+              weekday: 'long',
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric'
+            })
+          });
+        }
+      });
+    }
+
+    // Sort by date and return next 3
+    return upcomingClasses
+      .sort((a, b) => a.calculatedDate.getTime() - b.calculatedDate.getTime())
+      .slice(0, 3);
   };
 
   // Helper function to calculate next class date from schedule
@@ -110,7 +168,6 @@ const Dashboard = () => {
       })
     };
   };
-
   const [loading, setLoading] = useState(true);
   const [courseStats, setCourseStats] = useState({
     enrolled: 0,
@@ -119,6 +176,8 @@ const Dashboard = () => {
   });
   const [inProgressCourses, setInProgressCourses] = useState<any[]>([]);
   const [nextClass, setNextClass] = useState<any>(null);
+  const [allSchedules, setAllSchedules] = useState<any[]>([]);
+  const [upcomingClasses, setUpcomingClasses] = useState<any[]>([]);
   
 
   // Remove mandatory info check - let students access their dashboard directly
@@ -235,12 +294,20 @@ const Dashboard = () => {
               console.log('Found schedules:', schedules.length);
               console.log('Schedules data:', schedules);
               
+              // Store all schedules
+              setAllSchedules(schedules);
+              
               // Calculate next class from schedules
               const nextClassData = calculateNextClassDate(schedules);
               console.log('Calculated next class:', nextClassData);
+              
+              // Calculate upcoming classes (next 3)
+              const upcomingClassesData = getUpcomingClasses(schedules);
+              console.log('Upcoming classes:', upcomingClassesData);
               console.log('=== END SCHEDULES DEBUG ===');
               
               setNextClass(nextClassData);
+              setUpcomingClasses(upcomingClassesData);
             }
           } else {
             console.error('Failed to fetch schedules:', schedulesResponse.status);
@@ -456,47 +523,93 @@ const Dashboard = () => {
           {/* Upcoming Live Classes */}
           <Card className="border-0 shadow-lg mb-6">
             <CardContent className="p-6">
-              <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center">
-                <Calendar className="h-5 w-5 text-edmingle-primary mr-2" />
-                Upcoming Live Classes
-              </h3>
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-lg font-bold text-gray-800 flex items-center">
+                  <Calendar className="h-5 w-5 text-edmingle-primary mr-2" />
+                  Upcoming Live Classes
+                </h3>
+                {upcomingClasses.length > 0 && (
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={() => navigate('/student/upcoming-classes')}
+                    className="text-edmingle-primary hover:text-edmingle-dark text-xs"
+                  >
+                    View All
+                    <ChevronRight className="h-3 w-3 ml-1" />
+                  </Button>
+                )}
+              </div>
               
               {nextClass ? (
                 <div className="space-y-4">
-                  <div className="bg-gradient-to-r from-edmingle-light to-edmingle-primary/10 rounded-lg p-4 border border-edmingle-primary/20">
+                  <div className="bg-gradient-to-r from-edmingle-primary/5 to-edmingle-light rounded-lg p-4 border border-edmingle-primary/30 transition-all duration-200 hover:shadow-md">
+                    {/* Header with course title and batch */}
                     <div className="flex items-start justify-between mb-3">
-                      <h4 className="font-semibold text-gray-800 text-base leading-tight">
-                        {nextClass.batch_id?.course_id?.title}
-                      </h4>
-                      <span className="text-xs bg-edmingle-primary text-white px-3 py-1 rounded-full font-medium">
-                        {nextClass.batch_id?.title}
-                      </span>
-                    </div>
-                    
-                    <div className="space-y-3">
-                      <div className="flex items-center text-sm text-gray-700">
-                        <Calendar className="h-4 w-4 mr-2 text-edmingle-primary" />
-                        <span className="font-medium">{nextClass.formattedDate}</span>
+                      <div className="flex-1">
+                        <h4 className="font-semibold text-gray-800 text-sm leading-tight mb-1">
+                          {nextClass.batch_id?.course_id?.title}
+                        </h4>
+                        <span className="text-xs bg-edmingle-primary text-white px-2 py-1 rounded-full font-medium">
+                          {nextClass.batch_id?.title}
+                        </span>
                       </div>
-                      
-                      <div className="flex items-center text-sm text-gray-700">
-                        <Clock className="h-4 w-4 mr-2 text-edmingle-primary" />
-                        <span className="font-medium">{nextClass.start_time} - {nextClass.end_time}</span>
-                      </div>
-                      
-                      {nextClass.batch_id?.zoom_join_url && (
-                        <div className="pt-3">
-                          <Button 
-                            size="sm" 
-                            className="w-full bg-edmingle-primary hover:bg-edmingle-primary/90 text-white font-medium"
-                            onClick={() => window.open(nextClass.batch_id.zoom_join_url, '_blank')}
-                          >
-                            Join Class
-                          </Button>
+                      {getTimeUntilClass(nextClass.calculatedDate) && (
+                        <div className="text-right">
+                          <div className="text-xs text-edmingle-primary font-semibold">
+                            {getTimeUntilClass(nextClass.calculatedDate)}
+                          </div>
+                          <div className="text-xs text-gray-500">until class</div>
                         </div>
                       )}
                     </div>
+                    
+                    {/* Class details */}
+                    <div className="space-y-2 mb-3">
+                      <div className="flex items-center text-xs text-gray-600">
+                        <Calendar className="h-3 w-3 mr-2 text-edmingle-primary" />
+                        <span className="font-medium">{nextClass.formattedDate}</span>
+                      </div>
+                      
+                      <div className="flex items-center text-xs text-gray-600">
+                        <Clock className="h-3 w-3 mr-2 text-edmingle-primary" />
+                        <span className="font-medium">{nextClass.start_time} - {nextClass.end_time}</span>
+                      </div>
+                      
+                      <div className="flex items-center text-xs text-gray-600">
+                        <Users className="h-3 w-3 mr-2 text-edmingle-primary" />
+                        <span className="font-medium">{getDayName(nextClass.day_of_week)}</span>
+                      </div>
+                    </div>
+                    
+                    {/* Join button */}
+                    {nextClass.batch_id?.zoom_join_url && (
+                      <Button 
+                        size="sm" 
+                        className="w-full text-xs font-medium bg-edmingle-primary hover:bg-edmingle-primary/90 text-white"
+                        onClick={() => window.open(nextClass.batch_id.zoom_join_url, '_blank')}
+                      >
+                        <Play className="h-3 w-3 mr-1" />
+                        Join Now
+                        <ExternalLink className="h-3 w-3 ml-1" />
+                      </Button>
+                    )}
                   </div>
+                  
+                  {/* View all classes link */}
+                  {upcomingClasses.length > 1 && (
+                    <div className="pt-2">
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="w-full text-xs border-edmingle-primary text-edmingle-primary hover:bg-edmingle-primary hover:text-white"
+                        onClick={() => navigate('/student/upcoming-classes')}
+                      >
+                        View All Upcoming Classes ({upcomingClasses.length})
+                        <ChevronRight className="h-3 w-3 ml-1" />
+                      </Button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="text-center py-8">
@@ -505,6 +618,14 @@ const Dashboard = () => {
                   </div>
                   <p className="text-gray-500 text-sm font-medium">No upcoming classes scheduled</p>
                   <p className="text-gray-400 text-xs mt-1">Check back later for new classes</p>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="mt-4 text-xs"
+                    onClick={() => navigate('/student/upcoming-classes')}
+                  >
+                    View Class Schedules
+                  </Button>
                 </div>
               )}
             </CardContent>

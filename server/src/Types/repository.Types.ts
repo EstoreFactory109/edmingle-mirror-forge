@@ -9,6 +9,8 @@ export interface IStudentRepository{
     createUser:(first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string)=>Promise<serviceResponse<any> | undefined>;
     loginUser:(email:string,password:string)=>Promise<serviceResponse<any> | undefined>;
     getAllStudents:(afterId:string|undefined)=>Promise<serviceResponse<any> | undefined>;
+    verifyCurrentPassword:(userId:string,currentPassword:string)=>Promise<serviceResponse<any> | undefined>;
+    changePassword:(userId:string,newPassword:string)=>Promise<serviceResponse<any> | undefined>;
 }
 
 export interface ITrainerRepository{

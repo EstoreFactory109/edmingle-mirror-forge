@@ -102,6 +102,26 @@ class StudentService{
         return await this.repository.getStudentPaymentHistory(studentId);
     }
 
+    // Verify current password service
+    verifyCurrentPasswordService = async (userId: string, currentPassword: string) => {
+        const verifyPasswordResponse = await this.repository.verifyCurrentPassword(userId, currentPassword);
+        if (!verifyPasswordResponse?.success) {
+            logger.error("Password verification failed");
+            return new serviceResponse<null>(false, verifyPasswordResponse?.status || 400, verifyPasswordResponse?.message || "Password verification failed", null);
+        }
+        return verifyPasswordResponse;
+    }
+
+    // Change password service
+    changePasswordService = async (userId: string, newPassword: string) => {
+        const changePasswordResponse = await this.repository.changePassword(userId, newPassword);
+        if (!changePasswordResponse?.success) {
+            logger.error("Password change failed");
+            return new serviceResponse<null>(false, changePasswordResponse?.status || 400, changePasswordResponse?.message || "Password change failed", null);
+        }
+        return changePasswordResponse;
+    }
+
 
 }
 

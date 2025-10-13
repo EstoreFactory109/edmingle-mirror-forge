@@ -2,6 +2,8 @@ import Profile from "@/models/Profile/profile.model";
 import Batch from "@/models/Courses/batches.model";
 import BatchSchedule from "@/models/Courses/batch_schedules";
 import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
+import ZoomMeeting from "@/models/Meeting/meeting.model";
+import Attendance from "@/models/Meeting/attendence.model";
 import { IBatch } from "@/Types/Models.Types";
 import { IBatchSchedule } from "@/Types/Models.Types";
 import serviceResponse from "@/utils/serviceResponse";
@@ -237,12 +239,65 @@ class BatchRepository {
     }
 
     async deleteBatch(id: string) {
-        const deletedBatch = await Batch.findByIdAndDelete(id);
-        if (!deletedBatch) {
-            logger.error("Batch could not be deleted");
-            return new serviceResponse<null>(false, 400, "Batch could not be deleted", null);
+        try {
+            // First, get the batch to check for assigned students
+            const batchToDelete = await Batch.findById(id);
+            if (!batchToDelete) {
+                logger.error("Batch not found for deletion");
+                return new serviceResponse<null>(false, 404, "Batch not found", null);
+            }
+            
+            const assignedStudentsCount = batchToDelete.students ? batchToDelete.students.length : 0;
+            logger.info(`Deleting batch ${id} with ${assignedStudentsCount} assigned students`);
+            
+            // Delete all related entities associated with this batch
+            
+            // 1. Delete all batch schedules
+            const deletedSchedules = await BatchSchedule.deleteMany({ batch_id: id });
+            logger.info(`Deleted ${deletedSchedules.deletedCount} schedules for batch ${id}`);
+            
+            // 2. Delete all zoom meetings
+            const deletedMeetings = await ZoomMeeting.deleteMany({ batch_id: id });
+            logger.info(`Deleted ${deletedMeetings.deletedCount} zoom meetings for batch ${id}`);
+            
+            // 3. Delete all attendance records
+            const deletedAttendance = await Attendance.deleteMany({ batch_id: id });
+            logger.info(`Deleted ${deletedAttendance.deletedCount} attendance records for batch ${id}`);
+            
+            // 4. Finally, delete the batch itself
+            const deletedBatch = await Batch.findByIdAndDelete(id);
+            if (!deletedBatch) {
+                logger.error("Batch could not be deleted");
+                return new serviceResponse<null>(false, 400, "Batch could not be deleted", null);
+            }
+            
+            const totalDeleted = deletedSchedules.deletedCount + deletedMeetings.deletedCount + deletedAttendance.deletedCount;
+            logger.info(`Successfully deleted batch ${id} and ${totalDeleted} associated records (${deletedSchedules.deletedCount} schedules, ${deletedMeetings.deletedCount} meetings, ${deletedAttendance.deletedCount} attendance records). ${assignedStudentsCount} students were unassigned from this batch.`);
+            
+            return new serviceResponse<{ 
+                batch: IBatch; 
+                deletedSchedulesCount: number;
+                deletedMeetingsCount: number;
+                deletedAttendanceCount: number;
+                totalDeletedCount: number;
+                assignedStudentsCount: number;
+            }>(
+                true, 
+                200, 
+                "Batch and all associated records deleted successfully", 
+                { 
+                    batch: deletedBatch, 
+                    deletedSchedulesCount: deletedSchedules.deletedCount,
+                    deletedMeetingsCount: deletedMeetings.deletedCount,
+                    deletedAttendanceCount: deletedAttendance.deletedCount,
+                    totalDeletedCount: totalDeleted,
+                    assignedStudentsCount: assignedStudentsCount
+                }
+            );
+        } catch (error) {
+            logger.error("Error deleting batch and related records: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to delete batch and related records", null);
         }
-        return new serviceResponse<{ batch: IBatch }>(true, 200, "Batch deleted successfully", { batch: deletedBatch });
     }
 
     async deleteBatchSchedule(id: string) {
@@ -324,6 +379,12 @@ class BatchRepository {
         try {
             logger.info(`Fetching available students for course: ${courseId}`);
             
+            // Validate courseId
+            if (!courseId || courseId === 'undefined' || courseId === 'null') {
+                logger.error(`Invalid courseId provided: ${courseId}`);
+                return new serviceResponse<{ students: any[] }>(false, 400, "Invalid course ID provided", { students: [] });
+            }
+            
             // Get all paid enrollments for the course
             const enrollments = await Enrollment.find({ 
                 course_id: courseId, 
@@ -331,6 +392,13 @@ class BatchRepository {
             }).populate('student_id', 'first_name last_name email phone');
 
             logger.info(`Found ${enrollments.length} paid enrollments for course ${courseId}`);
+            
+            // Debug: Log enrollment details to identify null references
+            if (enrollments && enrollments.length > 0) {
+                enrollments.forEach((enrollment: any, index: number) => {
+                    logger.info(`Enrollment ${index}: ID=${enrollment._id}, student_id=${enrollment.student_id ? enrollment.student_id._id : 'NULL'}`);
+                });
+            }
 
             if (!enrollments || enrollments.length === 0) {
                 // Let's also check if there are ANY enrollments for this course
@@ -362,21 +430,29 @@ class BatchRepository {
             logger.info(`Total assigned student IDs: ${assignedStudentIds.size}`);
 
             // Filter out students who are already assigned to batches
-            const availableStudents = enrollments.filter((enrollment: any) => {
-                const studentId = enrollment.student_id._id.toString();
-                const isAssigned = assignedStudentIds.has(studentId);
-                logger.info(`Student ${studentId} assigned: ${isAssigned}`);
-                return !isAssigned;
-            }).map((enrollment: any) => ({
-                _id: enrollment.student_id._id.toString(),
-                id: enrollment.student_id._id.toString(),
-                first_name: enrollment.student_id.first_name,
-                last_name: enrollment.student_id.last_name,
-                email: enrollment.student_id.email,
-                phone: enrollment.student_id.phone,
-                enrollment_id: enrollment._id.toString(),
-                payment_status: 'paid' as const
-            }));
+            const availableStudents = enrollments
+                .filter((enrollment: any) => {
+                    // Check if student_id is populated and not null
+                    if (!enrollment.student_id || !enrollment.student_id._id) {
+                        logger.warn(`Enrollment ${enrollment._id} has null or missing student_id, skipping`);
+                        return false;
+                    }
+                    
+                    const studentId = enrollment.student_id._id.toString();
+                    const isAssigned = assignedStudentIds.has(studentId);
+                    logger.info(`Student ${studentId} assigned: ${isAssigned}`);
+                    return !isAssigned;
+                })
+                .map((enrollment: any) => ({
+                    _id: enrollment.student_id._id.toString(),
+                    id: enrollment.student_id._id.toString(),
+                    first_name: enrollment.student_id.first_name || 'Unknown',
+                    last_name: enrollment.student_id.last_name || '',
+                    email: enrollment.student_id.email || 'N/A',
+                    phone: enrollment.student_id.phone || 'N/A',
+                    enrollment_id: enrollment._id.toString(),
+                    payment_status: 'paid' as const
+                }));
 
             logger.info(`Available students after filtering: ${availableStudents.length}`);
 
@@ -417,7 +493,7 @@ class BatchRepository {
             const courseIds = enrollments.map(enrollment => enrollment.course_id._id);
             console.log('Course IDs from enrollments:', courseIds);
             
-            // Get live batches for these courses - include both assigned and unassigned batches
+            // Get live batches for these courses - include both assigned and available batches
             const now = new Date();
             const studentBatches = await Batch.find({
                 course_id: { $in: courseIds },

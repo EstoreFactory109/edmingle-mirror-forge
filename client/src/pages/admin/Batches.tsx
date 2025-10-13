@@ -89,6 +89,11 @@ interface Batch {
   startDate: string;
   endDate: string;
   schedule: string;
+  scheduleData?: Array<{
+    day_of_week: number;
+    start_time: string;
+    end_time: string;
+  }>;
   enrolledStudents: number;
   maxStudents: number;
   trainerId: string | null;
@@ -113,6 +118,8 @@ const Batches = () => {
   const [loading, setLoading] = useState(true);
   const [openModal, setOpenModal] = useState<"create" | "edit" | "delete" | "view" | null>(null);
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
+  const [schedulePopupOpen, setSchedulePopupOpen] = useState(false);
+  const [selectedBatchForSchedule, setSelectedBatchForSchedule] = useState<Batch | null>(null);
 
   // Helper function for time formatting
   const formatTime = (time: string) => {
@@ -201,6 +208,7 @@ const Batches = () => {
 
         // Format schedule data from populated schedule array
         let schedule = "No schedule defined";
+        let scheduleData = batch.schedule;
         if (batch.schedule && Array.isArray(batch.schedule) && batch.schedule.length > 0) {
           const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
           schedule = batch.schedule.map(s => {
@@ -235,6 +243,7 @@ const Batches = () => {
           startDate: batch.start_date,
           endDate: batch.end_date,
           schedule,
+          scheduleData,
           enrolledStudents,
           maxStudents: batch.max_students,
           trainerId: batch.trainer_id && typeof batch.trainer_id === 'object' ? batch.trainer_id._id : batch.trainer_id,
@@ -324,7 +333,7 @@ const Batches = () => {
     setOpenModal("edit");
   };
 
-  // Open batch view modal
+  // Open batch view modal for adding students
   const handleViewBatch = (batch: Batch) => {
     setSelectedBatch(batch);
     setOpenModal("view");
@@ -334,6 +343,12 @@ const Batches = () => {
   const handleDeleteConfirm = (batch: Batch) => {
     setSelectedBatch(batch);
     setOpenModal("delete");
+  };
+
+  // Open schedule popup
+  const handleViewSchedule = (batch: Batch) => {
+    setSelectedBatchForSchedule(batch);
+    setSchedulePopupOpen(true);
   };
 
   // Delete batch
@@ -495,10 +510,15 @@ const Batches = () => {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-1 whitespace-nowrap">
-                          <Clock className="h-3 w-3 text-gray-500" />
-                          {batch.schedule}
-                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleViewSchedule(batch)}
+                          className="h-8 px-3 text-xs"
+                        >
+                          <Clock className="h-3 w-3 mr-1" />
+                          View Schedule
+                        </Button>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
@@ -528,12 +548,13 @@ const Batches = () => {
                       <TableCell className="text-right">
                         <div className="flex justify-end space-x-2">
                           <Button 
-                            variant="ghost" 
+                            variant="outline" 
                             size="sm"
                             onClick={() => handleViewBatch(batch)}
+                            className="h-8 px-3 text-xs"
                           >
-                            <Video className="h-4 w-4" />
-                            <span className="sr-only">View Recordings</span>
+                            <Users className="h-3 w-3 mr-1" />
+                            Add Student
                           </Button>
                           <Button 
                             variant="ghost" 
@@ -805,13 +826,13 @@ const Batches = () => {
       <Dialog open={openModal === "view"} onOpenChange={(open) => !open && setOpenModal(null)}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle>{selectedBatch?.title}</DialogTitle>
+            <DialogTitle>Manage Students - {selectedBatch?.title}</DialogTitle>
             <DialogDescription>
-              Batch Details
+              Add and manage students for this batch
             </DialogDescription>
           </DialogHeader>
           {selectedBatch && (
-            <Tabs defaultValue="details" className="mt-4">
+            <Tabs defaultValue="students" className="mt-4">
               <TabsList className="grid grid-cols-2">
                 <TabsTrigger value="details">Batch Details</TabsTrigger>
                 <TabsTrigger value="students">Students</TabsTrigger>
@@ -896,6 +917,48 @@ const Batches = () => {
                 handleEditBatch(selectedBatch);
               }}>Edit Batch</Button>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Schedule Popup Dialog */}
+      <Dialog open={schedulePopupOpen} onOpenChange={setSchedulePopupOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Schedule Details</DialogTitle>
+            <DialogDescription>
+              {selectedBatchForSchedule?.title}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            {selectedBatchForSchedule?.scheduleData && selectedBatchForSchedule.scheduleData.length > 0 ? (
+              <ul className="space-y-2">
+                {selectedBatchForSchedule.scheduleData.map((schedule, index) => {
+                  const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+                  const dayName = days[schedule.day_of_week] || "Unknown";
+                  const startTime = formatTime(schedule.start_time);
+                  const endTime = formatTime(schedule.end_time);
+                  
+                  return (
+                    <li key={index} className="flex items-center gap-2">
+                      <Clock className="h-4 w-4 text-gray-500" />
+                      <span className="font-medium">{dayName}:</span>
+                      <span>{startTime} - {endTime}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="text-center py-4 text-gray-500">
+                <Clock className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                <p>No schedule defined for this batch</p>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSchedulePopupOpen(false)}>
+              Close
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

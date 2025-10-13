@@ -12,7 +12,7 @@ var env = {
   port: process.env.PORT,
   jwtSecret: process.env.JSON_WEB_TOKEN_SECRET,
   jwtNextTokenSecret: process.env.JSON_WEB_NEXTTOKEN_SECRET,
-  mongoUri: process.env.MONGDB_URI,
+  mongoUri: process.env.MONGODB_URI,
   mongoDbName: process.env.DB_NAME,
   zoomAccountId: process.env.ZOOM_ACCOUNT_ID,
   zoomClientId: process.env.ZOOM_CLIENT_ID,
@@ -717,7 +717,7 @@ enrollmentSchema.index({ student_id: 1 });
 enrollmentSchema.index({ pricing_plan_id: 1 });
 enrollmentSchema.index({ status: 1 });
 enrollmentSchema.index({ payment_status: 1 });
-enrollmentSchema.index({ student_id: 1, course_id: 1 }, { unique: true });
+enrollmentSchema.index({ student_id: 1, course_id: 1 });
 enrollmentSchema.virtual("course_details", {
   ref: "Course",
   localField: "course_id",
@@ -739,16 +739,12 @@ enrollmentSchema.virtual("pricing_plan_details", {
 enrollmentSchema.set("toJSON", { virtuals: true });
 enrollmentSchema.set("toObject", { virtuals: true });
 enrollmentSchema.pre("save", async function(next) {
-  const existingEnrollment = await this.constructor.findOne({
-    student_id: this.student_id,
-    course_id: this.course_id,
-    _id: { $ne: this._id }
-  });
-  if (existingEnrollment) {
-    const error = new Error("Student is already enrolled in this course");
-    return next(error);
+  try {
+    next();
+  } catch (error) {
+    console.error("Error in enrollment pre-save middleware:", error);
+    next(error);
   }
-  next();
 });
 enrollmentSchema.statics.findByStudent = function(studentId) {
   return this.find({ student_id: studentId }).populate("course_id").populate("pricing_plan_id").populate("student_id");
@@ -777,6 +773,103 @@ enrollmentSchema.methods.updatePaymentStatus = function(status) {
 };
 var Enrollment = mongoose.model("Enrollment", enrollmentSchema);
 var enrollments_model_default = Enrollment;
+
+// src/models/Meeting/meeting.model.ts
+import { model as model4, Schema as Schema5 } from "mongoose";
+var zoomMeetingSchema = new Schema5({
+  uuid: {
+    type: String,
+    required: true
+  },
+  batch_id: {
+    type: Schema5.Types.ObjectId,
+    required: true,
+    ref: "Batch"
+  },
+  course_id: {
+    type: Schema5.Types.ObjectId,
+    required: true,
+    ref: "Course"
+  },
+  host_id: {
+    type: String,
+    required: true
+  },
+  host_email: {
+    type: String,
+    required: true
+  },
+  meeting_id: {
+    type: String,
+    required: true
+  },
+  meeting_password: {
+    type: String,
+    required: true
+  },
+  meeting_url: {
+    type: String,
+    required: true
+  },
+  meeting_start_url: {
+    type: String,
+    required: true
+  }
+});
+var meeting_model_default = model4("ZoomMeeting", zoomMeetingSchema);
+
+// src/models/Meeting/attendence.model.ts
+import { model as model5, Schema as Schema6 } from "mongoose";
+var attendanceSchema = new Schema6({
+  user_id: {
+    type: String,
+    required: true
+  },
+  name: {
+    type: String,
+    required: true
+  },
+  user_email: {
+    type: String,
+    required: true
+  },
+  join_time: {
+    type: Date,
+    required: true
+  },
+  leave_time: {
+    type: Date,
+    required: true
+  },
+  duration: {
+    type: Number,
+    required: true
+  },
+  failover: {
+    type: Boolean,
+    required: true
+  },
+  status: {
+    type: String,
+    required: true
+  }
+});
+var attendanceParentSchema = new Schema6({
+  batch_id: {
+    type: Schema6.Types.ObjectId,
+    required: true,
+    ref: "Batch"
+  },
+  attendance_date: {
+    type: Date,
+    required: true
+  },
+  attendance: {
+    type: [attendanceSchema],
+    required: true
+  }
+});
+var attendence_model_default = model5("Attendance", attendanceParentSchema);
 
 // src/repository/batch/batch.repository.ts
 import mongoose2 from "mongoose";
@@ -969,12 +1062,44 @@ var BatchRepository = class {
     return new serviceResponse_default(true, 200, "Batch schedule updated successfully", { batchSchedule: updatedBatchSchedule });
   }
   async deleteBatch(id) {
-    const deletedBatch = await batches_model_default.findByIdAndDelete(id);
-    if (!deletedBatch) {
-      logger_default.error("Batch could not be deleted");
-      return new serviceResponse_default(false, 400, "Batch could not be deleted", null);
+    try {
+      const batchToDelete = await batches_model_default.findById(id);
+      if (!batchToDelete) {
+        logger_default.error("Batch not found for deletion");
+        return new serviceResponse_default(false, 404, "Batch not found", null);
+      }
+      const assignedStudentsCount = batchToDelete.students ? batchToDelete.students.length : 0;
+      logger_default.info(`Deleting batch ${id} with ${assignedStudentsCount} assigned students`);
+      const deletedSchedules = await batch_schedules_default.deleteMany({ batch_id: id });
+      logger_default.info(`Deleted ${deletedSchedules.deletedCount} schedules for batch ${id}`);
+      const deletedMeetings = await meeting_model_default.deleteMany({ batch_id: id });
+      logger_default.info(`Deleted ${deletedMeetings.deletedCount} zoom meetings for batch ${id}`);
+      const deletedAttendance = await attendence_model_default.deleteMany({ batch_id: id });
+      logger_default.info(`Deleted ${deletedAttendance.deletedCount} attendance records for batch ${id}`);
+      const deletedBatch = await batches_model_default.findByIdAndDelete(id);
+      if (!deletedBatch) {
+        logger_default.error("Batch could not be deleted");
+        return new serviceResponse_default(false, 400, "Batch could not be deleted", null);
+      }
+      const totalDeleted = deletedSchedules.deletedCount + deletedMeetings.deletedCount + deletedAttendance.deletedCount;
+      logger_default.info(`Successfully deleted batch ${id} and ${totalDeleted} associated records (${deletedSchedules.deletedCount} schedules, ${deletedMeetings.deletedCount} meetings, ${deletedAttendance.deletedCount} attendance records). ${assignedStudentsCount} students were unassigned from this batch.`);
+      return new serviceResponse_default(
+        true,
+        200,
+        "Batch and all associated records deleted successfully",
+        {
+          batch: deletedBatch,
+          deletedSchedulesCount: deletedSchedules.deletedCount,
+          deletedMeetingsCount: deletedMeetings.deletedCount,
+          deletedAttendanceCount: deletedAttendance.deletedCount,
+          totalDeletedCount: totalDeleted,
+          assignedStudentsCount
+        }
+      );
+    } catch (error) {
+      logger_default.error("Error deleting batch and related records: " + error);
+      return new serviceResponse_default(false, 500, "Failed to delete batch and related records", null);
     }
-    return new serviceResponse_default(true, 200, "Batch deleted successfully", { batch: deletedBatch });
   }
   async deleteBatchSchedule(id) {
     const deletedBatchSchedule = await batch_schedules_default.findByIdAndDelete(id);
@@ -1039,11 +1164,20 @@ var BatchRepository = class {
   async getAvailableStudentsForCourse(courseId) {
     try {
       logger_default.info(`Fetching available students for course: ${courseId}`);
+      if (!courseId || courseId === "undefined" || courseId === "null") {
+        logger_default.error(`Invalid courseId provided: ${courseId}`);
+        return new serviceResponse_default(false, 400, "Invalid course ID provided", { students: [] });
+      }
       const enrollments = await enrollments_model_default.find({
         course_id: courseId,
         payment_status: "paid"
       }).populate("student_id", "first_name last_name email phone");
       logger_default.info(`Found ${enrollments.length} paid enrollments for course ${courseId}`);
+      if (enrollments && enrollments.length > 0) {
+        enrollments.forEach((enrollment, index) => {
+          logger_default.info(`Enrollment ${index}: ID=${enrollment._id}, student_id=${enrollment.student_id ? enrollment.student_id._id : "NULL"}`);
+        });
+      }
       if (!enrollments || enrollments.length === 0) {
         const allEnrollments = await enrollments_model_default.find({ course_id: courseId });
         logger_default.info(`Total enrollments for course ${courseId}: ${allEnrollments.length}`);
@@ -1065,6 +1199,10 @@ var BatchRepository = class {
       });
       logger_default.info(`Total assigned student IDs: ${assignedStudentIds.size}`);
       const availableStudents = enrollments.filter((enrollment) => {
+        if (!enrollment.student_id || !enrollment.student_id._id) {
+          logger_default.warn(`Enrollment ${enrollment._id} has null or missing student_id, skipping`);
+          return false;
+        }
         const studentId = enrollment.student_id._id.toString();
         const isAssigned = assignedStudentIds.has(studentId);
         logger_default.info(`Student ${studentId} assigned: ${isAssigned}`);
@@ -1072,10 +1210,10 @@ var BatchRepository = class {
       }).map((enrollment) => ({
         _id: enrollment.student_id._id.toString(),
         id: enrollment.student_id._id.toString(),
-        first_name: enrollment.student_id.first_name,
-        last_name: enrollment.student_id.last_name,
-        email: enrollment.student_id.email,
-        phone: enrollment.student_id.phone,
+        first_name: enrollment.student_id.first_name || "Unknown",
+        last_name: enrollment.student_id.last_name || "",
+        email: enrollment.student_id.email || "N/A",
+        phone: enrollment.student_id.phone || "N/A",
         enrollment_id: enrollment._id.toString(),
         payment_status: "paid"
       }));
@@ -1111,12 +1249,18 @@ var BatchRepository = class {
       const now = /* @__PURE__ */ new Date();
       const studentBatches = await batches_model_default.find({
         course_id: { $in: courseIds },
-        students: studentId,
-        // Student must be assigned to this batch
+        $or: [
+          { students: studentId },
+          // Student is explicitly assigned to this batch
+          { students: { $exists: false } },
+          // Batch has no students assigned yet
+          { students: { $size: 0 } }
+          // Batch has empty students array
+        ],
         start_date: { $lte: now },
         end_date: { $gte: now }
       }).populate("course_id", "title description");
-      console.log("Found student batches:", studentBatches.length);
+      console.log("Found student batches (assigned + available):", studentBatches.length);
       if (studentBatches.length === 0) {
         return new serviceResponse_default(true, 200, "No batches found for student", {
           schedules: [],
@@ -1559,7 +1703,7 @@ var router2 = express2.Router();
 router2.post("/create-batch", auth_middleware_default, batch_controller_default.createBatch);
 router2.get("/batch-by-id/:id", batch_controller_default.getBatchById);
 router2.put("/update-batch/:id", auth_middleware_default, batch_controller_default.updateBatch);
-router2.delete("/delete-batch", auth_middleware_default, batch_controller_default.deleteBatch);
+router2.delete("/delete-batch/:id", auth_middleware_default, batch_controller_default.deleteBatch);
 router2.get("/all-batches", batch_controller_default.getAllBatches);
 router2.get("/batches-by-courseid/:courseId", batch_controller_default.getBatchesByCourseId);
 router2.get("/available-students/:courseId", auth_middleware_default, batch_controller_default.getAvailableStudentsForCourse);
@@ -1600,8 +1744,8 @@ var CategoryService = class {
 var category_service_default = CategoryService;
 
 // src/models/Courses/categories.model.ts
-import { model as model4, Schema as Schema5 } from "mongoose";
-var categorySchema = new Schema5({
+import { model as model6, Schema as Schema7 } from "mongoose";
+var categorySchema = new Schema7({
   name: {
     type: String,
     required: true,
@@ -1615,14 +1759,14 @@ var categorySchema = new Schema5({
     maxLength: [500, "Description must be less than 500 characters long"]
   },
   courses: [{
-    type: Schema5.Types.ObjectId,
+    type: Schema7.Types.ObjectId,
     ref: "Course"
   }]
 }, {
   timestamps: true
 });
 categorySchema.index({ name: 1 }, { unique: true });
-var Category = model4("Category", categorySchema);
+var Category = model6("Category", categorySchema);
 var categories_model_default = Category;
 
 // src/repository/Course/category.repository.ts
@@ -1858,8 +2002,8 @@ var CoursesService = class {
 var courses_service_default = CoursesService;
 
 // src/models/Courses/course.model.ts
-import { model as model5, Schema as Schema6 } from "mongoose";
-var courseSchema = new Schema6({
+import { model as model7, Schema as Schema8 } from "mongoose";
+var courseSchema = new Schema8({
   title: {
     type: String,
     required: true,
@@ -1891,12 +2035,12 @@ var courseSchema = new Schema6({
     max: [1e3, "Duration cannot exceed 1000 hours"]
   },
   created_by: {
-    type: Schema6.Types.ObjectId,
+    type: Schema8.Types.ObjectId,
     required: false,
     ref: "Profile"
   },
   category: {
-    type: Schema6.Types.ObjectId,
+    type: Schema8.Types.ObjectId,
     required: false,
     ref: "Category"
   },
@@ -1906,12 +2050,12 @@ var courseSchema = new Schema6({
     default: false
   },
   curriculums: {
-    type: [Schema6.Types.ObjectId],
+    type: [Schema8.Types.ObjectId],
     required: false,
     ref: "Curriculum"
   },
   trainers: {
-    type: [Schema6.Types.ObjectId],
+    type: [Schema8.Types.ObjectId],
     required: false,
     ref: "Profile"
   },
@@ -1935,7 +2079,7 @@ courseSchema.index({ created_by: 1 });
 courseSchema.index({ category: 1 });
 courseSchema.index({ is_published: 1 });
 courseSchema.index({ types: 1 });
-var Course = model5("Course", courseSchema);
+var Course = model7("Course", courseSchema);
 var course_model_default = Course;
 
 // src/repository/Course/course.repository.ts
@@ -1988,9 +2132,9 @@ var CourseRepository = class {
     this.getAllCourses = async (afterId) => {
       let getCourses = [];
       if (!afterId) {
-        getCourses = await course_model_default.find().populate("trainers", "_id first_name last_name").sort({ _id: -1 }).limit(10);
+        getCourses = await course_model_default.find().populate("trainers", "_id first_name last_name").populate("category", "_id name").sort({ _id: -1 }).limit(10);
       } else {
-        getCourses = await course_model_default.find({ _id: { $gt: afterId } }).populate("trainers", "_id first_name last_name").sort({ _id: -1 }).limit(10);
+        getCourses = await course_model_default.find({ _id: { $gt: afterId } }).populate("trainers", "_id first_name last_name").populate("category", "_id name").sort({ _id: -1 }).limit(10);
       }
       if (!getCourses || getCourses.length === 0) {
         logger_default.error("Courses could not be fetched");
@@ -2110,23 +2254,27 @@ var course_repository_default = CourseRepository;
 // src/services/cloudinary/cloudinary.ts
 import { v2 as cloudinary } from "cloudinary";
 import fs from "fs";
-var uploadToCloudinary = async (localPath) => {
+var uploadToCloudinary = async (fileInput) => {
   cloudinary.config({
     cloud_name: env.cloud_name,
     api_key: env.api_key,
     api_secret: env.api_secret
   });
+  const uploadOptions = typeof fileInput === "string" ? { resource_type: "auto" } : {
+    resource_type: "auto",
+    folder: "course-images"
+    // Optional: organize uploads
+  };
   const uploadResult = await cloudinary.uploader.upload(
-    localPath,
-    {
-      resource_type: "auto"
-    }
+    typeof fileInput === "string" ? fileInput : `data:image/jpeg;base64,${fileInput.toString("base64")}`,
+    uploadOptions
   ).catch((error) => {
-    fs.unlinkSync(localPath);
-    logger_default.error(error);
+    logger_default.error(`Cloudinary upload error: ${error}`);
     return null;
   });
-  fs.unlinkSync(localPath);
+  if (typeof fileInput === "string" && fs.existsSync(fileInput)) {
+    fs.unlinkSync(fileInput);
+  }
   return uploadResult?.url;
 };
 var cloudinary_default = uploadToCloudinary;
@@ -2158,7 +2306,7 @@ var CourseController = class {
         trainers,
         price
       });
-      const tempImageUrl = req.file?.path;
+      const fileData = req.file;
       if (!req.User) {
         logger_default.error("User not authenticated");
         return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
@@ -2167,11 +2315,12 @@ var CourseController = class {
         logger_default.error("User not authenticated");
         return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
       }
-      if (!title || !description || !tempImageUrl || !duration_hours || !category) {
+      if (!title || !description || !fileData || !duration_hours || !category) {
         logger_default.error("All fields are required");
         return res.status(400).json(new asyncError_default(400, "All fields are required", []));
       }
-      const image_url = await cloudinary_default(tempImageUrl);
+      const fileInput = fileData.buffer || fileData.path;
+      const image_url = await cloudinary_default(fileInput);
       if (!image_url) {
         logger_default.error("Image could not be uploaded");
         return res.status(400).json(new asyncError_default(400, "Image could not be uploaded", []));
@@ -2280,22 +2429,14 @@ var nextTokenForCourse_middelware_default = nextTokenMiddlewareForCourse;
 
 // src/middleware/multer/multer.ts
 import multer from "multer";
-import { v4 as uuidv4 } from "uuid";
-import fs2 from "fs";
-var storage = multer.diskStorage({
-  destination: function(req, file, cb) {
-    const uploadPath = "./assets/temp";
-    if (!fs2.existsSync(uploadPath)) {
-      fs2.mkdirSync(uploadPath, { recursive: true });
-    }
-    cb(null, uploadPath);
-  },
-  filename: function(req, file, cb) {
-    const uniqueSuffix = uuidv4();
-    cb(null, file.originalname + "-" + uniqueSuffix);
+var storage = multer.memoryStorage();
+var upload = multer({
+  storage,
+  limits: {
+    fileSize: 10 * 1024 * 1024
+    // 10MB limit
   }
 });
-var upload = multer({ storage });
 var multer_default = upload;
 
 // src/routes/course/course.routes.ts
@@ -2311,10 +2452,10 @@ var course_routes_default = router4;
 import express5 from "express";
 
 // src/models/Curriculum/curriculum.model.ts
-import { model as model6, Schema as Schema7 } from "mongoose";
-var curriculumSchema = new Schema7({
+import { model as model8, Schema as Schema9 } from "mongoose";
+var curriculumSchema = new Schema9({
   course_id: {
-    type: Schema7.Types.ObjectId,
+    type: Schema9.Types.ObjectId,
     required: true,
     ref: "Course"
   },
@@ -2331,7 +2472,7 @@ var curriculumSchema = new Schema7({
     maxLength: [100, "Created from must be less than 100 characters long"]
   },
   sections: [{
-    type: Schema7.Types.ObjectId,
+    type: Schema9.Types.ObjectId,
     ref: "CurriculumSection"
   }],
   sections_count: {
@@ -2345,7 +2486,7 @@ var curriculumSchema = new Schema7({
 });
 curriculumSchema.index({ course_id: 1 });
 curriculumSchema.index({ name: 1 });
-var Curriculum = model6("Curriculum", curriculumSchema);
+var Curriculum = model8("Curriculum", curriculumSchema);
 var curriculum_model_default = Curriculum;
 
 // src/repository/Curriculum/curriculum.repository.ts
@@ -2518,10 +2659,10 @@ var CurriculumRepository = class {
 var curriculum_repository_default = CurriculumRepository;
 
 // src/models/Curriculum/curriculum_sections.model.ts
-import { model as model7, Schema as Schema8 } from "mongoose";
-var curriculumSectionSchema = new Schema8({
+import { model as model9, Schema as Schema10 } from "mongoose";
+var curriculumSectionSchema = new Schema10({
   curriculum_id: {
-    type: Schema8.Types.ObjectId,
+    type: Schema10.Types.ObjectId,
     required: true,
     ref: "Curriculum"
   },
@@ -2549,7 +2690,7 @@ var curriculumSectionSchema = new Schema8({
     min: [0, "Section order cannot be negative"]
   },
   materials: [{
-    type: Schema8.Types.ObjectId,
+    type: Schema10.Types.ObjectId,
     ref: "CurriculumMaterial"
   }]
 }, {
@@ -2558,7 +2699,7 @@ var curriculumSectionSchema = new Schema8({
 curriculumSectionSchema.index({ curriculum_id: 1 });
 curriculumSectionSchema.index({ section_order: 1 });
 curriculumSectionSchema.index({ curriculum_id: 1, section_order: 1 }, { unique: true });
-var CurriculumSection = model7("CurriculumSection", curriculumSectionSchema);
+var CurriculumSection = model9("CurriculumSection", curriculumSectionSchema);
 var curriculum_sections_model_default = CurriculumSection;
 
 // src/repository/Curriculum/curriculum_section.repository.ts
@@ -2732,10 +2873,10 @@ var CurriculumSectionRepository = class {
 var curriculum_section_repository_default = CurriculumSectionRepository;
 
 // src/models/Curriculum/curriculum_materials.model.ts
-import { model as model8, Schema as Schema9 } from "mongoose";
-var curriculumMaterialSchema = new Schema9({
+import { model as model10, Schema as Schema11 } from "mongoose";
+var curriculumMaterialSchema = new Schema11({
   section_id: {
-    type: Schema9.Types.ObjectId,
+    type: Schema11.Types.ObjectId,
     required: true,
     ref: "CurriculumSection"
   },
@@ -2793,7 +2934,7 @@ curriculumMaterialSchema.index({ section_id: 1 });
 curriculumMaterialSchema.index({ type: 1 });
 curriculumMaterialSchema.index({ material_order: 1 });
 curriculumMaterialSchema.index({ section_id: 1, material_order: 1 }, { unique: true });
-var CurriculumMaterial = model8("CurriculumMaterial", curriculumMaterialSchema);
+var CurriculumMaterial = model10("CurriculumMaterial", curriculumMaterialSchema);
 var curriculum_materials_model_default = CurriculumMaterial;
 
 // src/repository/Curriculum/curriculum_material.repository.ts
@@ -3616,16 +3757,34 @@ var StudentService = class {
     this.getStudentPaymentHistoryService = async (studentId) => {
       return await this.repository.getStudentPaymentHistory(studentId);
     };
+    // Verify current password service
+    this.verifyCurrentPasswordService = async (userId, currentPassword) => {
+      const verifyPasswordResponse = await this.repository.verifyCurrentPassword(userId, currentPassword);
+      if (!verifyPasswordResponse?.success) {
+        logger_default.error("Password verification failed");
+        return new serviceResponse_default(false, verifyPasswordResponse?.status || 400, verifyPasswordResponse?.message || "Password verification failed", null);
+      }
+      return verifyPasswordResponse;
+    };
+    // Change password service
+    this.changePasswordService = async (userId, newPassword) => {
+      const changePasswordResponse = await this.repository.changePassword(userId, newPassword);
+      if (!changePasswordResponse?.success) {
+        logger_default.error("Password change failed");
+        return new serviceResponse_default(false, changePasswordResponse?.status || 400, changePasswordResponse?.message || "Password change failed", null);
+      }
+      return changePasswordResponse;
+    };
     this.repository = repository;
   }
 };
 var student_service_default = StudentService;
 
 // src/models/Payments/payments.model.ts
-import mongoose3, { Schema as Schema10 } from "mongoose";
-var paymentSchema = new Schema10({
+import mongoose3, { Schema as Schema12 } from "mongoose";
+var paymentSchema = new Schema12({
   enrollment_id: {
-    type: Schema10.Types.ObjectId,
+    type: Schema12.Types.ObjectId,
     ref: "Enrollment",
     required: false
     // Made optional since we create enrollment after payment
@@ -3636,7 +3795,7 @@ var paymentSchema = new Schema10({
     // Temporary ID used during checkout
   },
   student_id: {
-    type: Schema10.Types.ObjectId,
+    type: Schema12.Types.ObjectId,
     ref: "Profile",
     required: false
   },
@@ -3813,6 +3972,53 @@ var StudentRepository = class {
       return new serviceResponse_default(true, 200, "Student logged in successfully", {
         userId: profile._id.toString(),
         email
+      });
+    };
+    this.verifyCurrentPassword = async (userId, currentPassword) => {
+      const profile = await profile_model_default.findOne({ _id: userId }).select("_id password googleId");
+      if (!profile) {
+        logger_default.error("User not found");
+        return new serviceResponse_default(false, 404, "User not found", null);
+      }
+      if (profile.googleId) {
+        logger_default.error("User logged in with Google, password verification not allowed");
+        return new serviceResponse_default(false, 400, "You logged in with Google. Password verification is not available for Google accounts.", null);
+      }
+      if (!profile.password) {
+        logger_default.error("No password set for this user");
+        return new serviceResponse_default(false, 400, "No password set for this user", null);
+      }
+      const isPasswordCorrect = await bcrypt2.compare(currentPassword, profile.password);
+      if (!isPasswordCorrect) {
+        logger_default.error("Current password is incorrect");
+        return new serviceResponse_default(false, 401, "Current password is incorrect", null);
+      }
+      return new serviceResponse_default(true, 200, "Current password verified successfully", {
+        verified: true
+      });
+    };
+    this.changePassword = async (userId, newPassword) => {
+      const profile = await profile_model_default.findOne({ _id: userId }).select("_id password googleId");
+      if (!profile) {
+        logger_default.error("User not found");
+        return new serviceResponse_default(false, 404, "User not found", null);
+      }
+      if (profile.googleId) {
+        logger_default.error("User logged in with Google, password change not allowed");
+        return new serviceResponse_default(false, 400, "You logged in with Google. Password change is not available for Google accounts.", null);
+      }
+      const hashedPassword = await bcrypt2.hash(newPassword, 10);
+      const updatedProfile = await profile_model_default.findByIdAndUpdate(
+        userId,
+        { password: hashedPassword },
+        { new: true }
+      );
+      if (!updatedProfile) {
+        logger_default.error("Failed to update password");
+        return new serviceResponse_default(false, 500, "Failed to update password", null);
+      }
+      return new serviceResponse_default(true, 200, "Password changed successfully", {
+        success: true
       });
     };
     this.getAllStudents = async (afterId) => {
@@ -4316,6 +4522,52 @@ var StudentController = class {
       logger_default.info(`Successfully fetched payment history for student: ${userId}`);
       return res.status(getPaymentHistoryResponse.status).json(new asyncResponse_default(getPaymentHistoryResponse.status, getPaymentHistoryResponse.message, getPaymentHistoryResponse.data));
     });
+    // Verify current password controller
+    this.verifyCurrentPassword = asynchandler_default(async (req, res) => {
+      const { currentPassword } = req.body;
+      const userId = req.User?.userId;
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      if (!currentPassword) {
+        logger_default.error("Current password is required");
+        return res.status(400).json(new asyncError_default(400, "Current password is required", []));
+      }
+      logger_default.info(`Verifying current password for user: ${userId}`);
+      const verifyPasswordResponse = await this.service.verifyCurrentPasswordService(userId, currentPassword);
+      if (!verifyPasswordResponse?.success) {
+        logger_default.error(`Password verification failed: ${verifyPasswordResponse.message}`);
+        return res.status(verifyPasswordResponse.status).json(new asyncError_default(verifyPasswordResponse.status, verifyPasswordResponse.message, []));
+      }
+      logger_default.info(`Successfully verified current password for user: ${userId}`);
+      return res.status(verifyPasswordResponse.status).json(new asyncResponse_default(verifyPasswordResponse.status, verifyPasswordResponse.message, verifyPasswordResponse.data));
+    });
+    // Change password controller
+    this.changePassword = asynchandler_default(async (req, res) => {
+      const { newPassword } = req.body;
+      const userId = req.User?.userId;
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      if (!newPassword) {
+        logger_default.error("New password is required");
+        return res.status(400).json(new asyncError_default(400, "New password is required", []));
+      }
+      if (newPassword.length < 8) {
+        logger_default.error("Password must be at least 8 characters long");
+        return res.status(400).json(new asyncError_default(400, "Password must be at least 8 characters long", []));
+      }
+      logger_default.info(`Changing password for user: ${userId}`);
+      const changePasswordResponse = await this.service.changePasswordService(userId, newPassword);
+      if (!changePasswordResponse?.success) {
+        logger_default.error(`Password change failed: ${changePasswordResponse.message}`);
+        return res.status(changePasswordResponse.status).json(new asyncError_default(changePasswordResponse.status, changePasswordResponse.message, []));
+      }
+      logger_default.info(`Successfully changed password for user: ${userId}`);
+      return res.status(changePasswordResponse.status).json(new asyncResponse_default(changePasswordResponse.status, changePasswordResponse.message, changePasswordResponse.data));
+    });
   }
 };
 var student_controller_default = new StudentController();
@@ -4353,6 +4605,11 @@ router6.get("/profile", auth_middleware_default, student_controller_default.getS
 router6.put("/profile", auth_middleware_default, student_controller_default.updateStudentProfile);
 router6.get("/enrolled-courses", auth_middleware_default, student_controller_default.getEnrolledCoursesWithBatches);
 router6.get("/payment-history", auth_middleware_default, student_controller_default.getStudentPaymentHistory);
+router6.post("/verify-current-password", auth_middleware_default, student_controller_default.verifyCurrentPassword);
+router6.post("/change-password", auth_middleware_default, student_controller_default.changePassword);
+router6.get("/test", (req, res) => {
+  res.json({ success: true, message: "Student routes are working" });
+});
 var student_routes_default = router6;
 
 // src/routes/trainer/trainer.routes.ts
@@ -6167,12 +6424,12 @@ var common_routes_default = router10;
 import { Router as Router4 } from "express";
 import path from "path";
 var router11 = Router4();
-var __dirname = process.env.NODE_ENV === "production" ? path.resolve(process.cwd(), "public") : path.resolve();
+var __dirname = path.resolve();
 router11.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
+  res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 router11.get("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
+  res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 var static_routes_default = router11;
 
@@ -6183,7 +6440,7 @@ import { Router as Router5 } from "express";
 import { OAuth2Client } from "google-auth-library";
 
 // src/repository/google/googleAuth.repository.ts
-import { v4 as uuidv42 } from "uuid";
+import { v4 as uuidv4 } from "uuid";
 var GoogleAuthRepository = class {
   constructor() {
     this.createUser = async (payload) => {
@@ -6195,7 +6452,7 @@ var GoogleAuthRepository = class {
         first_name: payload?.given_name,
         last_name: payload?.family_name,
         email: payload?.email,
-        phone: uuidv42(),
+        phone: uuidv4(),
         googleId: payload?.sub,
         role: "student",
         status: "Not-Enrolled",
@@ -6440,6 +6697,14 @@ var PaymentsService = class {
   constructor(repository) {
     this.razorpay = new razorpay(razorpayConfig);
     this.createOrder = async (enrollment_id, student_id, user_id, amount, course_id, pricing_plan_id) => {
+      logger_default.info(`Creating Razorpay order with data: ${JSON.stringify({
+        enrollment_id,
+        student_id,
+        user_id,
+        amount,
+        course_id,
+        pricing_plan_id
+      }, null, 2)}`);
       const receiptId = generateReceiptId();
       const order = await this.razorpay.orders.create({
         amount: Math.round(Number(amount) * 100),
@@ -6453,6 +6718,7 @@ var PaymentsService = class {
           pricing_plan_id: pricing_plan_id || ""
         }
       });
+      logger_default.info(`Razorpay order created with ID: ${order.id}`);
       const paymentDetails = await this.repository.createPayment(enrollment_id, student_id, Number(amount), "INR", "razorpay", "pending", order.id, user_id);
       if (paymentDetails.success === false) {
         logger_default.error("Failed to create payment");
@@ -6503,8 +6769,8 @@ var PaymentsService = class {
 var payments_service_default = PaymentsService;
 
 // src/models/Payments/payment_transactions.model.ts
-import mongoose4, { Schema as Schema11 } from "mongoose";
-var paymentTransactionSchema = new Schema11({
+import mongoose4, { Schema as Schema13 } from "mongoose";
+var paymentTransactionSchema = new Schema13({
   user_id: {
     type: String,
     required: true,
@@ -6673,6 +6939,7 @@ var payment_transactions_model_default = PaymentTransaction;
 
 // src/repository/Payments/payments.repository.ts
 import razorpay2 from "razorpay";
+import mongoose5 from "mongoose";
 var PaymentsRepository = class {
   constructor() {
     this.razorpay = new razorpay2(razorpayConfig);
@@ -6729,26 +6996,51 @@ var PaymentsRepository = class {
       try {
         const order = await this.razorpay.orders.fetch(razorpay_order_id);
         const notes = order.notes || {};
-        if (notes.course_id && notes.student_id) {
-          logger_default.info(`Creating enrollment record for payment ${payment._id}`);
-          const enrollmentData = {
-            student_id: notes.student_id,
-            course_id: notes.course_id,
-            status: "active",
-            payment_status: "paid",
-            payment_id: razorpay_payment_id,
-            payment_intent_id: razorpay_order_id
-          };
-          if (notes.pricing_plan_id && typeof notes.pricing_plan_id === "string" && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
-            enrollmentData.pricing_plan_id = notes.pricing_plan_id;
-          }
-          const enrollment = await enrollments_model_default.create(enrollmentData);
-          if (enrollment) {
-            enrollmentId = enrollment._id;
-            logger_default.info(`Created enrollment record ${enrollmentId} for payment ${payment._id}`);
+        logger_default.info(`Razorpay order notes for payment ${payment._id}: ${JSON.stringify(notes, null, 2)}`);
+        if (notes.course_id && notes.course_id !== "" && notes.student_id && notes.student_id !== "") {
+          logger_default.info(`Processing enrollment record for payment ${payment._id}`);
+          const existingEnrollment = await enrollments_model_default.findOne({
+            student_id: new mongoose5.Types.ObjectId(notes.student_id),
+            course_id: new mongoose5.Types.ObjectId(notes.course_id)
+          });
+          if (existingEnrollment) {
+            logger_default.info(`Found existing enrollment ${existingEnrollment._id} for student ${notes.student_id}`);
+            existingEnrollment.status = "active";
+            existingEnrollment.payment_status = "paid";
+            existingEnrollment.payment_id = razorpay_payment_id;
+            existingEnrollment.payment_intent_id = razorpay_order_id;
+            if (notes.pricing_plan_id && typeof notes.pricing_plan_id === "string" && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
+              existingEnrollment.pricing_plan_id = notes.pricing_plan_id;
+            }
+            await existingEnrollment.save();
+            enrollmentId = existingEnrollment._id;
+            logger_default.info(`Successfully updated existing enrollment record ${enrollmentId} for payment ${payment._id}`);
+          } else {
+            logger_default.info(`No existing enrollment found for student ${notes.student_id} in course ${notes.course_id}`);
+            const enrollmentData = {
+              student_id: new mongoose5.Types.ObjectId(notes.student_id),
+              course_id: new mongoose5.Types.ObjectId(notes.course_id),
+              status: "active",
+              payment_status: "paid",
+              payment_id: razorpay_payment_id,
+              payment_intent_id: razorpay_order_id
+            };
+            if (notes.pricing_plan_id && typeof notes.pricing_plan_id === "string" && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
+              enrollmentData.pricing_plan_id = notes.pricing_plan_id;
+            }
+            logger_default.info(`Attempting to create enrollment with data: ${JSON.stringify(enrollmentData, null, 2)}`);
+            const enrollment = await enrollments_model_default.create(enrollmentData);
+            if (enrollment) {
+              enrollmentId = enrollment._id;
+              logger_default.info(`Successfully created new enrollment record ${enrollmentId} for payment ${payment._id}`);
+            } else {
+              logger_default.error(`Failed to create enrollment - Enrollment.create returned null/undefined`);
+            }
           }
         } else {
           logger_default.warn(`No enrollment data found in order notes for payment ${payment._id}`);
+          logger_default.warn(`Missing data - course_id: ${notes.course_id}, student_id: ${notes.student_id}`);
+          logger_default.warn(`Available notes keys: ${Object.keys(notes).join(", ")}`);
         }
       } catch (enrollmentError) {
         logger_default.error("Failed to create enrollment record: " + (enrollmentError instanceof Error ? enrollmentError.message : String(enrollmentError)));
@@ -6964,6 +7256,14 @@ var PaymentsController = class {
       const user_id = req.User?.userId;
       console.log(user_id);
       const { enrollment_id, student_id, amount, course_id, pricing_plan_id } = req.body;
+      logger_default.info(`Payment order request received: ${JSON.stringify({
+        user_id,
+        enrollment_id,
+        student_id,
+        amount,
+        course_id,
+        pricing_plan_id
+      }, null, 2)}`);
       if (!enrollment_id || !student_id || !user_id || !amount) {
         logger_default.error("Missing required fields");
         return res.status(400).json(new asyncError_default(400, "Missing required fields", []));
@@ -7794,11 +8094,11 @@ var recording_routes_default = router17;
 // src/api/server.ts
 var app = express8();
 app.use((req, res, next) => {
-  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com; img-src 'self' data: https:;");
+  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: https:;");
   next();
 });
-var __dirname2 = process.env.NODE_ENV === "production" ? path2.resolve(process.cwd(), "public") : path2.resolve();
-app.use(express8.static(__dirname2));
+var __dirname2 = path2.resolve();
+app.use(express8.static(path2.join(__dirname2, "public")));
 app.use(cookieParser());
 app.use(express8.json({ limit: "16kb" }));
 app.use(express8.urlencoded({ extended: true, limit: "16kb" }));
@@ -7820,7 +8120,7 @@ app.use("/api/dashboard", dashboard_routes_default);
 app.use("/api/recording", recording_routes_default);
 app.use("/", static_routes_default);
 app.use((req, res) => {
-  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:;");
+  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:;");
   res.status(404).json({ error: "Route not found" });
 });
 dbConnect_default();
@@ -7834,103 +8134,6 @@ import cron from "node-cron";
 import "dotenv/config";
 import axios2 from "axios";
 import base64 from "base-64";
-
-// src/models/Meeting/attendence.model.ts
-import { model as model9, Schema as Schema12 } from "mongoose";
-var attendanceSchema = new Schema12({
-  user_id: {
-    type: String,
-    required: true
-  },
-  name: {
-    type: String,
-    required: true
-  },
-  user_email: {
-    type: String,
-    required: true
-  },
-  join_time: {
-    type: Date,
-    required: true
-  },
-  leave_time: {
-    type: Date,
-    required: true
-  },
-  duration: {
-    type: Number,
-    required: true
-  },
-  failover: {
-    type: Boolean,
-    required: true
-  },
-  status: {
-    type: String,
-    required: true
-  }
-});
-var attendanceParentSchema = new Schema12({
-  batch_id: {
-    type: Schema12.Types.ObjectId,
-    required: true,
-    ref: "Batch"
-  },
-  attendance_date: {
-    type: Date,
-    required: true
-  },
-  attendance: {
-    type: [attendanceSchema],
-    required: true
-  }
-});
-var attendence_model_default = model9("Attendance", attendanceParentSchema);
-
-// src/models/Meeting/meeting.model.ts
-import { model as model10, Schema as Schema13 } from "mongoose";
-var zoomMeetingSchema = new Schema13({
-  uuid: {
-    type: String,
-    required: true
-  },
-  batch_id: {
-    type: Schema13.Types.ObjectId,
-    required: true,
-    ref: "Batch"
-  },
-  course_id: {
-    type: Schema13.Types.ObjectId,
-    required: true,
-    ref: "Course"
-  },
-  host_id: {
-    type: String,
-    required: true
-  },
-  host_email: {
-    type: String,
-    required: true
-  },
-  meeting_id: {
-    type: String,
-    required: true
-  },
-  meeting_password: {
-    type: String,
-    required: true
-  },
-  meeting_url: {
-    type: String,
-    required: true
-  },
-  meeting_start_url: {
-    type: String,
-    required: true
-  }
-});
-var meeting_model_default = model10("ZoomMeeting", zoomMeetingSchema);
 
 // src/repository/zoom/zoom.repository.ts
 var ZoomRepository = class {

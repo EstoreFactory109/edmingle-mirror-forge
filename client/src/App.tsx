@@ -16,6 +16,7 @@ import StudentDashboard from '@/pages/student/Dashboard';
 import EnrolledCourses from '@/pages/student/EnrolledCourses';
 import CourseContent from '@/pages/student/CourseContent';
 import ClassSchedules from '@/pages/student/ClassSchedules';
+import UpcomingClasses from '@/pages/student/UpcomingClasses';
 import QuizAttempts from '@/pages/student/QuizAttempts';
 import QuestionAnswer from '@/pages/student/QuestionAnswer';
 import Reviews from '@/pages/student/Reviews';
@@ -115,6 +116,7 @@ function App() {
           <Route path="courses" element={<EnrolledCourses />} />
           <Route path="courses/:id" element={<CourseContent />} />
           <Route path="schedules" element={<ClassSchedules />} />
+          <Route path="upcoming-classes" element={<UpcomingClasses />} />
           <Route path="recordings" element={<Recordings />} />
           <Route path="quiz-attempts" element={<QuizAttempts />} />
           <Route path="qa" element={<QuestionAnswer />} />

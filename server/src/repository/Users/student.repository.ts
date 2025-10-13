@@ -68,6 +68,71 @@ class StudentRepository implements IStudentRepository {
 
     }
 
+    verifyCurrentPassword = async (userId: string, currentPassword: string) => {
+        const profile = await Profile.findOne({ _id: userId }).select("_id password googleId");
+        if (!profile) {
+            logger.error("User not found");
+            return new serviceResponse<null>(false, 404, "User not found", null);
+        }
+
+        // Check if user has Google ID (logged in with Google)
+        if (profile.googleId) {
+            logger.error("User logged in with Google, password verification not allowed");
+            return new serviceResponse<null>(false, 400, "You logged in with Google. Password verification is not available for Google accounts.", null);
+        }
+
+        // Check if user has a password set
+        if (!profile.password) {
+            logger.error("No password set for this user");
+            return new serviceResponse<null>(false, 400, "No password set for this user", null);
+        }
+
+        // Verify the current password
+        const isPasswordCorrect = await bcrypt.compare(currentPassword, profile.password);
+
+        if (!isPasswordCorrect) {
+            logger.error("Current password is incorrect");
+            return new serviceResponse<null>(false, 401, "Current password is incorrect", null);
+        }
+
+        return new serviceResponse<{ verified: boolean }>(true, 200, "Current password verified successfully", {
+            verified: true
+        });
+    }
+
+    changePassword = async (userId: string, newPassword: string) => {
+        const profile = await Profile.findOne({ _id: userId }).select("_id password googleId");
+        if (!profile) {
+            logger.error("User not found");
+            return new serviceResponse<null>(false, 404, "User not found", null);
+        }
+
+        // Check if user has Google ID (logged in with Google)
+        if (profile.googleId) {
+            logger.error("User logged in with Google, password change not allowed");
+            return new serviceResponse<null>(false, 400, "You logged in with Google. Password change is not available for Google accounts.", null);
+        }
+
+        // Hash the new password
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+        // Update the password
+        const updatedProfile = await Profile.findByIdAndUpdate(
+            userId,
+            { password: hashedPassword },
+            { new: true }
+        );
+
+        if (!updatedProfile) {
+            logger.error("Failed to update password");
+            return new serviceResponse<null>(false, 500, "Failed to update password", null);
+        }
+
+        return new serviceResponse<{ success: boolean }>(true, 200, "Password changed successfully", {
+            success: true
+        });
+    }
+
     getAllStudents = async(afterId:string|undefined)=>{
         let getStudents;
         

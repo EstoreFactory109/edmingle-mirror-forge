@@ -30,4 +30,15 @@ router.get("/enrolled-courses", authenticate, studentController.getEnrolledCours
 // Student payment history routes
 router.get("/payment-history", authenticate, studentController.getStudentPaymentHistory);
 
+// Student password verification routes
+router.post("/verify-current-password", authenticate, studentController.verifyCurrentPassword);
+
+// Student password change routes
+router.post("/change-password", authenticate, studentController.changePassword);
+
+// Test route to verify server is working (no auth required)
+router.get("/test", (req, res) => {
+    res.json({ success: true, message: "Student routes are working" });
+});
+
 export default router ;

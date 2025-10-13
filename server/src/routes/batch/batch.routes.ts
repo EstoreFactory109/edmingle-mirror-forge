@@ -8,7 +8,7 @@ const router=express.Router();
 router.post("/create-batch",authenticate,batchController.createBatch);
 router.get("/batch-by-id/:id",batchController.getBatchById);
 router.put("/update-batch/:id",authenticate,batchController.updateBatch);
-router.delete("/delete-batch",authenticate,batchController.deleteBatch);
+router.delete("/delete-batch/:id",authenticate,batchController.deleteBatch);
 router.get("/all-batches",batchController.getAllBatches);
 router.get("/batches-by-courseid/:courseId",batchController.getBatchesByCourseId);
 router.get("/available-students/:courseId",authenticate,batchController.getAvailableStudentsForCourse);
