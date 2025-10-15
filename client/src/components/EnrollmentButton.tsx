@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { ShoppingCart, Loader2 } from 'lucide-react';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 interface EnrollmentButtonProps {
   courseId: string;
@@ -72,27 +73,32 @@ const EnrollmentButton: React.FC<EnrollmentButtonProps> = ({
         toast.info('Paid course enrollment will be implemented with payment integration');
         // TODO: Integrate with payment system when ready
       } else {
-        // For free courses, create enrollment directly
-        const { error: enrollmentError } = await supabase
-          .from('enrollments')
-          .insert({
-            student_id: user.id,
-            batch_id: batch.id,
-            pricing_plan_id: pricingPlan.id,
-            status: 'active',
-            payment_status: 'paid'
-          });
+        // For free courses, create enrollment using backend API
+        const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.create}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+          body: JSON.stringify({
+            courseId: courseId,
+            pricingPlanId: pricingPlan.id
+          })
+        });
 
-        if (enrollmentError) {
-          // Check if already enrolled
-          if (enrollmentError.code === '23505') {
+        if (!response.ok) {
+          const errorData = await response.json();
+          if (response.status === 409) {
             toast.info('You are already enrolled in this course');
             navigate('/student/courses');
             return;
           }
-          throw enrollmentError;
+          throw new Error(errorData.message || 'Failed to enroll in course');
         }
 
+        const result = await response.json();
+        console.log('Enrollment created successfully:', result);
+        
         toast.success(`Successfully enrolled in ${courseTitle}!`);
         navigate('/student/courses');
       }

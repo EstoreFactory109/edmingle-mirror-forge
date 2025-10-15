@@ -1,5 +1,20 @@
 import {Model, model, Schema} from "mongoose"
-import {ICourse} from "@/Types/Models.Types"
+import {ICourse, IPricing} from "@/Types/Models.Types"
+
+
+const PricingSchema: Schema<IPricing> = new Schema({
+    duration: {
+        type: Number,
+        required: true,
+        min: [1, "Duration must be at least 1 month"],
+        max: [12, "Duration cannot exceed 12 months"]
+    },
+    amount: {
+        type: Number,
+        required: true,
+        min: [0, "Amount must be non-negative"]
+    }
+})
 
 const courseSchema: Schema<ICourse> = new Schema({
     title: {
@@ -64,10 +79,21 @@ const courseSchema: Schema<ICourse> = new Schema({
         default: 'live'
     },
     price: {
-        type: Number,
-        required: true,
-        min: [0, "Price must be non-negative"],
-        default: 0
+        type: [PricingSchema],
+        required: false,
+        default: []
+    },
+    who_is_suitable_for: {
+        type: String,
+        required: false,
+        trim: true,
+        maxLength: [5000, "Who is it suitable for must be less than 5000 characters long"]
+    },
+    program_structure: {
+        type: String,
+        required: false,
+        trim: true,
+        maxLength: [10000, "Program structure must be less than 10000 characters long"]
     }
 }, {
     timestamps: true

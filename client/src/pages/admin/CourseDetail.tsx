@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, BookOpen, Calendar, Users, Video, Clock, DollarSign } from "lucide-react";
+import { ArrowLeft, BookOpen, Calendar, Users, Video, Clock } from "lucide-react";
 
 // Import custom hooks
 import { useCourseDetails } from "@/hooks/useCourseDetails";
@@ -133,7 +133,7 @@ const CourseDetail = () => {
                 </div>
               </div>
               
-              {/* Right Side - Status Badge and Price */}
+              {/* Right Side - Status Badge */}
               <div className="flex flex-col items-end space-y-4">
                 <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                   course.is_published 
@@ -142,18 +142,6 @@ const CourseDetail = () => {
                 }`}>
                   {course.is_published ? 'Published' : 'Draft'}
                 </span>
-                
-                {/* Price Section */}
-                <div className="p-4 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl shadow-sm min-w-[200px]">
-                  <div className="text-center">
-                    <div className="flex items-center justify-center mb-2">
-                      <DollarSign className="h-5 w-5 mr-2 text-blue-600" />
-                      <span className="text-xs font-medium text-blue-700 uppercase tracking-wide">Course Price</span>
-                    </div>
-                    <div className="text-3xl font-bold text-blue-900 mb-1">₹{course.price || 0}</div>
-                    <div className="text-xs text-blue-600">One-time payment</div>
-                  </div>
-                </div>
               </div>
             </div>
           </div>

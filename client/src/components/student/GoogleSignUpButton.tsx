@@ -5,6 +5,7 @@ import axios from 'axios';
 import { useAppDispatch } from '@/store/hooks';
 import { loginSuccess } from '@/store/slices/userSlice';
 import { Loader2 } from 'lucide-react';
+import { API_BASE_URL } from '@/lib/api-config';
 
 const GoogleSignUpButton = () => {
     const navigate = useNavigate();
@@ -18,7 +19,7 @@ const GoogleSignUpButton = () => {
 
         try {
             // Send token to the backend for verification
-            const response = await axios.post(`${import.meta.env.VITE_API_BASE_URL}/google/signup`, {
+            const response = await axios.post(`${API_BASE_URL}/google/signup`, {
                 token // Send the Google token to backend for verification
             }, {
                 headers: {

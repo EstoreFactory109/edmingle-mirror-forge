@@ -18,6 +18,8 @@ import { useZoomMeetings } from '@/hooks/useZoomMeetings';
 import ZoomMeetingCard from '@/components/student/ZoomMeetingCard';
 import RecordingsTab from '@/components/student/RecordingsTab';
 import { useBatchesData } from '@/hooks/useBatchesData';
+import VideoPlayerModal from '@/components/ui/VideoPlayerModal';
+import { isYoutubeUrl, getYoutubeEmbedUrl } from '@/utils/videoUtils';
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
@@ -34,6 +36,8 @@ const CourseContent = () => {
   const [enrollmentDetails, setEnrollmentDetails] = useState<any>(null);
   const [batchDetails, setBatchDetails] = useState<any>(null);
   const [schedules, setSchedules] = useState<any[]>([]);
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
+  const [selectedVideo, setSelectedVideo] = useState<{url: string, title: string, type: string} | null>(null);
   
   // Use the improved curriculum sections hook
   const { sections, isLoading: sectionsLoading } = useCurriculumSections(activeCurriculumId || undefined);
@@ -275,6 +279,41 @@ const CourseContent = () => {
         return <Activity className="h-4 w-4 text-orange-500" />;
       default:
         return <File className="h-4 w-4 text-gray-500" />;
+    }
+  };
+
+  // Handle video material click
+  const handleVideoClick = (material: Material) => {
+    if (!material.url) {
+      toast.error('Video URL not available');
+      return;
+    }
+
+    let videoUrl = material.url;
+    let videoType = material.type.toLowerCase();
+
+    // Handle YouTube URLs
+    if (isYoutubeUrl(material.url)) {
+      videoUrl = getYoutubeEmbedUrl(material.url) || material.url;
+      videoType = 'youtube';
+    }
+
+    setSelectedVideo({
+      url: videoUrl,
+      title: material.title,
+      type: videoType
+    });
+    setVideoModalOpen(true);
+  };
+
+  // Handle non-video material click (open in new tab)
+  const handleMaterialClick = (material: Material) => {
+    if (material.type.toLowerCase() === 'video') {
+      handleVideoClick(material);
+    } else if (material.url) {
+      window.open(material.url, '_blank', 'noopener,noreferrer');
+    } else {
+      toast.error('Material URL not available');
     }
   };
 
@@ -612,7 +651,12 @@ const CourseContent = () => {
                                 section.materials.map((material) => (
                                   <div
                                     key={material.id}
-                                    className="flex items-center gap-3 p-3 bg-white border rounded-lg hover:bg-gray-50 transition-colors"
+                                    className={`flex items-center gap-3 p-3 bg-white border rounded-lg transition-colors ${
+                                      material.url 
+                                        ? 'hover:bg-gray-50 cursor-pointer' 
+                                        : 'opacity-60 cursor-not-allowed'
+                                    }`}
+                                    onClick={() => material.url && handleMaterialClick(material)}
                                   >
                                     <div className="flex-shrink-0">
                                       {getMaterialIcon(material.type)}
@@ -626,14 +670,9 @@ const CourseContent = () => {
                                       </div>
                                       <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
                                       {material.url && (
-                                        <a
-                                          href={material.url}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="text-xs text-blue-600 hover:text-blue-800 truncate block"
-                                        >
-                                          {material.url}
-                                        </a>
+                                        <div className="text-xs text-blue-600 hover:text-blue-800 truncate">
+                                          {material.type.toLowerCase() === 'video' ? 'Click to play video' : 'Click to open'}
+                                        </div>
                                       )}
                                     </div>
                                     <div className="flex-shrink-0">
@@ -720,6 +759,20 @@ const CourseContent = () => {
         </div>
 
       </div>
+      
+      {/* Video Player Modal */}
+      {selectedVideo && (
+        <VideoPlayerModal
+          isOpen={videoModalOpen}
+          onClose={() => {
+            setVideoModalOpen(false);
+            setSelectedVideo(null);
+          }}
+          videoUrl={selectedVideo.url}
+          title={selectedVideo.title}
+          type={selectedVideo.type}
+        />
+      )}
     </div>
   );
 };

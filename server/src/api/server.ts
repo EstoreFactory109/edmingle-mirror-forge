@@ -30,15 +30,15 @@ const app = express();
 
 // Configure CORS
 
-/*app.use(cors({
+app.use(cors({
   origin: process.env.CLIENT_BASE_URI || "http://localhost:8080",
   credentials: true
-})); */
+})); 
 
 
 // Set proper Content Security Policy
 app.use((req, res, next) => {
-  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: https:;");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
   next();
 });
 
@@ -72,7 +72,7 @@ app.use("/",staticRoutes);
 
 // Handle 404 with proper CSP
 app.use((req, res) => {
-  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:;");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
   res.status(404).json({ error: 'Route not found' });
 });
 

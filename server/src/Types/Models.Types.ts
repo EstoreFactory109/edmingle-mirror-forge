@@ -44,7 +44,9 @@ export interface ICourse extends Document{
     categories?:string[]; // Array of category ObjectIds
     curriculums?:string[]; // Array of curriculum ObjectIds
     types:'live' | 'video';
-    price:number;
+    price:IPricing[];
+    who_is_suitable_for?:string;
+    program_structure?:string;
     createdAt?:Date;
     updatedAt?:Date;
     trainers?:string[]; // Array of trainer ObjectIds
@@ -231,6 +233,14 @@ export interface IAttendanceParent extends Document{
     batch_id:ObjectId; // references batches.id
     attendance_date:Date;
     attendance:IAttendance[]; // references attendance.id
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+export interface IPricing extends Document{
+    _id:string;
+    duration:number;
+    amount:number;
     createdAt?:Date;
     updatedAt?:Date;
 }

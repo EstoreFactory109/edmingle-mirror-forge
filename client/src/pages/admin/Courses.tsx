@@ -69,6 +69,13 @@ import {
   PopoverTrigger
 } from "@/components/ui/popover";
 import Sessions from './Sessions';
+import MDEditor from '@uiw/react-md-editor';
+
+interface Pricing {
+  _id?: string;
+  duration: number; // 1-12 months
+  amount: number;
+}
 
 interface Course {
   _id: string;
@@ -90,7 +97,9 @@ interface Course {
   is_published?: boolean;
   created_by?: string;
   category?: string;
-  price?: number;
+  price?: Pricing[];
+  who_is_suitable_for?: string;
+  program_structure?: string;
 }
 
 interface CourseTopic {
@@ -104,6 +113,41 @@ interface CourseSubtopic {
 }
 
 // Trainer interface is now imported from useTrainers hook
+
+// Function to convert Markdown to HTML
+const markdownToHtml = (markdown: string): string => {
+  if (!markdown) return '';
+  
+  // Simple markdown to HTML conversion
+  let html = markdown
+    // Headers
+    .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+    .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+    .replace(/^# (.*$)/gim, '<h1>$1</h1>')
+    // Bold
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    // Italic
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    // Code blocks
+    .replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+    // Inline code
+    .replace(/`(.*?)`/g, '<code>$1</code>')
+    // Links
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
+    // Line breaks
+    .replace(/\n/g, '<br>');
+  
+  // Handle lists
+  html = html
+    // Unordered lists
+    .replace(/^[\s]*[-*+]\s+(.+)$/gm, '<li>$1</li>')
+    .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>')
+    // Ordered lists
+    .replace(/^[\s]*\d+\.\s+(.+)$/gm, '<li>$1</li>')
+    .replace(/(<li>.*<\/li>)/s, '<ol>$1</ol>');
+  
+  return html;
+};
 
 const Courses = () => {
   console.log("Courses component mounted");
@@ -156,7 +200,9 @@ const Courses = () => {
     category: "",
     type: "live",
     status: "draft",
-    price: 0,
+    price: [] as Pricing[],
+    who_is_suitable_for: "",
+    program_structure: "",
     topics: [{
       title: "",
       subtopics: [{ title: "", content: "" }]
@@ -175,7 +221,9 @@ const Courses = () => {
       subtopics: [{ title: "", content: "" }]
     }],
     trainers: [] as string[],
-    price: 0
+    price: [] as Pricing[],
+    who_is_suitable_for: "",
+    program_structure: ""
   });
 
   // Monitor user state changes and trigger fetch if needed
@@ -315,7 +363,7 @@ const Courses = () => {
           is_published: course.is_published,
           created_by: course.created_by,
           category: course.category,
-          price: course.price || 0
+          price: Array.isArray(course.price) ? course.price : []
         };
       });
 
@@ -431,7 +479,9 @@ const Courses = () => {
       status: 'draft',
       type: 'live',
       trainers: [],
-      price: 0
+      price: [],
+      who_is_suitable_for: '',
+      program_structure: ''
     });
     // Clean up any existing image preview
     if (imagePreview) {
@@ -480,14 +530,16 @@ const Courses = () => {
       // Prepare form data for file upload
       const formData = new FormData();
       formData.append('title', newCourse.title);
-      formData.append('description', newCourse.description);
+      formData.append('description', markdownToHtml(newCourse.description));
       formData.append('duration_hours', newCourse.duration_hours.toString());
       formData.append('category', newCourse.category);
       formData.append('image', selectedImage);
       formData.append('is_published', (newCourse.status === 'active').toString());
       formData.append('types', newCourse.type);
       formData.append('trainers', JSON.stringify(newCourse.trainers));
-      formData.append('price', newCourse.price.toString());
+      formData.append('price', JSON.stringify(newCourse.price));
+      formData.append('who_is_suitable_for', markdownToHtml(newCourse.who_is_suitable_for));
+      formData.append('program_structure', markdownToHtml(newCourse.program_structure));
       
       console.log("Create Course - Sending data:", {
         title: newCourse.title,
@@ -611,7 +663,9 @@ const Courses = () => {
           subtopics: [{ title: "", content: "" }]
         }],
         trainers: course.trainers || [],
-        price: course.price || 0
+        price: Array.isArray(course.price) ? course.price : [],
+        who_is_suitable_for: course.who_is_suitable_for || "",
+        program_structure: course.program_structure || ""
       });
       setOpenModal("edit");
     }
@@ -634,13 +688,15 @@ const Courses = () => {
       // Prepare update data for API
       const updateData = {
         title: editCourse.title,
-        description: editCourse.description,
+        description: markdownToHtml(editCourse.description),
         duration_hours: editCourse.duration_hours,
         image_url: "", // TODO: Add image upload functionality
         is_published: editCourse.status === 'active',
         types: editCourse.type,
         trainers: editCourse.trainers,
-        price: editCourse.price
+        price: editCourse.price,
+        who_is_suitable_for: markdownToHtml(editCourse.who_is_suitable_for),
+        program_structure: markdownToHtml(editCourse.program_structure)
       };
       
       console.log("Update Course - Sending data:", updateData);
@@ -680,7 +736,9 @@ const Courses = () => {
           subtopics: [{ title: "", content: "" }]
         }],
         trainers: [],
-        price: 0
+        price: [],
+        who_is_suitable_for: "",
+        program_structure: ""
       });
       
       // Refresh course list from the beginning
@@ -939,7 +997,6 @@ const Courses = () => {
                 <TableHead>Course Name</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Price</TableHead>
                 <TableHead>Trainers</TableHead>
                 <TableHead>Enrollments</TableHead>
                 <TableHead>Batches</TableHead>
@@ -999,11 +1056,6 @@ const Courses = () => {
                       <Badge variant={course.status === "active" ? "outline" : "secondary"}>
                         {course.status === "active" ? "Published" : "Draft"}
                       </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="font-medium">
-                        ₹{course.price || 0}
-                      </div>
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
@@ -1101,13 +1153,17 @@ const Courses = () => {
             
             <div className="space-y-2">
               <Label htmlFor="description">Course Description</Label>
-              <Textarea 
-                id="description"
-                value={newCourse.description}
-                onChange={(e) => setNewCourse({...newCourse, description: e.target.value})}
-                placeholder="Describe what your course covers..."
-                required
-              />
+              <div className="border rounded-md">
+                <MDEditor
+                  value={newCourse.description}
+                  onChange={(value) => setNewCourse({...newCourse, description: value || ""})}
+                  data-color-mode="light"
+                  height={300}
+                  textareaProps={{
+                    placeholder: "Describe what your course covers... Use the toolbar above to format your text with bold, italics, bullet points, etc."
+                  }}
+                />
+              </div>
             </div>
             
             <div className="space-y-2">
@@ -1199,16 +1255,102 @@ const Courses = () => {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="price">Price (₹)</Label>
-              <Input 
-                id="price" 
-                type="number"
-                min="0"
-                step="0.01"
-                value={newCourse.price}
-                onChange={(e) => setNewCourse({...newCourse, price: parseFloat(e.target.value) || 0})}
-                placeholder="Enter course price"
-              />
+              <Label>Pricing Packages</Label>
+              <div className="space-y-3">
+                {(newCourse.price || []).map((pricing, index) => (
+                  <div key={index} className="flex gap-2 items-end">
+                    <div className="flex-1">
+                      <Label htmlFor={`duration-${index}`}>Duration (months)</Label>
+                      <Input
+                        id={`duration-${index}`}
+                        type="number"
+                        min="1"
+                        max="12"
+                        value={pricing.duration}
+                        onChange={(e) => {
+                          const currentPrice = newCourse.price || [];
+                          const newPrice = [...currentPrice];
+                          newPrice[index] = { ...newPrice[index], duration: parseInt(e.target.value) || 1 };
+                          setNewCourse({...newCourse, price: newPrice});
+                        }}
+                        placeholder="1-12"
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <Label htmlFor={`amount-${index}`}>Price (₹)</Label>
+                      <Input
+                        id={`amount-${index}`}
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={pricing.amount}
+                        onChange={(e) => {
+                          const currentPrice = newCourse.price || [];
+                          const newPrice = [...currentPrice];
+                          newPrice[index] = { ...newPrice[index], amount: parseFloat(e.target.value) || 0 };
+                          setNewCourse({...newCourse, price: newPrice});
+                        }}
+                        placeholder="Enter price"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const currentPrice = newCourse.price || [];
+                        const newPrice = currentPrice.filter((_, i) => i !== index);
+                        setNewCourse({...newCourse, price: newPrice});
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const currentPrice = newCourse.price || [];
+                    setNewCourse({
+                      ...newCourse,
+                      price: [...currentPrice, { duration: 1, amount: 0 }]
+                    });
+                  }}
+                >
+                  Add Pricing Package
+                </Button>
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="who_is_suitable_for">Who is it suitable for?</Label>
+              <div className="border rounded-md">
+                <MDEditor
+                  value={newCourse.who_is_suitable_for}
+                  onChange={(value) => setNewCourse({...newCourse, who_is_suitable_for: value || ""})}
+                  data-color-mode="light"
+                  height={200}
+                  textareaProps={{
+                    placeholder: "Describe who this course is suitable for... Use the toolbar above to format your text with bold, italics, bullet points, etc."
+                  }}
+                />
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="program_structure">Program Structure</Label>
+              <div className="border rounded-md">
+                <MDEditor
+                  value={newCourse.program_structure}
+                  onChange={(value) => setNewCourse({...newCourse, program_structure: value || ""})}
+                  data-color-mode="light"
+                  height={200}
+                  textareaProps={{
+                    placeholder: "Describe the program structure... Use the toolbar above to format your text with bold, italics, bullet points, etc."
+                  }}
+                />
+              </div>
             </div>
             
             <div className="space-y-2">
@@ -1465,12 +1607,17 @@ const Courses = () => {
             
             <div className="space-y-2">
               <Label htmlFor="description">Course Description</Label>
-              <Textarea 
-                id="description"
-                value={editCourse.description}
-                onChange={(e) => setEditCourse({...editCourse, description: e.target.value})}
-                placeholder="Describe what your course covers..."
-              />
+              <div className="border rounded-md">
+                <MDEditor
+                  value={editCourse.description}
+                  onChange={(value) => setEditCourse({...editCourse, description: value || ""})}
+                  data-color-mode="light"
+                  height={300}
+                  textareaProps={{
+                    placeholder: "Describe what your course covers... Use the toolbar above to format your text with bold, italics, bullet points, etc."
+                  }}
+                />
+              </div>
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1522,16 +1669,102 @@ const Courses = () => {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="edit_price">Price (₹)</Label>
-              <Input 
-                id="edit_price" 
-                type="number"
-                min="0"
-                step="0.01"
-                value={editCourse.price}
-                onChange={(e) => setEditCourse({...editCourse, price: parseFloat(e.target.value) || 0})}
-                placeholder="Enter course price"
-              />
+              <Label>Pricing Packages</Label>
+              <div className="space-y-3">
+                {(editCourse.price || []).map((pricing, index) => (
+                  <div key={index} className="flex gap-2 items-end">
+                    <div className="flex-1">
+                      <Label htmlFor={`edit-duration-${index}`}>Duration (months)</Label>
+                      <Input
+                        id={`edit-duration-${index}`}
+                        type="number"
+                        min="1"
+                        max="12"
+                        value={pricing.duration}
+                        onChange={(e) => {
+                          const currentPrice = editCourse.price || [];
+                          const newPrice = [...currentPrice];
+                          newPrice[index] = { ...newPrice[index], duration: parseInt(e.target.value) || 1 };
+                          setEditCourse({...editCourse, price: newPrice});
+                        }}
+                        placeholder="1-12"
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <Label htmlFor={`edit-amount-${index}`}>Price (₹)</Label>
+                      <Input
+                        id={`edit-amount-${index}`}
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={pricing.amount}
+                        onChange={(e) => {
+                          const currentPrice = editCourse.price || [];
+                          const newPrice = [...currentPrice];
+                          newPrice[index] = { ...newPrice[index], amount: parseFloat(e.target.value) || 0 };
+                          setEditCourse({...editCourse, price: newPrice});
+                        }}
+                        placeholder="Enter price"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const currentPrice = editCourse.price || [];
+                        const newPrice = currentPrice.filter((_, i) => i !== index);
+                        setEditCourse({...editCourse, price: newPrice});
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const currentPrice = editCourse.price || [];
+                    setEditCourse({
+                      ...editCourse,
+                      price: [...currentPrice, { duration: 1, amount: 0 }]
+                    });
+                  }}
+                >
+                  Add Pricing Package
+                </Button>
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="edit_who_is_suitable_for">Who is it suitable for?</Label>
+              <div className="border rounded-md">
+                <MDEditor
+                  value={editCourse.who_is_suitable_for}
+                  onChange={(value) => setEditCourse({...editCourse, who_is_suitable_for: value || ""})}
+                  data-color-mode="light"
+                  height={200}
+                  textareaProps={{
+                    placeholder: "Describe who this course is suitable for... Use the toolbar above to format your text with bold, italics, bullet points, etc."
+                  }}
+                />
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="edit_program_structure">Program Structure</Label>
+              <div className="border rounded-md">
+                <MDEditor
+                  value={editCourse.program_structure}
+                  onChange={(value) => setEditCourse({...editCourse, program_structure: value || ""})}
+                  data-color-mode="light"
+                  height={200}
+                  textareaProps={{
+                    placeholder: "Describe the program structure... Use the toolbar above to format your text with bold, italics, bullet points, etc."
+                  }}
+                />
+              </div>
             </div>
             
             <div className="space-y-2">

@@ -50,6 +50,16 @@ class EnrollmentService {
     getEnrollmentsByStudentId = async (studentId: string) => {
         return await this.repository.getEnrollmentsByStudentId(studentId);
     }
+
+    // Create new enrollment (for free courses)
+    createEnrollment = async (studentId: string, courseId: string, pricingPlanId?: string) => {
+        // Validate required fields
+        if (!studentId || !courseId) {
+            return new serviceResponse(false, 400, "Student ID and Course ID are required", null);
+        }
+
+        return await this.repository.createEnrollment(studentId, courseId, pricingPlanId);
+    }
 }
 
 export default EnrollmentService;

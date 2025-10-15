@@ -11,6 +11,42 @@ import { toast } from "sonner";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 import { useAppSelector } from "@/store/hooks";
 import { Upload, Users, Clock, BookOpen, Calendar, Video } from "lucide-react";
+import MDEditor from '@uiw/react-md-editor';
+
+// Function to convert Markdown to HTML
+const markdownToHtml = (markdown: string): string => {
+  if (!markdown) return '';
+  
+  // Simple markdown to HTML conversion
+  let html = markdown
+    // Headers
+    .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+    .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+    .replace(/^# (.*$)/gim, '<h1>$1</h1>')
+    // Bold
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    // Italic
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    // Code blocks
+    .replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+    // Inline code
+    .replace(/`(.*?)`/g, '<code>$1</code>')
+    // Links
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
+    // Line breaks
+    .replace(/\n/g, '<br>');
+  
+  // Handle lists
+  html = html
+    // Unordered lists
+    .replace(/^[\s]*[-*+]\s+(.+)$/gm, '<li>$1</li>')
+    .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>')
+    // Ordered lists
+    .replace(/^[\s]*\d+\.\s+(.+)$/gm, '<li>$1</li>')
+    .replace(/(<li>.*<\/li>)/s, '<ol>$1</ol>');
+  
+  return html;
+};
 
 interface DetailsTabProps {
   courseId: string;
@@ -33,6 +69,12 @@ interface DetailsTabProps {
   onUpdateSuccess: () => void;
 }
 
+interface Pricing {
+  _id?: string;
+  duration: number; // 1-12 months
+  amount: number;
+}
+
 interface FormData {
   title: string;
   description: string;
@@ -40,7 +82,7 @@ interface FormData {
   types: 'live' | 'video';
   image_url: string | null;
   is_published: boolean;
-  price: number;
+  price: Pricing[];
 }
 
 export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTabProps) => {
@@ -51,7 +93,7 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     types: courseData.types || 'live',
     image_url: courseData.image_url || null,
     is_published: courseData.is_published || false,
-    price: courseData.price || 0
+    price: Array.isArray(courseData.price) ? courseData.price : []
   });
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -69,7 +111,7 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
         types: courseData.types || prev.types,
         image_url: courseData.image_url || prev.image_url,
         is_published: courseData.is_published || prev.is_published,
-        price: courseData.price || prev.price
+        price: Array.isArray(courseData.price) ? courseData.price : prev.price
       }));
       setPreviewUrl(courseData.image_url);
     }
@@ -98,12 +140,14 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
         credentials: 'include',
         body: JSON.stringify({
           title: formData.title,
-          description: formData.description,
+          description: markdownToHtml(formData.description),
           duration_hours: formData.duration_hours,
           types: formData.types,
           image_url: formData.image_url,
           is_published: formData.is_published,
-          price: formData.price
+          price: formData.price,
+          who_is_suitable_for: markdownToHtml(formData.who_is_suitable_for || ''),
+          program_structure: markdownToHtml(formData.program_structure || '')
         })
       });
 
@@ -294,14 +338,17 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
             <Label htmlFor="description" className="block text-sm font-medium mb-1">
               Description
             </Label>
-            <Textarea 
-              id="description" 
-              name="description"
-              value={formData.description}
-              onChange={handleInputChange}
-              className="min-h-[100px]"
-              maxLength={2000}
-            />
+            <div className="border rounded-md">
+              <MDEditor
+                value={formData.description}
+                onChange={(value) => setFormData({...formData, description: value || ""})}
+                data-color-mode="light"
+                height={300}
+                textareaProps={{
+                  placeholder: "Describe what your course covers... Use the toolbar above to format your text with bold, italics, bullet points, etc."
+                }}
+              />
+            </div>
             <div className="text-xs text-right mt-1 text-gray-500">
               {formData.description.length} / 2000
             </div>
@@ -326,20 +373,76 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
 
           {/* Price */}
           <div>
-            <Label htmlFor="price" className="block text-sm font-medium mb-1">
-              Price (₹)
+            <Label className="block text-sm font-medium mb-2">
+              Pricing Packages
             </Label>
-            <Input 
-              id="price" 
-              name="price"
-              type="number"
-              min="0"
-              step="0.01"
-              value={formData.price}
-              onChange={handleInputChange}
-              className="w-full md:w-1/3"
-              placeholder="Enter course price"
-            />
+            <div className="space-y-3">
+              {(formData.price || []).map((pricing, index) => (
+                <div key={index} className="flex gap-2 items-end">
+                  <div className="flex-1">
+                    <Label htmlFor={`duration-${index}`} className="text-xs">Duration (months)</Label>
+                    <Input
+                      id={`duration-${index}`}
+                      type="number"
+                      min="1"
+                      max="12"
+                      value={pricing.duration}
+                      onChange={(e) => {
+                        const currentPrice = formData.price || [];
+                        const newPrice = [...currentPrice];
+                        newPrice[index] = { ...newPrice[index], duration: parseInt(e.target.value) || 1 };
+                        setFormData({...formData, price: newPrice});
+                      }}
+                      placeholder="1-12"
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="flex-1">
+                    <Label htmlFor={`amount-${index}`} className="text-xs">Price (₹)</Label>
+                    <Input
+                      id={`amount-${index}`}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={pricing.amount}
+                      onChange={(e) => {
+                        const currentPrice = formData.price || [];
+                        const newPrice = [...currentPrice];
+                        newPrice[index] = { ...newPrice[index], amount: parseFloat(e.target.value) || 0 };
+                        setFormData({...formData, price: newPrice});
+                      }}
+                      placeholder="Enter price"
+                      className="w-full"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const currentPrice = formData.price || [];
+                      const newPrice = currentPrice.filter((_, i) => i !== index);
+                      setFormData({...formData, price: newPrice});
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  const currentPrice = formData.price || [];
+                  setFormData({
+                    ...formData,
+                    price: [...currentPrice, { duration: 1, amount: 0 }]
+                  });
+                }}
+              >
+                Add Pricing Package
+              </Button>
+            </div>
           </div>
 
           {/* Course Type */}

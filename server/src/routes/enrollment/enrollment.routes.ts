@@ -16,6 +16,9 @@ router.get('/admin/stats', EnrollmentController.getEnrollmentStats);
 // Get enrollments by student ID (for logged-in student) - MUST come before /:id route
 router.get('/student/my-enrollments', EnrollmentController.getEnrollmentsByStudentId);
 
+// Create new enrollment (for free courses)
+router.post('/create', EnrollmentController.createEnrollment);
+
 // Get enrollment by ID
 router.get('/:id', EnrollmentController.getEnrollmentById);
 

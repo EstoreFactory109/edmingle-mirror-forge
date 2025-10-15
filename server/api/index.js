@@ -1,6 +1,7 @@
 // src/api/server.ts
 import "dotenv/config";
 import express8 from "express";
+import cors from "cors";
 import cookieParser from "cookie-parser";
 
 // src/config/dbConnect.ts
@@ -187,6 +188,18 @@ var AdminService = class {
         accessToken
       });
     };
+    this.getAdminProfileService = async (adminId) => {
+      return await this.repository.getAdminProfile(adminId);
+    };
+    this.updateAdminProfileService = async (adminId, updateData) => {
+      return await this.repository.updateAdminProfile(adminId, updateData);
+    };
+    this.verifyCurrentPasswordService = async (adminId, currentPassword) => {
+      return await this.repository.verifyCurrentPassword(adminId, currentPassword);
+    };
+    this.changePasswordService = async (adminId, newPassword) => {
+      return await this.repository.changePassword(adminId, newPassword);
+    };
     this.repository = repository;
   }
 };
@@ -320,6 +333,113 @@ var AdminRepository = class {
         email
       });
     };
+    // Get admin profile
+    this.getAdminProfile = async (adminId) => {
+      try {
+        const admin = await profile_model_default.findById(adminId).select("-password -otp -otp_expiry");
+        if (!admin) {
+          logger_default.error("Admin not found");
+          return new serviceResponse_default(false, 404, "Admin not found", null);
+        }
+        if (admin.role !== "admin") {
+          logger_default.error("User is not an admin");
+          return new serviceResponse_default(false, 403, "User is not an admin", null);
+        }
+        return new serviceResponse_default(true, 200, "Admin profile fetched successfully", admin);
+      } catch (error) {
+        logger_default.error(`Error fetching admin profile: ${error}`);
+        return new serviceResponse_default(false, 500, "Could not fetch admin profile", null);
+      }
+    };
+    // Update admin profile
+    this.updateAdminProfile = async (adminId, updateData) => {
+      try {
+        const admin = await profile_model_default.findById(adminId);
+        if (!admin) {
+          logger_default.error("Admin not found");
+          return new serviceResponse_default(false, 404, "Admin not found", null);
+        }
+        if (admin.role !== "admin") {
+          logger_default.error("User is not an admin");
+          return new serviceResponse_default(false, 403, "User is not an admin", null);
+        }
+        const allowedFields = ["first_name", "last_name", "phone"];
+        const filteredUpdateData = {};
+        for (const field of allowedFields) {
+          if (updateData[field] !== void 0) {
+            filteredUpdateData[field] = updateData[field];
+          }
+        }
+        const updatedAdmin = await profile_model_default.findByIdAndUpdate(
+          adminId,
+          filteredUpdateData,
+          { new: true, runValidators: true }
+        ).select("-password -otp -otp_expiry");
+        if (!updatedAdmin) {
+          logger_default.error("Could not update admin profile");
+          return new serviceResponse_default(false, 400, "Could not update admin profile", null);
+        }
+        return new serviceResponse_default(true, 200, "Admin profile updated successfully", updatedAdmin);
+      } catch (error) {
+        logger_default.error(`Error updating admin profile: ${error}`);
+        return new serviceResponse_default(false, 500, "Could not update admin profile", null);
+      }
+    };
+    // Verify current password
+    this.verifyCurrentPassword = async (adminId, currentPassword) => {
+      try {
+        const admin = await profile_model_default.findById(adminId).select("password googleId");
+        if (!admin) {
+          logger_default.error("Admin not found");
+          return new serviceResponse_default(false, 404, "Admin not found", null);
+        }
+        if (admin.googleId) {
+          logger_default.error("Admin logged in with Google, cannot verify password");
+          return new serviceResponse_default(false, 400, "You logged in with Google, so you don't have a password to verify", null);
+        }
+        if (!admin.password) {
+          logger_default.error("Admin has no password set");
+          return new serviceResponse_default(false, 400, "No password set for this account", null);
+        }
+        const isPasswordCorrect = await bcrypt.compare(currentPassword, admin.password);
+        if (!isPasswordCorrect) {
+          logger_default.error("Current password is incorrect");
+          return new serviceResponse_default(false, 401, "Current password is incorrect", null);
+        }
+        return new serviceResponse_default(true, 200, "Current password verified successfully", { verified: true });
+      } catch (error) {
+        logger_default.error(`Error verifying current password: ${error}`);
+        return new serviceResponse_default(false, 500, "Could not verify current password", null);
+      }
+    };
+    // Change password
+    this.changePassword = async (adminId, newPassword) => {
+      try {
+        const admin = await profile_model_default.findById(adminId).select("googleId");
+        if (!admin) {
+          logger_default.error("Admin not found");
+          return new serviceResponse_default(false, 404, "Admin not found", null);
+        }
+        if (admin.googleId) {
+          logger_default.error("Admin logged in with Google, cannot change password");
+          return new serviceResponse_default(false, 400, "You logged in with Google, so you cannot change your password", null);
+        }
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+        const updatedAdmin = await profile_model_default.findByIdAndUpdate(
+          adminId,
+          { password: hashedPassword },
+          { new: true, runValidators: true }
+        ).select("-password -otp -otp_expiry");
+        if (!updatedAdmin) {
+          logger_default.error("Could not update admin password");
+          return new serviceResponse_default(false, 400, "Could not update password", null);
+        }
+        return new serviceResponse_default(true, 200, "Password changed successfully", updatedAdmin);
+      } catch (error) {
+        logger_default.error(`Error changing password: ${error}`);
+        return new serviceResponse_default(false, 500, "Could not change password", null);
+      }
+    };
   }
 };
 var admin_repository_default = AdminRepository;
@@ -372,6 +492,80 @@ var UserController = class {
       logger_default.info(`User ${userDetails.email} logged out successfully`);
       return res.status(200).clearCookie("accessToken", options).json(new asyncResponse_default(200, "User logged out successfully", { userId: userDetails.userId }));
     });
+    // Get admin profile
+    this.getAdminProfile = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      if (!userId) {
+        logger_default.error("User not authenticated in getAdminProfile");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      logger_default.info(`Fetching profile for admin: ${userId}`);
+      const getAdminProfileResponse = await this.service.getAdminProfileService(userId);
+      if (!getAdminProfileResponse?.success) {
+        logger_default.error(`Failed to fetch admin profile: ${getAdminProfileResponse.message}`);
+        return res.status(getAdminProfileResponse.status).json(new asyncError_default(getAdminProfileResponse.status, getAdminProfileResponse.message, []));
+      }
+      logger_default.info(`Successfully fetched admin profile for: ${userId}`);
+      return res.status(getAdminProfileResponse.status).json(new asyncResponse_default(getAdminProfileResponse.status, getAdminProfileResponse.message, getAdminProfileResponse.data));
+    });
+    // Update admin profile
+    this.updateAdminProfile = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      const { first_name, last_name, phone } = req.body;
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      if (!first_name || !last_name || !phone) {
+        logger_default.error("Missing required fields");
+        return res.status(400).json(new asyncError_default(400, "First name, last name, and phone are required", []));
+      }
+      const updateData = { first_name, last_name, phone };
+      const updateAdminProfileResponse = await this.service.updateAdminProfileService(userId, updateData);
+      if (!updateAdminProfileResponse?.success) {
+        logger_default.error("Admin profile could not be updated");
+        return res.status(updateAdminProfileResponse.status).json(new asyncError_default(updateAdminProfileResponse.status, updateAdminProfileResponse.message, []));
+      }
+      return res.status(updateAdminProfileResponse.status).json(new asyncResponse_default(updateAdminProfileResponse.status, updateAdminProfileResponse.message, updateAdminProfileResponse.data));
+    });
+    // Verify current password
+    this.verifyCurrentPassword = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      const { currentPassword } = req.body;
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      if (!currentPassword) {
+        logger_default.error("Current password is required");
+        return res.status(400).json(new asyncError_default(400, "Current password is required", []));
+      }
+      const verifyPasswordResponse = await this.service.verifyCurrentPasswordService(userId, currentPassword);
+      if (!verifyPasswordResponse?.success) {
+        logger_default.error("Password verification failed");
+        return res.status(verifyPasswordResponse.status).json(new asyncError_default(verifyPasswordResponse.status, verifyPasswordResponse.message, []));
+      }
+      return res.status(verifyPasswordResponse.status).json(new asyncResponse_default(verifyPasswordResponse.status, verifyPasswordResponse.message, verifyPasswordResponse.data));
+    });
+    // Change password
+    this.changePassword = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      const { newPassword } = req.body;
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      if (!newPassword || newPassword.length < 8) {
+        logger_default.error("New password must be at least 8 characters long");
+        return res.status(400).json(new asyncError_default(400, "New password must be at least 8 characters long", []));
+      }
+      const changePasswordResponse = await this.service.changePasswordService(userId, newPassword);
+      if (!changePasswordResponse?.success) {
+        logger_default.error("Password change failed");
+        return res.status(changePasswordResponse.status).json(new asyncError_default(changePasswordResponse.status, changePasswordResponse.message, []));
+      }
+      return res.status(changePasswordResponse.status).json(new asyncResponse_default(changePasswordResponse.status, changePasswordResponse.message, changePasswordResponse.data));
+    });
   }
 };
 var admin_controller_default = new UserController();
@@ -418,6 +612,10 @@ var router = express.Router();
 router.post("/login-admin", admin_controller_default.loginUser);
 router.post("/create-admin", admin_controller_default.createUser);
 router.get("/logout-admin", auth_middleware_default, admin_controller_default.logoutUser);
+router.get("/profile", auth_middleware_default, admin_controller_default.getAdminProfile);
+router.put("/profile", auth_middleware_default, admin_controller_default.updateAdminProfile);
+router.post("/verify-current-password", auth_middleware_default, admin_controller_default.verifyCurrentPassword);
+router.post("/change-password", auth_middleware_default, admin_controller_default.changePassword);
 var admin_routes_default = router;
 
 // src/routes/batch/batch.routes.ts
@@ -2003,6 +2201,19 @@ var courses_service_default = CoursesService;
 
 // src/models/Courses/course.model.ts
 import { model as model7, Schema as Schema8 } from "mongoose";
+var PricingSchema = new Schema8({
+  duration: {
+    type: Number,
+    required: true,
+    min: [1, "Duration must be at least 1 month"],
+    max: [12, "Duration cannot exceed 12 months"]
+  },
+  amount: {
+    type: Number,
+    required: true,
+    min: [0, "Amount must be non-negative"]
+  }
+});
 var courseSchema = new Schema8({
   title: {
     type: String,
@@ -2066,10 +2277,9 @@ var courseSchema = new Schema8({
     default: "live"
   },
   price: {
-    type: Number,
-    required: true,
-    min: [0, "Price must be non-negative"],
-    default: 0
+    type: [PricingSchema],
+    required: false,
+    default: []
   }
 }, {
   timestamps: true
@@ -2107,7 +2317,7 @@ var CourseRepository = class {
         trainers,
         price
       });
-      const course = await course_model_default.create({ title, description, image_url, duration_hours, created_by, category, is_published: is_published || false, types: types || "live", trainers: trainers || [], price: price || 0 });
+      const course = await course_model_default.create({ title, description, image_url, duration_hours, created_by, category, is_published: is_published || false, types: types || "live", trainers: trainers || [], price: price || [] });
       if (!course) {
         logger_default.error("Course could not be created");
         return new serviceResponse_default(false, 500, "Course could not be created", null);
@@ -2296,6 +2506,15 @@ var CourseController = class {
           trainers = [];
         }
       }
+      let parsedPrice = [];
+      if (price) {
+        try {
+          parsedPrice = JSON.parse(price);
+        } catch (error) {
+          console.error("Error parsing price:", error);
+          parsedPrice = [];
+        }
+      }
       console.log("Create Course Controller - Received data:", {
         title,
         description,
@@ -2304,7 +2523,7 @@ var CourseController = class {
         is_published,
         types,
         trainers,
-        price
+        price: parsedPrice
       });
       const fileData = req.file;
       if (!req.User) {
@@ -2325,7 +2544,7 @@ var CourseController = class {
         logger_default.error("Image could not be uploaded");
         return res.status(400).json(new asyncError_default(400, "Image could not be uploaded", []));
       }
-      const createCourseResponse = await this.service.createCourseService(userId, title, description, image_url, duration_hours, userId, category, is_published, types, trainers, price);
+      const createCourseResponse = await this.service.createCourseService(userId, title, description, image_url, duration_hours, userId, category, is_published, types, trainers, parsedPrice);
       if (!createCourseResponse?.success) {
         logger_default.error("Course could not be created");
         return res.status(createCourseResponse.status).json(new asyncError_default(createCourseResponse.status, createCourseResponse.message, []));
@@ -2371,6 +2590,15 @@ var CourseController = class {
         return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
       }
       const { title, description, image_url, duration_hours, is_published, types, trainers, price } = req.body;
+      let parsedPrice = void 0;
+      if (price) {
+        try {
+          parsedPrice = JSON.parse(price);
+        } catch (error) {
+          console.error("Error parsing price:", error);
+          parsedPrice = [];
+        }
+      }
       console.log("Update Course Controller - Received data:", {
         id,
         title,
@@ -2380,9 +2608,9 @@ var CourseController = class {
         is_published,
         types,
         trainers,
-        price
+        price: parsedPrice
       });
-      const updateCourseResponse = await this.service.updateCourseService(id, userId, title, description, image_url, duration_hours, is_published, types, trainers, price);
+      const updateCourseResponse = await this.service.updateCourseService(id, userId, title, description, image_url, duration_hours, is_published, types, trainers, parsedPrice);
       if (!updateCourseResponse?.success) {
         logger_default.error("Course could not be updated");
         return res.status(updateCourseResponse.status).json(new asyncError_default(updateCourseResponse.status, updateCourseResponse.message, []));
@@ -2556,7 +2784,7 @@ var CurriculumRepository = class {
           logger_default.error("Invalid course ID format");
           return new serviceResponse_default(false, 400, "Invalid course ID format", null);
         }
-        const curriculums = await curriculum_model_default.find({ course_id: new Types.ObjectId(course_id) }).populate("course_id", "title description", "curriculums").populate({
+        const curriculums = await curriculum_model_default.find({ course_id: new Types.ObjectId(course_id) }).populate("course_id", "title description").populate({
           path: "sections",
           populate: {
             path: "materials",
@@ -4652,6 +4880,12 @@ var TrainerService = class {
     this.getTrainerBatchesService = async (trainerId) => {
       return await this.repository.getTrainerBatches(trainerId);
     };
+    this.verifyCurrentPasswordService = async (trainerId, currentPassword) => {
+      return await this.repository.verifyCurrentPassword(trainerId, currentPassword);
+    };
+    this.changePasswordService = async (trainerId, newPassword) => {
+      return await this.repository.changePassword(trainerId, newPassword);
+    };
     this.repository = repository;
   }
 };
@@ -4859,6 +5093,61 @@ var TrainerRepository = class {
       } catch (error) {
         logger_default.error("Error fetching trainer batches: " + error);
         return new serviceResponse_default(false, 500, "Could not fetch trainer batches", null);
+      }
+    };
+    // Verify current password
+    this.verifyCurrentPassword = async (trainerId, currentPassword) => {
+      try {
+        const trainer = await profile_model_default.findById(trainerId).select("password googleId");
+        if (!trainer) {
+          logger_default.error("Trainer not found");
+          return new serviceResponse_default(false, 404, "Trainer not found", null);
+        }
+        if (trainer.googleId) {
+          logger_default.error("Trainer logged in with Google, cannot verify password");
+          return new serviceResponse_default(false, 400, "You logged in with Google, so you don't have a password to verify", null);
+        }
+        if (!trainer.password) {
+          logger_default.error("Trainer has no password set");
+          return new serviceResponse_default(false, 400, "No password set for this account", null);
+        }
+        const isPasswordCorrect = await bcrypt3.compare(currentPassword, trainer.password);
+        if (!isPasswordCorrect) {
+          logger_default.error("Current password is incorrect");
+          return new serviceResponse_default(false, 401, "Current password is incorrect", null);
+        }
+        return new serviceResponse_default(true, 200, "Current password verified successfully", { verified: true });
+      } catch (error) {
+        logger_default.error(`Error verifying current password: ${error}`);
+        return new serviceResponse_default(false, 500, "Could not verify current password", null);
+      }
+    };
+    // Change password
+    this.changePassword = async (trainerId, newPassword) => {
+      try {
+        const trainer = await profile_model_default.findById(trainerId).select("googleId");
+        if (!trainer) {
+          logger_default.error("Trainer not found");
+          return new serviceResponse_default(false, 404, "Trainer not found", null);
+        }
+        if (trainer.googleId) {
+          logger_default.error("Trainer logged in with Google, cannot change password");
+          return new serviceResponse_default(false, 400, "You logged in with Google, so you cannot change your password", null);
+        }
+        const hashedPassword = await bcrypt3.hash(newPassword, 10);
+        const updatedTrainer = await profile_model_default.findByIdAndUpdate(
+          trainerId,
+          { password: hashedPassword },
+          { new: true, runValidators: true }
+        ).select("-password -otp -otp_expiry");
+        if (!updatedTrainer) {
+          logger_default.error("Could not update trainer password");
+          return new serviceResponse_default(false, 400, "Could not update password", null);
+        }
+        return new serviceResponse_default(true, 200, "Password changed successfully", updatedTrainer);
+      } catch (error) {
+        logger_default.error(`Error changing password: ${error}`);
+        return new serviceResponse_default(false, 500, "Could not change password", null);
       }
     };
   }
@@ -5292,6 +5581,44 @@ var TrainerController = class {
       }
       return res.status(studentProgressResponse.status).json(new asyncResponse_default(studentProgressResponse.status, studentProgressResponse.message, studentProgressResponse.data));
     });
+    // Verify current password
+    this.verifyCurrentPassword = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      const { currentPassword } = req.body;
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      if (!currentPassword) {
+        logger_default.error("Current password is required");
+        return res.status(400).json(new asyncError_default(400, "Current password is required", []));
+      }
+      const verifyPasswordResponse = await this.service.verifyCurrentPasswordService(userId, currentPassword);
+      if (!verifyPasswordResponse?.success) {
+        logger_default.error("Password verification failed");
+        return res.status(verifyPasswordResponse.status).json(new asyncError_default(verifyPasswordResponse.status, verifyPasswordResponse.message, []));
+      }
+      return res.status(verifyPasswordResponse.status).json(new asyncResponse_default(verifyPasswordResponse.status, verifyPasswordResponse.message, verifyPasswordResponse.data));
+    });
+    // Change password
+    this.changePassword = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      const { newPassword } = req.body;
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      if (!newPassword || newPassword.length < 8) {
+        logger_default.error("New password must be at least 8 characters long");
+        return res.status(400).json(new asyncError_default(400, "New password must be at least 8 characters long", []));
+      }
+      const changePasswordResponse = await this.service.changePasswordService(userId, newPassword);
+      if (!changePasswordResponse?.success) {
+        logger_default.error("Password change failed");
+        return res.status(changePasswordResponse.status).json(new asyncError_default(changePasswordResponse.status, changePasswordResponse.message, []));
+      }
+      return res.status(changePasswordResponse.status).json(new asyncResponse_default(changePasswordResponse.status, changePasswordResponse.message, changePasswordResponse.data));
+    });
   }
 };
 var trainer_controller_default = new TrainerController();
@@ -5324,6 +5651,11 @@ router7.get("/logout-trainer", auth_middleware_default, trainer_controller_defau
 router7.get("/get-all-trainers", auth_middleware_default, nextTokenForTrainer_middleware_default, trainer_controller_default.getAllTrainers);
 router7.get("/profile", auth_middleware_default, trainer_controller_default.getTrainerProfile);
 router7.put("/profile", auth_middleware_default, trainer_controller_default.updateTrainerProfile);
+router7.post("/verify-current-password", auth_middleware_default, trainer_controller_default.verifyCurrentPassword);
+router7.post("/change-password", auth_middleware_default, trainer_controller_default.changePassword);
+router7.get("/test", (req, res) => {
+  res.json({ status: 200, message: "Trainer routes are working", timestamp: (/* @__PURE__ */ new Date()).toISOString() });
+});
 router7.get("/courses", auth_middleware_default, trainer_controller_default.getTrainerCourses);
 router7.get("/batches", auth_middleware_default, trainer_controller_default.getTrainerBatches);
 router7.get("/dashboard/stats", auth_middleware_default, trainer_controller_default.getTrainerDashboardStats);
@@ -8093,6 +8425,10 @@ var recording_routes_default = router17;
 
 // src/api/server.ts
 var app = express8();
+app.use(cors({
+  origin: process.env.CLIENT_BASE_URI || "http://localhost:8080",
+  credentials: true
+}));
 app.use((req, res, next) => {
   res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: https:;");
   next();
@@ -8629,15 +8965,13 @@ var ZoomAutomationService = class _ZoomAutomationService {
 var zoomAutomations_service_default = ZoomAutomationService.getInstance();
 
 // src/index.ts
-if (process.env.NODE_ENV === "production") {
+var port = env.port || 4e3;
+server_default.listen(port, () => {
+  logger_default.info(`Server is running on port: ${port}`);
   try {
     zoomAutomations_service_default.startAutomation();
     logger_default.info("Zoom automation service initialized successfully");
   } catch (error) {
     logger_default.error(`Failed to initialize Zoom automation service: ${error}`);
   }
-}
-var index_default = server_default;
-export {
-  index_default as default
-};
+});

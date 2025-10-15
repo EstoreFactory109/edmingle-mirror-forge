@@ -222,6 +222,59 @@ class EnrollmentRepository {
             return new serviceResponse(false, 500, "Failed to fetch student enrollments", null);
         }
     }
+
+    // Create new enrollment (for free courses)
+    createEnrollment = async (studentId: string, courseId: string, pricingPlanId?: string) => {
+        try {
+            console.log('createEnrollment repository called with:', { studentId, courseId, pricingPlanId });
+            
+            // Check if user is already enrolled in this course
+            const existingEnrollment = await Enrollment.findOne({
+                student_id: studentId,
+                course_id: courseId
+            });
+
+            if (existingEnrollment) {
+                console.log('User already enrolled in this course');
+                return new serviceResponse(false, 409, "User is already enrolled in this course", null);
+            }
+
+            // Create enrollment data
+            const enrollmentData: any = {
+                student_id: studentId,
+                course_id: courseId,
+                status: 'active',
+                payment_status: 'paid' // For free courses, mark as paid
+            };
+
+            // Add pricing plan if provided
+            if (pricingPlanId) {
+                enrollmentData.pricing_plan_id = pricingPlanId;
+            }
+
+            console.log('Creating enrollment with data:', enrollmentData);
+            
+            const enrollment = await Enrollment.create(enrollmentData);
+            
+            if (!enrollment) {
+                console.error('Failed to create enrollment - Enrollment.create returned null/undefined');
+                return new serviceResponse(false, 500, "Failed to create enrollment", null);
+            }
+
+            console.log('Successfully created enrollment:', enrollment._id);
+            
+            // Populate the created enrollment
+            const populatedEnrollment = await Enrollment.findById(enrollment._id)
+                .populate('student_id', 'first_name last_name email contact_number')
+                .populate('course_id', 'title description')
+                .populate('pricing_plan_id', 'name price');
+
+            return new serviceResponse(true, 201, "Enrollment created successfully", populatedEnrollment);
+        } catch (error) {
+            logger.error("Error creating enrollment: " + error);
+            return new serviceResponse(false, 500, "Failed to create enrollment", null);
+        }
+    }
 }
 
 export default EnrollmentRepository;

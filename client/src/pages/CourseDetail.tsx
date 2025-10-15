@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
 import Navbar from '@/components/Navbar';
@@ -13,6 +14,7 @@ import Footer from '@/components/Footer';
 import { RootState, AppDispatch } from '@/store/store';
 import { fetchAllCourses } from '@/store/slices/coursesSlice';
 import { createCheckoutUrl } from '@/utils/checkoutHelpers';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { 
   Clock, 
   Users, 
@@ -34,6 +36,7 @@ const CourseDetail = () => {
   const { courses, loading: coursesLoading } = useSelector((state: RootState) => state.courses);
   const { user } = useSelector((state: RootState) => state.user);
   const [enrolling, setEnrolling] = useState(false);
+  const [selectedPricing, setSelectedPricing] = useState<{duration: number, amount: number} | null>(null);
   
   useEffect(() => {
     if (courses.length === 0) {
@@ -43,6 +46,30 @@ const CourseDetail = () => {
 
   // Find the current course from Redux store
   const course = courses.find(c => c._id === id);
+  
+  // Debug: Log course data to see what fields are available
+  useEffect(() => {
+    if (course) {
+      console.log("Course data:", course);
+      console.log("who_is_suitable_for:", course.who_is_suitable_for);
+      console.log("program_structure:", course.program_structure);
+      console.log("Available course fields:", Object.keys(course));
+    }
+  }, [course]);
+
+  // Set default selected pricing when course loads
+  useEffect(() => {
+    if (course && Array.isArray(course.price) && course.price.length > 0) {
+      const validPricing = course.price.find(pricing => 
+        pricing && 
+        typeof pricing.duration === 'number' && 
+        typeof pricing.amount === 'number'
+      );
+      if (validPricing) {
+        setSelectedPricing(validPricing);
+      }
+    }
+  }, [course]);
   
   const handleEnroll = async () => {
     if (!user) {
@@ -59,8 +86,44 @@ const CourseDetail = () => {
     try {
       setEnrolling(true);
       
+      const coursePrice = selectedPricing ? selectedPricing.amount : 0;
+      
+      // Check if course is free
+      if (coursePrice <= 0) {
+        // For free courses, create enrollment directly
+        const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.create}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+          body: JSON.stringify({
+            courseId: course._id,
+            pricingPlanId: selectedPricing?.id
+          })
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          if (response.status === 409) {
+            toast.info('You are already enrolled in this course');
+            navigate('/student/courses');
+            return;
+          }
+          throw new Error(errorData.message || 'Failed to enroll in course');
+        }
+
+        const result = await response.json();
+        console.log('Enrollment created successfully:', result);
+        
+        toast.success(`Successfully enrolled in ${course.title}!`);
+        navigate('/student/courses');
+        return;
+      }
+      
+      // For paid courses, proceed with checkout
       // Get course details from server API
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/course/course-by-id/${course._id}`, {
+      const response = await fetch(`${API_BASE_URL}/course/course-by-id/${course._id}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -84,7 +147,7 @@ const CourseDetail = () => {
       const courseData = await response.json();
       
       const checkoutUrl = createCheckoutUrl({
-        amount: course.price || 0,
+        amount: selectedPricing ? selectedPricing.amount : 0,
         title: course.title,
         email: user.email,
         phone: user.phone || '+919999999999',
@@ -180,71 +243,101 @@ const CourseDetail = () => {
               
               <div>
                 <h2 className="text-lg font-bold text-black mb-4">About This Course</h2>
-                <p className="text-gray-700 leading-relaxed">
-                  {course.description}
-                </p>
+                <div 
+                  className="text-gray-700 leading-relaxed" 
+                  dangerouslySetInnerHTML={{ __html: course.description }} 
+                />
               </div>
 
               <div className="space-y-4">
-                <div className="text-3xl font-bold text-black">
-                  ₹ {course.price ? course.price.toLocaleString() : '0'} {course.price ? '/mo' : ''}
-                </div>
-                {course.price && course.price > 0 && (
-                  <div className="text-lg text-gray-500 line-through">
-                    ₹ {(course.price * 1.25).toLocaleString()}
+                {Array.isArray(course.price) && course.price.length > 0 ? (
+                  <>
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium text-gray-700">Select Pricing Package:</label>
+                      <Select 
+                        value={selectedPricing ? `${selectedPricing.duration}-${selectedPricing.amount}` : ""} 
+                        onValueChange={(value) => {
+                          const [duration, amount] = value.split('-');
+                          setSelectedPricing({ duration: parseInt(duration), amount: parseInt(amount) });
+                        }}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Choose a pricing option" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {course.price.filter(pricing => pricing && typeof pricing.duration === 'number' && typeof pricing.amount === 'number').map((pricing, index) => (
+                            <SelectItem key={index} value={`${pricing.duration}-${pricing.amount}`}>
+                              {pricing.duration} month{pricing.duration > 1 ? 's' : ''} - ₹{(pricing.amount || 0).toLocaleString()}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    
+                    {selectedPricing && (
+                      <div className="space-y-2">
+                        <div className="text-3xl font-bold text-black">
+                          ₹ {(selectedPricing.amount || 0).toLocaleString()}
+                        </div>
+                        <div className="text-sm text-gray-600">
+                          For {selectedPricing.duration} month{selectedPricing.duration > 1 ? 's' : ''} access
+                        </div>
+                        {(selectedPricing.amount || 0) > 0 && (
+                          <div className="text-lg text-gray-500 line-through">
+                            ₹ {((selectedPricing.amount || 0) * 1.25).toLocaleString()}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="text-3xl font-bold text-black">₹ 0</div>
+                    <div className="text-sm text-gray-600">Free Course</div>
                   </div>
                 )}
+                
                 <Button 
                   className="bg-orange-500 hover:bg-orange-600 text-white px-8 py-3 text-lg font-medium"
                   onClick={handleEnroll}
-                  disabled={enrolling}
+                  disabled={enrolling || (Array.isArray(course.price) && course.price.length > 0 && !selectedPricing)}
                 >
-                  {enrolling ? 'Processing...' : (course.price && course.price > 0 ? 'Buy Now' : 'Enroll Now')}
+                  {enrolling ? 'Processing...' : (selectedPricing && selectedPricing.amount > 0 ? 'Buy Now' : 'Enroll Now')}
                 </Button>
               </div>
             </div>
           </div>
 
-          {/* Who is it suitable for? Section */}
-          <div className="mb-8">
-            <div className="border-b border-gray-200 pb-4">
-              <button className="flex items-center justify-between w-full text-left">
-                <h2 className="text-xl font-bold text-black">Who is it suitable for?</h2>
-                <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-                </svg>
-              </button>
-              <div className="mt-4 text-gray-700">
-                Expecting mothers who prefer a structured, interactive program with real-time guidance
-              </div>
+          {/* Course Details Sections */}
+          <div className="space-y-8 mb-16">
+            {/* Who is it suitable for? Section */}
+            <div className="bg-gray-50 p-6 rounded-lg">
+              <h2 className="text-xl font-bold text-black mb-4">Who is it suitable for?</h2>
+              {course.who_is_suitable_for && course.who_is_suitable_for.trim() ? (
+                <div 
+                  className="text-gray-700 leading-relaxed" 
+                  dangerouslySetInnerHTML={{ __html: course.who_is_suitable_for }} 
+                />
+              ) : (
+                <div className="text-gray-500 italic">
+                  <p>This information will be available soon. Please check back later or contact us for more details.</p>
+                </div>
+              )}
             </div>
-          </div>
 
-          {/* Program Structure Section */}
-          <div className="mb-16">
-            <div className="border-b border-gray-200 pb-4">
-              <button className="flex items-center justify-between w-full text-left">
-                <h2 className="text-xl font-bold text-black">Program Structure</h2>
-                <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-                </svg>
-              </button>
-              <div className="mt-4 text-gray-700">
-                <ul className="space-y-2">
-                  <li className="flex items-start">
-                    <span className="text-pink-500 mr-2">•</span>
-                    <span>5 days a week (3 exercise/yoga sessions, 1 meditation session, and 1 trimester information session)</span>
-                  </li>
-                  <li className="flex items-start">
-                    <span className="text-pink-500 mr-2">•</span>
-                    <span>Each session is 1 hour long, providing ample time for practice and learning</span>
-                  </li>
-                  <li className="flex items-start">
-                    <span className="text-pink-500 mr-2">•</span>
-                    <span>Recorded sessions will be available for limited days</span>
-                  </li>
-                </ul>
-              </div>
+            {/* Program Structure Section */}
+            <div className="bg-gray-50 p-6 rounded-lg">
+              <h2 className="text-xl font-bold text-black mb-4">Program Structure</h2>
+              {course.program_structure && course.program_structure.trim() ? (
+                <div 
+                  className="text-gray-700 leading-relaxed" 
+                  dangerouslySetInnerHTML={{ __html: course.program_structure }} 
+                />
+              ) : (
+                <div className="text-gray-500 italic">
+                  <p>This information will be available soon. Please check back later or contact us for more details.</p>
+                </div>
+              )}
             </div>
           </div>
 

@@ -2,6 +2,12 @@ import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { RootState } from '../store';
 
+export interface Pricing {
+  _id?: string;
+  duration: number; // 1-12 months
+  amount: number;
+}
+
 export interface Course {
   _id: string;
   title: string;
@@ -13,7 +19,9 @@ export interface Course {
     _id: string;
     name: string;
   };
-  price?: number;
+  price?: Pricing[];
+  who_is_suitable_for?: string;
+  program_structure?: string;
   createdAt?: string;
   updatedAt?: string;
 }

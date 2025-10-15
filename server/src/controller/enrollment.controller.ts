@@ -116,6 +116,35 @@ class EnrollmentController {
         console.log('=== ENROLLMENT CONTROLLER DEBUG END ===');
         return res.status(enrollmentsService.status).json(new asyncResponse(enrollmentsService.status, enrollmentsService.message, enrollmentsService.data));
     });
+
+    // Create new enrollment (for free courses)
+    createEnrollment = asyncHandler(async (req: Request, res: Response) => {
+        console.log('createEnrollment controller called');
+        console.log('Request body:', req.body);
+        
+        const userDetails = req.User;
+        console.log('User details from request:', userDetails);
+        
+        if (!userDetails) {
+            console.log('No user details found - authentication failed');
+            logger.error("Student not authenticated");
+            return res.status(401).json(new asyncError(401, "Student not authenticated", []));
+        }
+
+        const { courseId, pricingPlanId } = req.body;
+
+        if (!courseId) {
+            logger.error("Missing course ID");
+            return res.status(400).json(new asyncError(400, "Course ID is required", []));
+        }
+
+        console.log('Creating enrollment for user:', userDetails.userId, 'in course:', courseId);
+        
+        const enrollmentService = await this.service.createEnrollment(userDetails.userId, courseId, pricingPlanId);
+        
+        console.log('Create enrollment service result:', enrollmentService);
+        return res.status(enrollmentService.status).json(new asyncResponse(enrollmentService.status, enrollmentService.message, enrollmentService.data));
+    });
 }
 
 export default new EnrollmentController();

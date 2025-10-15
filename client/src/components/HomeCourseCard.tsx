@@ -8,6 +8,7 @@ import { createCheckoutUrl } from '@/utils/checkoutHelpers';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/store/store';
 import { toast } from 'sonner';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 interface CourseCardProps {
   id: string;
@@ -49,8 +50,41 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
     try {
       setIsLoading(true);
       
+      // Check if course is free
+      if (price === 0 || price === undefined || price === null) {
+        // For free courses, create enrollment directly
+        const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.create}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+          body: JSON.stringify({
+            courseId: id
+          })
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          if (response.status === 409) {
+            toast.info('You are already enrolled in this course');
+            navigate('/student/courses');
+            return;
+          }
+          throw new Error(errorData.message || 'Failed to enroll in course');
+        }
+
+        const result = await response.json();
+        console.log('Enrollment created successfully:', result);
+        
+        toast.success(`Successfully enrolled in ${title}!`);
+        navigate('/student/courses');
+        return;
+      }
+      
+      // For paid courses, proceed with checkout
       // Get course details from server API
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/course/course-by-id/${id}`, {
+      const response = await fetch(`${API_BASE_URL}/course/course-by-id/${id}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -116,7 +150,7 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
       
       <CardHeader>
         <div className="flex items-center justify-between mb-2">
-          {price === 0 && <Badge className="bg-green-500 text-white">FREE</Badge>}
+          {(price === 0 || price === undefined || price === null) && <Badge className="bg-green-500 text-white">FREE</Badge>}
         </div>
         
         <CardTitle className="text-xl line-clamp-2">{title}</CardTitle>
@@ -145,7 +179,7 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
         
         <div className="pt-2">
           <div className="text-2xl font-bold text-primary">
-            {price === 0 ? 'Free' : `₹${price.toLocaleString('en-IN')}`}
+            {price === 0 || price === undefined || price === null ? 'Free' : `₹${price.toLocaleString('en-IN')}`}
           </div>
         </div>
       </CardContent>
@@ -166,7 +200,7 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
           onClick={handleBuyNow}
           disabled={isLoading}
         >
-          {isLoading ? 'Loading...' : (price === 0 ? 'Enroll Now' : 'Buy Now')}
+          {isLoading ? 'Loading...' : (price === 0 || price === undefined || price === null ? 'Enroll Now' : 'Buy Now')}
         </Button>
       </CardFooter>
     </Card>

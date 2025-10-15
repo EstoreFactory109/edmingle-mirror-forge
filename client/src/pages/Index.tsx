@@ -122,7 +122,7 @@ const Index = () => {
                     title={course.title}
                     description={course.description}
                     imageUrl={course.image_url}
-                    price={course.price || 0}
+                    price={Array.isArray(course.price) && course.price.length > 0 ? course.price[0].amount : (typeof course.price === 'number' ? course.price : 0)}
                     duration={course.duration_hours}
                     category={typeof course.category === 'string' ? course.category : course.category?.name || 'General'}
                   />
