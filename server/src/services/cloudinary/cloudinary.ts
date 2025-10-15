@@ -4,7 +4,7 @@ import logger from '@/utils/logger';
 import { env } from '@/config/configurations';
 
 
-const uploadToCloudinary=async(fileInput: string | Buffer)=>{
+const uploadToCloudinary=async(fileInput: string | Buffer, mimeType?: string)=>{
     cloudinary.config({ 
         cloud_name: env.cloud_name, 
         api_key: env.api_key, 
@@ -19,9 +19,19 @@ const uploadToCloudinary=async(fileInput: string | Buffer)=>{
             folder: 'course-images' // Optional: organize uploads
           };
 
+    // Determine the correct data URI format based on mime type
+    let dataUri: string;
+    if (typeof fileInput === 'string') {
+        dataUri = fileInput;
+    } else {
+        // Use the provided mime type or default to jpeg
+        const format = mimeType || 'image/jpeg';
+        dataUri = `data:${format};base64,${fileInput.toString('base64')}`;
+    }
+
     const uploadResult = await cloudinary.uploader
        .upload(
-           typeof fileInput === 'string' ? fileInput : `data:image/jpeg;base64,${fileInput.toString('base64')}`, 
+           dataUri, 
            uploadOptions as UploadApiOptions
        )
        .catch((error) => {

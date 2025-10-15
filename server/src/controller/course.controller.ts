@@ -61,7 +61,7 @@ class CourseController{
 
         // Handle both file path (local) and buffer (serverless)
         const fileInput = fileData.buffer || fileData.path;
-        const image_url = await uploadToCloudinary(fileInput);
+        const image_url = await uploadToCloudinary(fileInput, fileData.mimetype);
         if(!image_url){
             logger.error("Image could not be uploaded");
             return res.status(400).json(new asyncError(400,"Image could not be uploaded",[]));
