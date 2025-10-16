@@ -738,56 +738,81 @@ const Settings = () => {
             <p className="text-gray-600">You haven't made any payments yet.</p>
           </div>
         ) : (
-          <div className="space-y-4">
-            {payments.map((payment) => (
-              <Card key={payment._id} className="hover:shadow-md transition-shadow">
-                <CardContent className="p-6">
-                  <div className="flex justify-between items-start mb-4">
-                    <div>
-                      <h4 className="font-medium text-lg">
-                        {payment.enrollment_id?.course_id?.title || 'Course Payment'}
-                      </h4>
-                      {payment.enrollment_id?.course_id?.category && (
-                        <p className="text-sm text-gray-600">
-                          {payment.enrollment_id.course_id.category.name}
-                        </p>
-                      )}
-                    </div>
-                    <Badge className={getStatusColor(payment.status)}>
-                      {payment.status.charAt(0).toUpperCase() + payment.status.slice(1)}
-                    </Badge>
-                  </div>
-                  
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                    <div>
-                      <p className="text-sm text-gray-600">Amount</p>
-                      <p className="font-medium">{formatAmount(payment.amount, payment.currency)}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Payment Method</p>
-                      <p className="font-medium capitalize">{payment.payment_method.replace('_', ' ')}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Date</p>
-                      <p className="font-medium">{formatDate(payment.createdAt)}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Payment ID</p>
-                      <p className="font-medium text-xs font-mono">
-                        {payment.razorpay_payment_id || payment._id}
-                      </p>
-                    </div>
-                  </div>
-                  
-                  {payment.enrollment_id?.pricing_plan_id && (
-                    <div className="border-t pt-4">
-                      <p className="text-sm text-gray-600">Plan</p>
-                      <p className="font-medium">{payment.enrollment_id.pricing_plan_id.name}</p>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
+          <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Course
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Amount
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Status
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Method
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Date
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Payment ID
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {payments.map((payment) => (
+                    <tr key={payment._id} className="hover:bg-gray-50 transition-colors">
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div>
+                          <div className="text-sm font-medium text-gray-900">
+                            {payment.enrollment_id?.course_id?.title || 'Course Payment'}
+                          </div>
+                          {payment.enrollment_id?.course_id?.category && (
+                            <div className="text-sm text-gray-500">
+                              {payment.enrollment_id.course_id.category.name}
+                            </div>
+                          )}
+                          {payment.enrollment_id?.pricing_plan_id && (
+                            <div className="text-xs text-gray-400">
+                              Plan: {payment.enrollment_id.pricing_plan_id.name}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm font-medium text-gray-900">
+                          {formatAmount(payment.amount, payment.currency)}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <Badge className={getStatusColor(payment.status)}>
+                          {payment.status.charAt(0).toUpperCase() + payment.status.slice(1)}
+                        </Badge>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-900 capitalize">
+                          {payment.payment_method.replace('_', ' ')}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-900">
+                          {formatDate(payment.createdAt)}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-xs font-mono text-gray-500 max-w-32 truncate" title={payment.razorpay_payment_id || payment._id}>
+                          {payment.razorpay_payment_id || payment._id}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

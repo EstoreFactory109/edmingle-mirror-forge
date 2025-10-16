@@ -145,7 +145,7 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
           types: formData.types,
           image_url: formData.image_url,
           is_published: formData.is_published,
-          price: formData.price,
+          price: JSON.stringify(formData.price),
           who_is_suitable_for: markdownToHtml(formData.who_is_suitable_for || ''),
           program_structure: markdownToHtml(formData.program_structure || '')
         })

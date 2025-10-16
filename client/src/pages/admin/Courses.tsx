@@ -658,6 +658,7 @@ const Courses = () => {
         description: course.description,
         type: course.type,
         status: course.status,
+        duration_hours: course.duration_hours || 1,
         topics: course.topics || [{
           title: "",
           subtopics: [{ title: "", content: "" }]
@@ -694,7 +695,7 @@ const Courses = () => {
         is_published: editCourse.status === 'active',
         types: editCourse.type,
         trainers: editCourse.trainers,
-        price: editCourse.price,
+        price: JSON.stringify(editCourse.price),
         who_is_suitable_for: markdownToHtml(editCourse.who_is_suitable_for),
         program_structure: markdownToHtml(editCourse.program_structure)
       };
@@ -1090,11 +1091,7 @@ const Courses = () => {
                         <Button 
                           variant="ghost" 
                           size="sm"
-                          onClick={() => {
-                            setSelectedCourseId(course._id);
-                            initializeEditCourse(course._id);
-                            setOpenModal("edit");
-                          }}
+                          onClick={() => handleEditCourse(course._id)}
                         >
                           <Pencil className="h-4 w-4" />
                           <span className="sr-only">Edit</span>
@@ -1466,7 +1463,7 @@ const Courses = () => {
               <Label htmlFor="title">Course Title</Label>
               <Input 
                 id="title" 
-                value={getSelectedCourse()?.title}
+                value={getSelectedCourse()?.title || ""}
                 disabled
               />
             </div>
@@ -1475,7 +1472,7 @@ const Courses = () => {
               <Label htmlFor="description">Course Description</Label>
               <Textarea 
                 id="description"
-                value={getSelectedCourse()?.description}
+                value={getSelectedCourse()?.description || ""}
                 disabled
               />
             </div>
@@ -1504,7 +1501,7 @@ const Courses = () => {
               <Label htmlFor="title">Course Title</Label>
               <Input 
                 id="title" 
-                value={getSelectedCourse()?.title}
+                value={getSelectedCourse()?.title || ""}
                 disabled
               />
             </div>
@@ -1513,7 +1510,7 @@ const Courses = () => {
               <Label htmlFor="description">Course Description</Label>
               <Textarea 
                 id="description"
-                value={getSelectedCourse()?.description}
+                value={getSelectedCourse()?.description || ""}
                 disabled
               />
             </div>
@@ -1522,7 +1519,7 @@ const Courses = () => {
               <Label htmlFor="type">Course Type</Label>
               <Input 
                 id="type" 
-                value={getSelectedCourse()?.type}
+                value={getSelectedCourse()?.type || ""}
                 disabled
               />
             </div>
@@ -1531,7 +1528,7 @@ const Courses = () => {
               <Label htmlFor="status">Course Status</Label>
               <Input 
                 id="status" 
-                value={getSelectedCourse()?.status}
+                value={getSelectedCourse()?.status || ""}
                 disabled
               />
             </div>
@@ -1540,7 +1537,7 @@ const Courses = () => {
               <Label htmlFor="topics">Course Topics</Label>
               <Textarea 
                 id="topics"
-                value={getSelectedCourse()?.topics.map(topic => topic.title).join('\n')}
+                value={getSelectedCourse()?.topics?.map(topic => topic.title).join('\n') || ""}
                 disabled
               />
             </div>
@@ -1549,7 +1546,7 @@ const Courses = () => {
               <Label htmlFor="trainers">Course Trainers</Label>
               <Textarea 
                 id="trainers"
-                value={getSelectedCourse()?.trainers.map(trainer => trainer).join('\n')}
+                value={getSelectedCourse()?.trainers?.map(trainer => trainer).join('\n') || ""}
                 disabled
               />
             </div>
@@ -1558,7 +1555,7 @@ const Courses = () => {
               <Label htmlFor="enrollments">Course Enrollments</Label>
               <Input 
                 id="enrollments" 
-                value={getSelectedCourse()?.enrollments.toString()}
+                value={getSelectedCourse()?.enrollments?.toString() || "0"}
                 disabled
               />
             </div>
@@ -1567,7 +1564,7 @@ const Courses = () => {
               <Label htmlFor="batches">Course Batches</Label>
               <Input 
                 id="batches" 
-                value={getSelectedCourse()?.batches.toString()}
+                value={getSelectedCourse()?.batches?.toString() || "0"}
                 disabled
               />
             </div>
@@ -1576,7 +1573,7 @@ const Courses = () => {
               <Label htmlFor="last_updated">Course Last Updated</Label>
               <Input 
                 id="last_updated" 
-                value={getSelectedCourse()?.last_updated}
+                value={getSelectedCourse()?.last_updated || ""}
                 disabled
               />
             </div>

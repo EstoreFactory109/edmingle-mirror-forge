@@ -339,14 +339,23 @@ class StudentRepository implements IStudentRepository {
             // For each enrollment, find the batch where the student is assigned
             const enrollmentsWithBatches = await Promise.all(
                 enrollments.map(async (enrollment) => {
+                    // Skip enrollments with null course_id
+                    if (!enrollment.course_id) {
+                        console.log('Skipping enrollment with null course_id:', enrollment._id);
+                        return {
+                            ...enrollment.toObject(),
+                            batch_id: null
+                        };
+                    }
+
                     // Find batch where student is assigned and course matches
                     const batch = await Batch.findOne({
-                        course_id: enrollment.course_id._id,
+                        course_id: enrollment.course_id,
                         students: studentId
                     }).select('title start_date end_date zoom_join_url zoom_meeting_id zoom_meeting_password');
 
                     console.log('Batch found for enrollment:', {
-                        course: enrollment.course_id?.title,
+                        course: (enrollment.course_id as any)?.title,
                         batch: batch?.title || 'No batch found',
                         payment_status: enrollment.payment_status
                     });
@@ -418,7 +427,7 @@ class StudentRepository implements IStudentRepository {
                     currency: payments[0].currency,
                     status: payments[0].status,
                     payment_method: payments[0].payment_method,
-                    course: payments[0].enrollment_id?.course_id?.title || 'No course'
+                    course: (payments[0].enrollment_id as any)?.course_id?.title || 'No course'
                 });
             }
 

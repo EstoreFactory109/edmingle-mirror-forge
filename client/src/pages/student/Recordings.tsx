@@ -58,7 +58,9 @@ const Recordings = () => {
     return (
       <div className="container max-w-6xl p-6">
         <div className="text-center py-12">
-          <p className="text-red-600 mb-4">Error loading recordings: {error}</p>
+          <p className="text-red-600 mb-4">
+            Error loading recordings: {error instanceof Error ? error.message : 'An unknown error occurred'}
+          </p>
           <Button onClick={refetch} variant="outline">
             Try Again
           </Button>

@@ -799,7 +799,6 @@ batchSchema.index({ course_id: 1 });
 batchSchema.index({ trainer_id: 1 });
 batchSchema.index({ start_date: 1 });
 batchSchema.index({ end_date: 1 });
-batchSchema.index({ is_published: 1 });
 var Batch = model2("Batch", batchSchema);
 var batches_model_default = Batch;
 
@@ -1442,8 +1441,14 @@ var BatchRepository = class {
           totalCount: 0
         });
       }
-      const courseIds = enrollments.map((enrollment) => enrollment.course_id._id);
+      const courseIds = enrollments.filter((enrollment) => enrollment.course_id && enrollment.course_id._id).map((enrollment) => enrollment.course_id._id);
       console.log("Course IDs from enrollments:", courseIds);
+      if (courseIds.length === 0) {
+        return new serviceResponse_default(true, 200, "No valid course enrollments found", {
+          schedules: [],
+          totalCount: 0
+        });
+      }
       const now = /* @__PURE__ */ new Date();
       const studentBatches = await batches_model_default.find({
         course_id: { $in: courseIds },
@@ -2179,17 +2184,17 @@ import express4 from "express";
 // src/services/Courses/courses.service.ts
 var CoursesService = class {
   constructor(repository) {
-    this.createCourseService = async (userId, title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price) => {
-      return await this.repository.createCourse(userId, title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price);
+    this.createCourseService = async (userId, title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price, who_is_suitable_for, program_structure) => {
+      return await this.repository.createCourse(userId, title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price, who_is_suitable_for, program_structure);
     };
-    this.getAllCoursesService = async (afterId) => {
-      return await this.repository.getAllCourses(afterId);
+    this.getAllCoursesService = async (afterId, userId) => {
+      return await this.repository.getAllCourses(afterId, userId);
     };
-    this.getCourseByIdService = async (id) => {
-      return await this.repository.getCourseById(id);
+    this.getCourseByIdService = async (id, userId) => {
+      return await this.repository.getCourseById(id, userId);
     };
-    this.updateCourseService = async (id, userId, title, description, image_url, duration_hours, is_published, types, trainers, price) => {
-      return await this.repository.updateCourse(id, userId, title, description, image_url, duration_hours, is_published, types, trainers, price);
+    this.updateCourseService = async (id, userId, title, description, image_url, duration_hours, is_published, types, trainers, price, who_is_suitable_for, program_structure) => {
+      return await this.repository.updateCourse(id, userId, title, description, image_url, duration_hours, is_published, types, trainers, price, who_is_suitable_for, program_structure);
     };
     this.deleteCourseService = async (id, userId) => {
       return await this.repository.deleteCourse(id, userId);
@@ -2280,6 +2285,18 @@ var courseSchema = new Schema8({
     type: [PricingSchema],
     required: false,
     default: []
+  },
+  who_is_suitable_for: {
+    type: String,
+    required: false,
+    trim: true,
+    maxLength: [5e3, "Who is it suitable for must be less than 5000 characters long"]
+  },
+  program_structure: {
+    type: String,
+    required: false,
+    trim: true,
+    maxLength: [1e4, "Program structure must be less than 10000 characters long"]
   }
 }, {
   timestamps: true
@@ -2295,7 +2312,7 @@ var course_model_default = Course;
 // src/repository/Course/course.repository.ts
 var CourseRepository = class {
   constructor() {
-    this.createCourse = async (userId, title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price) => {
+    this.createCourse = async (userId, title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price, who_is_suitable_for, program_structure) => {
       const checkProfile = await profile_model_default.findById(userId).select("role");
       if (!checkProfile) {
         logger_default.error("Profile not found");
@@ -2317,7 +2334,7 @@ var CourseRepository = class {
         trainers,
         price
       });
-      const course = await course_model_default.create({ title, description, image_url, duration_hours, created_by, category, is_published: is_published || false, types: types || "live", trainers: trainers || [], price: price || [] });
+      const course = await course_model_default.create({ title, description, image_url, duration_hours, created_by, category, is_published: is_published || false, types: types || "live", trainers: trainers || [], price: price || [], who_is_suitable_for: who_is_suitable_for || "", program_structure: program_structure || "" });
       if (!course) {
         logger_default.error("Course could not be created");
         return new serviceResponse_default(false, 500, "Course could not be created", null);
@@ -2339,27 +2356,46 @@ var CourseRepository = class {
       }
       return new serviceResponse_default(true, 200, "Course created successfully", { course });
     };
-    this.getAllCourses = async (afterId) => {
+    this.getAllCourses = async (afterId, userId) => {
+      let isAdmin = false;
+      if (userId) {
+        const userProfile = await profile_model_default.findById(userId).select("role");
+        isAdmin = userProfile?.role === "admin";
+      }
+      let query = {};
+      if (!isAdmin) {
+        query.is_published = true;
+      }
       let getCourses = [];
       if (!afterId) {
-        getCourses = await course_model_default.find().populate("trainers", "_id first_name last_name").populate("category", "_id name").sort({ _id: -1 }).limit(10);
+        getCourses = await course_model_default.find(query).populate("trainers", "_id first_name last_name").populate("category", "_id name").sort({ _id: -1 }).limit(10);
       } else {
-        getCourses = await course_model_default.find({ _id: { $gt: afterId } }).populate("trainers", "_id first_name last_name").populate("category", "_id name").sort({ _id: -1 }).limit(10);
+        query._id = { $gt: afterId };
+        getCourses = await course_model_default.find(query).populate("trainers", "_id first_name last_name").populate("category", "_id name").sort({ _id: -1 }).limit(10);
       }
       if (!getCourses || getCourses.length === 0) {
         logger_default.error("Courses could not be fetched");
         return new serviceResponse_default(false, 404, "Courses not found", null);
       }
       console.log("Get All Courses - Total courses found:", getCourses.length);
+      console.log("Get All Courses - User is admin:", isAdmin);
+      console.log("Get All Courses - User ID:", userId);
+      console.log("Get All Courses - Query used:", query);
       console.log("Get All Courses - Sample course data:", getCourses[0] ? {
         _id: getCourses[0]._id,
         title: getCourses[0].title,
         types: getCourses[0].types,
-        duration_hours: getCourses[0].duration_hours
+        duration_hours: getCourses[0].duration_hours,
+        is_published: getCourses[0].is_published
       } : "No courses found");
       return new serviceResponse_default(true, 200, "Courses fetched successfully", { courses: getCourses });
     };
-    this.getCourseById = async (id) => {
+    this.getCourseById = async (id, userId) => {
+      let isAdmin = false;
+      if (userId) {
+        const userProfile = await profile_model_default.findById(userId).select("role");
+        isAdmin = userProfile?.role === "admin";
+      }
       const getCourse = await course_model_default.findById(id).populate("category", "_id name").populate("created_by", "_id first_name last_name").populate("trainers", "_id first_name last_name").populate({
         path: "curriculums",
         populate: {
@@ -2374,9 +2410,20 @@ var CourseRepository = class {
         logger_default.error("Course not found");
         return new serviceResponse_default(false, 404, "Course not found", null);
       }
+      if (!isAdmin && !getCourse.is_published) {
+        logger_default.error("Course not found - draft course accessed by non-admin user");
+        return new serviceResponse_default(false, 404, "Course not found", null);
+      }
+      console.log("Get Course By ID - Course found:", {
+        _id: getCourse._id,
+        title: getCourse.title,
+        is_published: getCourse.is_published,
+        user_is_admin: isAdmin,
+        user_id: userId
+      });
       return new serviceResponse_default(true, 200, "Course fetched successfully", { course: getCourse });
     };
-    this.updateCourse = async (id, userId, title, description, image_url, duration_hours, is_published, types, trainers, price) => {
+    this.updateCourse = async (id, userId, title, description, image_url, duration_hours, is_published, types, trainers, price, who_is_suitable_for, program_structure) => {
       const checkProfile = await profile_model_default.findById(userId).select("role");
       if (!checkProfile) {
         logger_default.error("Profile not found");
@@ -2413,6 +2460,14 @@ var CourseRepository = class {
       if (price !== void 0) {
         console.log("Update Course Repository - Setting price:", price);
         getCourse.price = price;
+      }
+      if (who_is_suitable_for !== void 0) {
+        console.log("Update Course Repository - Setting who_is_suitable_for:", who_is_suitable_for);
+        getCourse.who_is_suitable_for = who_is_suitable_for;
+      }
+      if (program_structure !== void 0) {
+        console.log("Update Course Repository - Setting program_structure:", program_structure);
+        getCourse.program_structure = program_structure;
       }
       if (trainers !== void 0) {
         console.log("Update Course Repository - Updating trainers:", trainers);
@@ -2464,7 +2519,7 @@ var course_repository_default = CourseRepository;
 // src/services/cloudinary/cloudinary.ts
 import { v2 as cloudinary } from "cloudinary";
 import fs from "fs";
-var uploadToCloudinary = async (fileInput) => {
+var uploadToCloudinary = async (fileInput, mimeType) => {
   cloudinary.config({
     cloud_name: env.cloud_name,
     api_key: env.api_key,
@@ -2475,8 +2530,15 @@ var uploadToCloudinary = async (fileInput) => {
     folder: "course-images"
     // Optional: organize uploads
   };
+  let dataUri;
+  if (typeof fileInput === "string") {
+    dataUri = fileInput;
+  } else {
+    const format = mimeType || "image/jpeg";
+    dataUri = `data:${format};base64,${fileInput.toString("base64")}`;
+  }
   const uploadResult = await cloudinary.uploader.upload(
-    typeof fileInput === "string" ? fileInput : `data:image/jpeg;base64,${fileInput.toString("base64")}`,
+    dataUri,
     uploadOptions
   ).catch((error) => {
     logger_default.error(`Cloudinary upload error: ${error}`);
@@ -2496,7 +2558,7 @@ var CourseController = class {
     this.service = new courses_service_default(this.repository);
     this.createCourse = asynchandler_default(async (req, res) => {
       const userId = req.User?.userId;
-      const { title, description, duration_hours, category, is_published, types, trainers: trainersString, price } = req.body;
+      const { title, description, duration_hours, category, is_published, types, trainers: trainersString, price, who_is_suitable_for, program_structure } = req.body;
       let trainers = [];
       if (trainersString) {
         try {
@@ -2539,12 +2601,12 @@ var CourseController = class {
         return res.status(400).json(new asyncError_default(400, "All fields are required", []));
       }
       const fileInput = fileData.buffer || fileData.path;
-      const image_url = await cloudinary_default(fileInput);
+      const image_url = await cloudinary_default(fileInput, fileData.mimetype);
       if (!image_url) {
         logger_default.error("Image could not be uploaded");
         return res.status(400).json(new asyncError_default(400, "Image could not be uploaded", []));
       }
-      const createCourseResponse = await this.service.createCourseService(userId, title, description, image_url, duration_hours, userId, category, is_published, types, trainers, parsedPrice);
+      const createCourseResponse = await this.service.createCourseService(userId, title, description, image_url, duration_hours, userId, category, is_published, types, trainers, parsedPrice, who_is_suitable_for, program_structure);
       if (!createCourseResponse?.success) {
         logger_default.error("Course could not be created");
         return res.status(createCourseResponse.status).json(new asyncError_default(createCourseResponse.status, createCourseResponse.message, []));
@@ -2553,7 +2615,10 @@ var CourseController = class {
     });
     this.getAllCourses = asynchandler_default(async (req, res) => {
       let afterId = req.nextTokenForCourse?.index?.toString();
-      const getAllCoursesResponse = await this.service.getAllCoursesService(afterId);
+      const userId = req.User?.userId;
+      console.log("Get All Courses Controller - User ID:", userId);
+      console.log("Get All Courses Controller - User object:", req.User);
+      const getAllCoursesResponse = await this.service.getAllCoursesService(afterId, userId);
       if (!getAllCoursesResponse?.success) {
         logger_default.error("Courses could not be fetched");
         return res.status(getAllCoursesResponse.status).json(new asyncError_default(getAllCoursesResponse.status, getAllCoursesResponse.message, []));
@@ -2575,7 +2640,10 @@ var CourseController = class {
     });
     this.getCourseById = asynchandler_default(async (req, res) => {
       const id = req.params.id;
-      const getCourseByIdResponse = await this.service.getCourseByIdService(id);
+      const userId = req.User?.userId;
+      console.log("Get Course By ID Controller - User ID:", userId);
+      console.log("Get Course By ID Controller - User object:", req.User);
+      const getCourseByIdResponse = await this.service.getCourseByIdService(id, userId);
       if (!getCourseByIdResponse?.success) {
         logger_default.error("Course could not be fetched");
         return res.status(getCourseByIdResponse.status).json(new asyncError_default(getCourseByIdResponse.status, getCourseByIdResponse.message, []));
@@ -2589,7 +2657,7 @@ var CourseController = class {
         logger_default.error("User not authenticated");
         return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
       }
-      const { title, description, image_url, duration_hours, is_published, types, trainers, price } = req.body;
+      const { title, description, image_url, duration_hours, is_published, types, trainers, price, who_is_suitable_for, program_structure } = req.body;
       let parsedPrice = void 0;
       if (price) {
         try {
@@ -2610,7 +2678,7 @@ var CourseController = class {
         trainers,
         price: parsedPrice
       });
-      const updateCourseResponse = await this.service.updateCourseService(id, userId, title, description, image_url, duration_hours, is_published, types, trainers, parsedPrice);
+      const updateCourseResponse = await this.service.updateCourseService(id, userId, title, description, image_url, duration_hours, is_published, types, trainers, parsedPrice, who_is_suitable_for, program_structure);
       if (!updateCourseResponse?.success) {
         logger_default.error("Course could not be updated");
         return res.status(updateCourseResponse.status).json(new asyncError_default(updateCourseResponse.status, updateCourseResponse.message, []));
@@ -2635,6 +2703,47 @@ var CourseController = class {
 };
 var course_controller_default = new CourseController();
 
+// src/middleware/auth/optional-auth.middleware.ts
+var optionalAuthenticate = async (req, res, next) => {
+  console.log("=== OPTIONAL AUTH MIDDLEWARE DEBUG ===");
+  console.log(`Optional auth middleware called for ${req.method} ${req.url}`);
+  console.log("Request cookies:", req.cookies);
+  console.log("Request headers:", req.headers);
+  let token = req.cookies?.accessToken;
+  console.log("Token from cookies:", token);
+  if (!token) {
+    const authHeader = req.headers.authorization;
+    console.log("Authorization header:", authHeader);
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      token = authHeader.substring(7);
+      console.log("Token from Authorization header:", token);
+    }
+  }
+  if (!token) {
+    console.log("No token found - setting user to null and continuing");
+    req.User = null;
+    console.log("=== OPTIONAL AUTH MIDDLEWARE DEBUG END ===");
+    next();
+    return;
+  }
+  console.log("Token found, verifying...");
+  const authTokens = new AuthTokens(void 0, token);
+  const verifiedToken = authTokens.verifyAccessToken();
+  console.log("Verified token:", verifiedToken);
+  if (!verifiedToken) {
+    console.log("Token verification failed - setting user to null and continuing");
+    req.User = null;
+    console.log("=== OPTIONAL AUTH MIDDLEWARE DEBUG END ===");
+    next();
+    return;
+  }
+  req.User = verifiedToken;
+  console.log("Authentication successful, user:", req.User);
+  console.log("=== OPTIONAL AUTH MIDDLEWARE DEBUG END ===");
+  next();
+};
+var optional_auth_middleware_default = optionalAuthenticate;
+
 // src/middleware/NextToken/nextTokenForCourse.middelware.ts
 var nextTokenMiddlewareForCourse = async (req, res, next) => {
   const token = req.query.nextToken;
@@ -2658,8 +2767,21 @@ var nextTokenForCourse_middelware_default = nextTokenMiddlewareForCourse;
 // src/middleware/multer/multer.ts
 import multer from "multer";
 var storage = multer.memoryStorage();
+var fileFilter = (req, file, cb) => {
+  if (file.mimetype.startsWith("image/")) {
+    const allowedMimes = ["image/jpeg", "image/jpg", "image/png"];
+    if (allowedMimes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only JPG, JPEG, and PNG image formats are allowed"));
+    }
+  } else {
+    cb(new Error("Only image files are allowed"));
+  }
+};
 var upload = multer({
   storage,
+  fileFilter,
   limits: {
     fileSize: 10 * 1024 * 1024
     // 10MB limit
@@ -2670,8 +2792,8 @@ var multer_default = upload;
 // src/routes/course/course.routes.ts
 var router4 = express4.Router();
 router4.post("/create-course", auth_middleware_default, multer_default.single("image"), course_controller_default.createCourse);
-router4.get("/all-course", nextTokenForCourse_middelware_default, course_controller_default.getAllCourses);
-router4.get("/course-by-id/:id", course_controller_default.getCourseById);
+router4.get("/all-course", optional_auth_middleware_default, nextTokenForCourse_middelware_default, course_controller_default.getAllCourses);
+router4.get("/course-by-id/:id", optional_auth_middleware_default, course_controller_default.getCourseById);
 router4.delete("/delete-course", auth_middleware_default, course_controller_default.deleteCourse);
 router4.put("/update-course/:id", auth_middleware_default, course_controller_default.updateCourse);
 var course_routes_default = router4;
@@ -5685,7 +5807,8 @@ var TrainerCoursesRepository = class {
           return new serviceResponse_default(false, 403, "User is not a trainer", null);
         }
         const courses = await course_model_default.find({
-          trainers: trainerId
+          trainers: trainerId,
+          is_published: true
         }).populate({
           path: "category",
           select: "name"
@@ -5719,7 +5842,8 @@ var TrainerCoursesRepository = class {
         }
         const course = await course_model_default.findOne({
           _id: courseId,
-          trainers: trainerId
+          trainers: trainerId,
+          is_published: true
         }).populate({
           path: "category",
           select: "name description"
@@ -5756,7 +5880,8 @@ var TrainerCoursesRepository = class {
           return new serviceResponse_default(false, 403, "User is not a trainer", null);
         }
         const count = await course_model_default.countDocuments({
-          trainers: trainerId
+          trainers: trainerId,
+          is_published: true
         });
         console.log("Courses count:", count);
         return new serviceResponse_default(true, 200, "Courses count fetched successfully", { count });
@@ -7709,6 +7834,13 @@ var EnrollmentService = class {
     this.getEnrollmentsByStudentId = async (studentId) => {
       return await this.repository.getEnrollmentsByStudentId(studentId);
     };
+    // Create new enrollment (for free courses)
+    this.createEnrollment = async (studentId, courseId, pricingPlanId) => {
+      if (!studentId || !courseId) {
+        return new serviceResponse_default(false, 400, "Student ID and Course ID are required", null);
+      }
+      return await this.repository.createEnrollment(studentId, courseId, pricingPlanId);
+    };
     this.repository = repository;
   }
 };
@@ -7895,6 +8027,42 @@ var EnrollmentRepository = class {
         return new serviceResponse_default(false, 500, "Failed to fetch student enrollments", null);
       }
     };
+    // Create new enrollment (for free courses)
+    this.createEnrollment = async (studentId, courseId, pricingPlanId) => {
+      try {
+        console.log("createEnrollment repository called with:", { studentId, courseId, pricingPlanId });
+        const existingEnrollment = await enrollments_model_default.findOne({
+          student_id: studentId,
+          course_id: courseId
+        });
+        if (existingEnrollment) {
+          console.log("User already enrolled in this course");
+          return new serviceResponse_default(false, 409, "User is already enrolled in this course", null);
+        }
+        const enrollmentData = {
+          student_id: studentId,
+          course_id: courseId,
+          status: "active",
+          payment_status: "paid"
+          // For free courses, mark as paid
+        };
+        if (pricingPlanId) {
+          enrollmentData.pricing_plan_id = pricingPlanId;
+        }
+        console.log("Creating enrollment with data:", enrollmentData);
+        const enrollment = await enrollments_model_default.create(enrollmentData);
+        if (!enrollment) {
+          console.error("Failed to create enrollment - Enrollment.create returned null/undefined");
+          return new serviceResponse_default(false, 500, "Failed to create enrollment", null);
+        }
+        console.log("Successfully created enrollment:", enrollment._id);
+        const populatedEnrollment = await enrollments_model_default.findById(enrollment._id).populate("student_id", "first_name last_name email contact_number").populate("course_id", "title description").populate("pricing_plan_id", "name price");
+        return new serviceResponse_default(true, 201, "Enrollment created successfully", populatedEnrollment);
+      } catch (error) {
+        logger_default.error("Error creating enrollment: " + error);
+        return new serviceResponse_default(false, 500, "Failed to create enrollment", null);
+      }
+    };
   }
 };
 var enrollment_repository_default = EnrollmentRepository;
@@ -7986,6 +8154,27 @@ var EnrollmentController = class {
       console.log("=== ENROLLMENT CONTROLLER DEBUG END ===");
       return res.status(enrollmentsService.status).json(new asyncResponse_default(enrollmentsService.status, enrollmentsService.message, enrollmentsService.data));
     });
+    // Create new enrollment (for free courses)
+    this.createEnrollment = asynchandler_default(async (req, res) => {
+      console.log("createEnrollment controller called");
+      console.log("Request body:", req.body);
+      const userDetails = req.User;
+      console.log("User details from request:", userDetails);
+      if (!userDetails) {
+        console.log("No user details found - authentication failed");
+        logger_default.error("Student not authenticated");
+        return res.status(401).json(new asyncError_default(401, "Student not authenticated", []));
+      }
+      const { courseId, pricingPlanId } = req.body;
+      if (!courseId) {
+        logger_default.error("Missing course ID");
+        return res.status(400).json(new asyncError_default(400, "Course ID is required", []));
+      }
+      console.log("Creating enrollment for user:", userDetails.userId, "in course:", courseId);
+      const enrollmentService = await this.service.createEnrollment(userDetails.userId, courseId, pricingPlanId);
+      console.log("Create enrollment service result:", enrollmentService);
+      return res.status(enrollmentService.status).json(new asyncResponse_default(enrollmentService.status, enrollmentService.message, enrollmentService.data));
+    });
   }
 };
 var enrollment_controller_default = new EnrollmentController();
@@ -7996,6 +8185,7 @@ router15.use(auth_middleware_default);
 router15.get("/admin/all", enrollment_controller_default.getAllEnrollments);
 router15.get("/admin/stats", enrollment_controller_default.getEnrollmentStats);
 router15.get("/student/my-enrollments", enrollment_controller_default.getEnrollmentsByStudentId);
+router15.post("/create", enrollment_controller_default.createEnrollment);
 router15.get("/:id", enrollment_controller_default.getEnrollmentById);
 router15.patch("/:id/status", enrollment_controller_default.updateEnrollmentStatus);
 router15.patch("/:id/payment-status", enrollment_controller_default.updatePaymentStatus);
@@ -8430,7 +8620,7 @@ app.use(cors({
   credentials: true
 }));
 app.use((req, res, next) => {
-  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: https:;");
+  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
   next();
 });
 var __dirname2 = path2.resolve();
@@ -8456,7 +8646,7 @@ app.use("/api/dashboard", dashboard_routes_default);
 app.use("/api/recording", recording_routes_default);
 app.use("/", static_routes_default);
 app.use((req, res) => {
-  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:;");
+  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
   res.status(404).json({ error: "Route not found" });
 });
 dbConnect_default();
