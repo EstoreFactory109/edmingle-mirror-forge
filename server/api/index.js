@@ -1,7 +1,6 @@
 // src/api/server.ts
 import "dotenv/config";
 import express8 from "express";
-import cors from "cors";
 import cookieParser from "cookie-parser";
 
 // src/config/dbConnect.ts
@@ -4535,8 +4534,15 @@ var StudentRepository = class {
         console.log("Found enrollments for student:", enrollments.length);
         const enrollmentsWithBatches = await Promise.all(
           enrollments.map(async (enrollment) => {
+            if (!enrollment.course_id) {
+              console.log("Skipping enrollment with null course_id:", enrollment._id);
+              return {
+                ...enrollment.toObject(),
+                batch_id: null
+              };
+            }
             const batch = await batches_model_default.findOne({
-              course_id: enrollment.course_id._id,
+              course_id: enrollment.course_id,
               students: studentId
             }).select("title start_date end_date zoom_join_url zoom_meeting_id zoom_meeting_password");
             console.log("Batch found for enrollment:", {
@@ -8615,10 +8621,6 @@ var recording_routes_default = router17;
 
 // src/api/server.ts
 var app = express8();
-app.use(cors({
-  origin: process.env.CLIENT_BASE_URI || "http://localhost:8080",
-  credentials: true
-}));
 app.use((req, res, next) => {
   res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
   next();
@@ -9155,13 +9157,15 @@ var ZoomAutomationService = class _ZoomAutomationService {
 var zoomAutomations_service_default = ZoomAutomationService.getInstance();
 
 // src/index.ts
-var port = env.port || 4e3;
-server_default.listen(port, () => {
-  logger_default.info(`Server is running on port: ${port}`);
+if (process.env.NODE_ENV === "production") {
   try {
     zoomAutomations_service_default.startAutomation();
     logger_default.info("Zoom automation service initialized successfully");
   } catch (error) {
     logger_default.error(`Failed to initialize Zoom automation service: ${error}`);
   }
-});
+}
+var index_default = server_default;
+export {
+  index_default as default
+};
