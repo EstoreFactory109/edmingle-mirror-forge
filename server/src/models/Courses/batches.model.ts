@@ -123,7 +123,6 @@ batchSchema.index({ course_id: 1 })
 batchSchema.index({ trainer_id: 1 })
 batchSchema.index({ start_date: 1 })
 batchSchema.index({ end_date: 1 })
-batchSchema.index({ is_published: 1 })
 
 const Batch: Model<IBatch> = model<IBatch>("Batch", batchSchema)
 

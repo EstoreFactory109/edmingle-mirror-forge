@@ -489,9 +489,18 @@ class BatchRepository {
                 });
             }
             
-            // Get course IDs from enrollments
-            const courseIds = enrollments.map(enrollment => enrollment.course_id._id);
+            // Get course IDs from enrollments - filter out null course_id
+            const courseIds = enrollments
+                .filter(enrollment => enrollment.course_id && enrollment.course_id._id)
+                .map(enrollment => enrollment.course_id._id);
             console.log('Course IDs from enrollments:', courseIds);
+            
+            if (courseIds.length === 0) {
+                return new serviceResponse(true, 200, "No valid course enrollments found", {
+                    schedules: [],
+                    totalCount: 0
+                });
+            }
             
             // Get live batches for these courses - include both assigned and available batches
             const now = new Date();
