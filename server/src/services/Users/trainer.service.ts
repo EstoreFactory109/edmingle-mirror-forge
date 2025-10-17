@@ -36,6 +36,16 @@ class TrainerService{
         return await this.repository.getAllTrainers(afterId,userId);
     }
 
+    // Get trainer by ID service
+    getTrainerByIdService = async (trainerId: string, userId: string) => {
+        return await this.repository.getTrainerById(trainerId, userId);
+    }
+
+    // Delete trainer service
+    deleteTrainerService = async (trainerId: string, userId: string) => {
+        return await this.repository.deleteTrainer(trainerId, userId);
+    }
+
     getTrainerProfileService = async(trainerId: string) => {
         return await this.repository.getTrainerProfile(trainerId);
     }

@@ -152,11 +152,17 @@ class PaymentsRepository{
     }
 
     // Get all payments with pagination and filtering
-    getAllPayments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string) => {
+    getAllPayments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string, studentId?: string) => {
         try {
-            console.log('getAllPayments repository called with:', { page, limit, startDate, endDate });
+            console.log('getAllPayments repository called with:', { page, limit, startDate, endDate, studentId });
             const skip = (page - 1) * limit;
             let query: any = {};
+
+            // Add student filtering if provided
+            if (studentId) {
+                query.student_id = studentId;
+                console.log('Student filter applied:', { studentId });
+            }
 
             // Add date filtering if provided
             if (startDate && endDate) {
@@ -165,7 +171,7 @@ class PaymentsRepository{
                     $lte: new Date(endDate)
                 };
                 console.log('Date filter applied:', { startDate, endDate });
-            } else {
+            } else if (!studentId) {
                 console.log('No date filter applied - showing all payments');
             }
             

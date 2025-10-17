@@ -175,6 +175,34 @@ class StudentRepository implements IStudentRepository {
         });
     }
 
+    // Get student by ID
+    getStudentById = async (studentId: string, userId: string) => {
+        try {
+            logger.info(`Fetching student details for ID: ${studentId}`);
+
+            // Check if user has permission to view student details (admin only)
+            const userProfile = await Profile.findById(userId).select("role");
+            if (!userProfile || userProfile.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "Only admins can view student details", null);
+            }
+
+            // Find the student
+            const student = await Profile.findById(studentId).select("-password");
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            logger.info(`Successfully fetched student details for: ${studentId}`);
+            return new serviceResponse<any>(true, 200, "Student details retrieved successfully", student);
+
+        } catch (error: any) {
+            logger.error(`Error fetching student ${studentId}: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Failed to fetch student details", null);
+        }
+    }
+
     updateOtp = async(email:string,phone:string,otp:string,otp_expiry:Date)=>{
         const profile = await Profile.findOneAndUpdate({email:email,phone:phone},{$set:{otp:otp,otp_expiry:otp_expiry}},{new:true});
         if(!profile){
@@ -438,6 +466,92 @@ class StudentRepository implements IStudentRepository {
         } catch (error) {
             logger.error("Error fetching student payment history: " + error);
             return new serviceResponse<null>(false, 500, "Failed to fetch student payment history", null);
+        }
+    }
+
+    // Delete student by ID
+    deleteStudent = async (studentId: string, userId: string) => {
+        try {
+            logger.info(`Starting deletion of student: ${studentId}`);
+
+            // Check if student exists
+            const student = await Profile.findById(studentId);
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            // Check if user has permission to delete (admin only)
+            const userProfile = await Profile.findById(userId).select("role");
+            if (!userProfile || userProfile.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "Only admins can delete students", null);
+            }
+
+            // Delete all enrollments for this student
+            const deletedEnrollments = await Enrollment.deleteMany({ student_id: studentId });
+            logger.info(`Deleted ${deletedEnrollments.deletedCount} enrollments for student ${studentId}`);
+
+            // Delete all payments for this student
+            const deletedPayments = await Payment.deleteMany({ student_id: studentId });
+            logger.info(`Deleted ${deletedPayments.deletedCount} payments for student ${studentId}`);
+
+            // Finally, delete the student profile
+            const deletedStudent = await Profile.findByIdAndDelete(studentId);
+            if (!deletedStudent) {
+                logger.error("Failed to delete student profile");
+                return new serviceResponse<null>(false, 500, "Failed to delete student", null);
+            }
+
+            logger.info(`Successfully deleted student: ${studentId}`);
+            return new serviceResponse<null>(true, 200, "Student deleted successfully", null);
+
+        } catch (error: any) {
+            logger.error(`Error deleting student ${studentId}: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Failed to delete student", null);
+        }
+    }
+
+    // Delete multiple students
+    deleteMultipleStudents = async (studentIds: string[], userId: string) => {
+        try {
+            logger.info(`Starting bulk deletion of ${studentIds.length} students`);
+
+            // Check if user has permission to delete (admin only)
+            const userProfile = await Profile.findById(userId).select("role");
+            if (!userProfile || userProfile.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "Only admins can delete students", null);
+            }
+
+            // Check if all students exist
+            const existingStudents = await Profile.find({ _id: { $in: studentIds } });
+            if (existingStudents.length !== studentIds.length) {
+                logger.error(`Found ${existingStudents.length} students out of ${studentIds.length} requested`);
+                return new serviceResponse<null>(false, 404, "Some students not found", null);
+            }
+
+            // Delete all enrollments for these students
+            const deletedEnrollments = await Enrollment.deleteMany({ student_id: { $in: studentIds } });
+            logger.info(`Deleted ${deletedEnrollments.deletedCount} enrollments for ${studentIds.length} students`);
+
+            // Delete all payments for these students
+            const deletedPayments = await Payment.deleteMany({ student_id: { $in: studentIds } });
+            logger.info(`Deleted ${deletedPayments.deletedCount} payments for ${studentIds.length} students`);
+
+            // Finally, delete the student profiles
+            const deletedStudents = await Profile.deleteMany({ _id: { $in: studentIds } });
+            if (deletedStudents.deletedCount !== studentIds.length) {
+                logger.error(`Only deleted ${deletedStudents.deletedCount} out of ${studentIds.length} students`);
+                return new serviceResponse<null>(false, 500, "Failed to delete all students", null);
+            }
+
+            logger.info(`Successfully deleted ${deletedStudents.deletedCount} students`);
+            return new serviceResponse<null>(true, 200, `Successfully deleted ${deletedStudents.deletedCount} students`, null);
+
+        } catch (error: any) {
+            logger.error(`Error deleting multiple students: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Failed to delete students", null);
         }
     }
 

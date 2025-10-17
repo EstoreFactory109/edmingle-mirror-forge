@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { BookOpen, Clock, Users, Search, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { filterCoursesByRole } from '@/utils/courseFilters';
 
 interface Course {
   _id: string;
@@ -76,14 +77,19 @@ const TrainerCourses = () => {
       
       if (response.status===200) {
         const coursesData = data.data || [];
-        setCourses(coursesData);
-        if (coursesData.length > 0) {
-          dispatch(updateUserCourses(coursesData));
+        
+        // Apply frontend filtering for safety (trainers should see all their courses, but this provides extra protection)
+        const userRole = reduxUser?.role;
+        const filteredCoursesData = filterCoursesByRole(coursesData, userRole);
+        
+        setCourses(filteredCoursesData);
+        if (filteredCoursesData.length > 0) {
+          dispatch(updateUserCourses(filteredCoursesData));
         }
-        if (coursesData.length === 0) {
+        if (filteredCoursesData.length === 0) {
           toast.info(publishedOnly ? 'No published courses found' : 'No courses assigned yet');
         } else {
-          toast.success(`Found ${coursesData.length} course${coursesData.length > 1 ? 's' : ''}`);
+          toast.success(`Found ${filteredCoursesData.length} course${filteredCoursesData.length > 1 ? 's' : ''}`);
         }
       } else {
         toast.error(data.message || 'Failed to fetch courses');

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
+import { filterCoursesByRole } from "@/utils/courseFilters";
 import { useAppSelector, useAppDispatch } from "@/store/hooks";
 import { setNextToken } from "@/store/slices/nextTokenSlice";
 import { useTrainers } from "@/hooks/useTrainers";
@@ -325,7 +326,11 @@ const Courses = () => {
       // Store the next token in Redux
       dispatch(setNextToken({ type: 'courses', token: nextToken }));
 
-      const formattedCourses = coursesData.map((course: any) => {
+      // Apply frontend filtering for safety (admin should see all courses, but this provides extra protection)
+      const userRole = user?.role;
+      const filteredCoursesData = filterCoursesByRole(coursesData, userRole);
+
+      const formattedCourses = filteredCoursesData.map((course: any) => {
         // Use the types field from server, fallback to duration-based logic for backward compatibility
         const courseType = course.types || (course.duration_hours > 0 ? "video" : "live");
         const courseStatus = course.is_published ? "active" : "draft";

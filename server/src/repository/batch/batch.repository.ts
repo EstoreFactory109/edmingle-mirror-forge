@@ -651,6 +651,91 @@ class BatchRepository {
         }
     }
 
+    // Get today's schedules with start and join links
+    async getTodaySchedules() {
+        try {
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const currentDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
+            
+            logger.info(`Fetching schedules for day of week: ${currentDayOfWeek} (${this.getDayName(currentDayOfWeek)})`);
+            
+            // Get all batch schedules for today's day of week
+            const todaySchedules = await BatchSchedule.find({
+                day_of_week: currentDayOfWeek
+            }).populate({
+                path: 'batch_id',
+                select: 'title course_id zoom_join_url zoom_start_url zoom_meeting_id zoom_meeting_password emailforTheMeeting start_date end_date',
+                populate: {
+                    path: 'course_id',
+                    select: 'title description'
+                }
+            });
+            
+            logger.info(`Found ${todaySchedules.length} schedules for today`);
+            
+            // Filter out schedules from batches that are not currently active
+            const activeTodaySchedules = todaySchedules.filter(schedule => {
+                const batch = schedule.batch_id as any;
+                if (!batch) return false;
+                
+                const batchStartDate = new Date(batch.start_date);
+                const batchEndDate = new Date(batch.end_date);
+                const todayDate = new Date();
+                
+                // Check if batch is currently active (today is between start and end date)
+                return todayDate >= batchStartDate && todayDate <= batchEndDate;
+            });
+            
+            logger.info(`Found ${activeTodaySchedules.length} active schedules for today`);
+            
+            // Format the response with all required information
+            const formattedSchedules = activeTodaySchedules.map(schedule => {
+                const batch = schedule.batch_id as any;
+                const course = batch?.course_id;
+                
+                return {
+                    _id: schedule._id,
+                    batch_id: schedule.batch_id._id,
+                    batch_title: batch?.title || 'Unknown Batch',
+                    course_title: course?.title || 'Unknown Course',
+                    course_description: course?.description || '',
+                    day_of_week: schedule.day_of_week,
+                    day_name: this.getDayName(schedule.day_of_week),
+                    start_time: schedule.start_time,
+                    end_time: schedule.end_time,
+                    zoom_join_url: batch?.zoom_join_url || null,
+                    zoom_start_url: batch?.zoom_start_url || null,
+                    zoom_meeting_id: batch?.zoom_meeting_id || null,
+                    zoom_meeting_password: batch?.zoom_meeting_password || null,
+                    emailforTheMeeting: batch?.emailforTheMeeting || schedule.emailforTheMeeting || null,
+                    batch_start_date: batch?.start_date,
+                    batch_end_date: batch?.end_date
+                };
+            });
+            
+            // Sort by start time
+            formattedSchedules.sort((a, b) => a.start_time.localeCompare(b.start_time));
+            
+            return new serviceResponse<{ schedules: any[] }>(
+                true, 
+                200, 
+                formattedSchedules.length > 0 ? "Today's schedules found successfully" : "No schedules found for today", 
+                { schedules: formattedSchedules }
+            );
+            
+        } catch (error) {
+            logger.error("Error fetching today's schedules: " + (error instanceof Error ? error.message : String(error)));
+            return new serviceResponse<null>(false, 500, "Error fetching today's schedules", null);
+        }
+    }
+    
+    // Helper method to get day name from day of week number
+    private getDayName(dayOfWeek: number): string {
+        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        return days[dayOfWeek] || 'Unknown';
+    }
+
 }
 
 export default new BatchRepository();

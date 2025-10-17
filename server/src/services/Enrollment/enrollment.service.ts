@@ -10,8 +10,8 @@ class EnrollmentService {
     }
 
     // Get all enrollments for admin dashboard
-    getAllEnrollments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string) => {
-        return await this.repository.getAllEnrollments(page, limit, startDate, endDate);
+    getAllEnrollments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string, studentId?: string) => {
+        return await this.repository.getAllEnrollments(page, limit, startDate, endDate, studentId);
     }
 
     // Get enrollment statistics for admin dashboard
@@ -59,6 +59,43 @@ class EnrollmentService {
         }
 
         return await this.repository.createEnrollment(studentId, courseId, pricingPlanId);
+    }
+
+    // Delete enrollment by ID
+    deleteEnrollment = async (enrollmentId: string) => {
+        // Validate enrollment ID
+        if (!enrollmentId) {
+            return new serviceResponse(false, 400, "Enrollment ID is required", null);
+        }
+
+        return await this.repository.deleteEnrollment(enrollmentId);
+    }
+
+    // Delete multiple enrollments by IDs
+    deleteMultipleEnrollments = async (enrollmentIds: string[]) => {
+        // Validate enrollment IDs
+        if (!enrollmentIds || !Array.isArray(enrollmentIds) || enrollmentIds.length === 0) {
+            return new serviceResponse(false, 400, "Enrollment IDs array is required and must not be empty", null);
+        }
+
+        // Validate each ID
+        for (const id of enrollmentIds) {
+            if (!id || typeof id !== 'string') {
+                return new serviceResponse(false, 400, "All enrollment IDs must be valid strings", null);
+            }
+        }
+
+        return await this.repository.deleteMultipleEnrollments(enrollmentIds);
+    }
+
+    // Get enrollment deletion summary
+    getEnrollmentDeletionSummary = async (enrollmentId: string) => {
+        // Validate enrollment ID
+        if (!enrollmentId) {
+            return new serviceResponse(false, 400, "Enrollment ID is required", null);
+        }
+
+        return await this.repository.getEnrollmentDeletionSummary(enrollmentId);
     }
 }
 

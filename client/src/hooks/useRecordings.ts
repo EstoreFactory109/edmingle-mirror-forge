@@ -1,35 +1,25 @@
 
 import { useState, useEffect } from 'react';
-import { ZoomMeetingService } from '@/services/ZoomMeetingService';
+import RecordingsService from '@/services/RecordingsService';
 import { toast } from 'sonner';
 
 export interface Recording {
-  id: string;
-  meeting_id: string;
-  batch_id?: string;
-  course_id?: string;
-  recording_id: string;
-  file_type: string;
-  file_size?: number;
-  download_url: string;
-  play_url?: string;
-  recording_start: string;
-  recording_end: string;
-  duration?: number;
-  topic: string;
-  status: string;
-  created_at: string;
-  batches?: {
-    title: string;
-    courses?: {
-      title: string;
-    };
-  };
+  _id: string;
+  courseName: string;
+  batchName: string;
+  batchTiming: string;
+  recordingLink: string;
+  meetingPassword?: string;
+  trainerName: string;
+  startDate: string;
+  endDate: string;
+  createdAt: string;
 }
 
 interface UseRecordingsOptions {
   courseId?: string;
   batchId?: string;
+  batchIds?: string[]; // For multiple batches
   autoSync?: boolean;
 }
 
@@ -44,13 +34,13 @@ export const useRecordings = (options: UseRecordingsOptions = {}) => {
       setLoading(true);
       setError(null);
       
-      const data = await ZoomMeetingService.getStoredRecordings({
-        courseId: options.courseId,
-        batchId: options.batchId,
-        limit: 50
-      });
+      const response = await RecordingsService.getStudentRecordings(1, 50);
       
-      setRecordings(data);
+      if (response.success) {
+        setRecordings(response.data.recordings);
+      } else {
+        throw new Error(response.message);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to fetch recordings';
       setError(message);
@@ -65,15 +55,10 @@ export const useRecordings = (options: UseRecordingsOptions = {}) => {
       setSyncing(true);
       setError(null);
       
-      const result = await ZoomMeetingService.syncAllRecordings();
-      
-      if (result.success) {
-        toast.success(`Synced ${result.syncedCount || 0} new recordings`);
-        // Refresh the recordings list
-        await fetchRecordings();
-      } else {
-        throw new Error(result.error || 'Failed to sync recordings');
-      }
+      // For now, just refresh the recordings list
+      // In the future, this could trigger a sync process on the server
+      await fetchRecordings();
+      toast.success('Recordings refreshed');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to sync recordings';
       setError(message);
@@ -90,7 +75,7 @@ export const useRecordings = (options: UseRecordingsOptions = {}) => {
     if (options.autoSync) {
       syncRecordings();
     }
-  }, [options.courseId, options.batchId]);
+  }, [options.courseId, options.batchId, options.batchIds]);
 
   return {
     recordings,

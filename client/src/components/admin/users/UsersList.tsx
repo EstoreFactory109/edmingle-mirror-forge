@@ -2,7 +2,6 @@
 import { useState, useEffect } from 'react';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { User } from '@/types/user';
 import { ExtendedUser } from '@/store/slices/usersSlice';
@@ -10,10 +9,10 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchUsersPage, setCurrentPage, setUsers, clearUsers, markDataAsStale } from '@/store/slices/usersSlice';
 
 interface UsersListProps {
-  onEditUser: (user: ExtendedUser) => void;
+  // No props needed since actions are removed
 }
 
-export const UsersList = ({ onEditUser }: UsersListProps) => {
+export const UsersList = ({}: UsersListProps) => {
   const dispatch = useAppDispatch();
   const usersState = useAppSelector((state) => state.users);
   
@@ -152,19 +151,18 @@ export const UsersList = ({ onEditUser }: UsersListProps) => {
               <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Phone</th>
               <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Role</th>
               <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/6">Created At</th>
-              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-12">Actions</th>
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
             {loading ? (
               <tr>
-                <td colSpan={6} className="px-2 py-2 text-center text-gray-500 text-sm">
+                <td colSpan={5} className="px-2 py-2 text-center text-gray-500 text-sm">
                   Loading...
                 </td>
               </tr>
             ) : filteredUsers.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-2 py-2 text-center text-gray-500 text-sm">
+                <td colSpan={5} className="px-2 py-2 text-center text-gray-500 text-sm">
                   No users found
                 </td>
               </tr>
@@ -190,22 +188,6 @@ export const UsersList = ({ onEditUser }: UsersListProps) => {
                   </td>
                   <td className="px-2 py-2 text-sm whitespace-nowrap truncate" title={new Date(user.created_at).toLocaleDateString()}>
                     {new Date(user.created_at).toLocaleDateString()}
-                  </td>
-                  <td className="px-2 py-2 text-sm whitespace-nowrap">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-900 p-1">
-                          <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-                          </svg>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent>
-                        <DropdownMenuItem onClick={() => onEditUser(user)}>
-                          Edit
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
                   </td>
                 </tr>
               ))

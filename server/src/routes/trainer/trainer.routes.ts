@@ -31,10 +31,17 @@ router.get("/test", (req, res) => {
 router.get("/courses", authenticate, trainerController.getTrainerCourses);
 router.get("/batches", authenticate, trainerController.getTrainerBatches);
 
+// Trainer schedule routes
+router.get("/schedule", authenticate, trainerController.getTrainerSchedule);
+
 // Trainer dashboard routes
 router.get("/dashboard/stats", authenticate, trainerController.getTrainerDashboardStats);
 router.get("/dashboard/upcoming-classes", authenticate, trainerController.getTrainerUpcomingClasses);
 router.get("/dashboard/recent-recordings", authenticate, trainerController.getTrainerRecentRecordings);
 router.get("/dashboard/student-progress", authenticate, trainerController.getTrainerStudentProgress);
+
+// Wildcard routes (must be last)
+router.get("/:id", authenticate, trainerController.getTrainerById);
+router.delete("/:id", authenticate, trainerController.deleteTrainer);
 
 export default router ;

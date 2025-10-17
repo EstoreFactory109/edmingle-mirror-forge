@@ -31,6 +31,7 @@ class RecordingRepository {
                 batchName: batch.title,
                 batchTiming: this.formatBatchTiming(batch.schedule),
                 recordingLink: batch.zoom_meeting_recording_url,
+                meetingPassword: batch.zoom_meeting_recording_password,
                 trainerName: batch.trainer_id ? 
                     `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
                 startDate: batch.start_date,
@@ -100,6 +101,7 @@ class RecordingRepository {
                 batchName: batch.title,
                 batchTiming: this.formatBatchTiming(batch.schedule),
                 recordingLink: batch.zoom_meeting_recording_url,
+                meetingPassword: batch.zoom_meeting_recording_password,
                 trainerName: batch.trainer_id ? 
                     `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
                 startDate: batch.start_date,
@@ -151,6 +153,7 @@ class RecordingRepository {
                 batchName: batch.title,
                 batchTiming: this.formatBatchTiming(batch.schedule),
                 recordingLink: batch.zoom_meeting_recording_url,
+                meetingPassword: batch.zoom_meeting_recording_password,
                 trainerName: batch.trainer_id ? 
                     `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
                 startDate: batch.start_date,

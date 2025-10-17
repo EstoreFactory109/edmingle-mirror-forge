@@ -26,7 +26,6 @@ const SIDEBAR_ITEMS = [
   { name: 'Upcoming Classes', path: '/student/upcoming-classes', icon: Clock },
   { name: 'Recordings', path: '/student/recordings', icon: Video },
   { name: 'Subscriptions', path: '/student/subscriptions', icon: Calendar },
-  { name: 'Schedules', path: '/student/schedules', icon: Calendar },
   { name: 'Settings', path: '/student/settings', icon: Settings },
   { name: 'Logout', path: '#logout', icon: LogOut }
 ];

@@ -32,20 +32,29 @@ const authenticate = async(req:Request,res:Response,next:NextFunction)=>{
     }
 
     console.log('Token found, verifying...');
-    const authTokens = new AuthTokens(undefined,token);
-    const verifiedToken = authTokens.verifyAccessToken();
-    console.log('Verified token:', verifiedToken);
+    console.log('Token value:', token);
+    
+    try {
+        const authTokens = new AuthTokens(undefined,token);
+        const verifiedToken = authTokens.verifyAccessToken();
+        console.log('Verified token:', verifiedToken);
 
-    if(!verifiedToken){
-        console.log('Token verification failed');
-        logger.error("Invalid or expired token");
+        if(!verifiedToken){
+            console.log('Token verification failed');
+            console.log('Token verification error details:', verifiedToken);
+            logger.error("Invalid or expired token");
+            return res.status(401).json(new asyncError(401,"Invalid or expired token",[]));
+        }
+
+        req.User = verifiedToken as {userId:string,email:string};
+        console.log('Authentication successful, user:', req.User);
+        console.log('=== AUTH MIDDLEWARE DEBUG END ===');
+        next();
+    } catch (error) {
+        console.log('Token verification threw an exception:', error);
+        logger.error("Token verification error: " + error);
         return res.status(401).json(new asyncError(401,"Invalid or expired token",[]));
     }
-
-    req.User = verifiedToken as {userId:string,email:string};
-    console.log('Authentication successful, user:', req.User);
-    console.log('=== AUTH MIDDLEWARE DEBUG END ===');
-    next();
 }
 
 export default authenticate;

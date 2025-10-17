@@ -154,7 +154,11 @@ export class ZoomService {
 
     console.log("response.data.share_url", response.data);
 
-    const addRecordingUrlToBatch = await ZoomRepository.addMeetingRecordingUrl(batch_id, response.data.share_url);
+    const addRecordingUrlToBatch = await ZoomRepository.addMeetingRecordingUrl(
+      batch_id, 
+      response.data.share_url, 
+      response.data.password
+    );
     if (!addRecordingUrlToBatch?.success) {
       logger.error("Failed to add recording url to batch");
       return new serviceResponse<null>(false, 400, "Failed to add recording url to batch", null);

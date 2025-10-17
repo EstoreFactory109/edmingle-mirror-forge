@@ -74,8 +74,8 @@ class PaymentsService {
     }
 
     // Get all payments for admin dashboard
-    getAllPayments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string) => {
-        return await this.repository.getAllPayments(page, limit, startDate, endDate);
+    getAllPayments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string, studentId?: string) => {
+        return await this.repository.getAllPayments(page, limit, startDate, endDate, studentId);
     }
 
     // Get all payments without date filtering (for testing)

@@ -79,6 +79,11 @@ class BatchService {
     getUpcomingMeetingsForStudent = async (studentId: string) => {
         return await this.repository.getUpcomingMeetingsForStudent(studentId);
     }
+
+    // Get today's schedules with start and join links
+    getTodaySchedules = async () => {
+        return await this.repository.getTodaySchedules();
+    }
 }
 
 export default BatchService;

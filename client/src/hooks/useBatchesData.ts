@@ -60,13 +60,17 @@ export const useBatchesData = (courseId: string | undefined, useApi: boolean = f
         // Use new API service
         const apiBatches = await getBatchesByCourseId(courseId);
         batchesData = apiBatches.map(batch => {
-          console.log("DEBUG: useBatchesData - Processing batch:", batch);
-          console.log("DEBUG: useBatchesData - batch._id:", batch._id);
-          console.log("DEBUG: useBatchesData - batch.id:", batch.id);
-          
           // The API returns _id as the MongoDB ObjectId - this is the correct batch ID
           const batchId = batch._id;
-          console.log("DEBUG: useBatchesData - Using batchId:", batchId);
+          
+          // Create trainer object from trainer_id
+          const trainer = batch.trainer_id && typeof batch.trainer_id === 'object'
+            ? { 
+                id: batch.trainer_id._id || batch.trainer_id.id,
+                first_name: batch.trainer_id.first_name,
+                last_name: batch.trainer_id.last_name
+              }
+            : null;
           
           return {
             id: batchId, // Use the MongoDB _id as the primary ID
@@ -75,23 +79,18 @@ export const useBatchesData = (courseId: string | undefined, useApi: boolean = f
             start_date: batch.start_date,
             end_date: batch.end_date,
             max_students: batch.max_students,
-            zoom_meeting_id: null,
-            zoom_meeting_password: null,
-            zoom_join_url: null,
-            zoom_start_url: null,
-            zoom_recurring_meeting_id: null,
+            students: batch.students || [], // Include students array
+            zoom_meeting_id: batch.zoom_meeting_id || null,
+            zoom_meeting_password: batch.zoom_meeting_password || null,
+            zoom_join_url: batch.zoom_join_url || null,
+            zoom_start_url: batch.zoom_start_url || null,
+            zoom_recurring_meeting_id: batch.zoom_recurring_meeting_id || null,
             schedule: batch.schedule || null, // Keep populated schedule data
             trainer_id: typeof batch.trainer_id === 'object' ? (batch.trainer_id._id || batch.trainer_id.id) : batch.trainer_id,
             courses: batch.course_id && typeof batch.course_id === 'object' 
               ? { id: batch.course_id._id || batch.course_id.id, title: batch.course_id.title }
               : { id: batch.course_id, title: "Unknown Course" },
-            trainer: batch.trainer_id && typeof batch.trainer_id === 'object'
-              ? { 
-                  id: batch.trainer_id._id || batch.trainer_id.id,
-                  first_name: batch.trainer_id.first_name,
-                  last_name: batch.trainer_id.last_name
-                }
-              : null
+            trainer: trainer // Use the trainer object we created above
           };
         });
       } else {

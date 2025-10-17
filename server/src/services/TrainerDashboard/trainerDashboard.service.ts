@@ -54,6 +54,16 @@ class TrainerDashboardService {
 
         return await this.repository.getTrainerStudentProgress(trainerId);
     }
+
+    // Get trainer's complete schedule
+    getTrainerSchedule = async (trainerId: string) => {
+        // Validate parameters
+        if (!trainerId) {
+            return new serviceResponse(false, 400, "Trainer ID is required", null);
+        }
+
+        return await this.repository.getTrainerSchedule(trainerId);
+    }
 }
 
 export default TrainerDashboardService;

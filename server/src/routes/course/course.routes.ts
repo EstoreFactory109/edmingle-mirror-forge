@@ -10,6 +10,7 @@ const router=express.Router();
 router.post("/create-course",authenticate,upload.single('image'),courseController.createCourse);
 router.get("/all-course",optionalAuthenticate,nextTokenMiddleware,courseController.getAllCourses);
 router.get("/course-by-id/:id",optionalAuthenticate,courseController.getCourseById);
+router.get("/course-deletion-summary/:id",authenticate,courseController.getCourseDeletionSummary);
 router.delete("/delete-course",authenticate,courseController.deleteCourse);
 router.put("/update-course/:id",authenticate,courseController.updateCourse);
 

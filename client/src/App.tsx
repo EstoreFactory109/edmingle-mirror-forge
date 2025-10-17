@@ -40,10 +40,12 @@ import Sections from '@/pages/admin/Sections';
 import Materials from '@/pages/admin/Materials';
 import Submissions from '@/pages/admin/Submissions';
 import AdminRecordings from '@/pages/admin/Recordings';
+import TodayClasses from '@/pages/admin/TodayClasses';
 import Integrations from '@/pages/admin/Integrations';
 import Learners from '@/pages/admin/Learners';
-import NewEnrollment from '@/pages/admin/NewEnrollment';
+import LearnerDetails from '@/pages/admin/LearnerDetails';
 import AdminsInstructors from '@/pages/admin/AdminsInstructors';
+import TrainerDetails from '@/pages/admin/TrainerDetails';
 import Categories from '@/pages/admin/Categories';
 import CategoriesPage from '@/pages/admin/CategoriesPage';
 import Payments from '@/pages/admin/Payments';
@@ -85,7 +87,7 @@ import TrainerDashboard from '@/pages/trainer/Dashboard';
 import TrainerProfile from '@/pages/trainer/Profile';
 import TrainerCourses from '@/pages/trainer/Courses';
 import TrainerBatches from '@/pages/trainer/Batches';
-import TrainerSchedule from '@/pages/trainer/Schedule';
+import TrainerSchedule from '@/pages/trainer/TrainerSchedule';
 import TrainerRecordings from '@/pages/trainer/Recordings';
 import TrainerAttendance from '@/pages/trainer/Attendance';
 import TrainerReports from '@/pages/trainer/Reports';
@@ -150,6 +152,7 @@ function App() {
           <Route path="curriculum/:id" element={<AdminLayout><CurriculumDetail /></AdminLayout>} />
           <Route path="course-detail/:id" element={<AdminLayout><AdminCourseDetail /></AdminLayout>} />
           <Route path="batches" element={<AdminLayout><Batches /></AdminLayout>} />
+          <Route path="today-classes" element={<AdminLayout><TodayClasses /></AdminLayout>} />
           <Route path="schedules" element={<AdminLayout><Schedules /></AdminLayout>} />
           <Route path="sessions" element={<AdminLayout><Sessions /></AdminLayout>} />
           <Route path="curriculum" element={<AdminLayout><Curriculum /></AdminLayout>} />
@@ -162,8 +165,9 @@ function App() {
           {/* Users section routes - Fixed to match sidebar paths */}
           <Route path="users" element={<AdminLayout><Users /></AdminLayout>} />
           <Route path="learners" element={<AdminLayout><Learners /></AdminLayout>} />
+          <Route path="learners/:id" element={<AdminLayout><LearnerDetails /></AdminLayout>} />
           <Route path="admins-instructors" element={<AdminLayout><AdminsInstructors /></AdminLayout>} />
-          <Route path="new-enrollment" element={<AdminLayout><NewEnrollment /></AdminLayout>} />
+          <Route path="admins-instructors/:id" element={<AdminLayout><TrainerDetails /></AdminLayout>} />
           
           <Route path="categories" element={<AdminLayout><Categories /></AdminLayout>} />
           <Route path="categories-page" element={<AdminLayout><CategoriesPage /></AdminLayout>} />

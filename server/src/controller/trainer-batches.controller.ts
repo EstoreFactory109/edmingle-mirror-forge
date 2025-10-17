@@ -14,9 +14,16 @@ class TrainerBatchesController {
         try {
             console.log('=== TRAINER BATCHES CONTROLLER ===');
             console.log('Request received for trainer batches');
-            console.log('User ID from request:', req.user?.userId);
+            console.log('User ID from request:', req.User?.userId);
+            console.log('Query params:', req.query);
 
-            const trainerId = req.User?.userId;
+            // Support both trainer accessing their own batches and admin accessing specific trainer's batches
+            let trainerId = req.query.trainerId as string;
+            
+            // If no trainerId in query, use the authenticated user's ID (for trainer accessing their own batches)
+            if (!trainerId) {
+                trainerId = req.User?.userId;
+            }
 
             if (!trainerId) {
                 console.log('No trainer ID found in request');
@@ -27,6 +34,7 @@ class TrainerBatchesController {
                 });
             }
 
+            console.log('Using trainer ID:', trainerId);
             const result = await this.trainerBatchesService.getTrainerBatchesService(trainerId);
 
             console.log('Controller result:', result.success ? 'Success' : 'Failed');

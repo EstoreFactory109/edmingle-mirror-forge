@@ -41,6 +41,11 @@ class StudentService{
         return getAllStudentsResponse;
     }
 
+    // Get student by ID service
+    getStudentByIdService = async (studentId: string, userId: string) => {
+        return await this.repository.getStudentById(studentId, userId);
+    }
+
 
     verifyPhoneNumberService = async(email:string,otp:string)=>{
         const getOTpResponse = await this.repository.getOtp(email);
@@ -122,6 +127,15 @@ class StudentService{
         return changePasswordResponse;
     }
 
+    // Delete student service
+    deleteStudentService = async (studentId: string, userId: string) => {
+        return await this.repository.deleteStudent(studentId, userId);
+    }
+
+    // Delete multiple students service
+    deleteMultipleStudentsService = async (studentIds: string[], userId: string) => {
+        return await this.repository.deleteMultipleStudents(studentIds, userId);
+    }
 
 }
 

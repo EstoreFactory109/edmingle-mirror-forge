@@ -26,6 +26,10 @@ class CoursesService{
     deleteCourseService = async(id:string,userId:string)=>{
         return await this.repository.deleteCourse(id,userId);
     }
+
+    getCourseDeletionSummaryService = async(id:string)=>{
+        return await this.repository.getCourseDeletionSummary(id);
+    }
 }
 
 export default CoursesService;

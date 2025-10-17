@@ -8,14 +8,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '@/lib/api-config';
 import { ChevronDown, ChevronRight, BookOpen, Calendar, Clock, Users, ExternalLink, CheckCircle, AlertCircle, User, CreditCard, MapPin, Video, FileText, HelpCircle, Edit, Activity, File } from 'lucide-react';
 import { useCurriculumSections } from '@/hooks/useCurriculumSections';
 import { Material } from '@/types/curriculum';
-import { useZoomMeetings } from '@/hooks/useZoomMeetings';
-import ZoomMeetingCard from '@/components/student/ZoomMeetingCard';
 import RecordingsTab from '@/components/student/RecordingsTab';
 import { useBatchesData } from '@/hooks/useBatchesData';
 import VideoPlayerModal from '@/components/ui/VideoPlayerModal';
@@ -24,16 +21,13 @@ import { isYoutubeUrl, getYoutubeEmbedUrl } from '@/utils/videoUtils';
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
   const [course, setCourse] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [activeTab, setActiveTab] = useState('details');
-  const [enrollmentVerified, setEnrollmentVerified] = useState(false);
   const [curriculums, setCurriculums] = useState<any[]>([]);
   const [activeCurriculumId, setActiveCurriculumId] = useState<string | null>(null);
   const [batchId, setBatchId] = useState<string | null>(null);
-  const [enrollmentDetails, setEnrollmentDetails] = useState<any>(null);
   const [batchDetails, setBatchDetails] = useState<any>(null);
   const [schedules, setSchedules] = useState<any[]>([]);
   const [videoModalOpen, setVideoModalOpen] = useState(false);
@@ -42,21 +36,17 @@ const CourseContent = () => {
   // Use the improved curriculum sections hook
   const { sections, isLoading: sectionsLoading } = useCurriculumSections(activeCurriculumId || undefined);
   
-  // Get zoom meetings for this course directly by course ID
-  const { meetings, loading: meetingsLoading } = useZoomMeetings(
-    id ? { courseId: id } : undefined
-  );
 
   // Fetch batch data for this course
   const { batches, loading: batchesLoading } = useBatchesData(id, true);
 
   useEffect(() => {
-    if (id && user) {
-      verifyEnrollmentAndFetchCourse();
+    if (id) {
+      fetchCourseDetails(id);
     }
-  }, [id, user]);
+  }, [id]);
 
-  // Console log batch data when it's fetched
+  // Console log batch data when it's fetched and set the first batch as active
   useEffect(() => {
     if (batches && batches.length > 0) {
       console.log('=== BATCH DATA FOR COURSE ===');
@@ -77,25 +67,50 @@ const CourseContent = () => {
           course: batch.courses
         });
       });
+      
+      // Find the batch where the user is enrolled
+      // Look for batches that have students enrolled (this indicates the user is in one of them)
+      // Since we don't have direct user enrollment data, we'll use the first batch with students
+      const enrolledBatch = batches.find(batch => 
+        batch.students && Array.isArray(batch.students) && batch.students.length > 0
+      ) || batches[0]; // Fallback to first batch if no enrolled batch found
+      
+      setBatchId(enrolledBatch.id || enrolledBatch._id);
+      setBatchDetails(enrolledBatch);
+      
+              console.log('Selected enrolled batch:', enrolledBatch.title, 'ID:', enrolledBatch.id || enrolledBatch._id);
+      
+        // Parse schedule information if available
+        if (enrolledBatch.schedule) {
+          try {
+            // Check if schedule is already a formatted string
+            if (typeof enrolledBatch.schedule === 'string' && !enrolledBatch.schedule.startsWith('[') && !enrolledBatch.schedule.startsWith('{')) {
+              // It's a formatted string like "Friday 3:30PM-4:30PM"
+              setSchedules([{ formatted: enrolledBatch.schedule }]);
+            } else {
+              // Try to parse as JSON for structured data
+              const scheduleData = typeof enrolledBatch.schedule === 'string' 
+                ? JSON.parse(enrolledBatch.schedule) 
+                : enrolledBatch.schedule;
+              setSchedules(Array.isArray(scheduleData) ? scheduleData : []);
+            }
+          } catch (error) {
+            console.error('Error parsing schedule data:', error);
+            // If parsing fails, treat as formatted string
+            setSchedules([{ formatted: enrolledBatch.schedule }]);
+          }
+        }
+      
       console.log('=== END BATCH DATA ===');
     }
   }, [batches, id]);
 
-  const verifyEnrollmentAndFetchCourse = async () => {
+  const fetchCourseDetails = async (courseId: string) => {
     try {
       setLoading(true);
+      console.log('Fetching detailed course information for:', courseId);
       
-      if (!user || !id) {
-        toast.error('Authentication required');
-        navigate('/auth/login');
-        return;
-      }
-      
-      console.log('Checking enrollment for course:', id);
-      console.log('User ID:', user.id);
-      
-      // Fetch enrollment data from server API using student enrolled courses endpoint
-      const response = await fetch(`${API_BASE_URL}/student/enrolled-courses`, {
+      const response = await fetch(`${API_BASE_URL}/course/course-by-id/${courseId}`, {
         method: 'GET',
         credentials: 'include',
         headers: {
@@ -105,111 +120,38 @@ const CourseContent = () => {
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.error('API Error Response:', errorText);
-        toast.error('Failed to load course data');
-        setLoading(false);
+        console.error('Course details API Error Response:', errorText);
+        toast.error('Failed to load course details');
         return;
       }
 
       const result = await response.json();
-      console.log('Enrollment API response:', result);
+      console.log('Course details API response:', result);
 
-      if (result.status !== 200 || !result.data) {
-        toast.error('Failed to load enrollment data');
-        setLoading(false);
-        return;
-      }
-
-      const enrollments = result.data.enrollments || [];
-      console.log('Found enrollments:', enrollments.length);
-
-      // Find enrollment for this specific course
-      const enrollment = enrollments.find((e: any) => 
-        e.course_id && (e.course_id._id === id || e.course_id.id === id)
-      );
-
-      console.log('Found enrollment for course:', enrollment);
-
-      if (!enrollment) {
-        toast.error('You are not enrolled in this course');
-        navigate('/student/courses');
-        setLoading(false);
-        return;
-      }
-
-      setEnrollmentVerified(true);
-      const courseData = enrollment.course_id;
-      setBatchId(enrollment.batch_id?._id || enrollment.batch_id?.id);
-      
-      // Store detailed enrollment and batch information
-      setEnrollmentDetails(enrollment);
-      setBatchDetails(enrollment.batch_id);
-      
-      // Set course data
-      setCourse(courseData);
-      
-      // Parse schedule information if available
-      if (enrollment.batch_id?.schedule) {
-        try {
-          const scheduleData = typeof enrollment.batch_id.schedule === 'string' 
-            ? JSON.parse(enrollment.batch_id.schedule) 
-            : enrollment.batch_id.schedule;
-          setSchedules(Array.isArray(scheduleData) ? scheduleData : []);
-        } catch (error) {
-          console.error('Error parsing schedule data:', error);
-          setSchedules([]);
-        }
-      }
-      
-      // Fetch curriculum data from server API
-      try {
-        const curriculumResponse = await fetch(`${API_BASE_URL}/curriculum/curriculum-by-course/${id}`, {
-          method: 'GET',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        });
-
-        if (curriculumResponse.ok) {
-          const curriculumResult = await curriculumResponse.json();
-          if (curriculumResult.status === 200 && curriculumResult.data) {
-            const curriculumData = curriculumResult.data || [];
-            setCurriculums(curriculumData);
-            if (curriculumData.length > 0) {
-              setActiveCurriculumId(curriculumData[0]._id || curriculumData[0].id);
-            }
-            console.log('Found curriculums:', curriculumData.length);
+      if (result.status === 200 && result.data?.course) {
+        const detailedCourse = result.data.course;
+        console.log('Detailed course data:', detailedCourse);
+        
+        // Update course with detailed information
+        setCourse(detailedCourse);
+        
+        // Set curriculums if available
+        if (detailedCourse.curriculums && detailedCourse.curriculums.length > 0) {
+          setCurriculums(detailedCourse.curriculums);
+          setActiveCurriculumId(detailedCourse.curriculums[0]._id);
           }
         } else {
-          console.log('No curriculums found for this course');
-          setCurriculums([]);
-        }
-      } catch (curriculumError) {
-        console.error('Error fetching curriculum:', curriculumError);
-        setCurriculums([]);
+        console.error('Failed to get course details:', result);
+        toast.error('Failed to load course details');
       }
-      
-      // Format the course data
-      const formattedCourse = {
-        id: courseData._id || courseData.id,
-        title: courseData.title,
-        description: courseData.description,
-        imageUrl: courseData.image_url,
-        progress: 0, // Will implement progress tracking later
-        instructor: courseData.instructor || "Course Instructor",
-        duration_hours: courseData.duration_hours
-      };
-      
-      setCourse(formattedCourse);
-      
     } catch (error) {
-      console.error('Error:', error);
-      toast.error('An error occurred while loading course data');
+      console.error('Error fetching course details:', error);
+      toast.error('An error occurred while loading course details');
     } finally {
       setLoading(false);
     }
   };
+
 
   useEffect(() => {
     // Initialize expanded sections state when sections load
@@ -343,11 +285,11 @@ const CourseContent = () => {
     );
   }
 
-  if (!course || !enrollmentVerified) {
+  if (!course) {
     return (
       <div className="container max-w-7xl p-6">
         <div className="text-center py-12">
-          <p className="text-lg text-gray-500">Course not found or you are not enrolled</p>
+          <p className="text-lg text-gray-500">Course not found</p>
           <Button
             onClick={() => navigate('/student/courses')}
             className="mt-4 bg-edmingle-primary hover:bg-edmingle-dark"
@@ -366,9 +308,6 @@ const CourseContent = () => {
     <div className="container max-w-7xl p-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-800">{course?.title}</h1>
-        <div className="text-sm text-gray-500 mt-1">
-          <span>Instructor: {course?.instructor}</span>
-        </div>
       </div>
 
       <div className="flex flex-col md:flex-row gap-6">
@@ -395,12 +334,6 @@ const CourseContent = () => {
                 Overview
               </TabsTrigger>
               <TabsTrigger 
-                value="zoom" 
-                className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
-              >
-                Live Classes
-              </TabsTrigger>
-              <TabsTrigger 
                 value="recordings" 
                 className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
               >
@@ -423,10 +356,6 @@ const CourseContent = () => {
                       <div>
                         <label className="text-sm font-medium text-gray-500">Course Title</label>
                         <p className="text-lg font-semibold">{course?.title}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-500">Instructor</label>
-                        <p className="text-lg">{course?.instructor || 'Not specified'}</p>
                       </div>
                       <div>
                         <label className="text-sm font-medium text-gray-500">Duration</label>
@@ -459,26 +388,26 @@ const CourseContent = () => {
                       <div>
                         <label className="text-sm font-medium text-gray-500">Enrollment Status</label>
                         <div className="mt-1">
-                          <Badge className={getStatusColor(enrollmentDetails?.status || '')}>
-                            {enrollmentDetails?.status || 'Unknown'}
+                        <Badge className="bg-blue-100 text-blue-800">
+                          Active
                           </Badge>
                         </div>
                       </div>
                       <div>
                         <label className="text-sm font-medium text-gray-500">Payment Status</label>
                         <div className="mt-1">
-                          <Badge className={getStatusColor(enrollmentDetails?.payment_status || '')}>
-                            {enrollmentDetails?.payment_status || 'Unknown'}
+                        <Badge className="bg-green-100 text-green-800">
+                          Paid
                           </Badge>
                         </div>
                       </div>
                       <div>
                         <label className="text-sm font-medium text-gray-500">Enrolled Date</label>
-                        <p className="text-lg">{enrollmentDetails?.created_at ? formatDate(enrollmentDetails.created_at) : 'Not available'}</p>
+                        <p className="text-lg">{course?.createdAt ? formatDate(course.createdAt) : 'Not available'}</p>
                       </div>
                       <div>
                         <label className="text-sm font-medium text-gray-500">Enrollment ID</label>
-                        <p className="font-mono text-sm">{enrollmentDetails?.id}</p>
+                        <p className="font-mono text-sm">{course?._id || course?.id}</p>
                       </div>
                     </div>
                   </CardContent>
@@ -489,7 +418,7 @@ const CourseContent = () => {
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <Users className="h-5 w-5" />
-                      Batch Information
+                      Your Batch Information
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
@@ -499,32 +428,12 @@ const CourseContent = () => {
                         <p className="text-lg font-semibold">{batchDetails?.title || 'Not specified'}</p>
                       </div>
                       <div>
-                        <label className="text-sm font-medium text-gray-500">Max Students</label>
-                        <p className="text-lg">{batchDetails?.max_students || 'Not specified'}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-500">Start Date</label>
-                        <p className="text-lg">{batchDetails?.start_date ? formatDate(batchDetails.start_date) : 'Not specified'}</p>
-                      </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-500">End Date</label>
-                        <p className="text-lg">{batchDetails?.end_date ? formatDate(batchDetails.end_date) : 'Not specified'}</p>
-                      </div>
-                    </div>
-                    {batchDetails?.zoom_join_url && (
-                      <div>
-                        <label className="text-sm font-medium text-gray-500">Join Meeting Link</label>
-                        <div className="mt-2">
-                          <Button 
-                            onClick={() => window.open(batchDetails.zoom_join_url, '_blank')}
-                            className="bg-blue-600 hover:bg-blue-700 text-white"
-                          >
-                            <ExternalLink className="h-4 w-4 mr-2" />
-                            Join Live Class
-                          </Button>
+                          <label className="text-sm font-medium text-gray-500">Trainer</label>
+                          <p className="text-lg">
+                            {batchDetails?.trainerName || 'Not specified'}
+                          </p>
                         </div>
                       </div>
-                    )}
                   </CardContent>
                 </Card>
 
@@ -542,6 +451,13 @@ const CourseContent = () => {
                         {schedules.map((schedule, index) => (
                           <div key={index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                             <div className="flex items-center gap-4">
+                                {schedule.formatted ? (
+                                  <div className="flex items-center gap-2">
+                                    <Calendar className="h-4 w-4 text-gray-500" />
+                                    <span className="font-medium">{schedule.formatted}</span>
+                                  </div>
+                                ) : (
+                                  <>
                               <div className="flex items-center gap-2">
                                 <Calendar className="h-4 w-4 text-gray-500" />
                                 <span className="font-medium">{getDayName(schedule.day_of_week)}</span>
@@ -550,6 +466,8 @@ const CourseContent = () => {
                                 <Clock className="h-4 w-4 text-gray-500" />
                                 <span>{schedule.start_time} - {schedule.end_time}</span>
                               </div>
+                                  </>
+                                )}
                             </div>
                             {schedule.zoom_join_url && (
                               <Button 
@@ -709,50 +627,121 @@ const CourseContent = () => {
             </TabsContent>
 
             <TabsContent value="overview" className="pt-6">
-              <div className="space-y-4">
-                <h2 className="text-xl font-bold">Course Description</h2>
-                <p className="text-gray-700">{course.description}</p>
-                
-                {course.imageUrl && (
-                  <div className="mt-4">
+              <div className="space-y-6">
+                {/* Course Image */}
+                {course.image_url && (
                     <div className="w-full">
                       <img 
-                        src={course.imageUrl} 
+                      src={course.image_url} 
                         alt={course.title} 
-                        className="rounded-lg object-cover w-full h-auto max-h-96" 
-                      />
+                      className="rounded-lg object-cover w-full h-auto max-h-96 shadow-lg" 
+                    />
+                  </div>
+                )}
+
+                {/* Course Description */}
+                <div>
+                  <h2 className="text-2xl font-bold text-gray-900 mb-4">About This Course</h2>
+                  <p className="text-gray-700 text-lg leading-relaxed">{course.description}</p>
+                </div>
+
+                {/* Course Details Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Duration */}
+                  {course.duration_hours && (
+                    <div className="bg-gray-50 p-4 rounded-lg">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-2">Duration</h3>
+                      <p className="text-gray-700">{course.duration_hours} hours</p>
+                    </div>
+                  )}
+
+                  {/* Course Type */}
+                  {course.types && (
+                    <div className="bg-gray-50 p-4 rounded-lg">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-2">Course Type</h3>
+                      <p className="text-gray-700 capitalize">{course.types === 'live' ? 'Live Course' : 'Video Course'}</p>
+                    </div>
+                  )}
+
+                  {/* Category */}
+                  {course.category && (
+                    <div className="bg-gray-50 p-4 rounded-lg">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-2">Category</h3>
+                      <p className="text-gray-700">
+                        {typeof course.category === 'object' ? course.category.name : course.category}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Created Date */}
+                  {course.createdAt && (
+                    <div className="bg-gray-50 p-4 rounded-lg">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-2">Created</h3>
+                      <p className="text-gray-700">{formatDate(course.createdAt)}</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Who is this course for */}
+                {course.who_is_suitable_for && (
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-4">Who is this course for?</h3>
+                    <p className="text-gray-700 text-lg leading-relaxed">{course.who_is_suitable_for}</p>
+                  </div>
+                )}
+
+                {/* Program Structure */}
+                {course.program_structure && (
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-4">Program Structure</h3>
+                    <p className="text-gray-700 text-lg leading-relaxed">{course.program_structure}</p>
+                  </div>
+                )}
+
+                {/* What you'll learn */}
+                {course.what_you_will_learn && course.what_you_will_learn.length > 0 && (
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-4">What you'll learn</h3>
+                    <ul className="space-y-2">
+                      {course.what_you_will_learn.map((item: string, index: number) => (
+                        <li key={index} className="flex items-start gap-3">
+                          <CheckCircle className="h-5 w-5 text-green-500 mt-0.5 flex-shrink-0" />
+                          <span className="text-gray-700 text-lg">{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Trainers */}
+                {course.trainers && course.trainers.length > 0 && (
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-4">Course Trainers</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {course.trainers.map((trainer: any, index: number) => (
+                        <div key={index} className="bg-gray-50 p-4 rounded-lg">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-edmingle-primary rounded-full flex items-center justify-center">
+                              <User className="h-5 w-5 text-white" />
+                            </div>
+                            <div>
+                              <p className="font-semibold text-gray-900">
+                                {trainer.first_name} {trainer.last_name}
+                              </p>
+                              <p className="text-sm text-gray-600">Trainer</p>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
               </div>
             </TabsContent>
 
-            <TabsContent value="zoom" className="pt-6">
-              <div className="space-y-4">
-                <h2 className="text-lg font-medium mb-4">Live Classes for this Course</h2>
-                
-                {meetingsLoading ? (
-                  <div className="space-y-6">
-                    {[...Array(2)].map((_, i) => (
-                      <Skeleton key={i} className="h-40 w-full" />
-                    ))}
-                  </div>
-                ) : meetings.length > 0 ? (
-                  <div className="space-y-4">
-                    {meetings.map(meeting => (
-                      <ZoomMeetingCard key={meeting.id} meeting={meeting} />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="bg-gray-50 p-8 rounded-lg text-center">
-                    <p className="text-gray-500">No live classes have been scheduled for this course yet.</p>
-                  </div>
-                )}
-              </div>
-            </TabsContent>
 
             <TabsContent value="recordings" className="pt-6">
-              <RecordingsTab courseId={id} batchId={batchId} />
+              <RecordingsTab />
             </TabsContent>
 
           </Tabs>

@@ -1,16 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/AuthContext';
-import { Calendar, Users, Video, BookOpen, Clock, BarChart3, ClipboardList, Play, ExternalLink } from 'lucide-react';
+import { Calendar, Users, Video, BookOpen, Clock, BarChart3, ClipboardList, Play, ExternalLink, Eye, EyeOff, Copy } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useTrainerDashboardStats, useTrainerUpcomingClasses, useTrainerRecentRecordings, useTrainerStudentProgress } from '@/hooks/useTrainerDashboard';
 import { format } from 'date-fns';
+import { toast } from 'sonner';
 
 const TrainerDashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({});
   
   // Fetch dashboard data using React Query hooks
   const { data: stats, isLoading: statsLoading, error: statsError } = useTrainerDashboardStats();
@@ -27,11 +29,54 @@ const TrainerDashboard = () => {
     }
   };
 
-  const handleJoinClass = (classData: any) => {
-    if (classData.zoomJoinUrl) {
-      window.open(classData.zoomJoinUrl, '_blank');
-    } else if (classData.zoomStartUrl) {
+  const handleStartClass = (classData: any) => {
+    if (classData.zoomStartUrl) {
       window.open(classData.zoomStartUrl, '_blank');
+    } else if (classData.zoomJoinUrl) {
+      window.open(classData.zoomJoinUrl, '_blank');
+    }
+  };
+
+  const togglePasswordVisibility = (recordingId: string) => {
+    setShowPasswords(prev => ({
+      ...prev,
+      [recordingId]: !prev[recordingId]
+    }));
+  };
+
+  const copyPassword = async (password: string) => {
+    try {
+      // Try modern clipboard API first
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(password);
+        toast.success('Password copied to clipboard');
+      } else {
+        // Fallback for older browsers or non-secure contexts
+        const textArea = document.createElement('textarea');
+        textArea.value = password;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        
+        try {
+          const successful = document.execCommand('copy');
+          if (successful) {
+            toast.success('Password copied to clipboard');
+          } else {
+            throw new Error('Copy command failed');
+          }
+        } catch (err) {
+          throw new Error('Copy command failed');
+        } finally {
+          document.body.removeChild(textArea);
+        }
+      }
+    } catch (error) {
+      console.error('Copy failed:', error);
+      toast.error('Failed to copy password. Please try selecting and copying manually.');
     }
   };
 
@@ -177,9 +222,9 @@ const TrainerDashboard = () => {
                   {(classItem.zoomJoinUrl || classItem.zoomStartUrl) && (
                     <Button
                       size="sm"
-                      onClick={() => handleJoinClass(classItem)}
+                      onClick={() => handleStartClass(classItem)}
                     >
-                      Join Class
+                      Start Class
                     </Button>
                   )}
                 </div>
@@ -217,6 +262,36 @@ const TrainerDashboard = () => {
                     <p className="text-sm text-gray-500 mt-1">
                       Created: {format(new Date(recording.createdAt), 'MMM dd, yyyy')}
                     </p>
+                    {recording.meetingPassword && (
+                      <div className="mt-2">
+                        <p className="text-sm font-medium text-gray-700 mb-1">Recording Password:</p>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono bg-gray-100 px-2 py-1 rounded text-xs">
+                            {showPasswords[recording._id] ? recording.meetingPassword : '••••••••'}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => togglePasswordVisibility(recording._id)}
+                            className="h-6 w-6 p-0"
+                          >
+                            {showPasswords[recording._id] ? (
+                              <EyeOff className="h-3 w-3" />
+                            ) : (
+                              <Eye className="h-3 w-3" />
+                            )}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => copyPassword(recording.meetingPassword)}
+                            className="h-6 w-6 p-0"
+                          >
+                            <Copy className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                   {recording.recordingUrl && (
                     <Button
@@ -224,6 +299,7 @@ const TrainerDashboard = () => {
                       variant="outline"
                       onClick={() => handlePlayRecording(recording)}
                       className="flex items-center gap-1"
+                      title={recording.meetingPassword ? "You may need to enter the recording password to access this recording" : ""}
                     >
                       <Play className="h-4 w-4" />
                       Play

@@ -98,6 +98,69 @@ class TrainerRepository implements ITrainerRepository {
 
     }
 
+    // Get trainer by ID
+    getTrainerById = async (trainerId: string, userId: string) => {
+        try {
+            logger.info(`Fetching trainer details for ID: ${trainerId}`);
+
+            // Check if user has permission to view trainer details (admin only)
+            const userProfile = await Profile.findById(userId).select("role");
+            if (!userProfile || userProfile.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "Only admins can view trainer details", null);
+            }
+
+            // Find the trainer
+            const trainer = await Profile.findById(trainerId).select("-password");
+            if (!trainer) {
+                logger.error("Trainer not found");
+                return new serviceResponse<null>(false, 404, "Trainer not found", null);
+            }
+
+            logger.info(`Successfully fetched trainer details for: ${trainerId}`);
+            return new serviceResponse<any>(true, 200, "Trainer details retrieved successfully", trainer);
+
+        } catch (error: any) {
+            logger.error(`Error fetching trainer ${trainerId}: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Failed to fetch trainer details", null);
+        }
+    }
+
+    // Delete trainer by ID
+    deleteTrainer = async (trainerId: string, userId: string) => {
+        try {
+            logger.info(`Starting deletion of trainer: ${trainerId}`);
+
+            // Check if trainer exists
+            const trainer = await Profile.findById(trainerId);
+            if (!trainer) {
+                logger.error("Trainer not found");
+                return new serviceResponse<null>(false, 404, "Trainer not found", null);
+            }
+
+            // Check if user has permission to delete (admin only)
+            const userProfile = await Profile.findById(userId).select("role");
+            if (!userProfile || userProfile.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "Only admins can delete trainers", null);
+            }
+
+            // Finally, delete the trainer profile
+            const deletedTrainer = await Profile.findByIdAndDelete(trainerId);
+            if (!deletedTrainer) {
+                logger.error("Failed to delete trainer profile");
+                return new serviceResponse<null>(false, 500, "Failed to delete trainer", null);
+            }
+
+            logger.info(`Successfully deleted trainer: ${trainerId}`);
+            return new serviceResponse<null>(true, 200, "Trainer deleted successfully", null);
+
+        } catch (error: any) {
+            logger.error(`Error deleting trainer ${trainerId}: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Failed to delete trainer", null);
+        }
+    }
+
     // Get trainer profile by ID with populated courses
     getTrainerProfile = async (trainerId: string) => {
         try {

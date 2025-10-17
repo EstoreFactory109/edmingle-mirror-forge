@@ -109,6 +109,11 @@ const batchSchema: Schema<IBatch> = new Schema({
         required: false,
         trim: true
     },
+    zoom_meeting_recording_password: {
+        type: String,
+        required: false,
+        trim: true
+    },
     emailforTheMeeting: {
         type: String,
         required: false,

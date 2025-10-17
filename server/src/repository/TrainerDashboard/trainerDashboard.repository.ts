@@ -135,6 +135,7 @@ class TrainerDashboardRepository {
                 batchName: batch.title,
                 courseName: batch.course_id?.title || 'N/A',
                 recordingUrl: batch.zoom_meeting_recording_url,
+                meetingPassword: batch.zoom_meeting_recording_password,
                 createdAt: batch.createdAt,
                 updatedAt: batch.updatedAt
             }));
@@ -241,6 +242,85 @@ class TrainerDashboardRepository {
         const formattedEndTime = formatTime(endTime);
 
         return `${dayName} ${formattedStartTime} - ${formattedEndTime}`;
+    }
+
+    // Get trainer's complete schedule
+    getTrainerSchedule = async (trainerId: string) => {
+        try {
+            console.log('getTrainerSchedule repository called with trainerId:', trainerId);
+
+            // Get all batches for the trainer with their schedules
+            const batches = await Batch.find({ trainer_id: trainerId })
+                .populate('course_id', 'title')
+                .populate('schedule', 'day_of_week start_time end_time emailforTheMeeting')
+                .sort({ start_date: 1 });
+
+            if (!batches || batches.length === 0) {
+                return new serviceResponse(true, 200, "No batches found for trainer", []);
+            }
+
+            // Format the schedule data
+            const scheduleData = batches.map(batch => {
+                const schedule = Array.isArray(batch.schedule) ? batch.schedule : [batch.schedule];
+                
+                return {
+                    batchId: batch._id,
+                    batchName: batch.title,
+                    courseName: batch.course_id?.title || 'N/A',
+                    startDate: batch.start_date,
+                    endDate: batch.end_date,
+                    schedules: schedule.map(s => ({
+                        dayOfWeek: s.day_of_week,
+                        dayName: this.getDayName(s.day_of_week),
+                        startTime: s.start_time,
+                        endTime: s.end_time,
+                        emailforTheMeeting: s.emailforTheMeeting,
+                        formattedTime: this.formatScheduleTime(s.start_time, s.end_time)
+                    })),
+                    zoomJoinUrl: batch.zoom_join_url,
+                    zoomStartUrl: batch.zoom_start_url,
+                    studentCount: batch.students?.length || 0
+                };
+            });
+
+            console.log('Found schedule data for batches:', scheduleData.length);
+
+            return new serviceResponse(true, 200, "Trainer schedule fetched successfully", scheduleData);
+        } catch (error) {
+            logger.error("Error fetching trainer schedule: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch trainer schedule", null);
+        }
+    }
+
+    // Helper method to get day name from day number
+    private getDayName = (dayOfWeek: number) => {
+        const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        return dayNames[dayOfWeek] || 'Unknown';
+    }
+
+    // Helper method to format schedule time
+    private formatScheduleTime = (startTime: string, endTime: string) => {
+        const formatTime = (time: string) => {
+            if (!time) return 'N/A';
+            
+            const timeParts = time.split(':');
+            if (timeParts.length < 2) return time;
+            
+            const hours = parseInt(timeParts[0]);
+            const minutes = timeParts[1];
+            
+            if (isNaN(hours)) return time;
+            
+            const period = hours >= 12 ? 'PM' : 'AM';
+            const displayHours = hours === 0 ? 12 : hours > 12 ? hours - 12 : hours;
+            
+            return `${displayHours}:${minutes} ${period}`;
+        };
+
+        const formattedStartTime = formatTime(startTime);
+        const formattedEndTime = formatTime(endTime);
+
+        return `${formattedStartTime} - ${formattedEndTime}`;
     }
 }
 

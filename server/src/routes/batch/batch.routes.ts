@@ -26,4 +26,7 @@ router.get("/all-batchschedule-by-batchid/:batchId",batchController.getBatchSche
 router.get("/student/schedules", authenticate, batchController.getStudentSchedules);
 router.get("/student/upcoming-meetings", authenticate, batchController.getUpcomingMeetingsForStudent);
 
+// Today's schedules endpoint
+router.get("/today-schedules", batchController.getTodaySchedules);
+
 export default router;

@@ -3,6 +3,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Users, BookOpen, GraduationCap, DollarSign } from 'lucide-react';
 import QuickBatchActions from '@/components/admin/QuickBatchActions';
+import UpcomingClassCard from '@/components/admin/UpcomingClassCard';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { useDashboardStats, useRecentActivity } from '@/hooks/useDashboardData';
 
@@ -135,6 +136,20 @@ const Dashboard = () => {
             </CardContent>
           </Card>
         </div>
+      </ErrorBoundary>
+
+      {/* Next Upcoming Class */}
+      <ErrorBoundary fallback={
+        <Card>
+          <CardHeader>
+            <CardTitle>Next Upcoming Class</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-red-500">Error loading upcoming class. Please refresh the page.</p>
+          </CardContent>
+        </Card>
+      }>
+        <UpcomingClassCard />
       </ErrorBoundary>
 
       {/* Quick Actions for Batches Missing Meetings */}

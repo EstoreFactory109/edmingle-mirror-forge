@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { RootState } from '../store';
+import { filterCoursesByRole } from '@/utils/courseFilters';
 
 export interface Pricing {
   _id?: string;
@@ -75,11 +76,15 @@ export const fetchCoursesPage = createAsyncThunk<
       }
 
       const data = await response.json();
-      const courses = data.data?.courses || data.data || [];
+      const rawCourses = data.data?.courses || data.data || [];
       const totalPages = data.data?.pagination?.totalPages || 1;
       
+      // Apply frontend filtering based on user role
+      const userRole = state.user.user?.role;
+      const filteredCourses = filterCoursesByRole(rawCourses, userRole);
+      
       return {
-        courses: courses,
+        courses: filteredCourses,
         hasMore: page < totalPages,
         page: page,
         totalPages: totalPages,
@@ -120,7 +125,11 @@ export const fetchAllCourses = createAsyncThunk<
       }
 
       const data = await response.json();
-      return data.data?.courses || data.data || [];
+      const rawCourses = data.data?.courses || data.data || [];
+      
+      // Apply frontend filtering based on user role
+      const userRole = state.user.user?.role;
+      return filterCoursesByRole(rawCourses, userRole);
     } catch (error: any) {
       return rejectWithValue(error.message);
     }

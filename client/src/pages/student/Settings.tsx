@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
 import { useStudentProfile } from '@/hooks/useStudentProfile';
 import { toast } from '@/hooks/use-toast';
+import { FileText } from 'lucide-react';
 
 // Payment data types
 interface PaymentData {
@@ -111,6 +112,16 @@ const Settings = () => {
       fetchPayments();
     }
   }, [activeTab]);
+
+  // Handle invoice button click
+  const handleInvoiceClick = (payment: PaymentData) => {
+    // TODO: Implement invoice generation and download
+    console.log('Invoice requested for payment:', payment._id);
+    toast({
+      title: "Invoice Feature Coming Soon",
+      description: "Invoice generation will be available soon. Payment ID: " + (payment.razorpay_payment_id || payment._id),
+    });
+  };
 
   const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -761,6 +772,9 @@ const Settings = () => {
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Payment ID
                     </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Actions
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
@@ -807,6 +821,17 @@ const Settings = () => {
                         <div className="text-xs font-mono text-gray-500 max-w-32 truncate" title={payment.razorpay_payment_id || payment._id}>
                           {payment.razorpay_payment_id || payment._id}
                         </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleInvoiceClick(payment)}
+                          className="flex items-center gap-2 text-xs"
+                        >
+                          <FileText className="h-3 w-3" />
+                          Invoice
+                        </Button>
                       </td>
                     </tr>
                   ))}

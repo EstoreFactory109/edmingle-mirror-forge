@@ -84,6 +84,7 @@ export class ZoomRecordingService {
   static async getStoredRecordings(filters?: {
     courseId?: string;
     batchId?: string;
+    batchIds?: string[];
     limit?: number;
     offset?: number;
   }): Promise<any[]> {
@@ -110,6 +111,10 @@ export class ZoomRecordingService {
 
       if (filters?.batchId) {
         queryBuilder = queryBuilder.eq('batch_id', filters.batchId);
+      }
+
+      if (filters?.batchIds && filters.batchIds.length > 0) {
+        queryBuilder = queryBuilder.in('batch_id', filters.batchIds);
       }
 
       if (filters?.limit) {

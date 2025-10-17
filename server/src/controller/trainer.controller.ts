@@ -116,6 +116,54 @@ class TrainerController{
         ));
     })
 
+    // Get trainer by ID
+    getTrainerById = asyncHandler(async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const userId = req.User?.userId;
+
+        if (!id) {
+            logger.error("Trainer ID not provided");
+            return res.status(400).json(new asyncError(400, "Trainer ID is required", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const getTrainerResponse = await this.service.getTrainerByIdService(id, userId);
+        if (!getTrainerResponse?.success) {
+            logger.error("Trainer could not be fetched");
+            return res.status(getTrainerResponse?.status || 500).json(new asyncError(getTrainerResponse?.status || 500, getTrainerResponse?.message || "Internal server error", []));
+        }
+
+        return res.status(getTrainerResponse.status).json(new asyncResponse(getTrainerResponse.status, getTrainerResponse.message, getTrainerResponse.data));
+    })
+
+    // Delete trainer by ID
+    deleteTrainer = asyncHandler(async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const userId = req.User?.userId;
+
+        if (!id) {
+            logger.error("Trainer ID not provided");
+            return res.status(400).json(new asyncError(400, "Trainer ID is required", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const deleteResponse = await this.service.deleteTrainerService(id, userId);
+        if (!deleteResponse?.success) {
+            logger.error("Trainer could not be deleted");
+            return res.status(deleteResponse?.status || 500).json(new asyncError(deleteResponse?.status || 500, deleteResponse?.message || "Internal server error", []));
+        }
+
+        return res.status(deleteResponse.status).json(new asyncResponse(deleteResponse.status, deleteResponse.message, deleteResponse.data));
+    })
+
     // Get trainer profile
     getTrainerProfile = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const userId = req.User?.userId;
@@ -165,12 +213,22 @@ class TrainerController{
 
     // Get trainer courses
     getTrainerCourses = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        console.log('=== GET TRAINER COURSES CONTROLLER ===');
+        console.log('Request received for trainer courses');
+        console.log('User ID from request:', req.User?.userId);
+        console.log('req.User:', req.User);
+        console.log('req.User?.userId:', req.User?.userId);
+        
         const userId = req.User?.userId;
+
+        console.log("userId in getTrainerCourses:", userId);
 
         if (!userId) {
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401, "User not authenticated", []));
         }
+
+        
 
         const getTrainerCoursesResponse = await this.service.getTrainerCoursesService(userId);
 
@@ -327,6 +385,25 @@ class TrainerController{
         }
 
         return res.status(changePasswordResponse.status).json(new asyncResponse(changePasswordResponse.status, changePasswordResponse.message, changePasswordResponse.data));
+    })
+
+    // Get trainer schedule
+    getTrainerSchedule = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const scheduleResponse = await this.dashboardService.getTrainerSchedule(userId);
+
+        if (!scheduleResponse?.success) {
+            logger.error("Failed to fetch trainer schedule");
+            return res.status(scheduleResponse.status).json(new asyncError(scheduleResponse.status, scheduleResponse.message, []));
+        }
+
+        return res.status(scheduleResponse.status).json(new asyncResponse(scheduleResponse.status, scheduleResponse.message, scheduleResponse.data));
     })
 }
 

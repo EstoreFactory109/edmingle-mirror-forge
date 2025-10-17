@@ -184,10 +184,34 @@ class StudentController{
         ));
     })
 
+    // Get student by ID
+    getStudentById = asyncHandler(async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const userId = req.User?.userId;
+
+        if (!id) {
+            logger.error("Student ID not provided");
+            return res.status(400).json(new asyncError(400, "Student ID is required", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const getStudentResponse = await this.service.getStudentByIdService(id, userId);
+        if (!getStudentResponse?.success) {
+            logger.error("Student could not be fetched");
+            return res.status(getStudentResponse?.status || 500).json(new asyncError(getStudentResponse?.status || 500, getStudentResponse?.message || "Internal server error", []));
+        }
+
+        return res.status(getStudentResponse.status).json(new asyncResponse(getStudentResponse.status, getStudentResponse.message, getStudentResponse.data));
+    })
+
     // Get student profile
     getStudentProfile = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const userId = req.User?.userId;
-        
+        console.log("userId in getStudentProfile:", userId);
         if (!userId) {
             logger.error("User not authenticated in getStudentProfile");
             return res.status(401).json(new asyncError(401, "User not authenticated", []));
@@ -329,6 +353,54 @@ class StudentController{
 
         logger.info(`Successfully changed password for user: ${userId}`);
         return res.status(changePasswordResponse.status).json(new asyncResponse(changePasswordResponse.status, changePasswordResponse.message, changePasswordResponse.data));
+    });
+
+    // Delete student by ID
+    deleteStudent = asyncHandler(async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const userId = req.User?.userId;
+
+        if (!id) {
+            logger.error("Student ID not provided");
+            return res.status(400).json(new asyncError(400, "Student ID is required", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const deleteResponse = await this.service.deleteStudentService(id, userId);
+        if (!deleteResponse?.success) {
+            logger.error("Student could not be deleted");
+            return res.status(deleteResponse?.status || 500).json(new asyncError(deleteResponse?.status || 500, deleteResponse?.message || "Internal server error", []));
+        }
+
+        return res.status(deleteResponse.status).json(new asyncResponse(deleteResponse.status, deleteResponse.message, deleteResponse.data));
+    });
+
+    // Delete multiple students
+    deleteMultipleStudents = asyncHandler(async (req: Request, res: Response) => {
+        const { studentIds } = req.body;
+        const userId = req.User?.userId;
+
+        if (!studentIds || !Array.isArray(studentIds) || studentIds.length === 0) {
+            logger.error("Student IDs not provided");
+            return res.status(400).json(new asyncError(400, "Student IDs array is required", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const deleteResponse = await this.service.deleteMultipleStudentsService(studentIds, userId);
+        if (!deleteResponse?.success) {
+            logger.error("Students could not be deleted");
+            return res.status(deleteResponse?.status || 500).json(new asyncError(deleteResponse?.status || 500, deleteResponse?.message || "Internal server error", []));
+        }
+
+        return res.status(deleteResponse.status).json(new asyncResponse(deleteResponse.status, deleteResponse.message, deleteResponse.data));
     });
 }
 

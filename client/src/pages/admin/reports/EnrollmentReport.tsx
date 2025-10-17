@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { FileText, ChevronLeft, ChevronRight } from 'lucide-react';
+import { FileText, ChevronLeft, ChevronRight, Trash2, AlertTriangle } from 'lucide-react';
 import { format } from 'date-fns';
+import { toast } from 'sonner';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { useAppSelector } from '@/store/hooks';
 import {
   Table,
   TableBody,
@@ -10,6 +13,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   useEnrollmentsData, 
   useEnrollmentStats,
@@ -23,6 +34,16 @@ const EnrollmentReport = () => {
   const [selectedCourse, setSelectedCourse] = useState('All Courses');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  
+  // Deletion state
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [enrollmentToDelete, setEnrollmentToDelete] = useState<any>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [selectedEnrollments, setSelectedEnrollments] = useState<string[]>([]);
+  const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
+  
+  // Get user from Redux store
+  const user = useAppSelector(state => state.user.user);
 
   // Fetch enrollments data using React Query with pagination
   const { data: enrollmentsData, isLoading: enrollmentsLoading, error: enrollmentsError } = useEnrollmentsData(
@@ -57,6 +78,108 @@ const EnrollmentReport = () => {
       exportToCSV(exportData, 'enrollments_report');
     } else {
       console.log('No data to export');
+    }
+  };
+
+  // Handle single enrollment deletion
+  const handleDeleteEnrollment = (enrollment: any) => {
+    setEnrollmentToDelete(enrollment);
+    setDeleteDialogOpen(true);
+  };
+
+  // Confirm single enrollment deletion
+  const confirmDeleteEnrollment = async () => {
+    if (!enrollmentToDelete || !user?.accessToken) return;
+
+    setIsDeleting(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.delete}/${enrollmentToDelete._id}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.accessToken}`
+        },
+        credentials: 'include'
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast.success('Enrollment deleted successfully');
+        setDeleteDialogOpen(false);
+        setEnrollmentToDelete(null);
+        // Refresh the data
+        window.location.reload(); // Simple refresh for now
+      } else {
+        toast.error(data.message || 'Failed to delete enrollment');
+      }
+    } catch (error) {
+      console.error('Error deleting enrollment:', error);
+      toast.error('Failed to delete enrollment');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // Handle bulk deletion
+  const handleBulkDelete = () => {
+    if (selectedEnrollments.length === 0) {
+      toast.error('Please select enrollments to delete');
+      return;
+    }
+    setBulkDeleteDialogOpen(true);
+  };
+
+  // Confirm bulk deletion
+  const confirmBulkDelete = async () => {
+    if (!selectedEnrollments.length || !user?.accessToken) return;
+
+    setIsDeleting(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.deleteBulk}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.accessToken}`
+        },
+        credentials: 'include',
+        body: JSON.stringify({ enrollmentIds: selectedEnrollments })
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast.success(`Successfully deleted ${data.data?.deletedCount || selectedEnrollments.length} enrollments`);
+        setBulkDeleteDialogOpen(false);
+        setSelectedEnrollments([]);
+        // Refresh the data
+        window.location.reload(); // Simple refresh for now
+      } else {
+        toast.error(data.message || 'Failed to delete enrollments');
+      }
+    } catch (error) {
+      console.error('Error deleting enrollments:', error);
+      toast.error('Failed to delete enrollments');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // Handle checkbox selection
+  const handleSelectEnrollment = (enrollmentId: string) => {
+    setSelectedEnrollments(prev => 
+      prev.includes(enrollmentId) 
+        ? prev.filter(id => id !== enrollmentId)
+        : [...prev, enrollmentId]
+    );
+  };
+
+  // Handle select all
+  const handleSelectAll = () => {
+    if (selectedEnrollments.length === enrollmentsData?.enrollments?.length) {
+      setSelectedEnrollments([]);
+    } else {
+      setSelectedEnrollments(enrollmentsData?.enrollments?.map((e: any) => e._id) || []);
     }
   };
 
@@ -168,6 +291,17 @@ const EnrollmentReport = () => {
             <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
               <span>Columns</span>
             </Button>
+            {selectedEnrollments.length > 0 && (
+              <Button 
+                variant="destructive" 
+                size="sm" 
+                className="text-xs flex items-center gap-1"
+                onClick={handleBulkDelete}
+              >
+                <Trash2 className="h-3 w-3 mr-1" />
+                <span>Delete ({selectedEnrollments.length})</span>
+              </Button>
+            )}
             <Button 
               variant="outline" 
               size="sm" 
@@ -184,6 +318,14 @@ const EnrollmentReport = () => {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-[50px]">
+                    <input
+                      type="checkbox"
+                      checked={selectedEnrollments.length === enrollmentsData?.enrollments?.length && enrollmentsData?.enrollments?.length > 0}
+                      onChange={handleSelectAll}
+                      className="rounded border-gray-300"
+                    />
+                  </TableHead>
                   <TableHead className="w-[80px]">Sr. No.</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead>Student Name</TableHead>
@@ -191,12 +333,13 @@ const EnrollmentReport = () => {
                   <TableHead>Course</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Payment Status</TableHead>
+                  <TableHead className="w-[100px]">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {enrollmentsLoading ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="h-40 text-center">
+                    <TableCell colSpan={9} className="h-40 text-center">
                       <div className="flex flex-col items-center justify-center py-8">
                         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
                         <p className="mt-2 text-gray-500">Loading data...</p>
@@ -205,7 +348,7 @@ const EnrollmentReport = () => {
                   </TableRow>
                 ) : enrollmentsError ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="h-40 text-center">
+                    <TableCell colSpan={9} className="h-40 text-center">
                       <div className="flex flex-col items-center justify-center py-8">
                         <div className="bg-red-100 p-4 rounded-full mb-2">
                           <span className="text-red-600 text-xl">!</span>
@@ -217,6 +360,14 @@ const EnrollmentReport = () => {
                 ) : enrollmentsData?.enrollments && enrollmentsData.enrollments.length > 0 ? (
                   enrollmentsData.enrollments.map((enrollment: any, index: number) => (
                     <TableRow key={enrollment._id}>
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          checked={selectedEnrollments.includes(enrollment._id)}
+                          onChange={() => handleSelectEnrollment(enrollment._id)}
+                          className="rounded border-gray-300"
+                        />
+                      </TableCell>
                       <TableCell>{index + 1}</TableCell>
                       <TableCell>{format(new Date(enrollment.createdAt), 'dd/MM/yyyy')}</TableCell>
                       <TableCell>
@@ -247,11 +398,21 @@ const EnrollmentReport = () => {
                           {enrollment.payment_status}
                         </span>
                       </TableCell>
+                      <TableCell>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => handleDeleteEnrollment(enrollment)}
+                          className="h-8 w-8 p-0"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))
                 ) : (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-40 text-center">
+                  <TableCell colSpan={9} className="h-40 text-center">
                     <div className="flex flex-col items-center justify-center py-8">
                       <div className="bg-gray-100 p-4 rounded-full mb-2">
                         <FileText className="h-6 w-6 text-gray-400" />
@@ -325,6 +486,80 @@ const EnrollmentReport = () => {
           </div>
         )}
       </div>
+
+      {/* Single Enrollment Delete Confirmation Dialog */}
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-red-500" />
+              Delete Enrollment
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this enrollment? This action cannot be undone.
+              <br />
+              <br />
+              <strong>Student:</strong> {enrollmentToDelete?.student_id ? `${enrollmentToDelete.student_id.first_name} ${enrollmentToDelete.student_id.last_name}` : 'N/A'}
+              <br />
+              <strong>Course:</strong> {enrollmentToDelete?.course_id?.title || 'N/A'}
+              <br />
+              <strong>Status:</strong> {enrollmentToDelete?.status || 'N/A'}
+              <br />
+              <strong>Payment Status:</strong> {enrollmentToDelete?.payment_status || 'N/A'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeleteDialogOpen(false)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmDeleteEnrollment}
+              disabled={isDeleting}
+            >
+              {isDeleting ? 'Deleting...' : 'Delete Enrollment'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Delete Confirmation Dialog */}
+      <Dialog open={bulkDeleteDialogOpen} onOpenChange={setBulkDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-red-500" />
+              Delete Multiple Enrollments
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete {selectedEnrollments.length} enrollment(s)? This action cannot be undone.
+              <br />
+              <br />
+              <strong>Note:</strong> Payment records will be preserved for audit purposes.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setBulkDeleteDialogOpen(false)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmBulkDelete}
+              disabled={isDeleting}
+            >
+              {isDeleting ? 'Deleting...' : `Delete ${selectedEnrollments.length} Enrollment(s)`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

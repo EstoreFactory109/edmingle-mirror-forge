@@ -4,6 +4,7 @@ import Profile from "@/models/Profile/profile.model";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { ICourse } from "@/Types/Models.Types";
+import CourseCascadeDeleteService from "@/services/CascadeDelete/courseCascadeDelete.service";
 
 class CourseRepository{
     createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,amount:number}>,who_is_suitable_for?:string,program_structure?:string)=>{
@@ -71,8 +72,8 @@ class CourseRepository{
         }
         
         if(!getCourses || getCourses.length === 0){
-            logger.error("Courses could not be fetched");
-            return new serviceResponse<null>(false, 404, "Courses not found", null);
+            logger.info("No courses found for the given criteria");
+            return new serviceResponse<{courses:ICourse[]}>(true, 200, "No courses found", {courses:[]});
         }
 
         console.log("Get All Courses - Total courses found:", getCourses.length);
@@ -180,7 +181,7 @@ class CourseRepository{
 
         if(price !== undefined){
             console.log("Update Course Repository - Setting price:", price);
-            getCourse.price = price;
+            getCourse.price = price as any;
         }
 
         if(who_is_suitable_for !== undefined){
@@ -245,13 +246,26 @@ class CourseRepository{
             return new serviceResponse<null>(false, 403, "User is not an admin", null);
         }
 
-        const deleteCourse = await Course.findByIdAndDelete(id);
-        if(!deleteCourse){
-            logger.error("Course could not be deleted");
-            return new serviceResponse<null>(false, 500, "Course could not be deleted", null);
+        // Use the cascade delete service
+        const result = await CourseCascadeDeleteService.deleteCourseAndRelatedData(id);
+        
+        if(!result.success){
+            logger.error(`Failed to delete course ${id}: ${result.error}`);
+            return new serviceResponse<null>(false, 500, result.error || "Course could not be deleted", null);
+        }
+
+        logger.info(`Successfully deleted course ${id} and related data: ${JSON.stringify(result.deletedCounts)}`);
+        return new serviceResponse<null>(true, 200, "Course and all related data deleted successfully", null);
+    }
+
+    getCourseDeletionSummary = async(id:string)=>{
+        const summary = await CourseCascadeDeleteService.getDeletionSummary(id);
+        if(!summary){
+            logger.error("Course not found for deletion summary");
+            return new serviceResponse<null>(false, 404, "Course not found", null);
         }
         
-        return new serviceResponse<null>(true, 200, "Course deleted successfully", null);
+        return new serviceResponse<any>(true, 200, "Deletion summary retrieved successfully", summary);
     }
 }
 

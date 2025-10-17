@@ -494,14 +494,14 @@ const TrainerBatches = () => {
                     </Button>
                   </div>
                   
-                  {batch.zoom_join_url && (
+                  {(batch.zoom_start_url || batch.zoom_join_url) && (
                     <Button
                       size="sm"
                       className="w-full mt-2 bg-pregnancy101-primary hover:bg-pregnancy101-dark text-white"
-                      onClick={() => window.open(batch.zoom_join_url, '_blank')}
+                      onClick={() => window.open(batch.zoom_start_url || batch.zoom_join_url, '_blank')}
                     >
                       <Video className="h-4 w-4 mr-1" />
-                      Join Meeting
+                      Start Meeting
                     </Button>
                   )}
                 </div>

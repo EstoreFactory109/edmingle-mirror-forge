@@ -58,13 +58,14 @@ class PaymentsController{
         console.log('getAllPayments called with query:', req.query);
         console.log('User:', req.User);
         
-        const { page = 1, limit = 50, startDate, endDate } = req.query;
+        const { page = 1, limit = 50, startDate, endDate, studentId } = req.query;
 
         const paymentsService = await this.service.getAllPayments(
             Number(page), 
             Number(limit), 
             startDate as string, 
-            endDate as string
+            endDate as string,
+            studentId as string
         );
 
         console.log('Payments service result:', paymentsService);

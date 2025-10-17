@@ -4,11 +4,17 @@ import logger from '@/utils/logger';
 
 class EnrollmentRepository {
     // Get all enrollments with pagination and filtering
-    getAllEnrollments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string) => {
+    getAllEnrollments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string, studentId?: string) => {
         try {
-            console.log('getAllEnrollments repository called with:', { page, limit, startDate, endDate });
+            console.log('getAllEnrollments repository called with:', { page, limit, startDate, endDate, studentId });
             const skip = (page - 1) * limit;
             let query: any = {};
+
+            // Add student filtering if provided
+            if (studentId) {
+                query.student_id = studentId;
+                console.log('Student filter applied:', { studentId });
+            }
 
             // Add date filtering if provided
             if (startDate && endDate) {
@@ -17,7 +23,7 @@ class EnrollmentRepository {
                     $lte: new Date(endDate)
                 };
                 console.log('Date filter applied:', { startDate, endDate });
-            } else {
+            } else if (!studentId) {
                 console.log('No date filter applied - showing all enrollments');
             }
             
@@ -273,6 +279,124 @@ class EnrollmentRepository {
         } catch (error) {
             logger.error("Error creating enrollment: " + error);
             return new serviceResponse(false, 500, "Failed to create enrollment", null);
+        }
+    }
+
+    // Delete enrollment by ID
+    deleteEnrollment = async (enrollmentId: string) => {
+        try {
+            console.log('deleteEnrollment repository called with enrollmentId:', enrollmentId);
+            
+            // Check if enrollment exists
+            const enrollment = await Enrollment.findById(enrollmentId);
+            if (!enrollment) {
+                console.log('Enrollment not found');
+                return new serviceResponse(false, 404, "Enrollment not found", null);
+            }
+
+            // Delete the enrollment
+            const deletedEnrollment = await Enrollment.findByIdAndDelete(enrollmentId);
+            
+            if (!deletedEnrollment) {
+                console.error('Failed to delete enrollment - Enrollment.findByIdAndDelete returned null/undefined');
+                return new serviceResponse(false, 500, "Failed to delete enrollment", null);
+            }
+
+            console.log('Successfully deleted enrollment:', enrollmentId);
+            
+            return new serviceResponse(true, 200, "Enrollment deleted successfully", {
+                deletedEnrollment: {
+                    _id: deletedEnrollment._id,
+                    student_id: deletedEnrollment.student_id,
+                    course_id: deletedEnrollment.course_id,
+                    status: deletedEnrollment.status,
+                    payment_status: deletedEnrollment.payment_status,
+                    deletedAt: new Date()
+                }
+            });
+        } catch (error) {
+            logger.error("Error deleting enrollment: " + error);
+            return new serviceResponse(false, 500, "Failed to delete enrollment", null);
+        }
+    }
+
+    // Delete multiple enrollments by IDs
+    deleteMultipleEnrollments = async (enrollmentIds: string[]) => {
+        try {
+            console.log('deleteMultipleEnrollments repository called with enrollmentIds:', enrollmentIds);
+            
+            if (!enrollmentIds || enrollmentIds.length === 0) {
+                return new serviceResponse(false, 400, "No enrollment IDs provided", null);
+            }
+
+            // Check if all enrollments exist
+            const existingEnrollments = await Enrollment.find({ _id: { $in: enrollmentIds } });
+            if (existingEnrollments.length !== enrollmentIds.length) {
+                console.log(`Found ${existingEnrollments.length} enrollments out of ${enrollmentIds.length} requested`);
+                return new serviceResponse(false, 404, "Some enrollments not found", null);
+            }
+
+            // Delete all enrollments
+            const deleteResult = await Enrollment.deleteMany({ _id: { $in: enrollmentIds } });
+            
+            console.log(`Successfully deleted ${deleteResult.deletedCount} enrollments`);
+            
+            return new serviceResponse(true, 200, `Successfully deleted ${deleteResult.deletedCount} enrollments`, {
+                deletedCount: deleteResult.deletedCount,
+                deletedIds: enrollmentIds,
+                deletedAt: new Date()
+            });
+        } catch (error) {
+            logger.error("Error deleting multiple enrollments: " + error);
+            return new serviceResponse(false, 500, "Failed to delete enrollments", null);
+        }
+    }
+
+    // Get enrollment deletion summary (what will be affected)
+    getEnrollmentDeletionSummary = async (enrollmentId: string) => {
+        try {
+            console.log('getEnrollmentDeletionSummary repository called with enrollmentId:', enrollmentId);
+            
+            // Get the enrollment with populated data
+            const enrollment = await Enrollment.findById(enrollmentId)
+                .populate('student_id', 'first_name last_name email contact_number')
+                .populate('course_id', 'title description')
+                .populate('pricing_plan_id', 'name price');
+
+            if (!enrollment) {
+                console.log('Enrollment not found');
+                return new serviceResponse(false, 404, "Enrollment not found", null);
+            }
+
+            // Get related data that might be affected
+            const summary = {
+                enrollment: {
+                    _id: enrollment._id,
+                    student: enrollment.student_id,
+                    course: enrollment.course_id,
+                    pricingPlan: enrollment.pricing_plan_id,
+                    status: enrollment.status,
+                    paymentStatus: enrollment.payment_status,
+                    paymentIntentId: enrollment.payment_intent_id,
+                    paymentId: enrollment.payment_id,
+                    createdAt: enrollment.createdAt,
+                    updatedAt: enrollment.updatedAt
+                },
+                impact: {
+                    willDeleteEnrollment: true,
+                    willAffectStudent: true,
+                    willAffectCourse: true,
+                    willAffectPayments: enrollment.payment_id ? true : false,
+                    note: "This will permanently delete the enrollment record. Payment records will be preserved for audit purposes."
+                }
+            };
+
+            console.log('Enrollment deletion summary generated for:', enrollmentId);
+            
+            return new serviceResponse(true, 200, "Enrollment deletion summary retrieved successfully", summary);
+        } catch (error) {
+            logger.error("Error getting enrollment deletion summary: " + error);
+            return new serviceResponse(false, 500, "Failed to get enrollment deletion summary", null);
         }
     }
 }

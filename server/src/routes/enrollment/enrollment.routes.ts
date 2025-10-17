@@ -22,10 +22,19 @@ router.post('/create', EnrollmentController.createEnrollment);
 // Get enrollment by ID
 router.get('/:id', EnrollmentController.getEnrollmentById);
 
+// Get enrollment deletion summary
+router.get('/:id/deletion-summary', EnrollmentController.getEnrollmentDeletionSummary);
+
 // Update enrollment status
 router.patch('/:id/status', EnrollmentController.updateEnrollmentStatus);
 
 // Update payment status
 router.patch('/:id/payment-status', EnrollmentController.updatePaymentStatus);
+
+// Delete enrollment by ID
+router.delete('/:id', EnrollmentController.deleteEnrollment);
+
+// Delete multiple enrollments
+router.delete('/bulk/delete', EnrollmentController.deleteMultipleEnrollments);
 
 export default router;

@@ -116,7 +116,6 @@ export const useBatchOperations = () => {
     setLoading(true);
     try {
       const response = await BatchService.getBatchesByCourseId(courseId);
-      console.log('getBatchesByCourseId response:', response);
       if (response.success) {
         return response.data || [];
       } else {

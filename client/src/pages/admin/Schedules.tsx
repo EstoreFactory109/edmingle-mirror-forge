@@ -376,7 +376,6 @@ const Schedules = () => {
                     <TableHead>Course</TableHead>
                     <TableHead>Batch</TableHead>
                     <TableHead>Batch Schedule</TableHead>
-                    <TableHead>Day</TableHead>
                     <TableHead>Start Time</TableHead>
                     <TableHead>End Time</TableHead>
                     <TableHead>Duration</TableHead>
@@ -403,11 +402,6 @@ const Schedules = () => {
                           <div className="text-sm text-muted-foreground">
                             {scheduleInfo}
                           </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">
-                            {getDayName(schedule.day_of_week)}
-                          </Badge>
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">

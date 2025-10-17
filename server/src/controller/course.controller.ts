@@ -165,6 +165,22 @@ class CourseController{
         }
         return res.status(deleteCourseResponse.status).json(new asyncResponse(deleteCourseResponse.status,deleteCourseResponse.message,deleteCourseResponse.data));
     })
+
+    getCourseDeletionSummary = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const id = req.params.id;
+        if(!id){
+            logger.error("Course ID not provided");
+            return res.status(400).json(new asyncError(400,"Course ID is required",[]));
+        }
+        
+        const summaryResponse = await this.service.getCourseDeletionSummaryService(id);
+        if(!summaryResponse || !summaryResponse.success){
+            logger.error("Could not get course deletion summary");
+            return res.status(summaryResponse?.status || 500).json(new asyncError(summaryResponse?.status || 500,summaryResponse?.message || "Internal server error",[]));
+        }
+        
+        return res.status(summaryResponse.status).json(new asyncResponse(summaryResponse.status,summaryResponse.message,summaryResponse.data));
+    })
 }
 
 export default new CourseController();

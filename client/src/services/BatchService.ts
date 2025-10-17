@@ -68,6 +68,25 @@ export interface UpdateBatchScheduleRequest {
   end_time?: string;
 }
 
+export interface TodaySchedule {
+  _id: string;
+  batch_id: string;
+  batch_title: string;
+  course_title: string;
+  course_description: string;
+  day_of_week: number;
+  day_name: string;
+  start_time: string;
+  end_time: string;
+  zoom_join_url: string | null;
+  zoom_start_url: string | null;
+  zoom_meeting_id: string | null;
+  zoom_meeting_password: string | null;
+  emailforTheMeeting: string | null;
+  batch_start_date: string;
+  batch_end_date: string;
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   status: number;
@@ -384,6 +403,32 @@ class BatchService {
         success: false,
         status: 500,
         message: 'Network error occurred while fetching batch schedules',
+      };
+    }
+  }
+
+  // Get today's schedules
+  static async getTodaySchedules(): Promise<ApiResponse<{ schedules: TodaySchedule[] }>> {
+    try {
+      const response = await fetchWithCredentials(`${API_BASE_URL}${API_ENDPOINTS.batch.getTodaySchedules}`, {
+        method: 'GET',
+        headers: this.getAuthHeaders(),
+      });
+
+      const result = await response.json();
+      
+      return {
+        success: response.ok,
+        status: response.status,
+        message: result.message || (response.ok ? 'Today\'s schedules fetched successfully' : 'Failed to fetch today\'s schedules'),
+        data: result.data,
+      };
+    } catch (error) {
+      console.error('Error fetching today\'s schedules:', error);
+      return {
+        success: false,
+        status: 500,
+        message: 'Network error occurred while fetching today\'s schedules',
       };
     }
   }

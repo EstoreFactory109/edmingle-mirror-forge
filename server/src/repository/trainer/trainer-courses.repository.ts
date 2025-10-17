@@ -25,10 +25,9 @@ class TrainerCoursesRepository {
                 return new serviceResponse<null>(false, 403, "User is not a trainer", null);
             }
 
-            // Get courses where trainer is assigned and course is published
+            // Get courses where trainer is assigned (both published and unpublished)
             const courses = await Course.find({
-                trainers: trainerId,
-                is_published: true
+                trainers: trainerId
             })
             .populate({
                 path: 'category',
@@ -123,10 +122,9 @@ class TrainerCoursesRepository {
                 return new serviceResponse<null>(false, 403, "User is not a trainer", null);
             }
 
-            // Count courses where trainer is assigned and course is published
+            // Count courses where trainer is assigned (both published and unpublished)
             const count = await Course.countDocuments({
-                trainers: trainerId,
-                is_published: true
+                trainers: trainerId
             });
 
             console.log('Courses count:', count);

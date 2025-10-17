@@ -99,7 +99,7 @@ class ZoomRepository {
         return new serviceResponse<{ attendance: IAttendanceParent }>(true, 200, "Attendance created successfully", { attendance: createdAttendance });
     }
 
-    async addMeetingRecordingUrl(batch_id: string, recording_url: string) {
+    async addMeetingRecordingUrl(batch_id: string, recording_url: string, recording_password?: string) {
         logger.info(`Attempting to add recording URL to batch ${batch_id}: ${recording_url}`);
         
         const batch = await Batch.findById(batch_id);
@@ -111,6 +111,9 @@ class ZoomRepository {
         logger.info(`Found batch: ${batch._id}, current recording URL: ${batch.zoom_meeting_recording_url}`);
         
         batch.zoom_meeting_recording_url = recording_url;
+        if (recording_password) {
+            batch.zoom_meeting_recording_password = recording_password;
+        }
         const savedBatch = await batch.save();
         
         logger.info(`Successfully saved batch ${batch_id} with recording URL: ${savedBatch.zoom_meeting_recording_url}`);

@@ -16,13 +16,14 @@ class EnrollmentController {
         console.log('getAllEnrollments controller called');
         console.log('User:', req.User);
         
-        const { page = 1, limit = 50, startDate, endDate } = req.query;
+        const { page = 1, limit = 50, startDate, endDate, studentId } = req.query;
 
         const enrollmentsService = await this.service.getAllEnrollments(
             Number(page), 
             Number(limit), 
             startDate as string, 
-            endDate as string
+            endDate as string,
+            studentId as string
         );
 
         console.log('Enrollments service result:', enrollmentsService);
@@ -144,6 +145,66 @@ class EnrollmentController {
         
         console.log('Create enrollment service result:', enrollmentService);
         return res.status(enrollmentService.status).json(new asyncResponse(enrollmentService.status, enrollmentService.message, enrollmentService.data));
+    });
+
+    // Delete enrollment by ID
+    deleteEnrollment = asyncHandler(async (req: Request, res: Response) => {
+        console.log('deleteEnrollment controller called');
+        console.log('Request params:', req.params);
+        
+        const { id } = req.params;
+
+        if (!id) {
+            logger.error("Missing enrollment ID");
+            return res.status(400).json(new asyncError(400, "Enrollment ID is required", []));
+        }
+
+        console.log('Deleting enrollment with ID:', id);
+        
+        const deleteService = await this.service.deleteEnrollment(id);
+        
+        console.log('Delete enrollment service result:', deleteService);
+        return res.status(deleteService.status).json(new asyncResponse(deleteService.status, deleteService.message, deleteService.data));
+    });
+
+    // Delete multiple enrollments by IDs
+    deleteMultipleEnrollments = asyncHandler(async (req: Request, res: Response) => {
+        console.log('deleteMultipleEnrollments controller called');
+        console.log('Request body:', req.body);
+        
+        const { enrollmentIds } = req.body;
+
+        if (!enrollmentIds || !Array.isArray(enrollmentIds) || enrollmentIds.length === 0) {
+            logger.error("Missing or invalid enrollment IDs");
+            return res.status(400).json(new asyncError(400, "Enrollment IDs array is required and must not be empty", []));
+        }
+
+        console.log('Deleting enrollments with IDs:', enrollmentIds);
+        
+        const deleteService = await this.service.deleteMultipleEnrollments(enrollmentIds);
+        
+        console.log('Delete multiple enrollments service result:', deleteService);
+        return res.status(deleteService.status).json(new asyncResponse(deleteService.status, deleteService.message, deleteService.data));
+    });
+
+    // Get enrollment deletion summary
+    getEnrollmentDeletionSummary = asyncHandler(async (req: Request, res: Response) => {
+        console.log('getEnrollmentDeletionSummary controller called');
+        console.log('Request params:', req.params);
+        
+        const { id } = req.params;
+
+        if (!id) {
+            logger.error("Missing enrollment ID");
+            return res.status(400).json(new asyncError(400, "Enrollment ID is required", []));
+        }
+
+        console.log('Getting deletion summary for enrollment ID:', id);
+        
+        const summaryService = await this.service.getEnrollmentDeletionSummary(id);
+        
+        console.log('Enrollment deletion summary service result:', summaryService);
+        return res.status(summaryService.status).json(new asyncResponse(summaryService.status, summaryService.message, summaryService.data));
     });
 }
 

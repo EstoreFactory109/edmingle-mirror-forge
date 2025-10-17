@@ -13,15 +13,20 @@ export const API_ENDPOINTS = {
     login: '/student/login-student',
     logout: '/student/logout-student',
     getAll: '/student/get-all-students',
+    getById: '/student',
     profile: '/student/profile',
     enrolledCourses: '/student/enrolled-courses',
     paymentHistory: '/student/payment-history',
+    delete: '/student',
+    deleteBulk: '/student/bulk/delete',
   },
   trainer: {
     create: '/trainer/create-trainer',
     login: '/trainer/login-trainer',
     logout: '/trainer/logout-trainer',
     getAll: '/trainer/get-all-trainers',
+    getById: '/trainer',
+    delete: '/trainer',
     profile: '/trainer/profile',
     // New dedicated endpoints
     courses: {
@@ -90,6 +95,7 @@ export const API_ENDPOINTS = {
     delete: '/batch/delete-batch',
     getAll: '/batch/all-batches',
     getByCourseId: '/batch/batches-by-courseid',
+    getTodaySchedules: '/batch/today-schedules',
   },
   batchSchedule: {
     create: '/batch/create-batchschedule',
@@ -114,6 +120,9 @@ export const API_ENDPOINTS = {
     create: '/enrollment/create',
     updateStatus: '/enrollment',
     updatePaymentStatus: '/enrollment',
+    delete: '/enrollment',
+    deleteBulk: '/enrollment/bulk/delete',
+    getDeletionSummary: '/enrollment',
   },
   dashboard: {
     getStats: '/dashboard/stats',
@@ -129,6 +138,7 @@ export const API_ENDPOINTS = {
     getUpcomingClasses: '/trainer/dashboard/upcoming-classes',
     getRecentRecordings: '/trainer/dashboard/recent-recordings',
     getStudentProgress: '/trainer/dashboard/student-progress',
+    getSchedule: '/trainer/schedule',
   },
   // Add other endpoints as needed
 };

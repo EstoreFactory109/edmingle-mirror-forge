@@ -446,6 +446,19 @@ class BatchController {
         console.log('Upcoming meetings service result:', upcomingMeetingsResponse);
         return res.status(upcomingMeetingsResponse.status).json(new asyncResponse(upcomingMeetingsResponse.status, upcomingMeetingsResponse.message, upcomingMeetingsResponse.data));
     });
+
+    // Get today's schedules with start and join links
+    getTodaySchedules = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        logger.info("Getting today's schedules");
+        
+        const getTodaySchedulesResponse = await this.service.getTodaySchedules();
+        if (!getTodaySchedulesResponse?.success) {
+            logger.error("Today's schedules could not be retrieved");
+            return res.status(getTodaySchedulesResponse.status).json(new asyncError(getTodaySchedulesResponse.status, getTodaySchedulesResponse.message, []));
+        }
+
+        return res.status(getTodaySchedulesResponse.status).json(new asyncResponse(getTodaySchedulesResponse.status, getTodaySchedulesResponse.message, getTodaySchedulesResponse.data));
+    });
 }
 
 export default new BatchController();

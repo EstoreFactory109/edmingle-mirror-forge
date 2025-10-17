@@ -18,14 +18,19 @@ import {
   Filter,
   ExternalLink,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Copy
 } from 'lucide-react';
 import { format } from 'date-fns';
+import { toast } from 'sonner';
 
 const Recordings: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({});
   
   const { data: recordingsData, isLoading: loading, error, refetch } = useAllRecordings(currentPage, pageSize);
 
@@ -53,6 +58,49 @@ const Recordings: React.FC = () => {
   const handlePlayRecording = (recording: any) => {
     if (recording.recordingLink) {
       window.open(recording.recordingLink, '_blank');
+    }
+  };
+
+  const togglePasswordVisibility = (recordingId: string) => {
+    setShowPasswords(prev => ({
+      ...prev,
+      [recordingId]: !prev[recordingId]
+    }));
+  };
+
+  const copyPassword = async (password: string) => {
+    try {
+      // Try modern clipboard API first
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(password);
+        toast.success('Password copied to clipboard');
+      } else {
+        // Fallback for older browsers or non-secure contexts
+        const textArea = document.createElement('textarea');
+        textArea.value = password;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        
+        try {
+          const successful = document.execCommand('copy');
+          if (successful) {
+            toast.success('Password copied to clipboard');
+          } else {
+            throw new Error('Copy command failed');
+          }
+        } catch (err) {
+          throw new Error('Copy command failed');
+        } finally {
+          document.body.removeChild(textArea);
+        }
+      }
+    } catch (error) {
+      console.error('Copy failed:', error);
+      toast.error('Failed to copy password. Please try selecting and copying manually.');
     }
   };
 
@@ -186,6 +234,7 @@ const Recordings: React.FC = () => {
                         <TableHead>Batch Timing</TableHead>
                         <TableHead>Trainer</TableHead>
                         <TableHead>Start Date</TableHead>
+                        <TableHead>Recording Password</TableHead>
                         <TableHead>Actions</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -217,11 +266,43 @@ const Recordings: React.FC = () => {
                             </div>
                           </TableCell>
                           <TableCell>
+                            {recording.meetingPassword ? (
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono bg-gray-100 px-2 py-1 rounded text-xs">
+                                  {showPasswords[recording._id] ? recording.meetingPassword : '••••••••'}
+                                </span>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => togglePasswordVisibility(recording._id)}
+                                  className="h-6 w-6 p-0"
+                                >
+                                  {showPasswords[recording._id] ? (
+                                    <EyeOff className="h-3 w-3" />
+                                  ) : (
+                                    <Eye className="h-3 w-3" />
+                                  )}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => copyPassword(recording.meetingPassword)}
+                                  className="h-6 w-6 p-0"
+                                >
+                                  <Copy className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-gray-400 text-sm">No password</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
                             <Button
                               size="sm"
                               variant="outline"
                               onClick={() => handlePlayRecording(recording)}
                               className="flex items-center gap-1"
+                              title={recording.meetingPassword ? "You may need to enter the recording password to access this recording" : ""}
                             >
                               <Play className="h-3 w-3" />
                               Play

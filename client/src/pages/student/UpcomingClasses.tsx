@@ -256,65 +256,71 @@ const UpcomingClasses = () => {
                 }`}
               >
                 <CardContent className="p-6">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between">
-                    <div className="flex-1 mb-4 md:mb-0">
-                      {/* Header */}
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="flex-1">
-                          <h3 className="text-lg font-semibold text-gray-800 mb-2">
-                            {classData.batch_id?.course_id?.title}
-                          </h3>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm bg-edmingle-primary text-white px-3 py-1 rounded-full font-medium">
-                              {classData.batch_id?.title}
+                  <div className="space-y-4">
+                    {/* Header with course title and badges */}
+                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                      <div className="flex-1">
+                        <h3 className="text-lg font-semibold text-gray-800 mb-3">
+                          {classData.batch_id?.course_id?.title}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm bg-edmingle-primary text-white px-3 py-1 rounded-full font-medium">
+                            {classData.batch_id?.title}
+                          </span>
+                          {isNextClass && (
+                            <span className="text-sm bg-green-100 text-green-800 px-3 py-1 rounded-full font-medium">
+                              Next Class
                             </span>
-                            {isNextClass && (
-                              <span className="text-sm bg-green-100 text-green-800 px-3 py-1 rounded-full font-medium">
-                                Next Class
-                              </span>
-                            )}
-                          </div>
+                          )}
                         </div>
-                        {timeUntil && (
-                          <div className="text-right">
-                            <div className="text-lg font-bold text-edmingle-primary">
-                              {timeUntil}
-                            </div>
-                            <div className="text-sm text-gray-500">until class</div>
-                          </div>
-                        )}
                       </div>
                       
-                      {/* Class details */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="flex items-center text-sm text-gray-600">
-                          <Calendar className="h-4 w-4 mr-2 text-edmingle-primary" />
-                          <span className="font-medium">{classData.formattedDate}</span>
+                      {/* Time until class - moved to separate section */}
+                      {timeUntil && (
+                        <div className="text-center sm:text-right bg-edmingle-primary/5 p-3 rounded-lg">
+                          <div className="text-xl font-bold text-edmingle-primary">
+                            {timeUntil}
+                          </div>
+                          <div className="text-sm text-gray-600">until class</div>
                         </div>
-                        
-                        <div className="flex items-center text-sm text-gray-600">
-                          <Clock className="h-4 w-4 mr-2 text-edmingle-primary" />
-                          <span className="font-medium">{classData.start_time} - {classData.end_time}</span>
-                        </div>
-                        
-                        <div className="flex items-center text-sm text-gray-600">
-                          <Users className="h-4 w-4 mr-2 text-edmingle-primary" />
-                          <span className="font-medium">{getDayName(classData.day_of_week)}</span>
-                        </div>
+                      )}
+                    </div>
+                    
+                    {/* Class details grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="flex items-center text-sm text-gray-600">
+                        <Calendar className="h-4 w-4 mr-2 text-edmingle-primary flex-shrink-0" />
+                        <span className="font-medium">{classData.formattedDate}</span>
+                      </div>
+                      
+                      <div className="flex items-center text-sm text-gray-600">
+                        <Clock className="h-4 w-4 mr-2 text-edmingle-primary flex-shrink-0" />
+                        <span className="font-medium">{classData.start_time} - {classData.end_time}</span>
+                      </div>
+                      
+                      <div className="flex items-center text-sm text-gray-600">
+                        <Users className="h-4 w-4 mr-2 text-edmingle-primary flex-shrink-0" />
+                        <span className="font-medium">{getDayName(classData.day_of_week)}</span>
                       </div>
                     </div>
                     
-                    {/* Join button */}
+                    {/* Join button - now in its own row */}
                     {classData.batch_id?.zoom_join_url && (
-                      <div className="flex flex-col sm:flex-row gap-2">
+                      <div className="flex justify-center sm:justify-end pt-2">
                         <Button 
                           size="sm" 
-                          className={`font-medium ${
+                          disabled={!isNextClass}
+                          className={`font-medium px-6 ${
                             isNextClass 
                               ? 'bg-edmingle-primary hover:bg-edmingle-primary/90 text-white' 
-                              : 'bg-gray-200 hover:bg-gray-300 text-gray-700'
+                              : 'bg-gray-200 text-gray-400 cursor-not-allowed'
                           }`}
-                          onClick={() => window.open(classData.batch_id.zoom_join_url, '_blank')}
+                          onClick={() => {
+                            if (isNextClass) {
+                              window.open(classData.batch_id.zoom_join_url, '_blank');
+                            }
+                          }}
+                          title={!isNextClass ? 'Only the next class can be joined' : ''}
                         >
                           <Play className="h-4 w-4 mr-2" />
                           {isNextClass ? 'Join Now' : 'Join Class'}
