@@ -5,6 +5,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -20,6 +21,7 @@ interface MaterialFormData {
   description?: string;
   url?: string;
   file?: File;
+  display: 'all' | 'trainer' | 'none';
 }
 
 export const MaterialForm = ({ sectionId, materialType, onSave, onCancel }: MaterialFormProps) => {
@@ -31,6 +33,7 @@ export const MaterialForm = ({ sectionId, materialType, onSave, onCancel }: Mate
       title: "",
       description: "",
       url: "",
+      display: 'all'
     },
   });
   
@@ -93,6 +96,7 @@ export const MaterialForm = ({ sectionId, materialType, onSave, onCancel }: Mate
           content: null, // For text/HTML type content would go here
           is_required: false,
           material_order: 0, // Will be updated later with proper ordering
+          display: data.display
         });
         
       if (error) {
@@ -168,6 +172,28 @@ export const MaterialForm = ({ sectionId, materialType, onSave, onCancel }: Mate
             )}
           />
         )}
+        
+        <FormField
+          control={form.control}
+          name="display"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Display Visibility</FormLabel>
+              <FormControl>
+                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select visibility" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All (Students & Trainers)</SelectItem>
+                    <SelectItem value="trainer">Trainers Only</SelectItem>
+                    <SelectItem value="none">Hidden</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FormControl>
+            </FormItem>
+          )}
+        />
         
         <div className="flex justify-end space-x-2 pt-4">
           <Button

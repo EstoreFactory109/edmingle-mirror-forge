@@ -8,7 +8,7 @@ import User from "@/models/Profile/profile.model";
 
 class CurriculumSectionRepository implements ICurriculumSectionRepository {
 
-    createSection = async (userId: string,curriculum_id: string, name: string, description?: string, is_prerequisite: boolean = false, section_order: number = 0) => {
+    createSection = async (userId: string,curriculum_id: string, name: string, description?: string, is_prerequisite: boolean = false, section_order: number = 0, display: string = 'all') => {
         try {
 
             const getUser = await User.findById(userId).select("role");
@@ -46,7 +46,8 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                 description,
                 is_prerequisite,
                 section_order,
-                materials: []
+                materials: [],
+                display
             });
 
             if (!section) {

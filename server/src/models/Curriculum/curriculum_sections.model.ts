@@ -33,7 +33,13 @@ const curriculumSectionSchema: Schema<ICurriculumSection> = new Schema({
     materials:[{
         type: Schema.Types.ObjectId,
         ref: "CurriculumMaterial"
-    }]
+    }],
+    display: {
+        type: String,
+        required: true,
+        enum: ['all', 'trainer', 'none'],
+        default: 'all'
+    }
 }, {
     timestamps: true
 })

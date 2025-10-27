@@ -25,6 +25,7 @@ interface Material {
   material_order: number;
   is_required: boolean;
   section_id: string;
+  display: 'all' | 'trainer' | 'none';
   created_at: string;
 }
 
@@ -64,6 +65,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
     material_order: number;
     is_required: boolean;
     section_id: string;
+    display: 'all' | 'trainer' | 'none';
   }>({
     defaultValues: {
       title: "",
@@ -74,6 +76,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
       material_order: 1,
       is_required: false,
       section_id: "",
+      display: 'all',
     },
   });
 
@@ -496,6 +499,28 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
               />
               <FormField
                 control={form.control}
+                name="display"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Display Visibility</FormLabel>
+                    <FormControl>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select visibility" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All (Students & Trainers)</SelectItem>
+                          <SelectItem value="trainer">Trainers Only</SelectItem>
+                          <SelectItem value="none">Hidden</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
                 name="is_required"
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between mb-4">
@@ -615,6 +640,28 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
                     <FormLabel>Order</FormLabel>
                     <FormControl>
                       <Input type="number" min="1" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="display"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Display Visibility</FormLabel>
+                    <FormControl>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select visibility" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All (Students & Trainers)</SelectItem>
+                          <SelectItem value="trainer">Trainers Only</SelectItem>
+                          <SelectItem value="none">Hidden</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </FormControl>
                     <FormMessage />
                   </FormItem>

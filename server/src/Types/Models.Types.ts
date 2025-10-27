@@ -97,6 +97,7 @@ export interface ICurriculum extends Document{
     created_from?:string;
     sections:Types.ObjectId[];
     sections_count:number;
+    display:'all' | 'trainer' | 'none';
     createdAt?:Date;
     updatedAt?:Date;
 }
@@ -110,6 +111,7 @@ export interface ICurriculumSection extends Document{
     is_prerequisite:boolean;
     section_order:number;
     materials:ObjectId[]; // Array of curriculum material ObjectIds
+    display:'all' | 'trainer' | 'none';
     createdAt?:Date;
     updatedAt?:Date;
 }
@@ -125,6 +127,7 @@ export interface ICurriculumMaterial extends Document{
     content?:string;
     is_required:boolean;
     material_order:number;
+    display:'all' | 'trainer' | 'none';
     createdAt?:Date;
     updatedAt?:Date;
 }

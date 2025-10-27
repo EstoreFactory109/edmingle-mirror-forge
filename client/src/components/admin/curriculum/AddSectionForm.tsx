@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -13,6 +14,7 @@ interface SectionFormData {
   name: string;
   description: string;
   is_prerequisite: boolean;
+  display: 'all' | 'trainer' | 'none';
 }
 
 interface AddSectionFormProps {
@@ -32,7 +34,8 @@ export const AddSectionForm = ({
     defaultValues: {
       name: "",
       description: "",
-      is_prerequisite: false
+      is_prerequisite: false,
+      display: 'all'
     }
   });
   
@@ -52,7 +55,8 @@ export const AddSectionForm = ({
           name: data.name,
           description: data.description,
           is_prerequisite: data.is_prerequisite,
-          section_order: maxOrder
+          section_order: maxOrder,
+          display: data.display
         })
         .select();
         
@@ -117,6 +121,28 @@ export const AddSectionForm = ({
               <div className="text-xs text-right text-gray-500">
                 {field.value.length} / 250
               </div>
+            </FormItem>
+          )}
+        />
+        
+        <FormField
+          control={form.control}
+          name="display"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Display Visibility</FormLabel>
+              <FormControl>
+                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select visibility" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All (Students & Trainers)</SelectItem>
+                    <SelectItem value="trainer">Trainers Only</SelectItem>
+                    <SelectItem value="none">Hidden</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FormControl>
             </FormItem>
           )}
         />

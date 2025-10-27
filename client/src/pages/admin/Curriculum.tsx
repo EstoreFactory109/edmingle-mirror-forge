@@ -6,8 +6,9 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Form, FormControl, FormField, FormItem, FormLabel } from '@/components/ui/form';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormDescription } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useForm } from 'react-hook-form';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchCurricula, createCurriculum, updateCurriculum, deleteCurriculum } from '@/store/slices/curriculumSlice';
@@ -42,11 +43,12 @@ const CurriculumPage: React.FC = () => {
   const [selectedCurriculum, setSelectedCurriculum] = useState<{ id: string; name: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   
-  const form = useForm<{ name: string; courseId: string; courseName: string }>({
+  const form = useForm<{ name: string; courseId: string; courseName: string; display: 'all' | 'trainer' | 'none' }>({
     defaultValues: {
       name: "",
       courseId: "",
       courseName: "",
+      display: 'all',
     },
     mode: "onChange",
   });
@@ -73,7 +75,7 @@ const CurriculumPage: React.FC = () => {
     }
   }, [curricula, courses.length, coursesLoading, dispatch]);
   
-  const handleAddCurriculum = async (data: { name: string; courseId: string; courseName: string }) => {
+  const handleAddCurriculum = async (data: { name: string; courseId: string; courseName: string; display: 'all' | 'trainer' | 'none' }) => {
     if (!data.courseId) {
       toast.error("Please select a course");
       return;
@@ -84,7 +86,7 @@ const CurriculumPage: React.FC = () => {
     }
     
     try {
-      await dispatch(createCurriculum({ course_id: data.courseId, name: data.name })).unwrap();
+      await dispatch(createCurriculum({ course_id: data.courseId, name: data.name, display: data.display })).unwrap();
       toast.success("Curriculum created successfully");
       setAddCurriculumDialog(false);
       form.reset();
@@ -93,7 +95,7 @@ const CurriculumPage: React.FC = () => {
     }
   };
 
-  const handleEditCurriculum = async (data: { name: string; courseId: string; courseName: string }) => {
+  const handleEditCurriculum = async (data: { name: string; courseId: string; courseName: string; display: 'all' | 'trainer' | 'none' }) => {
     if (!selectedCurriculum) return;
     
     if (!data.courseId) {
@@ -105,11 +107,17 @@ const CurriculumPage: React.FC = () => {
       return;
     }
     
+    // Debug logging
+    console.log('Update Curriculum - Selected Curriculum:', selectedCurriculum);
+    console.log('Update Curriculum - Form Data:', data);
+    console.log('Update Curriculum - Course ID:', data.courseId);
+    
     try {
       await dispatch(updateCurriculum({ 
         id: selectedCurriculum.id, 
         name: data.name,
-        course_id: data.courseId 
+        course_id: data.courseId,
+        display: data.display
       })).unwrap();
       toast.success("Curriculum updated successfully");
       setEditCurriculumDialog(false);
@@ -304,8 +312,12 @@ const CurriculumPage: React.FC = () => {
                           e.stopPropagation();
                           setSelectedCurriculum({ id: String(curriculum._id), name: String(curriculum.name || '') });
                           form.setValue('name', String(curriculum.name || ''));
-                          form.setValue('courseId', String(curriculum.course_id || ''));
+                          // Handle course_id - it might be an object or string
+                          const courseId = curriculum.course_id;
+                          const courseIdString = typeof courseId === 'object' ? courseId._id || courseId.id || '' : String(courseId || '');
+                          form.setValue('courseId', courseIdString);
                           form.setValue('courseName', ''); // Will be populated by CourseSelect
+                          form.setValue('display', curriculum.display || 'all');
                           setEditCurriculumDialog(true);
                         }}
                       >
@@ -371,6 +383,30 @@ const CurriculumPage: React.FC = () => {
                   </FormItem>
                 )}
               />
+              <FormField
+                control={form.control}
+                name="display"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Display Visibility</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select visibility" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="all">All (Students & Trainers)</SelectItem>
+                        <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="none">Hidden</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      Control who can see this curriculum
+                    </FormDescription>
+                  </FormItem>
+                )}
+              />
               <DialogFooter>
                 <Button
                   type="button"
@@ -422,6 +458,30 @@ const CurriculumPage: React.FC = () => {
                         placeholder="Select a course..."
                       />
                     </FormControl>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="display"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Display Visibility</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select visibility" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="all">All (Students & Trainers)</SelectItem>
+                        <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="none">Hidden</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      Control who can see this curriculum
+                    </FormDescription>
                   </FormItem>
                 )}
               />

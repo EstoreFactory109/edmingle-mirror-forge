@@ -8,7 +8,7 @@ import Course from "@/models/Courses/course.model";
 
 class CurriculumRepository implements ICurriculumRepository {
 
-    createCurriculum = async (course_id: string, name: string, created_from?: string) => {
+    createCurriculum = async (course_id: string, name: string, created_from?: string, display: string = 'all') => {
         try {
             const getUser = await User.findById(created_from).select("role");
             if(!getUser){
@@ -25,7 +25,8 @@ class CurriculumRepository implements ICurriculumRepository {
                 name,
                 created_from,
                 sections: [],
-                sections_count: 0
+                sections_count: 0,
+                display
             });
 
             if (!curriculum) {
@@ -33,7 +34,7 @@ class CurriculumRepository implements ICurriculumRepository {
                 return new serviceResponse<null>(false, 400, "Curriculum could not be created", null);
             }
 
-            const updateCourse = await Course.findByIdAndUpdate(course_id, { $push: { curriculums: curriculum._id } }, { new: true });
+            const updateCourse = await Course.findByIdAndUpdate(course_id, { $addToSet: { curriculums: curriculum._id } }, { new: true });
             if(!updateCourse){
                 logger.error("Course could not be updated");
                 return new serviceResponse<null>(false, 500, "Course could not be updated", null);
@@ -55,7 +56,6 @@ class CurriculumRepository implements ICurriculumRepository {
             }
 
             const curriculum = await Curriculum.findById(id)
-                .populate('course_id', 'title description')
                 .populate({
                     path: 'sections',
                     populate: {
@@ -84,7 +84,6 @@ class CurriculumRepository implements ICurriculumRepository {
             }
 
             const curriculums = await Curriculum.find({ course_id: new Types.ObjectId(course_id) })
-                .populate('course_id', 'title description')
                 .populate({
                     path: 'sections',
                     populate: {
@@ -101,8 +100,14 @@ class CurriculumRepository implements ICurriculumRepository {
         }
     }
 
-    updateCurriculum = async (id: string, userId: string, course_id: string, name: string, sectionCount: number) => {
+    updateCurriculum = async (id: string, userId: string, course_id: string, name: string, sectionCount: number, display?: string) => {
         try {
+
+            // Validate user ID format
+            if (!Types.ObjectId.isValid(userId)) {
+                logger.error("Invalid user ID format");
+                return new serviceResponse<null>(false, 400, "Invalid user ID format", null);
+            }
 
             const getUser = await User.findById(userId).select("role");
             if(!getUser){
@@ -114,6 +119,12 @@ class CurriculumRepository implements ICurriculumRepository {
                 return new serviceResponse<null>(false, 403, "User is not an admin", null);
             }
 
+            // Validate curriculum ID format
+            if (!Types.ObjectId.isValid(id)) {
+                logger.error("Invalid curriculum ID format");
+                return new serviceResponse<null>(false, 400, "Invalid curriculum ID format", null);
+            }
+
             const curriculum = await Curriculum.findById(id);
             if(!curriculum){
                 logger.error("Curriculum not found");
@@ -121,8 +132,13 @@ class CurriculumRepository implements ICurriculumRepository {
             }
 
             if(course_id){
+                // Validate course_id format before creating ObjectId
+                if (!Types.ObjectId.isValid(course_id)) {
+                    logger.error("Invalid course_id format");
+                    return new serviceResponse<null>(false, 400, "Invalid course_id format", null);
+                }
                 curriculum.course_id = new Types.ObjectId(course_id);
-                const updateCourse = await Course.findByIdAndUpdate(course_id, { $push: { curriculums: curriculum._id } }, { new: true });
+                const updateCourse = await Course.findByIdAndUpdate(course_id, { $addToSet: { curriculums: curriculum._id } }, { new: true });
                 if(!updateCourse){
                     logger.error("Course could not be updated");
                     return new serviceResponse<null>(false, 500, "Course could not be updated", null);
@@ -133,6 +149,9 @@ class CurriculumRepository implements ICurriculumRepository {
             }
             if(sectionCount){
                 curriculum.sections_count = sectionCount;
+            }
+            if(display){
+                curriculum.display = display;
             }
 
             const updateCurriculum = await curriculum.save();
@@ -175,7 +194,6 @@ class CurriculumRepository implements ICurriculumRepository {
             const skip = (page - 1) * limit;
             
             const curriculums = await Curriculum.find()
-                .populate('course_id', 'title description')
                 .populate({
                     path: 'sections',
                     populate: {

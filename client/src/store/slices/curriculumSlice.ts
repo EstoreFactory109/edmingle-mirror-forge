@@ -10,6 +10,7 @@ export interface Curriculum {
   created_from?: string;
   sections: string[];
   sections_count: number;
+  display?: 'all' | 'trainer' | 'none';
   createdAt?: string;
   updatedAt?: string;
 }
@@ -139,7 +140,7 @@ export const fetchCurriculaByCourse = createAsyncThunk<
 
 export const createCurriculum = createAsyncThunk<
   Curriculum,
-  { course_id: string; name: string },
+  { course_id: string; name: string; display?: string },
   { state: RootState }
 >(
   'curriculum/create',
@@ -173,7 +174,7 @@ export const createCurriculum = createAsyncThunk<
 
 export const updateCurriculum = createAsyncThunk<
   Curriculum,
-  { id: string; course_id?: string; name?: string; sectionCount?: number },
+  { id: string; course_id?: string; name?: string; sectionCount?: number; display?: string },
   { state: RootState }
 >(
   'curriculum/update',
@@ -181,6 +182,7 @@ export const updateCurriculum = createAsyncThunk<
     try {
       const state = getState();
       const token = state.user.user?.accessToken;
+      
       
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.update}/${id}`, {
         method: 'PUT',

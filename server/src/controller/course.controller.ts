@@ -8,6 +8,7 @@ import asyncError from "@/utils/asyncError";
 import asyncResponse from "@/utils/asyncResponse";
 import { NextTokens } from "@/utils/tokens";
 import uploadToCloudinary from "@/services/cloudinary/cloudinary";
+import { filterByDisplay, filterCurriculumHierarchy } from "@/utils/displayFilter";
 
 
 class CourseController{
@@ -108,14 +109,30 @@ class CourseController{
     getCourseById = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const id = req.params.id;
         const userId = req.User?.userId; // Get userId from authenticated user (optional, can be null)
+        const userRole = req.User?.role || 'student'; // Get user role, default to student
         console.log("Get Course By ID Controller - User ID:", userId);
         console.log("Get Course By ID Controller - User object:", req.User);
+        console.log("Get Course By ID Controller - User role:", userRole);
         
         const getCourseByIdResponse = await this.service.getCourseByIdService(id, userId);
         if(!getCourseByIdResponse?.success){
             logger.error("Course could not be fetched");
             return res.status(getCourseByIdResponse.status).json(new asyncError(getCourseByIdResponse.status,getCourseByIdResponse.message,[]));
         }
+        
+        // Apply display filtering to curriculum data based on user role
+        if (getCourseByIdResponse.data?.course?.curriculums) {
+            console.log("Applying display filtering to curriculums for role:", userRole);
+            const filteredCurriculums = getCourseByIdResponse.data.course.curriculums
+                .map(curriculum => filterCurriculumHierarchy(curriculum, userRole))
+                .filter(curriculum => curriculum !== null); // Remove null results (hidden curriculums)
+            
+            console.log("Original curriculums count:", getCourseByIdResponse.data.course.curriculums.length);
+            console.log("Filtered curriculums count:", filteredCurriculums.length);
+            
+            getCourseByIdResponse.data.course.curriculums = filteredCurriculums;
+        }
+        
         return res.status(getCourseByIdResponse.status).json(new asyncResponse(getCourseByIdResponse.status,getCourseByIdResponse.message,getCourseByIdResponse.data));
     })
 

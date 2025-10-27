@@ -137,8 +137,21 @@ const CourseContent = () => {
         
         // Set curriculums if available
         if (detailedCourse.curriculums && detailedCourse.curriculums.length > 0) {
-          setCurriculums(detailedCourse.curriculums);
-          setActiveCurriculumId(detailedCourse.curriculums[0]._id);
+          console.log('Course curriculums received:', detailedCourse.curriculums.length);
+          console.log('Course curriculums data:', detailedCourse.curriculums.map(c => ({
+            _id: c._id,
+            name: c.name,
+            display: c.display
+          })));
+          
+          // Deduplicate curriculums by _id
+          const uniqueCurriculums = detailedCourse.curriculums.filter((curriculum, index, self) => 
+            index === self.findIndex(c => c._id === curriculum._id)
+          );
+          
+          console.log('Unique curriculums after deduplication:', uniqueCurriculums.length);
+          setCurriculums(uniqueCurriculums);
+          setActiveCurriculumId(uniqueCurriculums[0]._id);
           }
         } else {
         console.error('Failed to get course details:', result);

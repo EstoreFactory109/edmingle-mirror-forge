@@ -8,6 +8,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormDescription } fr
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useForm } from 'react-hook-form';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
@@ -33,6 +34,7 @@ interface SectionFormData {
   description: string;
   is_prerequisite: boolean;
   section_order: number;
+  display: 'all' | 'trainer' | 'none';
 }
 
 const SectionsPage: React.FC = () => {
@@ -56,6 +58,7 @@ const SectionsPage: React.FC = () => {
       description: '',
       is_prerequisite: false,
       section_order: 0,
+      display: 'all',
     },
   });
 
@@ -223,6 +226,7 @@ const SectionsPage: React.FC = () => {
                         form.setValue('description', currentSection.description || '');
                         form.setValue('is_prerequisite', currentSection.is_prerequisite);
                         form.setValue('section_order', currentSection.section_order);
+                        form.setValue('display', currentSection.display || 'all');
                         setEditSectionDialog(true);
                       }
                     }}
@@ -281,6 +285,30 @@ const SectionsPage: React.FC = () => {
                         rows={3}
                       />
                     </FormControl>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="display"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Display Visibility</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select visibility" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="all">All (Students & Trainers)</SelectItem>
+                        <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="none">Hidden</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      Control who can see this section
+                    </FormDescription>
                   </FormItem>
                 )}
               />
@@ -379,6 +407,30 @@ const SectionsPage: React.FC = () => {
                         Mark this section as a prerequisite for others
                       </FormDescription>
                     </div>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="display"
+                render={({ field }) => (
+                  <FormItem className="mb-4">
+                    <FormLabel>Display Visibility</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select visibility" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="all">All (Students & Trainers)</SelectItem>
+                        <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="none">Hidden</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      Control who can see this section
+                    </FormDescription>
                   </FormItem>
                 )}
               />

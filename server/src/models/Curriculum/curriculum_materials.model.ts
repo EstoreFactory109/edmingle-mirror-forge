@@ -53,6 +53,12 @@ const curriculumMaterialSchema: Schema<ICurriculumMaterial> = new Schema({
         required: true,
         default: 0,
         min: [0, "Material order cannot be negative"]
+    },
+    display: {
+        type: String,
+        required: true,
+        enum: ['all', 'trainer', 'none'],
+        default: 'all'
     }
 }, {
     timestamps: true

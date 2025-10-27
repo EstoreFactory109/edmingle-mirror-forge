@@ -5,6 +5,7 @@ import { Request, Response } from "express";
 import CurriculumService from "@/services/Curriculum/curriculum.service";
 import logger from "@/utils/logger";
 import "@/Types/requests.d";
+import { filterByDisplay, shouldShowItem, filterCurriculumHierarchy } from "@/utils/displayFilter";
 
 class CurriculumController {
     private service = new CurriculumService();
@@ -18,14 +19,14 @@ class CurriculumController {
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
         
-        const { course_id, name } = req.body;
+        const { course_id, name, display } = req.body;
         
         if (!course_id || !name) {
             logger.error("Course ID and name are required");
             return res.status(400).json(new asyncError(400, "Course ID and name are required", []));
         }
 
-        const createCurriculumResponse = await this.service.createCurriculumService(course_id, name,userId);
+        const createCurriculumResponse = await this.service.createCurriculumService(course_id, name, userId, display);
         if (!createCurriculumResponse?.success) {
             logger.error("Curriculum could not be created");
             return res.status(createCurriculumResponse.status).json(new asyncError(createCurriculumResponse.status, createCurriculumResponse.message, []));
@@ -36,6 +37,7 @@ class CurriculumController {
 
     getCurriculumById = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const { id } = req.params;
+        const userRole = req.User?.role || 'student'; // Default to student if no role
         
         if (!id) {
             logger.error("Curriculum ID is required");
@@ -48,11 +50,15 @@ class CurriculumController {
             return res.status(getCurriculumResponse.status).json(new asyncError(getCurriculumResponse.status, getCurriculumResponse.message, []));
         }
 
-        return res.status(getCurriculumResponse.status).json(new asyncResponse(getCurriculumResponse.status, getCurriculumResponse.message, getCurriculumResponse.data));
+        // Apply display filtering based on user role
+        const filteredCurriculum = filterCurriculumHierarchy(getCurriculumResponse.data, userRole);
+        
+        return res.status(getCurriculumResponse.status).json(new asyncResponse(getCurriculumResponse.status, getCurriculumResponse.message, filteredCurriculum));
     });
 
     getCurriculumsByCourseId = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const { course_id } = req.params;
+        const userRole = req.User?.role || 'student'; // Default to student if no role
         
         if (!course_id) {
             logger.error("Course ID is required");
@@ -65,7 +71,10 @@ class CurriculumController {
             return res.status(getCurriculumsResponse.status).json(new asyncError(getCurriculumsResponse.status, getCurriculumsResponse.message, []));
         }
 
-        return res.status(getCurriculumsResponse.status).json(new asyncResponse(getCurriculumsResponse.status, getCurriculumsResponse.message, getCurriculumsResponse.data));
+        // Apply display filtering based on user role
+        const filteredCurriculums = filterByDisplay(getCurriculumsResponse.data, userRole);
+        
+        return res.status(getCurriculumsResponse.status).json(new asyncResponse(getCurriculumsResponse.status, getCurriculumsResponse.message, filteredCurriculums));
     });
 
     updateCurriculum = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
@@ -75,14 +84,15 @@ class CurriculumController {
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
         const { id } = req.params;
-        const {course_id,name,sectionCount} = req.body;
+        const {course_id,name,sectionCount,display} = req.body;
+        
         
         if (!id) {
             logger.error("Curriculum ID is required");
             return res.status(400).json(new asyncError(400, "Curriculum ID is required", []));
         }
 
-        const updateCurriculumResponse = await this.service.updateCurriculumService(id, userId, course_id,name,sectionCount);
+        const updateCurriculumResponse = await this.service.updateCurriculumService(id, userId, course_id,name,sectionCount,display);
         if (!updateCurriculumResponse?.success) {
             logger.error("Curriculum could not be updated");
             return res.status(updateCurriculumResponse.status).json(new asyncError(updateCurriculumResponse.status, updateCurriculumResponse.message, []));
@@ -129,14 +139,14 @@ class CurriculumController {
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
 
-        const { curriculum_id, name, description, is_prerequisite, section_order } = req.body;
+        const { curriculum_id, name, description, is_prerequisite, section_order, display } = req.body;
         
         if (!curriculum_id || !name) {
             logger.error("Curriculum ID and name are required");
             return res.status(400).json(new asyncError(400, "Curriculum ID and name are required", []));
         }
 
-        const createSectionResponse = await this.service.createSectionService(userId,curriculum_id, name, description, is_prerequisite, section_order);
+        const createSectionResponse = await this.service.createSectionService(userId,curriculum_id, name, description, is_prerequisite, section_order, display);
         if (!createSectionResponse?.success) {
             logger.error("Section could not be created");
             return res.status(createSectionResponse.status).json(new asyncError(createSectionResponse.status, createSectionResponse.message, []));
@@ -147,6 +157,7 @@ class CurriculumController {
 
     getSectionById = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const { id } = req.params;
+        const userRole = req.User?.role || 'student'; // Default to student if no role
         
         if (!id) {
             logger.error("Section ID is required");
@@ -159,11 +170,17 @@ class CurriculumController {
             return res.status(getSectionResponse.status).json(new asyncError(getSectionResponse.status, getSectionResponse.message, []));
         }
 
+        // Apply display filtering based on user role
+        if (!shouldShowItem(getSectionResponse.data, userRole)) {
+            return res.status(404).json(new asyncError(404, "Section not found", []));
+        }
+
         return res.status(getSectionResponse.status).json(new asyncResponse(getSectionResponse.status, getSectionResponse.message, getSectionResponse.data));
     });
 
     getSectionsByCurriculumId = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const { curriculum_id } = req.params;
+        const userRole = req.User?.role || 'student'; // Default to student if no role
         
         if (!curriculum_id) {
             logger.error("Curriculum ID is required");
@@ -176,7 +193,10 @@ class CurriculumController {
             return res.status(getSectionsResponse.status).json(new asyncError(getSectionsResponse.status, getSectionsResponse.message, []));
         }
 
-        return res.status(getSectionsResponse.status).json(new asyncResponse(getSectionsResponse.status, getSectionsResponse.message, getSectionsResponse.data));
+        // Apply display filtering based on user role
+        const filteredSections = filterByDisplay(getSectionsResponse.data, userRole);
+        
+        return res.status(getSectionsResponse.status).json(new asyncResponse(getSectionsResponse.status, getSectionsResponse.message, filteredSections));
     });
 
     updateSection = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
@@ -247,14 +267,14 @@ class CurriculumController {
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
 
-        const { section_id, title, type, description, url, content, is_required, material_order } = req.body;
+        const { section_id, title, type, description, url, content, is_required, material_order, display } = req.body;
         
         if (!section_id || !title) {
             logger.error("Section ID and title are required");
             return res.status(400).json(new asyncError(400, "Section ID and title are required", []));
         }
 
-        const createMaterialResponse = await this.service.createMaterialService(userId,section_id, title, type, description, url, content, is_required, material_order);
+        const createMaterialResponse = await this.service.createMaterialService(userId,section_id, title, type, description, url, content, is_required, material_order, display);
         if (!createMaterialResponse?.success) {
             logger.error("Material could not be created");
             return res.status(createMaterialResponse.status).json(new asyncError(createMaterialResponse.status, createMaterialResponse.message, []));
@@ -265,6 +285,7 @@ class CurriculumController {
 
     getMaterialById = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const { id } = req.params;
+        const userRole = req.User?.role || 'student'; // Default to student if no role
         
         if (!id) {
             logger.error("Material ID is required");
@@ -277,11 +298,17 @@ class CurriculumController {
             return res.status(getMaterialResponse.status).json(new asyncError(getMaterialResponse.status, getMaterialResponse.message, []));
         }
 
+        // Apply display filtering based on user role
+        if (!shouldShowItem(getMaterialResponse.data, userRole)) {
+            return res.status(404).json(new asyncError(404, "Material not found", []));
+        }
+
         return res.status(getMaterialResponse.status).json(new asyncResponse(getMaterialResponse.status, getMaterialResponse.message, getMaterialResponse.data));
     });
 
     getMaterialsBySectionId = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const { section_id } = req.params;
+        const userRole = req.User?.role || 'student'; // Default to student if no role
         
         if (!section_id) {
             logger.error("Section ID is required");
@@ -294,7 +321,10 @@ class CurriculumController {
             return res.status(getMaterialsResponse.status).json(new asyncError(getMaterialsResponse.status, getMaterialsResponse.message, []));
         }
 
-        return res.status(getMaterialsResponse.status).json(new asyncResponse(getMaterialsResponse.status, getMaterialsResponse.message, getMaterialsResponse.data));
+        // Apply display filtering based on user role
+        const filteredMaterials = filterByDisplay(getMaterialsResponse.data, userRole);
+        
+        return res.status(getMaterialsResponse.status).json(new asyncResponse(getMaterialsResponse.status, getMaterialsResponse.message, filteredMaterials));
     });
 
     updateMaterial = asyncHandler(async (req: Request, res: Response): Promise<Response> => {

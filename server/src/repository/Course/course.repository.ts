@@ -5,6 +5,7 @@ import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { ICourse } from "@/Types/Models.Types";
 import CourseCascadeDeleteService from "@/services/CascadeDelete/courseCascadeDelete.service";
+import { Types } from "mongoose";
 
 class CourseRepository{
     createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,amount:number}>,who_is_suitable_for?:string,program_structure?:string)=>{
@@ -113,6 +114,30 @@ class CourseRepository{
                                     }
                                 }
                             });
+
+        // Debug logging for curriculum data
+        if (getCourse && getCourse.curriculums) {
+            console.log('Course curriculums count:', getCourse.curriculums.length);
+            console.log('Course curriculums data:', getCourse.curriculums.map(c => ({
+                _id: c._id,
+                name: c.name,
+                display: c.display
+            })));
+            
+            // Check for duplicate curriculum IDs and deduplicate if needed
+            const curriculumIds = getCourse.curriculums.map(c => c._id.toString());
+            const uniqueIds = [...new Set(curriculumIds)];
+            if (curriculumIds.length !== uniqueIds.length) {
+                console.log('Duplicate curriculum IDs found, deduplicating...');
+                // Update the course to remove duplicates
+                await Course.findByIdAndUpdate(id, { 
+                    $set: { 
+                        curriculums: uniqueIds.map(id => new Types.ObjectId(id)) 
+                    } 
+                });
+                console.log('Course curriculums deduplicated');
+            }
+        }
 
         if(!getCourse){
             logger.error("Course not found");

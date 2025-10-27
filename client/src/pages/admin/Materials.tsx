@@ -38,6 +38,7 @@ interface MaterialFormData {
   content: string;
   is_required: boolean;
   material_order: number;
+  display: 'all' | 'trainer' | 'none';
 }
 
 const materialTypeIcons: Record<MaterialType, React.ReactNode> = {
@@ -75,6 +76,7 @@ const MaterialsPage: React.FC = () => {
       content: '',
       is_required: false,
       material_order: 0,
+      display: 'all',
     },
   });
 
@@ -257,6 +259,7 @@ const MaterialsPage: React.FC = () => {
                         form.setValue('content', currentMaterial.content || '');
                         form.setValue('is_required', currentMaterial.is_required);
                         form.setValue('material_order', currentMaterial.material_order);
+                        form.setValue('display', currentMaterial.display || 'all');
                         setEditMaterialDialog(true);
                       }
                     }}
@@ -373,6 +376,30 @@ const MaterialsPage: React.FC = () => {
                         rows={4}
                       />
                     </FormControl>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="display"
+                render={({ field }) => (
+                  <FormItem className="mt-4">
+                    <FormLabel>Display Visibility</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select visibility" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="all">All (Students & Trainers)</SelectItem>
+                        <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="none">Hidden</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      Control who can see this material
+                    </FormDescription>
                   </FormItem>
                 )}
               />
@@ -529,6 +556,30 @@ const MaterialsPage: React.FC = () => {
                         Students must complete this material
                       </FormDescription>
                     </div>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="display"
+                render={({ field }) => (
+                  <FormItem className="mt-4">
+                    <FormLabel>Display Visibility</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select visibility" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="all">All (Students & Trainers)</SelectItem>
+                        <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="none">Hidden</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      Control who can see this material
+                    </FormDescription>
                   </FormItem>
                 )}
               />

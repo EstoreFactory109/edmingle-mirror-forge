@@ -30,16 +30,16 @@ export interface ITrainerRepository{
 }
 
 export interface ICurriculumRepository{
-    createCurriculum:(course_id:string,name:string,created_from?:string)=>Promise<serviceResponse<any> | undefined>;
+    createCurriculum:(course_id:string,name:string,created_from?:string,display?:string)=>Promise<serviceResponse<any> | undefined>;
     getCurriculumById:(id:string)=>Promise<serviceResponse<any> | undefined>;
     getCurriculumsByCourseId:(course_id:string)=>Promise<serviceResponse<any> | undefined>;
-    updateCurriculum:(id:string,userId:string,course_id:string,name:string,sectionCount:number)=>Promise<serviceResponse<any> | undefined>;
+    updateCurriculum:(id:string,userId:string,course_id:string,name:string,sectionCount:number,display?:string)=>Promise<serviceResponse<any> | undefined>;
     deleteCurriculum:(id:string)=>Promise<serviceResponse<any> | undefined>;
     getAllCurriculums:(page?:number,limit?:number)=>Promise<serviceResponse<any> | undefined>;
 }
 
 export interface ICurriculumSectionRepository{
-    createSection:(userId:string,curriculum_id:string,name:string,description?:string,is_prerequisite?:boolean,section_order?:number)=>Promise<serviceResponse<any> | undefined>;
+    createSection:(userId:string,curriculum_id:string,name:string,description?:string,is_prerequisite?:boolean,section_order?:number,display?:string)=>Promise<serviceResponse<any> | undefined>;
     getSectionById:(id:string)=>Promise<serviceResponse<any> | undefined>;
     getSectionsByCurriculumId:(curriculum_id:string)=>Promise<serviceResponse<any> | undefined>;
     updateSection:(id:string,userId:string,updateData:any)=>Promise<serviceResponse<any> | undefined>;
@@ -48,7 +48,7 @@ export interface ICurriculumSectionRepository{
 }
 
 export interface ICurriculumMaterialRepository{
-    createMaterial:(userId:string,section_id:string,title:string,type?:string,description?:string,url?:string,content?:string,is_required?:boolean,material_order?:number)=>Promise<serviceResponse<any> | undefined>;
+    createMaterial:(userId:string,section_id:string,title:string,type?:string,description?:string,url?:string,content?:string,is_required?:boolean,material_order?:number,display?:string)=>Promise<serviceResponse<any> | undefined>;
     getMaterialById:(id:string)=>Promise<serviceResponse<any> | undefined>;
     getMaterialsBySectionId:(section_id:string)=>Promise<serviceResponse<any> | undefined>;
     updateMaterial:(id:string,userId:string,updateData:any)=>Promise<serviceResponse<any> | undefined>;
