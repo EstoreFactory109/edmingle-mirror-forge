@@ -8,7 +8,7 @@ import CourseCascadeDeleteService from "@/services/CascadeDelete/courseCascadeDe
 import { Types } from "mongoose";
 
 class CourseRepository{
-    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,amount:number}>,who_is_suitable_for?:string,program_structure?:string)=>{
+    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string)=>{
 
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
@@ -161,7 +161,7 @@ class CourseRepository{
         return new serviceResponse<{course:ICourse}>(true, 200, "Course fetched successfully", {course:getCourse});
     }
 
-    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,amount:number}>,who_is_suitable_for?:string,program_structure?:string)=>{
+    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string)=>{
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
             logger.error("Profile not found");

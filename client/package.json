@@ -46,6 +46,7 @@
     "@uiw/react-md-editor": "^4.0.8",
     "@videojs/themes": "^1.0.1",
     "axios": "^1.12.2",
+    "canvas-confetti": "^1.9.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.0.0",

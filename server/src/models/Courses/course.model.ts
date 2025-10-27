@@ -6,8 +6,14 @@ const PricingSchema: Schema<IPricing> = new Schema({
     duration: {
         type: Number,
         required: true,
-        min: [1, "Duration must be at least 1 month"],
-        max: [12, "Duration cannot exceed 12 months"]
+        min: [1, "Duration must be at least 1"],
+        max: [365, "Duration cannot exceed 365"]
+    },
+    durationType: {
+        type: String,
+        required: true,
+        enum: ['daily', 'weekly', 'monthly'],
+        default: 'monthly'
     },
     amount: {
         type: Number,

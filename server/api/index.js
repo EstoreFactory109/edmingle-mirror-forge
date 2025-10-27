@@ -1,6 +1,7 @@
 // src/api/server.ts
 import "dotenv/config";
 import express8 from "express";
+import cors from "cors";
 import cookieParser from "cookie-parser";
 
 // src/config/dbConnect.ts
@@ -591,18 +592,26 @@ var authenticate = async (req, res, next) => {
     return res.status(401).json(new asyncError_default(401, "Authentication required - no token provided", []));
   }
   console.log("Token found, verifying...");
-  const authTokens = new AuthTokens(void 0, token);
-  const verifiedToken = authTokens.verifyAccessToken();
-  console.log("Verified token:", verifiedToken);
-  if (!verifiedToken) {
-    console.log("Token verification failed");
-    logger_default.error("Invalid or expired token");
+  console.log("Token value:", token);
+  try {
+    const authTokens = new AuthTokens(void 0, token);
+    const verifiedToken = authTokens.verifyAccessToken();
+    console.log("Verified token:", verifiedToken);
+    if (!verifiedToken) {
+      console.log("Token verification failed");
+      console.log("Token verification error details:", verifiedToken);
+      logger_default.error("Invalid or expired token");
+      return res.status(401).json(new asyncError_default(401, "Invalid or expired token", []));
+    }
+    req.User = verifiedToken;
+    console.log("Authentication successful, user:", req.User);
+    console.log("=== AUTH MIDDLEWARE DEBUG END ===");
+    next();
+  } catch (error) {
+    console.log("Token verification threw an exception:", error);
+    logger_default.error("Token verification error: " + error);
     return res.status(401).json(new asyncError_default(401, "Invalid or expired token", []));
   }
-  req.User = verifiedToken;
-  console.log("Authentication successful, user:", req.User);
-  console.log("=== AUTH MIDDLEWARE DEBUG END ===");
-  next();
 };
 var auth_middleware_default = authenticate;
 
@@ -677,6 +686,10 @@ var BatchService = class {
     // Get upcoming meetings for enrolled student
     this.getUpcomingMeetingsForStudent = async (studentId) => {
       return await this.repository.getUpcomingMeetingsForStudent(studentId);
+    };
+    // Get today's schedules with start and join links
+    this.getTodaySchedules = async () => {
+      return await this.repository.getTodaySchedules();
     };
     this.repository = repository;
   }
@@ -782,6 +795,11 @@ var batchSchema = new Schema2({
     }
   },
   zoom_meeting_recording_url: {
+    type: String,
+    required: false,
+    trim: true
+  },
+  zoom_meeting_recording_password: {
     type: String,
     required: false,
     trim: true
@@ -1562,6 +1580,72 @@ var BatchRepository = class {
       return new serviceResponse_default(false, 500, "Failed to fetch upcoming meetings", null);
     }
   }
+  // Get today's schedules with start and join links
+  async getTodaySchedules() {
+    try {
+      const now = /* @__PURE__ */ new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const currentDayOfWeek = now.getDay();
+      logger_default.info(`Fetching schedules for day of week: ${currentDayOfWeek} (${this.getDayName(currentDayOfWeek)})`);
+      const todaySchedules = await batch_schedules_default.find({
+        day_of_week: currentDayOfWeek
+      }).populate({
+        path: "batch_id",
+        select: "title course_id zoom_join_url zoom_start_url zoom_meeting_id zoom_meeting_password emailforTheMeeting start_date end_date",
+        populate: {
+          path: "course_id",
+          select: "title description"
+        }
+      });
+      logger_default.info(`Found ${todaySchedules.length} schedules for today`);
+      const activeTodaySchedules = todaySchedules.filter((schedule) => {
+        const batch = schedule.batch_id;
+        if (!batch) return false;
+        const batchStartDate = new Date(batch.start_date);
+        const batchEndDate = new Date(batch.end_date);
+        const todayDate = /* @__PURE__ */ new Date();
+        return todayDate >= batchStartDate && todayDate <= batchEndDate;
+      });
+      logger_default.info(`Found ${activeTodaySchedules.length} active schedules for today`);
+      const formattedSchedules = activeTodaySchedules.map((schedule) => {
+        const batch = schedule.batch_id;
+        const course = batch?.course_id;
+        return {
+          _id: schedule._id,
+          batch_id: schedule.batch_id._id,
+          batch_title: batch?.title || "Unknown Batch",
+          course_title: course?.title || "Unknown Course",
+          course_description: course?.description || "",
+          day_of_week: schedule.day_of_week,
+          day_name: this.getDayName(schedule.day_of_week),
+          start_time: schedule.start_time,
+          end_time: schedule.end_time,
+          zoom_join_url: batch?.zoom_join_url || null,
+          zoom_start_url: batch?.zoom_start_url || null,
+          zoom_meeting_id: batch?.zoom_meeting_id || null,
+          zoom_meeting_password: batch?.zoom_meeting_password || null,
+          emailforTheMeeting: batch?.emailforTheMeeting || schedule.emailforTheMeeting || null,
+          batch_start_date: batch?.start_date,
+          batch_end_date: batch?.end_date
+        };
+      });
+      formattedSchedules.sort((a, b) => a.start_time.localeCompare(b.start_time));
+      return new serviceResponse_default(
+        true,
+        200,
+        formattedSchedules.length > 0 ? "Today's schedules found successfully" : "No schedules found for today",
+        { schedules: formattedSchedules }
+      );
+    } catch (error) {
+      logger_default.error("Error fetching today's schedules: " + (error instanceof Error ? error.message : String(error)));
+      return new serviceResponse_default(false, 500, "Error fetching today's schedules", null);
+    }
+  }
+  // Helper method to get day name from day of week number
+  getDayName(dayOfWeek) {
+    const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    return days[dayOfWeek] || "Unknown";
+  }
 };
 var batch_repository_default = new BatchRepository();
 
@@ -1896,6 +1980,16 @@ var BatchController = class {
       console.log("Upcoming meetings service result:", upcomingMeetingsResponse);
       return res.status(upcomingMeetingsResponse.status).json(new asyncResponse_default(upcomingMeetingsResponse.status, upcomingMeetingsResponse.message, upcomingMeetingsResponse.data));
     });
+    // Get today's schedules with start and join links
+    this.getTodaySchedules = asynchandler_default(async (req, res) => {
+      logger_default.info("Getting today's schedules");
+      const getTodaySchedulesResponse = await this.service.getTodaySchedules();
+      if (!getTodaySchedulesResponse?.success) {
+        logger_default.error("Today's schedules could not be retrieved");
+        return res.status(getTodaySchedulesResponse.status).json(new asyncError_default(getTodaySchedulesResponse.status, getTodaySchedulesResponse.message, []));
+      }
+      return res.status(getTodaySchedulesResponse.status).json(new asyncResponse_default(getTodaySchedulesResponse.status, getTodaySchedulesResponse.message, getTodaySchedulesResponse.data));
+    });
   }
 };
 var batch_controller_default = new BatchController();
@@ -1917,6 +2011,7 @@ router2.get("/all-batchschedules", batch_controller_default.getAllBatchSchedules
 router2.get("/all-batchschedule-by-batchid/:batchId", batch_controller_default.getBatchSchedulesByBatchId);
 router2.get("/student/schedules", auth_middleware_default, batch_controller_default.getStudentSchedules);
 router2.get("/student/upcoming-meetings", auth_middleware_default, batch_controller_default.getUpcomingMeetingsForStudent);
+router2.get("/today-schedules", batch_controller_default.getTodaySchedules);
 var batch_routes_default = router2;
 
 // src/routes/category/category.routes.ts
@@ -2198,6 +2293,9 @@ var CoursesService = class {
     this.deleteCourseService = async (id, userId) => {
       return await this.repository.deleteCourse(id, userId);
     };
+    this.getCourseDeletionSummaryService = async (id) => {
+      return await this.repository.getCourseDeletionSummary(id);
+    };
     this.repository = repository;
   }
 };
@@ -2308,6 +2406,289 @@ courseSchema.index({ types: 1 });
 var Course = model7("Course", courseSchema);
 var course_model_default = Course;
 
+// src/models/Curriculum/curriculum.model.ts
+import { model as model8, Schema as Schema9 } from "mongoose";
+var curriculumSchema = new Schema9({
+  course_id: {
+    type: Schema9.Types.ObjectId,
+    required: true,
+    ref: "Course"
+  },
+  name: {
+    type: String,
+    required: true,
+    trim: true,
+    maxLength: [200, "Curriculum name must be less than 200 characters long"]
+  },
+  created_from: {
+    type: String,
+    required: false,
+    trim: true,
+    maxLength: [100, "Created from must be less than 100 characters long"]
+  },
+  sections: [{
+    type: Schema9.Types.ObjectId,
+    ref: "CurriculumSection"
+  }],
+  sections_count: {
+    type: Number,
+    required: true,
+    default: 0,
+    min: [0, "Sections count cannot be negative"]
+  }
+}, {
+  timestamps: true
+});
+curriculumSchema.index({ course_id: 1 });
+curriculumSchema.index({ name: 1 });
+var Curriculum = model8("Curriculum", curriculumSchema);
+var curriculum_model_default = Curriculum;
+
+// src/models/Curriculum/curriculum_sections.model.ts
+import { model as model9, Schema as Schema10 } from "mongoose";
+var curriculumSectionSchema = new Schema10({
+  curriculum_id: {
+    type: Schema10.Types.ObjectId,
+    required: true,
+    ref: "Curriculum"
+  },
+  name: {
+    type: String,
+    required: true,
+    trim: true,
+    maxLength: [200, "Section name must be less than 200 characters long"]
+  },
+  description: {
+    type: String,
+    required: false,
+    trim: true,
+    maxLength: [1e3, "Description must be less than 1000 characters long"]
+  },
+  is_prerequisite: {
+    type: Boolean,
+    required: true,
+    default: false
+  },
+  section_order: {
+    type: Number,
+    required: true,
+    default: 0,
+    min: [0, "Section order cannot be negative"]
+  },
+  materials: [{
+    type: Schema10.Types.ObjectId,
+    ref: "CurriculumMaterial"
+  }]
+}, {
+  timestamps: true
+});
+curriculumSectionSchema.index({ curriculum_id: 1 });
+curriculumSectionSchema.index({ section_order: 1 });
+curriculumSectionSchema.index({ curriculum_id: 1, section_order: 1 }, { unique: true });
+var CurriculumSection = model9("CurriculumSection", curriculumSectionSchema);
+var curriculum_sections_model_default = CurriculumSection;
+
+// src/models/Curriculum/curriculum_materials.model.ts
+import { model as model10, Schema as Schema11 } from "mongoose";
+var curriculumMaterialSchema = new Schema11({
+  section_id: {
+    type: Schema11.Types.ObjectId,
+    required: true,
+    ref: "CurriculumSection"
+  },
+  title: {
+    type: String,
+    required: true,
+    trim: true,
+    maxLength: [200, "Material title must be less than 200 characters long"]
+  },
+  description: {
+    type: String,
+    required: false,
+    trim: true,
+    maxLength: [1e3, "Description must be less than 1000 characters long"]
+  },
+  type: {
+    type: String,
+    required: true,
+    enum: ["video", "document", "quiz", "assignment", "reading", "exercise", "other"],
+    trim: true
+  },
+  url: {
+    type: String,
+    required: false,
+    trim: true,
+    validate: {
+      validator: function(v) {
+        if (!v) return true;
+        return /^https?:\/\/.+/.test(v);
+      },
+      message: "URL must be a valid HTTP/HTTPS URL"
+    }
+  },
+  content: {
+    type: String,
+    required: false,
+    trim: true,
+    maxLength: [5e3, "Content must be less than 5000 characters long"]
+  },
+  is_required: {
+    type: Boolean,
+    required: true,
+    default: false
+  },
+  material_order: {
+    type: Number,
+    required: true,
+    default: 0,
+    min: [0, "Material order cannot be negative"]
+  }
+}, {
+  timestamps: true
+});
+curriculumMaterialSchema.index({ section_id: 1 });
+curriculumMaterialSchema.index({ type: 1 });
+curriculumMaterialSchema.index({ material_order: 1 });
+curriculumMaterialSchema.index({ section_id: 1, material_order: 1 }, { unique: true });
+var CurriculumMaterial = model10("CurriculumMaterial", curriculumMaterialSchema);
+var curriculum_materials_model_default = CurriculumMaterial;
+
+// src/services/CascadeDelete/courseCascadeDelete.service.ts
+var CourseCascadeDeleteService = class {
+  /**
+   * Performs cascade delete for a course and all its related data
+   * @param courseId - The ID of the course to delete
+   * @returns Promise<CascadeDeleteResult>
+   */
+  static async deleteCourseAndRelatedData(courseId) {
+    const deletedCounts = {
+      enrollments: 0,
+      batchSchedules: 0,
+      batches: 0,
+      curriculumMaterials: 0,
+      curriculumSections: 0,
+      curriculums: 0
+    };
+    try {
+      const course = await course_model_default.findById(courseId);
+      if (!course) {
+        return {
+          success: false,
+          deletedCounts,
+          error: "Course not found"
+        };
+      }
+      logger_default.info(`Starting cascade delete for course: ${courseId}`);
+      const deletedEnrollments = await enrollments_model_default.deleteMany({ course_id: courseId });
+      deletedCounts.enrollments = deletedEnrollments.deletedCount || 0;
+      logger_default.info(`Deleted ${deletedCounts.enrollments} enrollments for course ${courseId}`);
+      const courseBatches = await batches_model_default.find({ course_id: courseId });
+      const batchIds = courseBatches.map((batch) => batch._id);
+      logger_default.info(`Found ${batchIds.length} batches for course ${courseId}`);
+      if (batchIds.length > 0) {
+        const deletedSchedules = await batch_schedules_default.deleteMany({ batch_id: { $in: batchIds } });
+        deletedCounts.batchSchedules = deletedSchedules.deletedCount || 0;
+        logger_default.info(`Deleted ${deletedCounts.batchSchedules} batch schedules for course ${courseId}`);
+      }
+      const deletedBatches = await batches_model_default.deleteMany({ course_id: courseId });
+      deletedCounts.batches = deletedBatches.deletedCount || 0;
+      logger_default.info(`Deleted ${deletedCounts.batches} batches for course ${courseId}`);
+      const courseCurriculums = await curriculum_model_default.find({ course_id: courseId });
+      const curriculumIds = courseCurriculums.map((curriculum) => curriculum._id);
+      logger_default.info(`Found ${curriculumIds.length} curriculums for course ${courseId}`);
+      const curriculumSections = await curriculum_sections_model_default.find({ curriculum_id: { $in: curriculumIds } });
+      const sectionIds = curriculumSections.map((section) => section._id);
+      logger_default.info(`Found ${sectionIds.length} curriculum sections for course ${courseId}`);
+      if (sectionIds.length > 0) {
+        const deletedMaterials = await curriculum_materials_model_default.deleteMany({ section_id: { $in: sectionIds } });
+        deletedCounts.curriculumMaterials = deletedMaterials.deletedCount || 0;
+        logger_default.info(`Deleted ${deletedCounts.curriculumMaterials} curriculum materials for course ${courseId}`);
+      }
+      if (curriculumIds.length > 0) {
+        const deletedSections = await curriculum_sections_model_default.deleteMany({ curriculum_id: { $in: curriculumIds } });
+        deletedCounts.curriculumSections = deletedSections.deletedCount || 0;
+        logger_default.info(`Deleted ${deletedCounts.curriculumSections} curriculum sections for course ${courseId}`);
+      }
+      const deletedCurriculums = await curriculum_model_default.deleteMany({ course_id: courseId });
+      deletedCounts.curriculums = deletedCurriculums.deletedCount || 0;
+      logger_default.info(`Deleted ${deletedCounts.curriculums} curriculums for course ${courseId}`);
+      if (course.category) {
+        await categories_model_default.findByIdAndUpdate(
+          course.category,
+          { $pull: { courses: courseId } },
+          { new: true }
+        );
+        logger_default.info(`Removed course ${courseId} from category ${course.category}`);
+      }
+      if (course.trainers && course.trainers.length > 0) {
+        await profile_model_default.updateMany(
+          { _id: { $in: course.trainers } },
+          { $pull: { courses: courseId } }
+        );
+        logger_default.info(`Removed course ${courseId} from ${course.trainers.length} trainers`);
+      }
+      const deletedCourse = await course_model_default.findByIdAndDelete(courseId);
+      if (!deletedCourse) {
+        logger_default.error("Course could not be deleted after cascade cleanup");
+        return {
+          success: false,
+          deletedCounts,
+          error: "Course could not be deleted after cleanup"
+        };
+      }
+      logger_default.info(`Successfully completed cascade delete for course: ${courseId}`);
+      return {
+        success: true,
+        deletedCounts
+      };
+    } catch (error) {
+      logger_default.error(`Error during cascade delete for course ${courseId}: ${error}`);
+      return {
+        success: false,
+        deletedCounts,
+        error: `Error occurred during course deletion: ${error}`
+      };
+    }
+  }
+  /**
+   * Gets a summary of what will be deleted for a course
+   * @param courseId - The ID of the course
+   * @returns Promise with counts of related data
+   */
+  static async getDeletionSummary(courseId) {
+    try {
+      const course = await course_model_default.findById(courseId);
+      if (!course) {
+        return null;
+      }
+      const enrollments = await enrollments_model_default.countDocuments({ course_id: courseId });
+      const batches = await batches_model_default.find({ course_id: courseId });
+      const batchIds = batches.map((batch) => batch._id);
+      const batchSchedules = batchIds.length > 0 ? await batch_schedules_default.countDocuments({ batch_id: { $in: batchIds } }) : 0;
+      const curriculums = await curriculum_model_default.find({ course_id: courseId });
+      const curriculumIds = curriculums.map((curriculum) => curriculum._id);
+      const curriculumSections = curriculumIds.length > 0 ? await curriculum_sections_model_default.find({ curriculum_id: { $in: curriculumIds } }) : [];
+      const sectionIds = curriculumSections.map((section) => section._id);
+      const curriculumMaterials = sectionIds.length > 0 ? await curriculum_materials_model_default.countDocuments({ section_id: { $in: sectionIds } }) : 0;
+      return {
+        course,
+        counts: {
+          enrollments,
+          batches: batches.length,
+          batchSchedules,
+          curriculums: curriculums.length,
+          curriculumSections: curriculumSections.length,
+          curriculumMaterials
+        }
+      };
+    } catch (error) {
+      logger_default.error(`Error getting deletion summary for course ${courseId}: ${error}`);
+      return null;
+    }
+  }
+};
+var courseCascadeDelete_service_default = CourseCascadeDeleteService;
+
 // src/repository/Course/course.repository.ts
 var CourseRepository = class {
   constructor() {
@@ -2373,8 +2754,8 @@ var CourseRepository = class {
         getCourses = await course_model_default.find(query).populate("trainers", "_id first_name last_name").populate("category", "_id name").sort({ _id: -1 }).limit(10);
       }
       if (!getCourses || getCourses.length === 0) {
-        logger_default.error("Courses could not be fetched");
-        return new serviceResponse_default(false, 404, "Courses not found", null);
+        logger_default.info("No courses found for the given criteria");
+        return new serviceResponse_default(true, 200, "No courses found", { courses: [] });
       }
       console.log("Get All Courses - Total courses found:", getCourses.length);
       console.log("Get All Courses - User is admin:", isAdmin);
@@ -2504,12 +2885,21 @@ var CourseRepository = class {
         logger_default.error("User is not an admin");
         return new serviceResponse_default(false, 403, "User is not an admin", null);
       }
-      const deleteCourse = await course_model_default.findByIdAndDelete(id);
-      if (!deleteCourse) {
-        logger_default.error("Course could not be deleted");
-        return new serviceResponse_default(false, 500, "Course could not be deleted", null);
+      const result = await courseCascadeDelete_service_default.deleteCourseAndRelatedData(id);
+      if (!result.success) {
+        logger_default.error(`Failed to delete course ${id}: ${result.error}`);
+        return new serviceResponse_default(false, 500, result.error || "Course could not be deleted", null);
       }
-      return new serviceResponse_default(true, 200, "Course deleted successfully", null);
+      logger_default.info(`Successfully deleted course ${id} and related data: ${JSON.stringify(result.deletedCounts)}`);
+      return new serviceResponse_default(true, 200, "Course and all related data deleted successfully", null);
+    };
+    this.getCourseDeletionSummary = async (id) => {
+      const summary = await courseCascadeDelete_service_default.getDeletionSummary(id);
+      if (!summary) {
+        logger_default.error("Course not found for deletion summary");
+        return new serviceResponse_default(false, 404, "Course not found", null);
+      }
+      return new serviceResponse_default(true, 200, "Deletion summary retrieved successfully", summary);
     };
   }
 };
@@ -2698,6 +3088,19 @@ var CourseController = class {
       }
       return res.status(deleteCourseResponse.status).json(new asyncResponse_default(deleteCourseResponse.status, deleteCourseResponse.message, deleteCourseResponse.data));
     });
+    this.getCourseDeletionSummary = asynchandler_default(async (req, res) => {
+      const id = req.params.id;
+      if (!id) {
+        logger_default.error("Course ID not provided");
+        return res.status(400).json(new asyncError_default(400, "Course ID is required", []));
+      }
+      const summaryResponse = await this.service.getCourseDeletionSummaryService(id);
+      if (!summaryResponse || !summaryResponse.success) {
+        logger_default.error("Could not get course deletion summary");
+        return res.status(summaryResponse?.status || 500).json(new asyncError_default(summaryResponse?.status || 500, summaryResponse?.message || "Internal server error", []));
+      }
+      return res.status(summaryResponse.status).json(new asyncResponse_default(summaryResponse.status, summaryResponse.message, summaryResponse.data));
+    });
   }
 };
 var course_controller_default = new CourseController();
@@ -2793,50 +3196,13 @@ var router4 = express4.Router();
 router4.post("/create-course", auth_middleware_default, multer_default.single("image"), course_controller_default.createCourse);
 router4.get("/all-course", optional_auth_middleware_default, nextTokenForCourse_middelware_default, course_controller_default.getAllCourses);
 router4.get("/course-by-id/:id", optional_auth_middleware_default, course_controller_default.getCourseById);
+router4.get("/course-deletion-summary/:id", auth_middleware_default, course_controller_default.getCourseDeletionSummary);
 router4.delete("/delete-course", auth_middleware_default, course_controller_default.deleteCourse);
 router4.put("/update-course/:id", auth_middleware_default, course_controller_default.updateCourse);
 var course_routes_default = router4;
 
 // src/routes/curriculum/curriculum.routes.ts
 import express5 from "express";
-
-// src/models/Curriculum/curriculum.model.ts
-import { model as model8, Schema as Schema9 } from "mongoose";
-var curriculumSchema = new Schema9({
-  course_id: {
-    type: Schema9.Types.ObjectId,
-    required: true,
-    ref: "Course"
-  },
-  name: {
-    type: String,
-    required: true,
-    trim: true,
-    maxLength: [200, "Curriculum name must be less than 200 characters long"]
-  },
-  created_from: {
-    type: String,
-    required: false,
-    trim: true,
-    maxLength: [100, "Created from must be less than 100 characters long"]
-  },
-  sections: [{
-    type: Schema9.Types.ObjectId,
-    ref: "CurriculumSection"
-  }],
-  sections_count: {
-    type: Number,
-    required: true,
-    default: 0,
-    min: [0, "Sections count cannot be negative"]
-  }
-}, {
-  timestamps: true
-});
-curriculumSchema.index({ course_id: 1 });
-curriculumSchema.index({ name: 1 });
-var Curriculum = model8("Curriculum", curriculumSchema);
-var curriculum_model_default = Curriculum;
 
 // src/repository/Curriculum/curriculum.repository.ts
 import { Types } from "mongoose";
@@ -3007,50 +3373,6 @@ var CurriculumRepository = class {
 };
 var curriculum_repository_default = CurriculumRepository;
 
-// src/models/Curriculum/curriculum_sections.model.ts
-import { model as model9, Schema as Schema10 } from "mongoose";
-var curriculumSectionSchema = new Schema10({
-  curriculum_id: {
-    type: Schema10.Types.ObjectId,
-    required: true,
-    ref: "Curriculum"
-  },
-  name: {
-    type: String,
-    required: true,
-    trim: true,
-    maxLength: [200, "Section name must be less than 200 characters long"]
-  },
-  description: {
-    type: String,
-    required: false,
-    trim: true,
-    maxLength: [1e3, "Description must be less than 1000 characters long"]
-  },
-  is_prerequisite: {
-    type: Boolean,
-    required: true,
-    default: false
-  },
-  section_order: {
-    type: Number,
-    required: true,
-    default: 0,
-    min: [0, "Section order cannot be negative"]
-  },
-  materials: [{
-    type: Schema10.Types.ObjectId,
-    ref: "CurriculumMaterial"
-  }]
-}, {
-  timestamps: true
-});
-curriculumSectionSchema.index({ curriculum_id: 1 });
-curriculumSectionSchema.index({ section_order: 1 });
-curriculumSectionSchema.index({ curriculum_id: 1, section_order: 1 }, { unique: true });
-var CurriculumSection = model9("CurriculumSection", curriculumSectionSchema);
-var curriculum_sections_model_default = CurriculumSection;
-
 // src/repository/Curriculum/curriculum_section.repository.ts
 import { Types as Types2 } from "mongoose";
 var CurriculumSectionRepository = class {
@@ -3220,71 +3542,6 @@ var CurriculumSectionRepository = class {
   }
 };
 var curriculum_section_repository_default = CurriculumSectionRepository;
-
-// src/models/Curriculum/curriculum_materials.model.ts
-import { model as model10, Schema as Schema11 } from "mongoose";
-var curriculumMaterialSchema = new Schema11({
-  section_id: {
-    type: Schema11.Types.ObjectId,
-    required: true,
-    ref: "CurriculumSection"
-  },
-  title: {
-    type: String,
-    required: true,
-    trim: true,
-    maxLength: [200, "Material title must be less than 200 characters long"]
-  },
-  description: {
-    type: String,
-    required: false,
-    trim: true,
-    maxLength: [1e3, "Description must be less than 1000 characters long"]
-  },
-  type: {
-    type: String,
-    required: true,
-    enum: ["video", "document", "quiz", "assignment", "reading", "exercise", "other"],
-    trim: true
-  },
-  url: {
-    type: String,
-    required: false,
-    trim: true,
-    validate: {
-      validator: function(v) {
-        if (!v) return true;
-        return /^https?:\/\/.+/.test(v);
-      },
-      message: "URL must be a valid HTTP/HTTPS URL"
-    }
-  },
-  content: {
-    type: String,
-    required: false,
-    trim: true,
-    maxLength: [5e3, "Content must be less than 5000 characters long"]
-  },
-  is_required: {
-    type: Boolean,
-    required: true,
-    default: false
-  },
-  material_order: {
-    type: Number,
-    required: true,
-    default: 0,
-    min: [0, "Material order cannot be negative"]
-  }
-}, {
-  timestamps: true
-});
-curriculumMaterialSchema.index({ section_id: 1 });
-curriculumMaterialSchema.index({ type: 1 });
-curriculumMaterialSchema.index({ material_order: 1 });
-curriculumMaterialSchema.index({ section_id: 1, material_order: 1 }, { unique: true });
-var CurriculumMaterial = model10("CurriculumMaterial", curriculumMaterialSchema);
-var curriculum_materials_model_default = CurriculumMaterial;
 
 // src/repository/Curriculum/curriculum_material.repository.ts
 import { Types as Types3 } from "mongoose";
@@ -4055,6 +4312,10 @@ var StudentService = class {
       }
       return getAllStudentsResponse;
     };
+    // Get student by ID service
+    this.getStudentByIdService = async (studentId, userId) => {
+      return await this.repository.getStudentById(studentId, userId);
+    };
     this.verifyPhoneNumberService = async (email, otp) => {
       const getOTpResponse = await this.repository.getOtp(email);
       if (!getOTpResponse?.success) {
@@ -4123,6 +4384,14 @@ var StudentService = class {
         return new serviceResponse_default(false, changePasswordResponse?.status || 400, changePasswordResponse?.message || "Password change failed", null);
       }
       return changePasswordResponse;
+    };
+    // Delete student service
+    this.deleteStudentService = async (studentId, userId) => {
+      return await this.repository.deleteStudent(studentId, userId);
+    };
+    // Delete multiple students service
+    this.deleteMultipleStudentsService = async (studentIds, userId) => {
+      return await this.repository.deleteMultipleStudents(studentIds, userId);
     };
     this.repository = repository;
   }
@@ -4400,6 +4669,27 @@ var StudentRepository = class {
         hasMore
       });
     };
+    // Get student by ID
+    this.getStudentById = async (studentId, userId) => {
+      try {
+        logger_default.info(`Fetching student details for ID: ${studentId}`);
+        const userProfile = await profile_model_default.findById(userId).select("role");
+        if (!userProfile || userProfile.role !== "admin") {
+          logger_default.error("User is not an admin");
+          return new serviceResponse_default(false, 403, "Only admins can view student details", null);
+        }
+        const student = await profile_model_default.findById(studentId).select("-password");
+        if (!student) {
+          logger_default.error("Student not found");
+          return new serviceResponse_default(false, 404, "Student not found", null);
+        }
+        logger_default.info(`Successfully fetched student details for: ${studentId}`);
+        return new serviceResponse_default(true, 200, "Student details retrieved successfully", student);
+      } catch (error) {
+        logger_default.error(`Error fetching student ${studentId}: ${error.message}`);
+        return new serviceResponse_default(false, 500, "Failed to fetch student details", null);
+      }
+    };
     this.updateOtp = async (email, phone, otp, otp_expiry) => {
       const profile = await profile_model_default.findOneAndUpdate({ email, phone }, { $set: { otp, otp_expiry } }, { new: true });
       if (!profile) {
@@ -4618,6 +4908,66 @@ var StudentRepository = class {
         return new serviceResponse_default(false, 500, "Failed to fetch student payment history", null);
       }
     };
+    // Delete student by ID
+    this.deleteStudent = async (studentId, userId) => {
+      try {
+        logger_default.info(`Starting deletion of student: ${studentId}`);
+        const student = await profile_model_default.findById(studentId);
+        if (!student) {
+          logger_default.error("Student not found");
+          return new serviceResponse_default(false, 404, "Student not found", null);
+        }
+        const userProfile = await profile_model_default.findById(userId).select("role");
+        if (!userProfile || userProfile.role !== "admin") {
+          logger_default.error("User is not an admin");
+          return new serviceResponse_default(false, 403, "Only admins can delete students", null);
+        }
+        const deletedEnrollments = await enrollments_model_default.deleteMany({ student_id: studentId });
+        logger_default.info(`Deleted ${deletedEnrollments.deletedCount} enrollments for student ${studentId}`);
+        const deletedPayments = await payments_model_default.deleteMany({ student_id: studentId });
+        logger_default.info(`Deleted ${deletedPayments.deletedCount} payments for student ${studentId}`);
+        const deletedStudent = await profile_model_default.findByIdAndDelete(studentId);
+        if (!deletedStudent) {
+          logger_default.error("Failed to delete student profile");
+          return new serviceResponse_default(false, 500, "Failed to delete student", null);
+        }
+        logger_default.info(`Successfully deleted student: ${studentId}`);
+        return new serviceResponse_default(true, 200, "Student deleted successfully", null);
+      } catch (error) {
+        logger_default.error(`Error deleting student ${studentId}: ${error.message}`);
+        return new serviceResponse_default(false, 500, "Failed to delete student", null);
+      }
+    };
+    // Delete multiple students
+    this.deleteMultipleStudents = async (studentIds, userId) => {
+      try {
+        logger_default.info(`Starting bulk deletion of ${studentIds.length} students`);
+        const userProfile = await profile_model_default.findById(userId).select("role");
+        if (!userProfile || userProfile.role !== "admin") {
+          logger_default.error("User is not an admin");
+          return new serviceResponse_default(false, 403, "Only admins can delete students", null);
+        }
+        const existingStudents = await profile_model_default.find({ _id: { $in: studentIds } });
+        if (existingStudents.length !== studentIds.length) {
+          logger_default.error(`Found ${existingStudents.length} students out of ${studentIds.length} requested`);
+          return new serviceResponse_default(false, 404, "Some students not found", null);
+        }
+        const deletedEnrollments = await enrollments_model_default.deleteMany({ student_id: { $in: studentIds } });
+        logger_default.info(`Deleted ${deletedEnrollments.deletedCount} enrollments for ${studentIds.length} students`);
+        const deletedPayments = await payments_model_default.deleteMany({ student_id: { $in: studentIds } });
+        logger_default.info(`Deleted ${deletedPayments.deletedCount} payments for ${studentIds.length} students`);
+        const deletedStudents = await profile_model_default.deleteMany({ _id: { $in: studentIds } });
+        if (deletedStudents.deletedCount !== studentIds.length) {
+          logger_default.error(`Only deleted ${deletedStudents.deletedCount} out of ${studentIds.length} students`);
+          return new serviceResponse_default(false, 500, "Failed to delete all students", null);
+        }
+        logger_default.info(`Successfully deleted ${deletedStudents.deletedCount} students`);
+        return new serviceResponse_default(true, 200, `Successfully deleted ${deletedStudents.deletedCount} students`, null);
+      } catch (error) {
+        logger_default.error(`Error deleting multiple students: ${error.message}`);
+        return new serviceResponse_default(false, 500, "Failed to delete students", null);
+      }
+    };
   }
 };
 var student_repository_default = StudentRepository;
@@ -4812,9 +5162,29 @@ var StudentController = class {
         }
       ));
     });
+    // Get student by ID
+    this.getStudentById = asynchandler_default(async (req, res) => {
+      const { id } = req.params;
+      const userId = req.User?.userId;
+      if (!id) {
+        logger_default.error("Student ID not provided");
+        return res.status(400).json(new asyncError_default(400, "Student ID is required", []));
+      }
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      const getStudentResponse = await this.service.getStudentByIdService(id, userId);
+      if (!getStudentResponse?.success) {
+        logger_default.error("Student could not be fetched");
+        return res.status(getStudentResponse?.status || 500).json(new asyncError_default(getStudentResponse?.status || 500, getStudentResponse?.message || "Internal server error", []));
+      }
+      return res.status(getStudentResponse.status).json(new asyncResponse_default(getStudentResponse.status, getStudentResponse.message, getStudentResponse.data));
+    });
     // Get student profile
     this.getStudentProfile = asynchandler_default(async (req, res) => {
       const userId = req.User?.userId;
+      console.log("userId in getStudentProfile:", userId);
       if (!userId) {
         logger_default.error("User not authenticated in getStudentProfile");
         return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
@@ -4924,6 +5294,44 @@ var StudentController = class {
       logger_default.info(`Successfully changed password for user: ${userId}`);
       return res.status(changePasswordResponse.status).json(new asyncResponse_default(changePasswordResponse.status, changePasswordResponse.message, changePasswordResponse.data));
     });
+    // Delete student by ID
+    this.deleteStudent = asynchandler_default(async (req, res) => {
+      const { id } = req.params;
+      const userId = req.User?.userId;
+      if (!id) {
+        logger_default.error("Student ID not provided");
+        return res.status(400).json(new asyncError_default(400, "Student ID is required", []));
+      }
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      const deleteResponse = await this.service.deleteStudentService(id, userId);
+      if (!deleteResponse?.success) {
+        logger_default.error("Student could not be deleted");
+        return res.status(deleteResponse?.status || 500).json(new asyncError_default(deleteResponse?.status || 500, deleteResponse?.message || "Internal server error", []));
+      }
+      return res.status(deleteResponse.status).json(new asyncResponse_default(deleteResponse.status, deleteResponse.message, deleteResponse.data));
+    });
+    // Delete multiple students
+    this.deleteMultipleStudents = asynchandler_default(async (req, res) => {
+      const { studentIds } = req.body;
+      const userId = req.User?.userId;
+      if (!studentIds || !Array.isArray(studentIds) || studentIds.length === 0) {
+        logger_default.error("Student IDs not provided");
+        return res.status(400).json(new asyncError_default(400, "Student IDs array is required", []));
+      }
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      const deleteResponse = await this.service.deleteMultipleStudentsService(studentIds, userId);
+      if (!deleteResponse?.success) {
+        logger_default.error("Students could not be deleted");
+        return res.status(deleteResponse?.status || 500).json(new asyncError_default(deleteResponse?.status || 500, deleteResponse?.message || "Internal server error", []));
+      }
+      return res.status(deleteResponse.status).json(new asyncResponse_default(deleteResponse.status, deleteResponse.message, deleteResponse.data));
+    });
   }
 };
 var student_controller_default = new StudentController();
@@ -4954,15 +5362,18 @@ router6.post("/login-student", student_controller_default.loginUser);
 router6.post("/create-student", student_controller_default.createUser);
 router6.get("/logout-student", auth_middleware_default, student_controller_default.logoutUser);
 router6.get("/get-all-students", auth_middleware_default, nextTokenForStudent_middleware_default, student_controller_default.getAllStudents);
-router6.post("/verify-phone-number", student_controller_default.verifyPhoneNumber);
-router6.post("/resend-otp", student_controller_default.resendOTP);
-router6.post("/update-phone", student_controller_default.updatePhoneNumber);
 router6.get("/profile", auth_middleware_default, student_controller_default.getStudentProfile);
 router6.put("/profile", auth_middleware_default, student_controller_default.updateStudentProfile);
 router6.get("/enrolled-courses", auth_middleware_default, student_controller_default.getEnrolledCoursesWithBatches);
 router6.get("/payment-history", auth_middleware_default, student_controller_default.getStudentPaymentHistory);
 router6.post("/verify-current-password", auth_middleware_default, student_controller_default.verifyCurrentPassword);
 router6.post("/change-password", auth_middleware_default, student_controller_default.changePassword);
+router6.post("/verify-phone-number", student_controller_default.verifyPhoneNumber);
+router6.post("/resend-otp", student_controller_default.resendOTP);
+router6.post("/update-phone", student_controller_default.updatePhoneNumber);
+router6.get("/:id", auth_middleware_default, student_controller_default.getStudentById);
+router6.delete("/:id", auth_middleware_default, student_controller_default.deleteStudent);
+router6.delete("/bulk/delete", auth_middleware_default, student_controller_default.deleteMultipleStudents);
 router6.get("/test", (req, res) => {
   res.json({ success: true, message: "Student routes are working" });
 });
@@ -4995,6 +5406,14 @@ var TrainerService = class {
     };
     this.getAllTrainersService = async (afterId, userId) => {
       return await this.repository.getAllTrainers(afterId, userId);
+    };
+    // Get trainer by ID service
+    this.getTrainerByIdService = async (trainerId, userId) => {
+      return await this.repository.getTrainerById(trainerId, userId);
+    };
+    // Delete trainer service
+    this.deleteTrainerService = async (trainerId, userId) => {
+      return await this.repository.deleteTrainer(trainerId, userId);
     };
     this.getTrainerProfileService = async (trainerId) => {
       return await this.repository.getTrainerProfile(trainerId);
@@ -5089,6 +5508,53 @@ var TrainerRepository = class {
       } catch (error) {
         logger_default.error("Trainers could not be fetched");
         return new serviceResponse_default(false, 500, "Trainers could not be fetched", null);
+      }
+    };
+    // Get trainer by ID
+    this.getTrainerById = async (trainerId, userId) => {
+      try {
+        logger_default.info(`Fetching trainer details for ID: ${trainerId}`);
+        const userProfile = await profile_model_default.findById(userId).select("role");
+        if (!userProfile || userProfile.role !== "admin") {
+          logger_default.error("User is not an admin");
+          return new serviceResponse_default(false, 403, "Only admins can view trainer details", null);
+        }
+        const trainer = await profile_model_default.findById(trainerId).select("-password");
+        if (!trainer) {
+          logger_default.error("Trainer not found");
+          return new serviceResponse_default(false, 404, "Trainer not found", null);
+        }
+        logger_default.info(`Successfully fetched trainer details for: ${trainerId}`);
+        return new serviceResponse_default(true, 200, "Trainer details retrieved successfully", trainer);
+      } catch (error) {
+        logger_default.error(`Error fetching trainer ${trainerId}: ${error.message}`);
+        return new serviceResponse_default(false, 500, "Failed to fetch trainer details", null);
+      }
+    };
+    // Delete trainer by ID
+    this.deleteTrainer = async (trainerId, userId) => {
+      try {
+        logger_default.info(`Starting deletion of trainer: ${trainerId}`);
+        const trainer = await profile_model_default.findById(trainerId);
+        if (!trainer) {
+          logger_default.error("Trainer not found");
+          return new serviceResponse_default(false, 404, "Trainer not found", null);
+        }
+        const userProfile = await profile_model_default.findById(userId).select("role");
+        if (!userProfile || userProfile.role !== "admin") {
+          logger_default.error("User is not an admin");
+          return new serviceResponse_default(false, 403, "Only admins can delete trainers", null);
+        }
+        const deletedTrainer = await profile_model_default.findByIdAndDelete(trainerId);
+        if (!deletedTrainer) {
+          logger_default.error("Failed to delete trainer profile");
+          return new serviceResponse_default(false, 500, "Failed to delete trainer", null);
+        }
+        logger_default.info(`Successfully deleted trainer: ${trainerId}`);
+        return new serviceResponse_default(true, 200, "Trainer deleted successfully", null);
+      } catch (error) {
+        logger_default.error(`Error deleting trainer ${trainerId}: ${error.message}`);
+        return new serviceResponse_default(false, 500, "Failed to delete trainer", null);
       }
     };
     // Get trainer profile by ID with populated courses
@@ -5382,6 +5848,7 @@ var TrainerDashboardRepository = class {
           batchName: batch.title,
           courseName: batch.course_id?.title || "N/A",
           recordingUrl: batch.zoom_meeting_recording_url,
+          meetingPassword: batch.zoom_meeting_recording_password,
           createdAt: batch.createdAt,
           updatedAt: batch.updatedAt
         }));
@@ -5455,6 +5922,64 @@ var TrainerDashboardRepository = class {
       const formattedEndTime = formatTime(endTime);
       return `${dayName} ${formattedStartTime} - ${formattedEndTime}`;
     };
+    // Get trainer's complete schedule
+    this.getTrainerSchedule = async (trainerId) => {
+      try {
+        console.log("getTrainerSchedule repository called with trainerId:", trainerId);
+        const batches = await batches_model_default.find({ trainer_id: trainerId }).populate("course_id", "title").populate("schedule", "day_of_week start_time end_time emailforTheMeeting").sort({ start_date: 1 });
+        if (!batches || batches.length === 0) {
+          return new serviceResponse_default(true, 200, "No batches found for trainer", []);
+        }
+        const scheduleData = batches.map((batch) => {
+          const schedule = Array.isArray(batch.schedule) ? batch.schedule : [batch.schedule];
+          return {
+            batchId: batch._id,
+            batchName: batch.title,
+            courseName: batch.course_id?.title || "N/A",
+            startDate: batch.start_date,
+            endDate: batch.end_date,
+            schedules: schedule.map((s) => ({
+              dayOfWeek: s.day_of_week,
+              dayName: this.getDayName(s.day_of_week),
+              startTime: s.start_time,
+              endTime: s.end_time,
+              emailforTheMeeting: s.emailforTheMeeting,
+              formattedTime: this.formatScheduleTime(s.start_time, s.end_time)
+            })),
+            zoomJoinUrl: batch.zoom_join_url,
+            zoomStartUrl: batch.zoom_start_url,
+            studentCount: batch.students?.length || 0
+          };
+        });
+        console.log("Found schedule data for batches:", scheduleData.length);
+        return new serviceResponse_default(true, 200, "Trainer schedule fetched successfully", scheduleData);
+      } catch (error) {
+        logger_default.error("Error fetching trainer schedule: " + error);
+        return new serviceResponse_default(false, 500, "Failed to fetch trainer schedule", null);
+      }
+    };
+    // Helper method to get day name from day number
+    this.getDayName = (dayOfWeek) => {
+      const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+      return dayNames[dayOfWeek] || "Unknown";
+    };
+    // Helper method to format schedule time
+    this.formatScheduleTime = (startTime, endTime) => {
+      const formatTime = (time) => {
+        if (!time) return "N/A";
+        const timeParts = time.split(":");
+        if (timeParts.length < 2) return time;
+        const hours = parseInt(timeParts[0]);
+        const minutes = timeParts[1];
+        if (isNaN(hours)) return time;
+        const period = hours >= 12 ? "PM" : "AM";
+        const displayHours = hours === 0 ? 12 : hours > 12 ? hours - 12 : hours;
+        return `${displayHours}:${minutes} ${period}`;
+      };
+      const formattedStartTime = formatTime(startTime);
+      const formattedEndTime = formatTime(endTime);
+      return `${formattedStartTime} - ${formattedEndTime}`;
+    };
   }
 };
 var trainerDashboard_repository_default = TrainerDashboardRepository;
@@ -5495,6 +6020,13 @@ var TrainerDashboardService = class {
         return new serviceResponse_default(false, 400, "Trainer ID is required", null);
       }
       return await this.repository.getTrainerStudentProgress(trainerId);
+    };
+    // Get trainer's complete schedule
+    this.getTrainerSchedule = async (trainerId) => {
+      if (!trainerId) {
+        return new serviceResponse_default(false, 400, "Trainer ID is required", null);
+      }
+      return await this.repository.getTrainerSchedule(trainerId);
     };
     this.repository = repository;
   }
@@ -5587,6 +6119,44 @@ var TrainerController = class {
         }
       ));
     });
+    // Get trainer by ID
+    this.getTrainerById = asynchandler_default(async (req, res) => {
+      const { id } = req.params;
+      const userId = req.User?.userId;
+      if (!id) {
+        logger_default.error("Trainer ID not provided");
+        return res.status(400).json(new asyncError_default(400, "Trainer ID is required", []));
+      }
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      const getTrainerResponse = await this.service.getTrainerByIdService(id, userId);
+      if (!getTrainerResponse?.success) {
+        logger_default.error("Trainer could not be fetched");
+        return res.status(getTrainerResponse?.status || 500).json(new asyncError_default(getTrainerResponse?.status || 500, getTrainerResponse?.message || "Internal server error", []));
+      }
+      return res.status(getTrainerResponse.status).json(new asyncResponse_default(getTrainerResponse.status, getTrainerResponse.message, getTrainerResponse.data));
+    });
+    // Delete trainer by ID
+    this.deleteTrainer = asynchandler_default(async (req, res) => {
+      const { id } = req.params;
+      const userId = req.User?.userId;
+      if (!id) {
+        logger_default.error("Trainer ID not provided");
+        return res.status(400).json(new asyncError_default(400, "Trainer ID is required", []));
+      }
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      const deleteResponse = await this.service.deleteTrainerService(id, userId);
+      if (!deleteResponse?.success) {
+        logger_default.error("Trainer could not be deleted");
+        return res.status(deleteResponse?.status || 500).json(new asyncError_default(deleteResponse?.status || 500, deleteResponse?.message || "Internal server error", []));
+      }
+      return res.status(deleteResponse.status).json(new asyncResponse_default(deleteResponse.status, deleteResponse.message, deleteResponse.data));
+    });
     // Get trainer profile
     this.getTrainerProfile = asynchandler_default(async (req, res) => {
       const userId = req.User?.userId;
@@ -5625,7 +6195,13 @@ var TrainerController = class {
     });
     // Get trainer courses
     this.getTrainerCourses = asynchandler_default(async (req, res) => {
+      console.log("=== GET TRAINER COURSES CONTROLLER ===");
+      console.log("Request received for trainer courses");
+      console.log("User ID from request:", req.User?.userId);
+      console.log("req.User:", req.User);
+      console.log("req.User?.userId:", req.User?.userId);
       const userId = req.User?.userId;
+      console.log("userId in getTrainerCourses:", userId);
       if (!userId) {
         logger_default.error("User not authenticated");
         return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
@@ -5747,6 +6323,20 @@ var TrainerController = class {
       }
       return res.status(changePasswordResponse.status).json(new asyncResponse_default(changePasswordResponse.status, changePasswordResponse.message, changePasswordResponse.data));
     });
+    // Get trainer schedule
+    this.getTrainerSchedule = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      const scheduleResponse = await this.dashboardService.getTrainerSchedule(userId);
+      if (!scheduleResponse?.success) {
+        logger_default.error("Failed to fetch trainer schedule");
+        return res.status(scheduleResponse.status).json(new asyncError_default(scheduleResponse.status, scheduleResponse.message, []));
+      }
+      return res.status(scheduleResponse.status).json(new asyncResponse_default(scheduleResponse.status, scheduleResponse.message, scheduleResponse.data));
+    });
   }
 };
 var trainer_controller_default = new TrainerController();
@@ -5786,10 +6376,13 @@ router7.get("/test", (req, res) => {
 });
 router7.get("/courses", auth_middleware_default, trainer_controller_default.getTrainerCourses);
 router7.get("/batches", auth_middleware_default, trainer_controller_default.getTrainerBatches);
+router7.get("/schedule", auth_middleware_default, trainer_controller_default.getTrainerSchedule);
 router7.get("/dashboard/stats", auth_middleware_default, trainer_controller_default.getTrainerDashboardStats);
 router7.get("/dashboard/upcoming-classes", auth_middleware_default, trainer_controller_default.getTrainerUpcomingClasses);
 router7.get("/dashboard/recent-recordings", auth_middleware_default, trainer_controller_default.getTrainerRecentRecordings);
 router7.get("/dashboard/student-progress", auth_middleware_default, trainer_controller_default.getTrainerStudentProgress);
+router7.get("/:id", auth_middleware_default, trainer_controller_default.getTrainerById);
+router7.delete("/:id", auth_middleware_default, trainer_controller_default.deleteTrainer);
 var trainer_routes_default = router7;
 
 // src/routes/trainer/trainer-courses.routes.ts
@@ -5813,8 +6406,7 @@ var TrainerCoursesRepository = class {
           return new serviceResponse_default(false, 403, "User is not a trainer", null);
         }
         const courses = await course_model_default.find({
-          trainers: trainerId,
-          is_published: true
+          trainers: trainerId
         }).populate({
           path: "category",
           select: "name"
@@ -5886,8 +6478,7 @@ var TrainerCoursesRepository = class {
           return new serviceResponse_default(false, 403, "User is not a trainer", null);
         }
         const count = await course_model_default.countDocuments({
-          trainers: trainerId,
-          is_published: true
+          trainers: trainerId
         });
         console.log("Courses count:", count);
         return new serviceResponse_default(true, 200, "Courses count fetched successfully", { count });
@@ -6468,8 +7059,12 @@ var TrainerBatchesController = class {
       try {
         console.log("=== TRAINER BATCHES CONTROLLER ===");
         console.log("Request received for trainer batches");
-        console.log("User ID from request:", req.user?.userId);
-        const trainerId = req.User?.userId;
+        console.log("User ID from request:", req.User?.userId);
+        console.log("Query params:", req.query);
+        let trainerId = req.query.trainerId;
+        if (!trainerId) {
+          trainerId = req.User?.userId;
+        }
         if (!trainerId) {
           console.log("No trainer ID found in request");
           return res.status(401).json({
@@ -6478,6 +7073,7 @@ var TrainerBatchesController = class {
             status: 401
           });
         }
+        console.log("Using trainer ID:", trainerId);
         const result = await this.trainerBatchesService.getTrainerBatchesService(trainerId);
         console.log("Controller result:", result.success ? "Success" : "Failed");
         console.log("Response status:", result.status);
@@ -7211,8 +7807,8 @@ var PaymentsService = class {
       return new serviceResponse_default(true, 200, "Payment verified successfully", { verified: true });
     };
     // Get all payments for admin dashboard
-    this.getAllPayments = async (page = 1, limit = 50, startDate, endDate) => {
-      return await this.repository.getAllPayments(page, limit, startDate, endDate);
+    this.getAllPayments = async (page = 1, limit = 50, startDate, endDate, studentId) => {
+      return await this.repository.getAllPayments(page, limit, startDate, endDate, studentId);
     };
     // Get all payments without date filtering (for testing)
     this.getAllPaymentsNoFilter = async () => {
@@ -7513,18 +8109,22 @@ var PaymentsRepository = class {
       return new serviceResponse_default(true, 200, "Payment verified successfully", { verified: true, enrollmentId });
     };
     // Get all payments with pagination and filtering
-    this.getAllPayments = async (page = 1, limit = 50, startDate, endDate) => {
+    this.getAllPayments = async (page = 1, limit = 50, startDate, endDate, studentId) => {
       try {
-        console.log("getAllPayments repository called with:", { page, limit, startDate, endDate });
+        console.log("getAllPayments repository called with:", { page, limit, startDate, endDate, studentId });
         const skip = (page - 1) * limit;
         let query = {};
+        if (studentId) {
+          query.student_id = studentId;
+          console.log("Student filter applied:", { studentId });
+        }
         if (startDate && endDate) {
           query.createdAt = {
             $gte: new Date(startDate),
             $lte: new Date(endDate)
           };
           console.log("Date filter applied:", { startDate, endDate });
-        } else {
+        } else if (!studentId) {
           console.log("No date filter applied - showing all payments");
         }
         console.log("Query:", query);
@@ -7748,12 +8348,13 @@ var PaymentsController = class {
     this.getAllPayments = asynchandler_default(async (req, res) => {
       console.log("getAllPayments called with query:", req.query);
       console.log("User:", req.User);
-      const { page = 1, limit = 50, startDate, endDate } = req.query;
+      const { page = 1, limit = 50, startDate, endDate, studentId } = req.query;
       const paymentsService = await this.service.getAllPayments(
         Number(page),
         Number(limit),
         startDate,
-        endDate
+        endDate,
+        studentId
       );
       console.log("Payments service result:", paymentsService);
       return res.status(paymentsService.status).json(new asyncResponse_default(paymentsService.status, paymentsService.message, paymentsService.data));
@@ -7809,8 +8410,8 @@ import { Router as Router8 } from "express";
 var EnrollmentService = class {
   constructor(repository) {
     // Get all enrollments for admin dashboard
-    this.getAllEnrollments = async (page = 1, limit = 50, startDate, endDate) => {
-      return await this.repository.getAllEnrollments(page, limit, startDate, endDate);
+    this.getAllEnrollments = async (page = 1, limit = 50, startDate, endDate, studentId) => {
+      return await this.repository.getAllEnrollments(page, limit, startDate, endDate, studentId);
     };
     // Get enrollment statistics for admin dashboard
     this.getEnrollmentStats = async (startDate, endDate) => {
@@ -7847,6 +8448,32 @@ var EnrollmentService = class {
       }
       return await this.repository.createEnrollment(studentId, courseId, pricingPlanId);
     };
+    // Delete enrollment by ID
+    this.deleteEnrollment = async (enrollmentId) => {
+      if (!enrollmentId) {
+        return new serviceResponse_default(false, 400, "Enrollment ID is required", null);
+      }
+      return await this.repository.deleteEnrollment(enrollmentId);
+    };
+    // Delete multiple enrollments by IDs
+    this.deleteMultipleEnrollments = async (enrollmentIds) => {
+      if (!enrollmentIds || !Array.isArray(enrollmentIds) || enrollmentIds.length === 0) {
+        return new serviceResponse_default(false, 400, "Enrollment IDs array is required and must not be empty", null);
+      }
+      for (const id of enrollmentIds) {
+        if (!id || typeof id !== "string") {
+          return new serviceResponse_default(false, 400, "All enrollment IDs must be valid strings", null);
+        }
+      }
+      return await this.repository.deleteMultipleEnrollments(enrollmentIds);
+    };
+    // Get enrollment deletion summary
+    this.getEnrollmentDeletionSummary = async (enrollmentId) => {
+      if (!enrollmentId) {
+        return new serviceResponse_default(false, 400, "Enrollment ID is required", null);
+      }
+      return await this.repository.getEnrollmentDeletionSummary(enrollmentId);
+    };
     this.repository = repository;
   }
 };
@@ -7856,18 +8483,22 @@ var enrollment_service_default = EnrollmentService;
 var EnrollmentRepository = class {
   constructor() {
     // Get all enrollments with pagination and filtering
-    this.getAllEnrollments = async (page = 1, limit = 50, startDate, endDate) => {
+    this.getAllEnrollments = async (page = 1, limit = 50, startDate, endDate, studentId) => {
       try {
-        console.log("getAllEnrollments repository called with:", { page, limit, startDate, endDate });
+        console.log("getAllEnrollments repository called with:", { page, limit, startDate, endDate, studentId });
         const skip = (page - 1) * limit;
         let query = {};
+        if (studentId) {
+          query.student_id = studentId;
+          console.log("Student filter applied:", { studentId });
+        }
         if (startDate && endDate) {
           query.createdAt = {
             $gte: new Date(startDate),
             $lte: new Date(endDate)
           };
           console.log("Date filter applied:", { startDate, endDate });
-        } else {
+        } else if (!studentId) {
           console.log("No date filter applied - showing all enrollments");
         }
         console.log("Query:", query);
@@ -8069,6 +8700,97 @@ var EnrollmentRepository = class {
         return new serviceResponse_default(false, 500, "Failed to create enrollment", null);
       }
     };
+    // Delete enrollment by ID
+    this.deleteEnrollment = async (enrollmentId) => {
+      try {
+        console.log("deleteEnrollment repository called with enrollmentId:", enrollmentId);
+        const enrollment = await enrollments_model_default.findById(enrollmentId);
+        if (!enrollment) {
+          console.log("Enrollment not found");
+          return new serviceResponse_default(false, 404, "Enrollment not found", null);
+        }
+        const deletedEnrollment = await enrollments_model_default.findByIdAndDelete(enrollmentId);
+        if (!deletedEnrollment) {
+          console.error("Failed to delete enrollment - Enrollment.findByIdAndDelete returned null/undefined");
+          return new serviceResponse_default(false, 500, "Failed to delete enrollment", null);
+        }
+        console.log("Successfully deleted enrollment:", enrollmentId);
+        return new serviceResponse_default(true, 200, "Enrollment deleted successfully", {
+          deletedEnrollment: {
+            _id: deletedEnrollment._id,
+            student_id: deletedEnrollment.student_id,
+            course_id: deletedEnrollment.course_id,
+            status: deletedEnrollment.status,
+            payment_status: deletedEnrollment.payment_status,
+            deletedAt: /* @__PURE__ */ new Date()
+          }
+        });
+      } catch (error) {
+        logger_default.error("Error deleting enrollment: " + error);
+        return new serviceResponse_default(false, 500, "Failed to delete enrollment", null);
+      }
+    };
+    // Delete multiple enrollments by IDs
+    this.deleteMultipleEnrollments = async (enrollmentIds) => {
+      try {
+        console.log("deleteMultipleEnrollments repository called with enrollmentIds:", enrollmentIds);
+        if (!enrollmentIds || enrollmentIds.length === 0) {
+          return new serviceResponse_default(false, 400, "No enrollment IDs provided", null);
+        }
+        const existingEnrollments = await enrollments_model_default.find({ _id: { $in: enrollmentIds } });
+        if (existingEnrollments.length !== enrollmentIds.length) {
+          console.log(`Found ${existingEnrollments.length} enrollments out of ${enrollmentIds.length} requested`);
+          return new serviceResponse_default(false, 404, "Some enrollments not found", null);
+        }
+        const deleteResult = await enrollments_model_default.deleteMany({ _id: { $in: enrollmentIds } });
+        console.log(`Successfully deleted ${deleteResult.deletedCount} enrollments`);
+        return new serviceResponse_default(true, 200, `Successfully deleted ${deleteResult.deletedCount} enrollments`, {
+          deletedCount: deleteResult.deletedCount,
+          deletedIds: enrollmentIds,
+          deletedAt: /* @__PURE__ */ new Date()
+        });
+      } catch (error) {
+        logger_default.error("Error deleting multiple enrollments: " + error);
+        return new serviceResponse_default(false, 500, "Failed to delete enrollments", null);
+      }
+    };
+    // Get enrollment deletion summary (what will be affected)
+    this.getEnrollmentDeletionSummary = async (enrollmentId) => {
+      try {
+        console.log("getEnrollmentDeletionSummary repository called with enrollmentId:", enrollmentId);
+        const enrollment = await enrollments_model_default.findById(enrollmentId).populate("student_id", "first_name last_name email contact_number").populate("course_id", "title description").populate("pricing_plan_id", "name price");
+        if (!enrollment) {
+          console.log("Enrollment not found");
+          return new serviceResponse_default(false, 404, "Enrollment not found", null);
+        }
+        const summary = {
+          enrollment: {
+            _id: enrollment._id,
+            student: enrollment.student_id,
+            course: enrollment.course_id,
+            pricingPlan: enrollment.pricing_plan_id,
+            status: enrollment.status,
+            paymentStatus: enrollment.payment_status,
+            paymentIntentId: enrollment.payment_intent_id,
+            paymentId: enrollment.payment_id,
+            createdAt: enrollment.createdAt,
+            updatedAt: enrollment.updatedAt
+          },
+          impact: {
+            willDeleteEnrollment: true,
+            willAffectStudent: true,
+            willAffectCourse: true,
+            willAffectPayments: enrollment.payment_id ? true : false,
+            note: "This will permanently delete the enrollment record. Payment records will be preserved for audit purposes."
+          }
+        };
+        console.log("Enrollment deletion summary generated for:", enrollmentId);
+        return new serviceResponse_default(true, 200, "Enrollment deletion summary retrieved successfully", summary);
+      } catch (error) {
+        logger_default.error("Error getting enrollment deletion summary: " + error);
+        return new serviceResponse_default(false, 500, "Failed to get enrollment deletion summary", null);
+      }
+    };
   }
 };
 var enrollment_repository_default = EnrollmentRepository;
@@ -8082,12 +8804,13 @@ var EnrollmentController = class {
     this.getAllEnrollments = asynchandler_default(async (req, res) => {
       console.log("getAllEnrollments controller called");
       console.log("User:", req.User);
-      const { page = 1, limit = 50, startDate, endDate } = req.query;
+      const { page = 1, limit = 50, startDate, endDate, studentId } = req.query;
       const enrollmentsService = await this.service.getAllEnrollments(
         Number(page),
         Number(limit),
         startDate,
-        endDate
+        endDate,
+        studentId
       );
       console.log("Enrollments service result:", enrollmentsService);
       return res.status(enrollmentsService.status).json(new asyncResponse_default(enrollmentsService.status, enrollmentsService.message, enrollmentsService.data));
@@ -8181,6 +8904,48 @@ var EnrollmentController = class {
       console.log("Create enrollment service result:", enrollmentService);
       return res.status(enrollmentService.status).json(new asyncResponse_default(enrollmentService.status, enrollmentService.message, enrollmentService.data));
     });
+    // Delete enrollment by ID
+    this.deleteEnrollment = asynchandler_default(async (req, res) => {
+      console.log("deleteEnrollment controller called");
+      console.log("Request params:", req.params);
+      const { id } = req.params;
+      if (!id) {
+        logger_default.error("Missing enrollment ID");
+        return res.status(400).json(new asyncError_default(400, "Enrollment ID is required", []));
+      }
+      console.log("Deleting enrollment with ID:", id);
+      const deleteService = await this.service.deleteEnrollment(id);
+      console.log("Delete enrollment service result:", deleteService);
+      return res.status(deleteService.status).json(new asyncResponse_default(deleteService.status, deleteService.message, deleteService.data));
+    });
+    // Delete multiple enrollments by IDs
+    this.deleteMultipleEnrollments = asynchandler_default(async (req, res) => {
+      console.log("deleteMultipleEnrollments controller called");
+      console.log("Request body:", req.body);
+      const { enrollmentIds } = req.body;
+      if (!enrollmentIds || !Array.isArray(enrollmentIds) || enrollmentIds.length === 0) {
+        logger_default.error("Missing or invalid enrollment IDs");
+        return res.status(400).json(new asyncError_default(400, "Enrollment IDs array is required and must not be empty", []));
+      }
+      console.log("Deleting enrollments with IDs:", enrollmentIds);
+      const deleteService = await this.service.deleteMultipleEnrollments(enrollmentIds);
+      console.log("Delete multiple enrollments service result:", deleteService);
+      return res.status(deleteService.status).json(new asyncResponse_default(deleteService.status, deleteService.message, deleteService.data));
+    });
+    // Get enrollment deletion summary
+    this.getEnrollmentDeletionSummary = asynchandler_default(async (req, res) => {
+      console.log("getEnrollmentDeletionSummary controller called");
+      console.log("Request params:", req.params);
+      const { id } = req.params;
+      if (!id) {
+        logger_default.error("Missing enrollment ID");
+        return res.status(400).json(new asyncError_default(400, "Enrollment ID is required", []));
+      }
+      console.log("Getting deletion summary for enrollment ID:", id);
+      const summaryService = await this.service.getEnrollmentDeletionSummary(id);
+      console.log("Enrollment deletion summary service result:", summaryService);
+      return res.status(summaryService.status).json(new asyncResponse_default(summaryService.status, summaryService.message, summaryService.data));
+    });
   }
 };
 var enrollment_controller_default = new EnrollmentController();
@@ -8193,8 +8958,11 @@ router15.get("/admin/stats", enrollment_controller_default.getEnrollmentStats);
 router15.get("/student/my-enrollments", enrollment_controller_default.getEnrollmentsByStudentId);
 router15.post("/create", enrollment_controller_default.createEnrollment);
 router15.get("/:id", enrollment_controller_default.getEnrollmentById);
+router15.get("/:id/deletion-summary", enrollment_controller_default.getEnrollmentDeletionSummary);
 router15.patch("/:id/status", enrollment_controller_default.updateEnrollmentStatus);
 router15.patch("/:id/payment-status", enrollment_controller_default.updatePaymentStatus);
+router15.delete("/:id", enrollment_controller_default.deleteEnrollment);
+router15.delete("/bulk/delete", enrollment_controller_default.deleteMultipleEnrollments);
 var enrollment_routes_default = router15;
 
 // src/routes/dashboard/dashboard.routes.ts
@@ -8419,6 +9187,7 @@ var RecordingRepository = class {
           batchName: batch.title,
           batchTiming: this.formatBatchTiming(batch.schedule),
           recordingLink: batch.zoom_meeting_recording_url,
+          meetingPassword: batch.zoom_meeting_recording_password,
           trainerName: batch.trainer_id ? `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : "N/A",
           startDate: batch.start_date,
           endDate: batch.end_date,
@@ -8469,6 +9238,7 @@ var RecordingRepository = class {
           batchName: batch.title,
           batchTiming: this.formatBatchTiming(batch.schedule),
           recordingLink: batch.zoom_meeting_recording_url,
+          meetingPassword: batch.zoom_meeting_recording_password,
           trainerName: batch.trainer_id ? `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : "N/A",
           startDate: batch.start_date,
           endDate: batch.end_date,
@@ -8506,6 +9276,7 @@ var RecordingRepository = class {
           batchName: batch.title,
           batchTiming: this.formatBatchTiming(batch.schedule),
           recordingLink: batch.zoom_meeting_recording_url,
+          meetingPassword: batch.zoom_meeting_recording_password,
           trainerName: batch.trainer_id ? `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : "N/A",
           startDate: batch.start_date,
           endDate: batch.end_date,
@@ -8621,8 +9392,12 @@ var recording_routes_default = router17;
 
 // src/api/server.ts
 var app = express8();
+app.use(cors({
+  origin: process.env.CLIENT_BASE_URI || "http://localhost:8080",
+  credentials: true
+}));
 app.use((req, res, next) => {
-  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
+  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
   next();
 });
 var __dirname2 = path2.resolve();
@@ -8648,7 +9423,7 @@ app.use("/api/dashboard", dashboard_routes_default);
 app.use("/api/recording", recording_routes_default);
 app.use("/", static_routes_default);
 app.use((req, res) => {
-  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
+  res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
   res.status(404).json({ error: "Route not found" });
 });
 dbConnect_default();
@@ -8744,7 +9519,7 @@ var ZoomRepository = class {
     }
     return new serviceResponse_default(true, 200, "Attendance created successfully", { attendance: createdAttendance });
   }
-  async addMeetingRecordingUrl(batch_id, recording_url) {
+  async addMeetingRecordingUrl(batch_id, recording_url, recording_password) {
     logger_default.info(`Attempting to add recording URL to batch ${batch_id}: ${recording_url}`);
     const batch = await batches_model_default.findById(batch_id);
     if (!batch) {
@@ -8753,6 +9528,9 @@ var ZoomRepository = class {
     }
     logger_default.info(`Found batch: ${batch._id}, current recording URL: ${batch.zoom_meeting_recording_url}`);
     batch.zoom_meeting_recording_url = recording_url;
+    if (recording_password) {
+      batch.zoom_meeting_recording_password = recording_password;
+    }
     const savedBatch = await batch.save();
     logger_default.info(`Successfully saved batch ${batch_id} with recording URL: ${savedBatch.zoom_meeting_recording_url}`);
     return new serviceResponse_default(true, 200, "Meeting recording url added successfully", { batch: savedBatch });
@@ -8885,7 +9663,11 @@ var _ZoomService = class _ZoomService {
       }
     });
     console.log("response.data.share_url", response.data);
-    const addRecordingUrlToBatch = await zoom_repository_default.addMeetingRecordingUrl(batch_id, response.data.share_url);
+    const addRecordingUrlToBatch = await zoom_repository_default.addMeetingRecordingUrl(
+      batch_id,
+      response.data.share_url,
+      response.data.password
+    );
     if (!addRecordingUrlToBatch?.success) {
       logger_default.error("Failed to add recording url to batch");
       return new serviceResponse_default(false, 400, "Failed to add recording url to batch", null);
@@ -9157,15 +9939,13 @@ var ZoomAutomationService = class _ZoomAutomationService {
 var zoomAutomations_service_default = ZoomAutomationService.getInstance();
 
 // src/index.ts
-if (process.env.NODE_ENV === "production") {
+var port = env.port || 4e3;
+server_default.listen(port, () => {
+  logger_default.info(`Server is running on port: ${port}`);
   try {
     zoomAutomations_service_default.startAutomation();
     logger_default.info("Zoom automation service initialized successfully");
   } catch (error) {
     logger_default.error(`Failed to initialize Zoom automation service: ${error}`);
   }
-}
-var index_default = server_default;
-export {
-  index_default as default
-};
+});

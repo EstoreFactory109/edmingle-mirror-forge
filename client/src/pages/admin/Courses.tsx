@@ -74,7 +74,8 @@ import MDEditor from '@uiw/react-md-editor';
 
 interface Pricing {
   _id?: string;
-  duration: number; // 1-12 months
+  duration: number; // duration value
+  durationType: 'daily' | 'weekly' | 'monthly'; // duration type
   amount: number;
 }
 
@@ -479,6 +480,7 @@ const Courses = () => {
     setNewCourse({
       title: '',
       description: '',
+      image_url: '',
       duration_hours: 1,
       category: '',
       status: 'draft',
@@ -486,7 +488,11 @@ const Courses = () => {
       trainers: [],
       price: [],
       who_is_suitable_for: '',
-      program_structure: ''
+      program_structure: '',
+      topics: [{
+        title: "",
+        subtopics: [{ title: "", content: "" }]
+      }]
     });
     // Clean up any existing image preview
     if (imagePreview) {
@@ -587,6 +593,9 @@ const Courses = () => {
         category: "",
         type: "live",
         status: "draft",
+        price: [],
+        who_is_suitable_for: "",
+        program_structure: "",
         topics: [{
           title: "",
           subtopics: [{ title: "", content: "" }]
@@ -1259,56 +1268,93 @@ const Courses = () => {
             <div className="space-y-2">
               <Label>Pricing Packages</Label>
               <div className="space-y-3">
-                {(newCourse.price || []).map((pricing, index) => (
-                  <div key={index} className="flex gap-2 items-end">
-                    <div className="flex-1">
-                      <Label htmlFor={`duration-${index}`}>Duration (months)</Label>
-                      <Input
-                        id={`duration-${index}`}
-                        type="number"
-                        min="1"
-                        max="12"
-                        value={pricing.duration}
-                        onChange={(e) => {
+                {(newCourse.price || []).map((pricing, index) => {
+                  const durationType = pricing.durationType || 'monthly';
+                  const maxDuration = durationType === 'daily' ? 30 : durationType === 'weekly' ? 12 : 12;
+                  
+                  return (
+                    <div key={index} className="flex gap-2 items-end">
+                      <div className="flex-1">
+                        <Label htmlFor={`duration-type-${index}`}>Duration Type</Label>
+                        <Select
+                          value={durationType}
+                          onValueChange={(value) => {
+                            const currentPrice = newCourse.price || [];
+                            const newPrice = [...currentPrice];
+                            const newMaxDuration = value === 'daily' ? 30 : value === 'weekly' ? 12 : 12;
+                            newPrice[index] = { 
+                              ...newPrice[index], 
+                              durationType: value as 'daily' | 'weekly' | 'monthly',
+                              duration: Math.min(newPrice[index].duration || 1, newMaxDuration)
+                            };
+                            setNewCourse({...newCourse, price: newPrice});
+                          }}
+                        >
+                          <SelectTrigger id={`duration-type-${index}`}>
+                            <SelectValue placeholder="Select type" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="daily">Daily</SelectItem>
+                            <SelectItem value="weekly">Weekly</SelectItem>
+                            <SelectItem value="monthly">Monthly</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="flex-1">
+                        <Label htmlFor={`duration-${index}`}>Duration Value</Label>
+                        <Select
+                          value={String(pricing.duration || 1)}
+                          onValueChange={(value) => {
+                            const currentPrice = newCourse.price || [];
+                            const newPrice = [...currentPrice];
+                            newPrice[index] = { ...newPrice[index], duration: parseInt(value) };
+                            setNewCourse({...newCourse, price: newPrice});
+                          }}
+                        >
+                          <SelectTrigger id={`duration-${index}`}>
+                            <SelectValue placeholder="Select duration" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Array.from({ length: maxDuration }, (_, i) => i + 1).map((num) => (
+                              <SelectItem key={num} value={String(num)}>
+                                {num}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="flex-1">
+                        <Label htmlFor={`amount-${index}`}>Price (₹)</Label>
+                        <Input
+                          id={`amount-${index}`}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={pricing.amount}
+                          onChange={(e) => {
+                            const currentPrice = newCourse.price || [];
+                            const newPrice = [...currentPrice];
+                            newPrice[index] = { ...newPrice[index], amount: parseFloat(e.target.value) || 0 };
+                            setNewCourse({...newCourse, price: newPrice});
+                          }}
+                          placeholder="Enter price"
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
                           const currentPrice = newCourse.price || [];
-                          const newPrice = [...currentPrice];
-                          newPrice[index] = { ...newPrice[index], duration: parseInt(e.target.value) || 1 };
+                          const newPrice = currentPrice.filter((_, i) => i !== index);
                           setNewCourse({...newCourse, price: newPrice});
                         }}
-                        placeholder="1-12"
-                      />
+                      >
+                        Remove
+                      </Button>
                     </div>
-                    <div className="flex-1">
-                      <Label htmlFor={`amount-${index}`}>Price (₹)</Label>
-                      <Input
-                        id={`amount-${index}`}
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={pricing.amount}
-                        onChange={(e) => {
-                          const currentPrice = newCourse.price || [];
-                          const newPrice = [...currentPrice];
-                          newPrice[index] = { ...newPrice[index], amount: parseFloat(e.target.value) || 0 };
-                          setNewCourse({...newCourse, price: newPrice});
-                        }}
-                        placeholder="Enter price"
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        const currentPrice = newCourse.price || [];
-                        const newPrice = currentPrice.filter((_, i) => i !== index);
-                        setNewCourse({...newCourse, price: newPrice});
-                      }}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                ))}
+                  );
+                })}
                 <Button
                   type="button"
                   variant="outline"
@@ -1316,7 +1362,7 @@ const Courses = () => {
                     const currentPrice = newCourse.price || [];
                     setNewCourse({
                       ...newCourse,
-                      price: [...currentPrice, { duration: 1, amount: 0 }]
+                      price: [...currentPrice, { duration: 1, durationType: 'monthly', amount: 0 }]
                     });
                   }}
                 >
@@ -1446,7 +1492,7 @@ const Courses = () => {
           </div>
           
           <DialogFooter>
-            <Button type="submit" onClick={handleCreateCourse} disabled={loading}>
+            <Button type="button" onClick={handleCreateCourse} disabled={loading}>
               {loading ? 'Creating...' : 'Create Course'}
             </Button>
           </DialogFooter>
@@ -1673,56 +1719,93 @@ const Courses = () => {
             <div className="space-y-2">
               <Label>Pricing Packages</Label>
               <div className="space-y-3">
-                {(editCourse.price || []).map((pricing, index) => (
-                  <div key={index} className="flex gap-2 items-end">
-                    <div className="flex-1">
-                      <Label htmlFor={`edit-duration-${index}`}>Duration (months)</Label>
-                      <Input
-                        id={`edit-duration-${index}`}
-                        type="number"
-                        min="1"
-                        max="12"
-                        value={pricing.duration}
-                        onChange={(e) => {
+                {(editCourse.price || []).map((pricing, index) => {
+                  const durationType = pricing.durationType || 'monthly';
+                  const maxDuration = durationType === 'daily' ? 30 : durationType === 'weekly' ? 12 : 12;
+                  
+                  return (
+                    <div key={index} className="flex gap-2 items-end">
+                      <div className="flex-1">
+                        <Label htmlFor={`edit-duration-type-${index}`}>Duration Type</Label>
+                        <Select
+                          value={durationType}
+                          onValueChange={(value) => {
+                            const currentPrice = editCourse.price || [];
+                            const newPrice = [...currentPrice];
+                            const newMaxDuration = value === 'daily' ? 30 : value === 'weekly' ? 12 : 12;
+                            newPrice[index] = { 
+                              ...newPrice[index], 
+                              durationType: value as 'daily' | 'weekly' | 'monthly',
+                              duration: Math.min(newPrice[index].duration || 1, newMaxDuration)
+                            };
+                            setEditCourse({...editCourse, price: newPrice});
+                          }}
+                        >
+                          <SelectTrigger id={`edit-duration-type-${index}`}>
+                            <SelectValue placeholder="Select type" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="daily">Daily</SelectItem>
+                            <SelectItem value="weekly">Weekly</SelectItem>
+                            <SelectItem value="monthly">Monthly</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="flex-1">
+                        <Label htmlFor={`edit-duration-${index}`}>Duration Value</Label>
+                        <Select
+                          value={String(pricing.duration || 1)}
+                          onValueChange={(value) => {
+                            const currentPrice = editCourse.price || [];
+                            const newPrice = [...currentPrice];
+                            newPrice[index] = { ...newPrice[index], duration: parseInt(value) };
+                            setEditCourse({...editCourse, price: newPrice});
+                          }}
+                        >
+                          <SelectTrigger id={`edit-duration-${index}`}>
+                            <SelectValue placeholder="Select duration" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Array.from({ length: maxDuration }, (_, i) => i + 1).map((num) => (
+                              <SelectItem key={num} value={String(num)}>
+                                {num}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="flex-1">
+                        <Label htmlFor={`edit-amount-${index}`}>Price (₹)</Label>
+                        <Input
+                          id={`edit-amount-${index}`}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={pricing.amount}
+                          onChange={(e) => {
+                            const currentPrice = editCourse.price || [];
+                            const newPrice = [...currentPrice];
+                            newPrice[index] = { ...newPrice[index], amount: parseFloat(e.target.value) || 0 };
+                            setEditCourse({...editCourse, price: newPrice});
+                          }}
+                          placeholder="Enter price"
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
                           const currentPrice = editCourse.price || [];
-                          const newPrice = [...currentPrice];
-                          newPrice[index] = { ...newPrice[index], duration: parseInt(e.target.value) || 1 };
+                          const newPrice = currentPrice.filter((_, i) => i !== index);
                           setEditCourse({...editCourse, price: newPrice});
                         }}
-                        placeholder="1-12"
-                      />
+                      >
+                        Remove
+                      </Button>
                     </div>
-                    <div className="flex-1">
-                      <Label htmlFor={`edit-amount-${index}`}>Price (₹)</Label>
-                      <Input
-                        id={`edit-amount-${index}`}
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={pricing.amount}
-                        onChange={(e) => {
-                          const currentPrice = editCourse.price || [];
-                          const newPrice = [...currentPrice];
-                          newPrice[index] = { ...newPrice[index], amount: parseFloat(e.target.value) || 0 };
-                          setEditCourse({...editCourse, price: newPrice});
-                        }}
-                        placeholder="Enter price"
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        const currentPrice = editCourse.price || [];
-                        const newPrice = currentPrice.filter((_, i) => i !== index);
-                        setEditCourse({...editCourse, price: newPrice});
-                      }}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                ))}
+                  );
+                })}
                 <Button
                   type="button"
                   variant="outline"
@@ -1730,7 +1813,7 @@ const Courses = () => {
                     const currentPrice = editCourse.price || [];
                     setEditCourse({
                       ...editCourse,
-                      price: [...currentPrice, { duration: 1, amount: 0 }]
+                      price: [...currentPrice, { duration: 1, durationType: 'monthly', amount: 0 }]
                     });
                   }}
                 >

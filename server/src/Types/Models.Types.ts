@@ -244,6 +244,7 @@ export interface IAttendanceParent extends Document{
 export interface IPricing extends Document{
     _id:string;
     duration:number;
+    durationType:'daily' | 'weekly' | 'monthly';
     amount:number;
     createdAt?:Date;
     updatedAt?:Date;

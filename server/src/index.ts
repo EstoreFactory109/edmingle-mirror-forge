@@ -32,8 +32,7 @@ if (process.env.NODE_ENV === 'production') {
     } catch (error) {
         logger.error(`Failed to initialize Zoom automation service: ${error}`);
     }
-}
+}*/
 
 // Export the Express app as the default handler for Vercel
 export default app;
-*/

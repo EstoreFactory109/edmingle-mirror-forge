@@ -146,23 +146,29 @@ export class ZoomAutomationService {
                 return;
             }
             
-            const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+            // Look for batches that ended 1-4 hours ago (wider window for better coverage)
+            const oneHourAgo = new Date(now.getTime() - 1 * 60 * 60 * 1000);
+            const fourHoursAgo = new Date(now.getTime() - 4 * 60 * 60 * 1000);
             
             // Get current day of week
             const currentDayOfWeek = now.getDay();
             
-            // Get time 2 hours ago in HH:MM format
-            const twoHoursAgoTime = twoHoursAgo.toTimeString().slice(0, 5);
+            // Get time ranges in HH:MM format
+            const fourHoursAgoTime = fourHoursAgo.toTimeString().slice(0, 5);
+            const oneHourAgoTime = oneHourAgo.toTimeString().slice(0, 5);
             
-            // Find batch schedules that ended 2 hours ago
+            logger.info(`Looking for batches that ended between ${fourHoursAgoTime} and ${oneHourAgoTime} on day ${currentDayOfWeek}`);
+            
+            // Find batch schedules that ended 1-4 hours ago
             const completedSchedules = await BatchSchedule.find({
                 day_of_week: currentDayOfWeek,
                 end_time: {
-                    $lte: twoHoursAgoTime
+                    $gte: fourHoursAgoTime,
+                    $lte: oneHourAgoTime
                 }
             }).populate('batch_id');
 
-            logger.info(`Found ${completedSchedules.length} completed batch schedules`);
+            logger.info(`Found ${completedSchedules.length} completed batch schedules in time window`);
 
             for (const schedule of completedSchedules) {
                 const batch = schedule.batch_id as any;
@@ -187,7 +193,7 @@ export class ZoomAutomationService {
                     continue;
                 }
 
-                logger.info(`Processing batch ${batch._id} for recording fetch`);
+                logger.info(`Processing batch ${batch._id} for recording fetch (ended at ${schedule.end_time})`);
                 await this.fetchRecordingForBatch(batch);
             }
         } catch (error) {
@@ -272,7 +278,19 @@ export class ZoomAutomationService {
             if (recordingResponse?.success) {
                 logger.info(`Successfully fetched and stored recording for batch ${batch._id}`);
             } else {
-                logger.error(`Failed to fetch recording for batch ${batch._id}: ${recordingResponse?.message || 'Unknown error'}`);
+                const errorMessage = recordingResponse?.message || 'Unknown error';
+                const errorCode = recordingResponse?.statusCode || 'Unknown';
+                
+                // Log different error types with appropriate severity
+                if (errorCode === 404) {
+                    logger.warn(`No recording found for batch ${batch._id} (meeting ${batch.zoom_meeting_id}) - this is normal if the meeting hasn't been recorded yet`);
+                } else if (errorCode === 401) {
+                    logger.error(`Authentication failed for batch ${batch._id}: ${errorMessage}`);
+                } else if (errorCode === 403) {
+                    logger.error(`Permission denied for batch ${batch._id}: ${errorMessage}`);
+                } else {
+                    logger.error(`Failed to fetch recording for batch ${batch._id}: ${errorMessage} (Code: ${errorCode})`);
+                }
             }
         } catch (error) {
             logger.error(`Error fetching recording for batch ${batch._id}: ${error}`);

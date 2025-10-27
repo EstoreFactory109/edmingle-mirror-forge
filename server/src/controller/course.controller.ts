@@ -17,7 +17,7 @@ class CourseController{
 
     createCourse = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const userId = req.User?.userId;
-        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price,who_is_suitable_for,program_structure}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:Array<{duration:number,amount:number}>,who_is_suitable_for?:string,program_structure?:string} = req.body;
+        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price,who_is_suitable_for,program_structure}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string} = req.body;
         
         // Parse trainers from JSON string
         let trainers: string[] = [];
@@ -31,7 +31,7 @@ class CourseController{
         }
         
         // Parse price from JSON string
-        let parsedPrice: Array<{duration:number,amount:number}> = [];
+        let parsedPrice: Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}> = [];
         if(price){
             try {
                 parsedPrice = JSON.parse(price);
@@ -146,7 +146,7 @@ class CourseController{
         const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string} = req.body;
         
         // Parse price from JSON string if provided
-        let parsedPrice: Array<{duration:number,amount:number}> | undefined = undefined;
+        let parsedPrice: Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}> | undefined = undefined;
         if(price){
             try {
                 parsedPrice = JSON.parse(price);

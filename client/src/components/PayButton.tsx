@@ -1,4 +1,13 @@
-declare global { interface Window { Razorpay: any } }
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { API_BASE_URL } from '@/lib/api-config';
+
+declare global { 
+  interface Window { 
+    Razorpay: any 
+  } 
+}
 
 async function postJSON(url: string, data: any) {
   const r = await fetch(url, {
@@ -50,120 +59,166 @@ function loadScript(src: string) {
   });
 }
 
-import { useNavigate } from 'react-router-dom';
-import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
-
-export default function PayButton(props: {
-  apiBase: string;               // e.g. import.meta.env.VITE_API_BASE
-  enrollmentId: string;          // target enrollment for this course
-  studentId?: string;            // optional
-  userId: string;                // logged-in user id
-  amountRupees: number;          // price in INR
-  title: string;                 // course title
+type Props = {
+  enrollmentId: string;      // required
+  studentId?: string;        // optional
+  userId?: string;           // logged-in user id
+  pricingPlanId?: string;    // if passed, server will fetch price from DB
+  amount?: number;           // rupees (only when no pricingPlanId)
+  title?: string;            // course title
   userName?: string;
   userEmail?: string;
   userPhone?: string;
-  courseId?: string;             // course ID for enrollment creation
-  pricingPlanId?: string;        // pricing plan ID for enrollment creation
-}) {
+  courseId?: string;         // course ID for enrollment creation
+  label?: string;            // button text
+  onSuccess?: (paymentId: string) => void; // callback after verify
+  onError?: (message: string) => void;     // callback on error
+  className?: string;        // additional CSS classes
+  disabled?: boolean;        // disable button
+};
+
+export default function PayButton({
+  enrollmentId,
+  studentId,
+  userId,
+  pricingPlanId,
+  amount,
+  title = 'Course payment',
+  userName,
+  userEmail,
+  userPhone,
+  courseId,
+  label = 'Proceed to Payment',
+  onSuccess,
+  onError,
+  className = '',
+  disabled = false,
+}: Props) {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
   
-  const pay = async () => {
-    setIsLoading(true);
-    const ok = await loadScript('https://checkout.razorpay.com/v1/checkout.js');
-    if (!ok) {
-      setIsLoading(false);
-      return alert('Failed to load Razorpay');
-    }
-
-    // 1) create server order + pending DB records
-    const response = await postJSON(`${props.apiBase}/payments/razorpay/order`, {
-      enrollment_id: props.enrollmentId,
-      student_id: props.studentId,
-      user_id: props.userId,
-      amount: props.amountRupees,
-      course_id: props.courseId,
-      pricing_plan_id: props.pricingPlanId
-    });
-
-    const init = response.data || response; // Handle both response formats
-    
-    console.log('Razorpay init data:', init); // Debug log
-    
-    if (!init.keyId) {
-      setIsLoading(false);
-      alert('Razorpay key not configured. Please check server configuration.');
-      return;
-    }
-
-    // 2) open Razorpay Checkout
-    const rzp = new window.Razorpay({
-      key: init.keyId,
-      order_id: init.orderId,
-      amount: init.amount,  // paise
-      currency: init.currency,
-      name: 'Your LMS',
-      description: props.title,
-      prefill: {
-        name: props.userName || '',
-        email: props.userEmail || '',
-        contact: props.userPhone || ''
-      },
-      theme: { color: '#3399cc' },
-      handler: async (response: any) => {
-        // response has: razorpay_payment_id, razorpay_order_id, razorpay_signature
-        try {
-          const verify = await postJSON(`${props.apiBase}/payments/razorpay/verify`, {
-            ...response,
-            user_id: props.userId
-          });
-          
-          console.log('Verification response:', verify); // Debug log
-          
-          // Check if payment was verified (data is returned as array from controller)
-          const isVerified = verify.status === 200 && verify.data?.[0]?.verified === true;
-          
-          if (isVerified) {
-            // Navigate to success page with details
-            navigate(`/payment/success?order_id=${response.razorpay_order_id}&payment_id=${response.razorpay_payment_id}&amount=${props.amountRupees}&course_name=${encodeURIComponent(props.title)}`);
-          } else {
-            // Navigate to failure page
-            navigate(`/payment/failure?reason=${encodeURIComponent('Payment verification failed')}&order_id=${response.razorpay_order_id}&amount=${props.amountRupees}&course_name=${encodeURIComponent(props.title)}`);
-          }
-        } catch (e: any) {
-          // Navigate to failure page on verification error
-          navigate(`/payment/failure?reason=${encodeURIComponent('Verification error: ' + e.message)}&order_id=${response.razorpay_order_id}&amount=${props.amountRupees}&course_name=${encodeURIComponent(props.title)}`);
-        }
-      },
-      modal: {
-        ondismiss: () => {
-          // user closed the popup without paying
-          console.log('Checkout closed');
-          setIsLoading(false);
-        }
+  const handlePay = async () => {
+    try {
+      setIsLoading(true);
+      const ok = await loadScript('https://checkout.razorpay.com/v1/checkout.js');
+      if (!ok) {
+        setIsLoading(false);
+        return alert('Failed to load Razorpay');
       }
-    });
 
-    rzp.on('payment.failed', (resp: any) => {
-      console.error('Payment failed:', resp);
-      const reason = resp.error?.description || 'Payment failed';
+      // 1) create server order + pending DB records
+      const response = await postJSON(`${API_BASE_URL}/api/payments/razorpay/order`, {
+        enrollment_id: enrollmentId,
+        student_id: studentId,
+        user_id: userId,
+        amount: amount,
+        course_id: courseId,
+        pricing_plan_id: pricingPlanId
+      });
+
+      const init = response.data || response; // Handle both response formats
+      
+      console.log('Razorpay init data:', init); // Debug log
+      
+      if (!init.keyId) {
+        setIsLoading(false);
+        alert('Razorpay key not configured. Please check server configuration.');
+        return;
+      }
+
+      // 2) open Razorpay Checkout
+      const rzp = new window.Razorpay({
+        key: init.keyId,
+        order_id: init.orderId,
+        amount: init.amount,  // paise
+        currency: init.currency,
+        name: 'EdMingle LMS',
+        description: title,
+        image: '/favicon.ico',
+        prefill: {
+          name: userName || '',
+          email: userEmail || '',
+          contact: userPhone || ''
+        },
+        theme: { color: '#2563eb' },
+        handler: async (response: any) => {
+          // response has: razorpay_payment_id, razorpay_order_id, razorpay_signature
+          try {
+            const verify = await postJSON(`${API_BASE_URL}/api/payments/razorpay/verify`, {
+              ...response,
+              user_id: userId
+            });
+            
+            console.log('Verification response:', verify); // Debug log
+            
+            // Check if payment was verified (data is returned as array from controller)
+            const isVerified = verify.status === 200 && verify.data?.[0]?.verified === true;
+            
+            if (isVerified) {
+              if (onSuccess) {
+                onSuccess(verify.data?.[0]?.paymentId || response.razorpay_payment_id);
+              } else {
+                // Navigate to success page with details
+                navigate(`/payment/success?order_id=${response.razorpay_order_id}&payment_id=${response.razorpay_payment_id}&amount=${amount}&course_name=${encodeURIComponent(title)}`);
+              }
+            } else {
+              if (onError) {
+                onError('Payment verification failed');
+              } else {
+                // Navigate to failure page
+                navigate(`/payment/failure?reason=${encodeURIComponent('Payment verification failed')}&order_id=${response.razorpay_order_id}&amount=${amount}&course_name=${encodeURIComponent(title)}`);
+              }
+            }
+          } catch (e: any) {
+            if (onError) {
+              onError('Verification error: ' + e.message);
+            } else {
+              // Navigate to failure page on verification error
+              navigate(`/payment/failure?reason=${encodeURIComponent('Verification error: ' + e.message)}&order_id=${response.razorpay_order_id}&amount=${amount}&course_name=${encodeURIComponent(title)}`);
+            }
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            // user closed the popup without paying
+            console.log('Checkout closed');
+            setIsLoading(false);
+          }
+        },
+        notes: {
+          enrollment_id: enrollmentId,
+          pricing_plan_id: pricingPlanId ?? '',
+        }
+      });
+
+      rzp.on('payment.failed', (resp: any) => {
+        console.error('Payment failed:', resp);
+        const reason = resp.error?.description || 'Payment failed';
+        setIsLoading(false);
+        if (onError) {
+          onError(reason);
+        } else {
+          navigate(`/payment/failure?reason=${encodeURIComponent(reason)}&order_id=${init.orderId}&amount=${amount}&course_name=${encodeURIComponent(title)}`);
+        }
+      });
+
+      rzp.open();
+    } catch (err: any) {
+      console.error(err);
       setIsLoading(false);
-      navigate(`/payment/failure?reason=${encodeURIComponent(reason)}&order_id=${init.orderId}&amount=${props.amountRupees}&course_name=${encodeURIComponent(props.title)}`);
-    });
-
-    rzp.open();
+      if (onError) onError(err?.response?.data?.message || err.message || 'Payment failed');
+      else alert(err?.response?.data?.message || err.message || 'Payment failed');
+    }
   };
 
   return (
     <button 
-      onClick={pay}
-      disabled={isLoading}
-      className="w-full text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-200 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+      onClick={handlePay}
+      disabled={isLoading || disabled}
+      className={`w-full text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-200 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
       style={{ backgroundColor: '#eaa351' }}
-      onMouseEnter={(e) => !isLoading && (e.target.style.backgroundColor = '#d4943f')}
-      onMouseLeave={(e) => !isLoading && (e.target.style.backgroundColor = '#eaa351')}
+      onMouseEnter={(e) => !isLoading && !disabled && ((e.target as HTMLButtonElement).style.backgroundColor = '#d4943f')}
+      onMouseLeave={(e) => !isLoading && !disabled && ((e.target as HTMLButtonElement).style.backgroundColor = '#eaa351')}
     >
       {isLoading ? (
         <Loader2 className="w-5 h-5 animate-spin" />
@@ -183,7 +238,7 @@ export default function PayButton(props: {
           />
         </svg>
       )}
-      {isLoading ? 'Processing...' : 'Proceed to Payment'}
+      {isLoading ? 'Processing...' : label}
     </button>
   );
 }

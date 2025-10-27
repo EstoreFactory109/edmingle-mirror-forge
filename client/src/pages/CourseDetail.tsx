@@ -36,7 +36,7 @@ const CourseDetail = () => {
   const { courses, loading: coursesLoading } = useSelector((state: RootState) => state.courses);
   const { user } = useSelector((state: RootState) => state.user);
   const [enrolling, setEnrolling] = useState(false);
-  const [selectedPricing, setSelectedPricing] = useState<{duration: number, amount: number} | null>(null);
+  const [selectedPricing, setSelectedPricing] = useState<{duration: number, durationType: 'daily' | 'weekly' | 'monthly', amount: number} | null>(null);
   
   useEffect(() => {
     if (courses.length === 0) {
@@ -255,21 +255,29 @@ const CourseDetail = () => {
                     <div className="space-y-2">
                       <label className="text-sm font-medium text-gray-700">Select Pricing Package:</label>
                       <Select 
-                        value={selectedPricing ? `${selectedPricing.duration}-${selectedPricing.amount}` : ""} 
+                        value={selectedPricing ? `${selectedPricing.duration}-${selectedPricing.durationType}-${selectedPricing.amount}` : ""} 
                         onValueChange={(value) => {
-                          const [duration, amount] = value.split('-');
-                          setSelectedPricing({ duration: parseInt(duration), amount: parseInt(amount) });
+                          const [duration, durationType, amount] = value.split('-');
+                          setSelectedPricing({ 
+                            duration: parseInt(duration), 
+                            durationType: durationType as 'daily' | 'weekly' | 'monthly',
+                            amount: parseInt(amount) 
+                          });
                         }}
                       >
                         <SelectTrigger className="w-full">
                           <SelectValue placeholder="Choose a pricing option" />
                         </SelectTrigger>
                         <SelectContent>
-                          {course.price.filter(pricing => pricing && typeof pricing.duration === 'number' && typeof pricing.amount === 'number').map((pricing, index) => (
-                            <SelectItem key={index} value={`${pricing.duration}-${pricing.amount}`}>
-                              {pricing.duration} month{pricing.duration > 1 ? 's' : ''} - ₹{(pricing.amount || 0).toLocaleString()}
-                            </SelectItem>
-                          ))}
+                          {course.price.filter(pricing => pricing && typeof pricing.duration === 'number' && typeof pricing.amount === 'number').map((pricing, index) => {
+                            const durationType = pricing.durationType || 'monthly';
+                            const durationText = durationType === 'daily' ? 'day' : durationType === 'weekly' ? 'week' : 'month';
+                            return (
+                              <SelectItem key={index} value={`${pricing.duration}-${durationType}-${pricing.amount}`}>
+                                {pricing.duration} {durationText}{pricing.duration > 1 ? 's' : ''} - ₹{(pricing.amount || 0).toLocaleString()}
+                              </SelectItem>
+                            );
+                          })}
                         </SelectContent>
                       </Select>
                     </div>

@@ -380,12 +380,33 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
               {(formData.price || []).map((pricing, index) => (
                 <div key={index} className="flex gap-2 items-end">
                   <div className="flex-1">
-                    <Label htmlFor={`duration-${index}`} className="text-xs">Duration (months)</Label>
+                    <Label htmlFor={`duration-type-${index}`} className="text-xs">Duration Type</Label>
+                    <Select
+                      value={pricing.durationType || 'monthly'}
+                      onValueChange={(value) => {
+                        const currentPrice = formData.price || [];
+                        const newPrice = [...currentPrice];
+                        newPrice[index] = { ...newPrice[index], durationType: value as 'daily' | 'weekly' | 'monthly' };
+                        setFormData({...formData, price: newPrice});
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="daily">Daily</SelectItem>
+                        <SelectItem value="weekly">Weekly</SelectItem>
+                        <SelectItem value="monthly">Monthly</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex-1">
+                    <Label htmlFor={`duration-${index}`} className="text-xs">Duration Value</Label>
                     <Input
                       id={`duration-${index}`}
                       type="number"
                       min="1"
-                      max="12"
+                      max={pricing.durationType === 'daily' ? 30 : pricing.durationType === 'weekly' ? 12 : 12}
                       value={pricing.duration}
                       onChange={(e) => {
                         const currentPrice = formData.price || [];
@@ -436,7 +457,7 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
                   const currentPrice = formData.price || [];
                   setFormData({
                     ...formData,
-                    price: [...currentPrice, { duration: 1, amount: 0 }]
+                    price: [...currentPrice, { duration: 1, durationType: 'monthly', amount: 0 }]
                   });
                 }}
               >

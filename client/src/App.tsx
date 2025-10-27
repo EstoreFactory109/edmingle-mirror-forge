@@ -11,6 +11,8 @@ import CheckoutPage from '@/pages/checkout';
 import PaymentSuccess from '@/pages/PaymentSuccess';
 import PaymentFailure from '@/pages/PaymentFailure';
 
+
+
 // Student pages
 import StudentDashboard from '@/pages/student/Dashboard';
 import EnrolledCourses from '@/pages/student/EnrolledCourses';
@@ -26,6 +28,8 @@ import Profile from '@/pages/student/Profile';
 import Settings from '@/pages/student/Settings';
 import Recordings from '@/pages/student/Recordings';
 import MandatoryInfoPage from '@/pages/student/MandatoryInfoPage';
+
+
 
 // Admin pages
 import AdminDashboard from '@/pages/admin/Dashboard';
@@ -46,6 +50,7 @@ import Learners from '@/pages/admin/Learners';
 import LearnerDetails from '@/pages/admin/LearnerDetails';
 import AdminsInstructors from '@/pages/admin/AdminsInstructors';
 import TrainerDetails from '@/pages/admin/TrainerDetails';
+import NewEnrollment from '@/pages/admin/NewEnrollment';
 import Categories from '@/pages/admin/Categories';
 import CategoriesPage from '@/pages/admin/CategoriesPage';
 import Payments from '@/pages/admin/Payments';
@@ -101,14 +106,27 @@ function App() {
         {/* Public Pages */}
         <Route path="/" element={<Index />} />
         <Route path="/courses" element={<Courses />} />
+
+        <Route path="/course/:id" element={<CourseDetail />} />
+
         <Route path="/course/:id" element={<CourseDetail />} /> 
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route path="/payment/success" element={<PaymentSuccess />} />
         <Route path="/payment/failure" element={<PaymentFailure />} />
+
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/signup" element={<Signup />} />
         <Route path="/auth/otp-verification" element={<OTPVerification />} />
         <Route path="/auth/mandatory-info" element={<MandatoryInfoPage />} />
+
+
+        {/* Payment Routes */}
+        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/payment/success/:id" element={<PaymentSuccess />} />
+
+
+
+
 
         {/* Student Routes */}
         <Route path="/student" element={<StudentLayout />}>
@@ -161,14 +179,19 @@ function App() {
           <Route path="submissions" element={<AdminLayout><Submissions /></AdminLayout>} />
           <Route path="recordings" element={<AdminLayout><AdminRecordings /></AdminLayout>} />
           <Route path="integrations" element={<AdminLayout><Integrations /></AdminLayout>} />
-          
+
           {/* Users section routes - Fixed to match sidebar paths */}
           <Route path="users" element={<AdminLayout><Users /></AdminLayout>} />
           <Route path="learners" element={<AdminLayout><Learners /></AdminLayout>} />
           <Route path="learners/:id" element={<AdminLayout><LearnerDetails /></AdminLayout>} />
           <Route path="admins-instructors" element={<AdminLayout><AdminsInstructors /></AdminLayout>} />
+
+          <Route path="new-enrollment" element={<AdminLayout><NewEnrollment /></AdminLayout>} />
+
+
           <Route path="admins-instructors/:id" element={<AdminLayout><TrainerDetails /></AdminLayout>} />
           
+
           <Route path="categories" element={<AdminLayout><Categories /></AdminLayout>} />
           <Route path="categories-page" element={<AdminLayout><CategoriesPage /></AdminLayout>} />
           <Route path="payments" element={<AdminLayout><Payments /></AdminLayout>} />
