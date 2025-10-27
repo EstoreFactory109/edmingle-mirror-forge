@@ -13,7 +13,7 @@ import {
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
 import { 
-  BookOpen, Users, Video, LayoutDashboard, 
+  BookOpen, Users, LayoutDashboard, 
   Settings, LogOut, User
 } from 'lucide-react';
 
@@ -23,7 +23,6 @@ const SIDEBAR_ITEMS = [
   { name: 'My Profile', path: '/trainer/profile', icon: User },
   { name: 'My Courses', path: '/trainer/courses', icon: BookOpen },
   { name: 'My Batches', path: '/trainer/batches', icon: Users },
-  { name: 'Recordings', path: '/trainer/recordings', icon: Video },
   { name: 'Settings', path: '/trainer/settings', icon: Settings },
   { name: 'Logout', path: '#logout', icon: LogOut }
 ];
