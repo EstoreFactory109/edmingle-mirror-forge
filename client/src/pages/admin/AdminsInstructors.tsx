@@ -1,8 +1,8 @@
 
 import * as React from 'react';
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ChevronDown, Search, Download, MoreVertical, UserPlus, Plus } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,7 @@ type Instructor = {
 };
 
 const AdminsInstructors: React.FC = () => {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [adminInstructors, setAdminInstructors] = useState<Instructor[]>([]);
   const [allTrainers, setAllTrainers] = useState<Instructor[]>([]);
@@ -243,6 +244,12 @@ const AdminsInstructors: React.FC = () => {
     }
   };
 
+  // Handle viewing trainer details
+  const handleViewTrainer = (trainer: Instructor) => {
+    navigate(`/admin/admins-instructors/${trainer.id}`);
+  };
+
+
   // Handle delete user
   const handleDeleteUser = (userId: string) => {
     setUserToDelete(userId);
@@ -254,21 +261,38 @@ const AdminsInstructors: React.FC = () => {
     if (!userToDelete) return;
 
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .delete()
-        .eq('id', userToDelete);
-
-      if (error) {
-        toast.error('Failed to delete user');
-        console.error('Error deleting user:', error);
-        return;
+      // Get token from localStorage
+      const storedUser = localStorage.getItem('user');
+      let token = null;
+      
+      if (storedUser) {
+        try {
+          const userData = JSON.parse(storedUser);
+          token = userData.accessToken;
+        } catch (error) {
+          console.error('Error parsing stored user data:', error);
+        }
       }
 
-      toast.success('User deleted successfully');
-      // Reset and refresh data
-      setCurrentPage(1);
-      await fetchInitialData();
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.trainer.delete}/${userToDelete}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { 'Authorization': `Bearer ${token}` }),
+        },
+        credentials: 'include'
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast.success('User deleted successfully');
+        setCurrentPage(1);
+        await fetchInitialData();
+      } else {
+        console.error('Error deleting user:', data);
+        toast.error(data.message || 'Failed to delete user');
+      }
     } catch (error) {
       console.error('Unexpected error:', error);
       toast.error('An unexpected error occurred');
@@ -409,7 +433,9 @@ const AdminsInstructors: React.FC = () => {
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent>
-                        <DropdownMenuItem>Edit</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleViewTrainer(person)}>
+                          View Details
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleDeleteUser(person.id)} className="text-red-600">
                           Delete
                         </DropdownMenuItem>

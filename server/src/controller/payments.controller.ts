@@ -1,121 +1,116 @@
-import { Request, Response } from 'express';
-import asyncHandler from '../utils/asynchandler';
-import Payment from '../models/Payments/payments.model';
-import PaymentTransaction from '../models/Payments/payment_transactions.model';
-import PricingPlan from '../models/Payments/pricing_plans.model';
-import { createRazorpayOrder, verifySignature } from '../services/Payment/razorpay.service';
+import {Request,Response} from "express";
+import "@/Types/requests.d";
+import asyncHandler from "@/utils/asynchandler";
+import asyncResponse from "@/utils/asyncResponse";
+import asyncError from "@/utils/asyncError";
+import logger from "@/utils/logger";
+import PaymentsService from "@/services/Payments/payments.service";
+import PaymentsRepository from "@/repository/Payments/payments.repository";
 
-/**
- * POST /api/payments/razorpay/order
- * Body:
- *  - enrollment_id: string (required)
- *  - student_id?: string
- *  - pricing_plan_id?: string
- *  - amount?: number  // rupees (only when no pricing_plan_id)
- */
-export const createOrder = asyncHandler(async (req: Request, res: Response) => {
-  const { enrollment_id, student_id, pricing_plan_id, amount } = req.body as {
-    enrollment_id: string;
-    student_id?: string;
-    pricing_plan_id?: string;
-    amount?: number;
-  };
 
-  if (!enrollment_id) return res.status(400).json({ message: 'enrollment_id is required' });
+class PaymentsController{
+    private repository = new PaymentsRepository();
+    private service = new PaymentsService(this.repository);
 
-  let amountInRupees: number;
-  let currency = 'INR';
+    createOrder = asyncHandler(async(req:Request,res:Response)=>{
 
-  if (pricing_plan_id) {
-    const plan = await PricingPlan.findById(pricing_plan_id);
-    if (!plan || !plan.is_active) {
-      return res.status(400).json({ message: 'Invalid or inactive pricing plan' });
-    }
-    amountInRupees = plan.price;
-    currency = plan.currency ?? 'INR';
-  } else {
-    if (typeof amount !== 'number' || amount <= 0) {
-      return res.status(400).json({ message: 'Valid amount is required when no pricing_plan_id is provided' });
-    }
-    amountInRupees = amount;
-  }
+        const user_id = req.User?.userId;
+        console.log(user_id);
+        const { enrollment_id, student_id, amount, course_id, pricing_plan_id } = req.body;
 
-  const order = await createRazorpayOrder(
-    amountInRupees,
-    `enroll_${enrollment_id}_${Date.now()}`,
-    currency,
-    { enrollment_id, student_id: student_id ?? '', pricing_plan_id: pricing_plan_id ?? '' }
-  );
+        logger.info(`Payment order request received: ${JSON.stringify({
+            user_id,
+            enrollment_id,
+            student_id,
+            amount,
+            course_id,
+            pricing_plan_id
+        }, null, 2)}`);
 
-  // create a pending payment record
-  const paymentDoc = await Payment.create({
-    enrollment_id,
-    student_id: student_id ?? undefined,
-    amount: amountInRupees,
-    currency,
-    payment_method: 'razorpay',
-    status: 'pending',
-    razorpay_order_id: order.id,
-  });
+        if(!enrollment_id || !student_id || !user_id || !amount){
+            logger.error("Missing required fields");
+            return res.status(400).json(new asyncError(400,"Missing required fields",[]));
+        }
 
-  res.json({
-    keyId: process.env.RAZORPAY_KEY_ID,
-    orderId: order.id,
-    amount: order.amount, // paise
-    currency: order.currency,
-    paymentDbId: paymentDoc._id,
-  });
-});
+        const orderService = await this.service.createOrder(enrollment_id, student_id, user_id, amount, course_id, pricing_plan_id);
 
-/**
- * POST /api/payments/razorpay/verify
- * Body:
- *  - razorpay_order_id
- *  - razorpay_payment_id
- *  - razorpay_signature
- *  - paymentDbId
- */
-export const verifyPayment = asyncHandler(async (req: Request, res: Response) => {
-  const { razorpay_order_id, razorpay_payment_id, razorpay_signature, paymentDbId } = req.body as {
-    razorpay_order_id: string;
-    razorpay_payment_id: string;
-    razorpay_signature: string;
-    paymentDbId: string;
-  };
+        return res.status(orderService.status).json(new asyncResponse(orderService.status,orderService.message,orderService.data));
+     
+    })
 
-  if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !paymentDbId) {
-    return res.status(400).json({ message: 'Missing required fields' });
-  }
+    verifyPayment = asyncHandler(async(req:Request,res:Response)=>{
+        const user_id = req.User?.userId;
+        const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
 
-  const payment = await Payment.findById(paymentDbId);
-  if (!payment) return res.status(404).json({ message: 'Payment not found' });
+        if(!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !user_id){
+            logger.error("Missing required fields");
+            return res.status(400).json(new asyncError(400,"Missing required fields",[]));
+        }
 
-  const isValid = verifySignature({ razorpay_order_id, razorpay_payment_id, razorpay_signature });
+        const verifyPaymentService = await this.service.verifyPayment(razorpay_order_id, razorpay_payment_id, razorpay_signature, user_id);
 
-  if (!isValid) {
-    await payment.markFailed();
-    await PaymentTransaction.create({
-      user_id: (payment.student_id ?? '').toString(),
-      amount: payment.amount,
-      currency: payment.currency,
-      status: 'failed',
-      payment_method: 'razorpay',
-      transaction_id: razorpay_payment_id,
-      payment_date: new Date(),
-    });
-    return res.status(400).json({ message: 'Invalid signature' });
-  }
+        return res.status(verifyPaymentService.status).json(new asyncResponse(verifyPaymentService.status,verifyPaymentService.message,[verifyPaymentService.data]));
+        
+    })
 
-  await payment.markCompleted(razorpay_payment_id, razorpay_order_id);
-  await PaymentTransaction.create({
-    user_id: (payment.student_id ?? '').toString(), // or your actual user_id
-    amount: payment.amount,
-    currency: payment.currency,
-    status: 'completed',
-    payment_method: 'razorpay',
-    transaction_id: razorpay_payment_id,
-    payment_date: new Date(),
-  });
+    // Get all payments for admin dashboard
+    getAllPayments = asyncHandler(async(req:Request,res:Response)=>{
+        console.log('getAllPayments called with query:', req.query);
+        console.log('User:', req.User);
+        
+        const { page = 1, limit = 50, startDate, endDate, studentId } = req.query;
 
-  res.json({ message: 'Payment verified', paymentId: payment._id });
-});
+        const paymentsService = await this.service.getAllPayments(
+            Number(page), 
+            Number(limit), 
+            startDate as string, 
+            endDate as string,
+            studentId as string
+        );
+
+        console.log('Payments service result:', paymentsService);
+        return res.status(paymentsService.status).json(new asyncResponse(paymentsService.status, paymentsService.message, paymentsService.data));
+    })
+
+    // Get all payments without date filtering (for testing)
+    getAllPaymentsNoFilter = asyncHandler(async(req:Request,res:Response)=>{
+        console.log('getAllPaymentsNoFilter called');
+        
+        const paymentsService = await this.service.getAllPaymentsNoFilter();
+
+        console.log('All payments service result:', paymentsService);
+        return res.status(paymentsService.status).json(new asyncResponse(paymentsService.status, paymentsService.message, paymentsService.data));
+    })
+
+    // Get payment statistics for admin dashboard
+    getPaymentStats = asyncHandler(async(req:Request,res:Response)=>{
+        const { startDate, endDate } = req.query;
+
+        const statsService = await this.service.getPaymentStats(
+            startDate as string, 
+            endDate as string
+        );
+
+        return res.status(statsService.status).json(new asyncResponse(statsService.status, statsService.message, statsService.data));
+    })
+
+    // Get payment chart data for admin dashboard
+    getPaymentChartData = asyncHandler(async(req:Request,res:Response)=>{
+        const { startDate, endDate, groupBy = 'day' } = req.query;
+
+        if (!startDate || !endDate) {
+            logger.error("Missing required date parameters");
+            return res.status(400).json(new asyncError(400, "Start date and end date are required", []));
+        }
+
+        const chartService = await this.service.getPaymentChartData(
+            startDate as string, 
+            endDate as string, 
+            groupBy as string
+        );
+
+        return res.status(chartService.status).json(new asyncResponse(chartService.status, chartService.message, chartService.data));
+    })
+}
+
+export default new PaymentsController();

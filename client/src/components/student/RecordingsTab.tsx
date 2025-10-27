@@ -1,36 +1,82 @@
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useRecordings, Recording } from '@/hooks/useRecordings';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { RefreshCw, Video, Calendar, Clock } from 'lucide-react';
-import { format } from 'date-fns';
+import { RefreshCw, Video, Calendar, Clock, Eye, EyeOff, Copy } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface RecordingsTabProps {
   courseId?: string;
   batchId?: string;
+  batchIds?: string[]; // For multiple batches
 }
 
-const RecordingsTab: React.FC<RecordingsTabProps> = ({ courseId, batchId }) => {
+const RecordingsTab: React.FC<RecordingsTabProps> = ({ courseId, batchId, batchIds }) => {
   const { recordings, loading, syncing, error, refetch, syncRecordings } = useRecordings({
     courseId,
     batchId,
+    batchIds,
     autoSync: false
   });
 
-  const formatDuration = (seconds?: number) => {
-    if (!seconds) return 'Unknown';
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+  const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({});
+
+  const togglePasswordVisibility = (recordingId: string) => {
+    setShowPasswords(prev => ({
+      ...prev,
+      [recordingId]: !prev[recordingId]
+    }));
   };
 
-  const formatFileSize = (bytes?: number) => {
-    if (!bytes) return 'Unknown';
-    const mb = bytes / (1024 * 1024);
-    return mb > 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb.toFixed(1)} MB`;
+  const copyPassword = async (password: string) => {
+    try {
+      // Try modern clipboard API first
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(password);
+        toast.success('Password copied to clipboard');
+      } else {
+        // Fallback for older browsers or non-secure contexts
+        const textArea = document.createElement('textarea');
+        textArea.value = password;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        
+        try {
+          const successful = document.execCommand('copy');
+          if (successful) {
+            toast.success('Password copied to clipboard');
+          } else {
+            throw new Error('Copy command failed');
+          }
+        } catch (err) {
+          throw new Error('Copy command failed');
+        } finally {
+          document.body.removeChild(textArea);
+        }
+      }
+    } catch (error) {
+      console.error('Copy failed:', error);
+      toast.error('Failed to copy password. Please try selecting and copying manually.');
+    }
+  };
+
+  const formatDate = (dateString: string) => {
+    if (!dateString) return 'Unknown';
+    const options: Intl.DateTimeFormatOptions = { 
+      year: 'numeric', 
+      month: 'long', 
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    };
+    return new Date(dateString).toLocaleDateString(undefined, options);
   };
 
   if (loading) {
@@ -66,6 +112,11 @@ const RecordingsTab: React.FC<RecordingsTabProps> = ({ courseId, batchId }) => {
           <p className="text-gray-600 text-sm">
             {recordings.length} recording{recordings.length !== 1 ? 's' : ''} available
           </p>
+          {recordings.length > 0 && recordings.some(r => r.meetingPassword) && (
+            <p className="text-amber-600 text-xs mt-1">
+              💡 Some recordings may require a recording password. Click the eye icon to view passwords.
+            </p>
+          )}
         </div>
         <Button
           onClick={syncRecordings}
@@ -89,62 +140,81 @@ const RecordingsTab: React.FC<RecordingsTabProps> = ({ courseId, batchId }) => {
       ) : (
         <div className="grid gap-4">
           {recordings.map((recording) => (
-            <Card key={recording.id} className="hover:shadow-md transition-shadow">
+            <Card key={recording._id} className="hover:shadow-md transition-shadow">
               <CardHeader className="pb-3">
                 <div className="flex justify-between items-start">
                   <div className="flex-1">
-                    <CardTitle className="text-lg mb-1">{recording.topic}</CardTitle>
+                    <CardTitle className="text-lg mb-1">{recording.batchName}</CardTitle>
                     <div className="flex items-center gap-4 text-sm text-gray-600">
                       <div className="flex items-center gap-1">
                         <Calendar className="h-4 w-4" />
-                        {format(new Date(recording.recording_start), 'MMM dd, yyyy')}
+                        {formatDate(recording.createdAt)}
                       </div>
                       <div className="flex items-center gap-1">
                         <Clock className="h-4 w-4" />
-                        {format(new Date(recording.recording_start), 'h:mm a')}
+                        {recording.batchTiming}
                       </div>
-                      {recording.duration && (
-                        <Badge variant="secondary">
-                          {formatDuration(recording.duration)}
-                        </Badge>
-                      )}
                     </div>
                   </div>
-                  <Badge variant={recording.status === 'completed' ? 'default' : 'secondary'}>
-                    {recording.status}
+                  <Badge variant="default">
+                    Available
                   </Badge>
                 </div>
               </CardHeader>
               <CardContent className="pt-0">
                 <div className="flex justify-between items-center">
                   <div className="text-sm text-gray-600">
-                    {recording.file_type.toUpperCase()} • {formatFileSize(recording.file_size)}
-                    {recording.batches && (
-                      <span className="ml-2">
-                        • {recording.batches.title}
-                        {recording.batches.courses && (
-                          <span> - {recording.batches.courses.title}</span>
-                        )}
-                      </span>
+                    <div className="mb-1">
+                      <strong>Course:</strong> {recording.courseName}
+                    </div>
+                    <div className="mb-1">
+                      <strong>Trainer:</strong> {recording.trainerName}
+                    </div>
+                    <div className="mb-1">
+                      <strong>Batch:</strong> {recording.batchName}
+                    </div>
+                    {recording.meetingPassword && (
+                      <div className="mb-1">
+                        <strong>Recording Password:</strong>
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="font-mono bg-gray-100 px-2 py-1 rounded text-xs">
+                            {showPasswords[recording._id] ? recording.meetingPassword : '••••••••'}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => togglePasswordVisibility(recording._id)}
+                            className="h-6 w-6 p-0"
+                          >
+                            {showPasswords[recording._id] ? (
+                              <EyeOff className="h-3 w-3" />
+                            ) : (
+                              <Eye className="h-3 w-3" />
+                            )}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => copyPassword(recording.meetingPassword!)}
+                            className="h-6 w-6 p-0"
+                          >
+                            <Copy className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
                     )}
                   </div>
                   <div className="flex gap-2">
-                    {recording.play_url && (
+                    {recording.recordingLink && (
                       <Button
                         size="sm"
-                        onClick={() => window.open(recording.play_url, '_blank')}
+                        onClick={() => window.open(recording.recordingLink, '_blank')}
+                        title={recording.meetingPassword ? "You may need to enter the recording password to access this recording" : ""}
                       >
                         <Video className="h-4 w-4 mr-1" />
-                        Watch
+                        Watch Recording
                       </Button>
                     )}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => window.open(recording.download_url, '_blank')}
-                    >
-                      Download
-                    </Button>
                   </div>
                 </div>
               </CardContent>

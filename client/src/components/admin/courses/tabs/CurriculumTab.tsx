@@ -18,9 +18,10 @@ import { Curriculum } from "@/types/curriculum";
 interface CurriculumTabProps {
   courseId: string;
   curriculum: Curriculum[];
+  onUpdateSuccess?: () => void;
 }
 
-export const CurriculumTab = ({ courseId, curriculum }: CurriculumTabProps) => {
+export const CurriculumTab = ({ courseId, curriculum, onUpdateSuccess }: CurriculumTabProps) => {
   const navigate = useNavigate();
   const [addCurriculumDialog, setAddCurriculumDialog] = useState(false);
   const [expandedSections, setExpandedSections] = useState<{ [key: string]: boolean }>({});
@@ -65,6 +66,18 @@ export const CurriculumTab = ({ courseId, curriculum }: CurriculumTabProps) => {
     
     try {
       console.log("Adding curriculum for course:", courseId, "with name:", data.name);
+      console.log("Form data received:", data);
+      console.log("Course ID type:", typeof courseId);
+      console.log("Course ID value:", courseId);
+      
+      const requestBody = {
+        course_id: courseId,
+        name: data.name
+      };
+      
+      console.log("Request body:", requestBody);
+      console.log("Request body stringified:", JSON.stringify(requestBody));
+      console.log("API endpoint:", `${API_BASE_URL}${API_ENDPOINTS.curriculum.create}`);
       
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.create}`, {
         method: 'POST',
@@ -73,10 +86,7 @@ export const CurriculumTab = ({ courseId, curriculum }: CurriculumTabProps) => {
           'Authorization': `Bearer ${user.accessToken}`
         },
         credentials: 'include',
-        body: JSON.stringify({
-          course_id: courseId,
-          name: data.name
-        })
+        body: JSON.stringify(requestBody)
       });
 
       const responseData = await response.json();
@@ -92,14 +102,9 @@ export const CurriculumTab = ({ courseId, curriculum }: CurriculumTabProps) => {
       setAddCurriculumDialog(false);
       form.reset();
       
-      // Navigate to the new curriculum
-      if (responseData.data) {
-        setTimeout(() => {
-          navigate(`/admin/curriculum/${responseData.data._id}?courseId=${courseId}&name=${encodeURIComponent(data.name)}`);
-        }, 500);
-      } else {
-        // Refresh the page to show the new curriculum in the list
-        window.location.reload();
+      // Call the update success callback to refresh course data
+      if (onUpdateSuccess) {
+        onUpdateSuccess();
       }
     } catch (error) {
       console.error("Error adding curriculum:", error);

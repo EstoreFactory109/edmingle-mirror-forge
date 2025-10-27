@@ -9,11 +9,16 @@ export interface IUser extends Document{
     phone:string;
     role:string;
     password?:string; // Made optional since it's conditional
+    otp?:string;
+    otp_expiry?:Date;
+    verified?:boolean;
     googleId?:string; // Added Google ID field
     status?:string;
+    pregnancy_stage?:string;
+    trimester?:string; // Only required when pregnancy_stage is "Pregnant"
     createdAt?:Date;
     updatedAt?:Date;
-    courses?:string[]; // Array of course ObjectIds
+    courses?:string[] | ICourse[]; // Array of course ObjectIds or populated course objects
 }
 
 // Categories interface
@@ -39,7 +44,9 @@ export interface ICourse extends Document{
     categories?:string[]; // Array of category ObjectIds
     curriculums?:string[]; // Array of curriculum ObjectIds
     types:'live' | 'video';
-    price:number;
+    price:IPricing[];
+    who_is_suitable_for?:string;
+    program_structure?:string;
     createdAt?:Date;
     updatedAt?:Date;
     trainers?:string[]; // Array of trainer ObjectIds
@@ -56,13 +63,16 @@ export interface IBatch extends Document{
     max_students:number;
     students?:ObjectId[]; // references profiles.id
     trainer_id?:ObjectId; // references profiles.id
-    schedule?:string;
+    schedule?: ObjectId[]; // references batch_schedules.id
     zoom_meeting_id?:string;
     zoom_meeting_password?:string;
     zoom_recurring_meeting_id?:string;
     zoom_recurring_meeting_settings?:any; // jsonb
     zoom_join_url?:string;
     zoom_start_url?:string;
+    zoom_meeting_recording_url?:string;
+    zoom_meeting_recording_password?:string;
+    emailforTheMeeting?:string;
     createdAt?:Date;
     updatedAt?:Date;
 }
@@ -74,7 +84,9 @@ export interface IBatchSchedule extends Document{
     day_of_week:number; // 0=Sunday, 1=Monday, etc.
     start_time:string; // time format
     end_time:string; // time format
+    emailforTheMeeting?:string;
     createdAt?:Date;
+    updatedAt?:Date;
 }
 
 // Curriculum interface
@@ -136,8 +148,8 @@ export interface IPricingPlan extends Document{
 export interface IEnrollment extends Document{
     _id:string;
     student_id:ObjectId; // references profiles.id
-    batch_id:ObjectId; // references batches.id
-    pricing_plan_id:ObjectId; // references pricing_plans.id
+    course_id:ObjectId; // references courses.id
+    pricing_plan_id?:ObjectId; // references pricing_plans.id (optional)
     status:string; // 'pending', 'active', 'completed', 'cancelled', 'suspended'
     payment_status:string; // 'pending', 'paid', 'failed', 'refunded'
     payment_intent_id?:string;
@@ -149,7 +161,8 @@ export interface IEnrollment extends Document{
 // Payments interface
 export interface IPayment extends Document{
     _id:string;
-    enrollment_id:ObjectId; // references enrollments.id
+    enrollment_id?:ObjectId; // references enrollments.id (optional during payment)
+    temporary_enrollment_id?:string; // temporary ID used during checkout
     student_id?:ObjectId; // references profiles.id
     amount:number;
     currency:string;
@@ -159,6 +172,11 @@ export interface IPayment extends Document{
     razorpay_order_id?:string;
     createdAt?:Date;
     updatedAt?:Date;
+    
+    // Instance methods
+    markCompleted(razorpayPaymentId?: string, razorpayOrderId?: string): Promise<IPayment>;
+    markFailed(): Promise<IPayment>;
+    markRefunded(): Promise<IPayment>;
 }
 
 // Payment Transactions interface
@@ -171,6 +189,60 @@ export interface IPaymentTransaction extends Document{
     payment_method:string;
     transaction_id?:string;
     payment_date:Date;
+    createdAt?:Date;
+    updatedAt?:Date;
+    
+    // Instance methods
+    markCompleted(transactionId?: string): Promise<IPaymentTransaction>;
+    markFailed(): Promise<IPaymentTransaction>;
+    markRefunded(): Promise<IPaymentTransaction>;
+    markCancelled(): Promise<IPaymentTransaction>;
+}
+
+
+export interface IZoomMeeting extends Document{
+    _id:string;
+    uuid:string;
+    batch_id:ObjectId; // references batches.id
+    course_id:ObjectId; // references courses.id
+    host_id:string;
+    host_email:string;
+    meeting_id:string;
+    meeting_password:string;
+    meeting_url:string;
+    meeting_start_url:string;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+export interface IAttendance extends Document {
+    _id:string;
+    user_id:string;
+    name:string;
+    user_email:string;
+    join_time:Date;
+    leave_time:Date;
+    duration:number;
+    failover:boolean;
+    status:string;
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+export interface IAttendanceParent extends Document{
+    _id:string;
+    batch_id:ObjectId; // references batches.id
+    attendance_date:Date;
+    attendance:IAttendance[]; // references attendance.id
+    createdAt?:Date;
+    updatedAt?:Date;
+}
+
+export interface IPricing extends Document{
+    _id:string;
+    duration:number;
+    durationType:'daily' | 'weekly' | 'monthly';
+    amount:number;
     createdAt?:Date;
     updatedAt?:Date;
 }

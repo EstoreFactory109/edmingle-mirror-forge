@@ -1,21 +1,25 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GoogleLogin } from '@react-oauth/google';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAppDispatch } from '@/store/hooks';
 import { loginSuccess } from '@/store/slices/userSlice';
+import { Loader2 } from 'lucide-react';
+import { API_BASE_URL } from '@/lib/api-config';
 
 const GoogleLoginButton = () => {
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
+    const [isLoading, setIsLoading] = useState(false);
 
     const handleLoginSuccess = async (response) => {
+        setIsLoading(true);
         const token = response.credential; // Google token received
         console.log("Google token received:", token);
 
         try {
             // Send token to the backend for verification
-            const response = await axios.post(`${import.meta.env.VITE_API_BASE_URL}/google/login`, {
+            const response = await axios.post(`${API_BASE_URL}/google/login`, {
                 token // Send the Google token to backend for verification
             }, {
                 headers: {
@@ -46,7 +50,13 @@ const GoogleLoginButton = () => {
                 // Dispatch to Redux store
                 dispatch(loginSuccess(userData));
                 
-                navigate('/student/dashboard');  // Redirect to the student's dashboard
+                // Store in localStorage for persistence
+                localStorage.setItem('user', JSON.stringify(userData));
+                
+                // Check if student has completed mandatory info
+                // For existing users signing in, redirect directly to student dashboard
+                // Mandatory info check should only happen for new signups
+                navigate('/student/dashboard');
             } else {
                 console.log("Login failed - response structure:", response.data);
                 alert('Login failed - check console for details');
@@ -54,6 +64,8 @@ const GoogleLoginButton = () => {
         } catch (error) {
             console.error('Login Error:', error);
             alert('Login failed. Please try again.');
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -62,12 +74,19 @@ const GoogleLoginButton = () => {
     };
 
     return (
-        <GoogleLogin
-            onSuccess={handleLoginSuccess}
-            onError={handleLoginFailure}
-            text="continue_with"
-            useOneTap
-        />
+        <div className="relative">
+            <GoogleLogin
+                onSuccess={handleLoginSuccess}
+                onError={handleLoginFailure}
+                text="continue_with"
+                useOneTap
+            />
+            {isLoading && (
+                <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 rounded-lg">
+                    <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+                </div>
+            )}
+        </div>
     );
 };
 

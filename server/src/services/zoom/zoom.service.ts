@@ -3,6 +3,12 @@ import { env } from "@/config/configurations";
 import axios from "axios";
 import serviceResponse from "@/utils/serviceResponse";
 import base64 from "base-64";
+import { IAttendance } from "@/Types/Models.Types";
+import logger from "@/utils/logger";
+import ZoomRepository from "@/repository/zoom/zoom.repository";
+import { IZoomMeeting } from "@/Types/Models.Types";
+import { ObjectId } from 'mongoose';
+
 
 export class ZoomService {
 
@@ -28,13 +34,14 @@ export class ZoomService {
       return new serviceResponse<{ access_token: string }>(true, 200, "Access token fetched successfully", { access_token: response.data.access_token });
     } catch (err: any) {
       console.error("Error fetching token:", err.response?.data || err.message);
+      return new serviceResponse<null>(false, 500, "Failed to get Zoom access token", null);
     }
   }
 
-  async createZoomMeeting(access_token: string, time: string, duration: number, title: string) {
+  async createZoomMeeting(access_token: string, time: string, duration: number, title: string, batch_id: ObjectId, course_id: ObjectId,email:string) {
     try {
       const response = await axios.post(
-        `${env.zoomBaseUri}/v2/users/me/meetings`,
+        `${env.zoomBaseUri}/v2/users/${email}/meetings`,
         {
           topic: title,
           type: 2,
@@ -54,6 +61,7 @@ export class ZoomService {
             continuous_meeting_chat: {
               enable: true,
             },
+            auto_recording: "cloud",
           },
         },
         {
@@ -63,11 +71,137 @@ export class ZoomService {
           }
         }
       )
-      
-      return new serviceResponse<any>(true, 200, "Zoom meeting created successfully", response.data);
+
+      const meetingData: Partial<IZoomMeeting> = {
+        uuid: response.data.uuid,
+        batch_id: batch_id, // references batches.id
+        course_id: course_id, // references courses.id
+        host_id: response.data.host_id,
+        host_email: response.data.host_email,
+        meeting_id: response.data.id,
+        meeting_password: response.data.password,
+        meeting_url: response.data.join_url,
+        meeting_start_url: response.data.start_url,
+      }
+
+      const zoomMeeting = await ZoomRepository.createZoomMeeting(batch_id, meetingData);
+
+      if (!zoomMeeting?.success) {
+        logger.error("Failed to create zoom meeting");
+        return new serviceResponse<null>(false, 400, "Failed to create zoom meeting", null);
+      }
+
+      return zoomMeeting;
     } catch (err: any) {
-      console.error("Error creating zoom meeting:", err.response?.data || err.message);
+      logger.error(`Error creating zoom meeting: ${err.response?.data || err.message}`);
+      return new serviceResponse<null>(false, 500, "Error creating zoom meeting", null);
     }
   }
 
+  async getAttendanceData(uuid: string, batch_id: string) {
+    
+    const BASE_URI = `${env.zoomBaseUri}/v2/meetings/${uuid}/participants`;
+    let next_page_token = "";
+    let allParticipantsAttendance: IAttendance[] = [];
+    let page_number = 1;
+    const LIMIT_PER_PAGE = 100;
+    try {
+      do {
+        const uri = next_page_token ? `${BASE_URI}?page_size=${LIMIT_PER_PAGE}&next_page_token=${next_page_token}` : `${BASE_URI}?page_size=${LIMIT_PER_PAGE}`;
+        const response = await axios.get(uri);
+        if (!response.data) {
+          logger.error("Failed to fetch attendance data");
+          return new serviceResponse<null>(false, 400, "Failed to fetch attendance data", null);
+        }
+        allParticipantsAttendance.push(...response.data.participants.map((participant: any) => ({
+          user_id: participant.user_id,
+          name: participant.name,
+          user_email: participant.email,
+          join_time: participant.join_time,
+          leave_time: participant.leave_time,
+          duration: participant.duration,
+          failover: participant.failover,
+          status: participant.status,
+        })));
+        page_number++;
+        next_page_token = response.data.next_page_token;
+
+        const attendance = await ZoomRepository.createAttendance(batch_id, allParticipantsAttendance);
+        if (!attendance?.success) {
+          logger.error("Failed to create attendance");
+          return new serviceResponse<null>(false, 400, "Failed to create attendance", null);
+        }
+        return attendance;
+
+      } while (next_page_token)
+    } catch (error) {
+      const err = error as Error;
+      logger.error(`Error fetching attendance data: ${err.message}`);
+      return new serviceResponse<null>(false, 500, "Error fetching attendance data", null);
+    }
+  }
+
+  async getZoomMeetingRecordingLink(meeting_id: string, access_token: string, batch_id: string) {
+    try {
+      logger.info(`Fetching recording for meeting ${meeting_id}, batch ${batch_id}`);
+      
+      const response = await axios.get(`${env.zoomBaseUri}/v2/meetings/${meeting_id}/recordings`, {
+        headers: {
+          Authorization: `Bearer ${access_token}`,
+          "Content-Type": "application/json",
+        }
+      });
+
+      logger.info(`Zoom API response for meeting ${meeting_id}:`, JSON.stringify(response.data, null, 2));
+
+      // Check if recordings exist
+      if (!response.data || !response.data.recording_files || response.data.recording_files.length === 0) {
+        logger.warn(`No recordings found for meeting ${meeting_id}`);
+        return new serviceResponse<null>(false, 404, "No recordings found for this meeting", null);
+      }
+
+      // Get the first recording file (usually the main recording)
+      const recordingFile = response.data.recording_files[0];
+      
+      if (!recordingFile.share_url) {
+        logger.error(`Recording file found but no share_url for meeting ${meeting_id}`);
+        return new serviceResponse<null>(false, 400, "Recording file found but no share URL available", null);
+      }
+
+      logger.info(`Found recording URL for meeting ${meeting_id}: ${recordingFile.share_url}`);
+
+      const addRecordingUrlToBatch = await ZoomRepository.addMeetingRecordingUrl(
+        batch_id, 
+        recordingFile.share_url, 
+        recordingFile.password
+      );
+      
+      if (!addRecordingUrlToBatch?.success) {
+        logger.error("Failed to add recording url to batch");
+        return new serviceResponse<null>(false, 400, "Failed to add recording url to batch", null);
+      }
+      
+      logger.info(`Successfully added recording URL to batch ${batch_id}`);
+      return addRecordingUrlToBatch;
+    } catch (error: any) {
+      logger.error(`Error fetching recording for meeting ${meeting_id}: ${error.message}`);
+      
+      if (error.response) {
+        logger.error(`Zoom API error response: ${JSON.stringify(error.response.data)}`);
+        
+        // Handle specific Zoom API errors
+        if (error.response.status === 404) {
+          return new serviceResponse<null>(false, 404, "Meeting not found or no recordings available", null);
+        } else if (error.response.status === 401) {
+          return new serviceResponse<null>(false, 401, "Invalid access token", null);
+        } else if (error.response.status === 403) {
+          return new serviceResponse<null>(false, 403, "Insufficient permissions to access recordings", null);
+        }
+      }
+      
+      return new serviceResponse<null>(false, 500, `Error fetching recording: ${error.message}`, null);
+    }
+  }
 }
+
+export default new ZoomService();

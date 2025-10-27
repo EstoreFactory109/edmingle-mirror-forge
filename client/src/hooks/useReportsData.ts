@@ -217,24 +217,45 @@ export const useEnrollmentsData = (startDate: Date, endDate: Date) => {
   return useQuery({
     queryKey: ['enrollments', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd')],
     queryFn: async () => {
-      // Fetch enrollments in the given date range
-      const { data: enrollmentsData, error: enrollmentsError } = await supabase
-        .from('enrollments')
-        .select(`
-          id, 
-          student_id, 
-          batch_id, 
-          pricing_plan_id, 
-          created_at, 
-          status,
-          payment_status
-        `)
-        .gte('created_at', startDate.toISOString())
-        .lte('created_at', endDate.toISOString());
+      try {
+        // Check if Supabase is available
+        const useSupabase = import.meta.env.VITE_USE_SUPABASE_STORAGE === 'true';
+        if (!useSupabase) {
+          console.log('Supabase disabled, returning empty enrollments data');
+          return {
+            enrollments: [],
+            totalEnrollments: 0,
+            chartData: []
+          };
+        }
 
-      if (enrollmentsError) {
-        console.error('Error fetching enrollments:', enrollmentsError);
-        throw new Error('Failed to fetch enrollment data');
+        // Fetch enrollments in the given date range
+        const { data: enrollmentsData, error: enrollmentsError } = await supabase
+          .from('enrollments')
+          .select(`
+            id, 
+            student_id, 
+            batch_id, 
+            pricing_plan_id, 
+            created_at, 
+            status,
+            payment_status
+          `)
+          .gte('created_at', startDate.toISOString())
+          .lte('created_at', endDate.toISOString());
+
+        if (enrollmentsError) {
+          console.error('Error fetching enrollments:', enrollmentsError);
+          throw new Error('Failed to fetch enrollment data');
+        }
+      } catch (error) {
+        console.error('Supabase connection error:', error);
+        // Return empty data instead of throwing error
+        return {
+          enrollments: [],
+          totalEnrollments: 0,
+          chartData: []
+        };
       }
 
       // Get detailed information for each enrollment

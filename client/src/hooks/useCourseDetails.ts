@@ -65,7 +65,12 @@ export const useCourseDetails = (courseId: string | undefined) => {
 
       const courseData = responseData.data?.course;
       if (courseData) {
-        setCourse(courseData);
+        // Ensure both _id and id fields are available
+        const mappedCourseData = {
+          ...courseData,
+          id: courseData._id || courseData.id
+        };
+        setCourse(mappedCourseData);
       } else {
         toast.error("Course not found");
       }

@@ -10,8 +10,8 @@ class StudentService{
         this.repository = repository;
     }
 
-    createUserService = async(first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>{
-        return await this.repository.createUser(first_name,last_name,email,phone,role,password);
+    createUserService = async(first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string)=>{
+        return await this.repository.createUser(first_name,last_name,email,phone,role,password,pregnancy_stage,trimester);
     }
 
     loginUserService = async(email:string,password:string)=>{
@@ -40,6 +40,103 @@ class StudentService{
         }
         return getAllStudentsResponse;
     }
+
+    // Get student by ID service
+    getStudentByIdService = async (studentId: string, userId: string) => {
+        return await this.repository.getStudentById(studentId, userId);
+    }
+
+
+    verifyPhoneNumberService = async(email:string,otp:string)=>{
+        const getOTpResponse = await this.repository.getOtp(email);
+        if(!getOTpResponse?.success){
+            logger.error("OTP could not be fetched");
+            return new serviceResponse(false,getOTpResponse.status,getOTpResponse.message,{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+        
+        if(getOTpResponse.data.otp !== otp){
+            logger.error("Invalid OTP");
+            return new serviceResponse(false,400,"Invalid OTP",{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+        if(getOTpResponse.data.otp_expiry < new Date()){
+            logger.error("OTP expired");
+            return new serviceResponse(false,400,"OTP expired",{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+
+        const updateVerificationStatusResponse = await this.repository.updateVerificationStatus(email);
+        if(!updateVerificationStatusResponse?.success){
+            logger.error("Verification status could not be updated");
+            return new serviceResponse(false,updateVerificationStatusResponse.status,updateVerificationStatusResponse.message,{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+
+        const authtokens = new AuthTokens({email:email,userId:updateVerificationStatusResponse.data._id});
+        const accessToken = authtokens.generateAccessToken();
+        if(!accessToken){
+            logger.error("Token could not be generated");
+            return new serviceResponse(false,401,"Token could not be generated",{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+
+        const dataToSend = {
+            accessToken:accessToken,
+            first_name:updateVerificationStatusResponse.data.first_name,
+            last_name:updateVerificationStatusResponse.data.last_name,
+            email:updateVerificationStatusResponse.data.email,
+            role:updateVerificationStatusResponse.data.role,
+            userId:updateVerificationStatusResponse.data._id
+        }
+        return new serviceResponse(true,200,"Phone number verified successfully",dataToSend);
+    }
+
+    // Get student profile service
+    getStudentProfileService = async (studentId: string) => {
+        return await this.repository.getStudentProfile(studentId);
+    }
+
+    // Update student profile service
+    updateStudentProfileService = async (studentId: string, updateData: any) => {
+        return await this.repository.updateStudentProfile(studentId, updateData);
+    }
+
+    // Get enrolled courses with batches service
+    getEnrolledCoursesWithBatchesService = async (studentId: string) => {
+        return await this.repository.getEnrolledCoursesWithBatches(studentId);
+    }
+
+    // Get student payment history service
+    getStudentPaymentHistoryService = async (studentId: string) => {
+        return await this.repository.getStudentPaymentHistory(studentId);
+    }
+
+    // Verify current password service
+    verifyCurrentPasswordService = async (userId: string, currentPassword: string) => {
+        const verifyPasswordResponse = await this.repository.verifyCurrentPassword(userId, currentPassword);
+        if (!verifyPasswordResponse?.success) {
+            logger.error("Password verification failed");
+            return new serviceResponse<null>(false, verifyPasswordResponse?.status || 400, verifyPasswordResponse?.message || "Password verification failed", null);
+        }
+        return verifyPasswordResponse;
+    }
+
+    // Change password service
+    changePasswordService = async (userId: string, newPassword: string) => {
+        const changePasswordResponse = await this.repository.changePassword(userId, newPassword);
+        if (!changePasswordResponse?.success) {
+            logger.error("Password change failed");
+            return new serviceResponse<null>(false, changePasswordResponse?.status || 400, changePasswordResponse?.message || "Password change failed", null);
+        }
+        return changePasswordResponse;
+    }
+
+    // Delete student service
+    deleteStudentService = async (studentId: string, userId: string) => {
+        return await this.repository.deleteStudent(studentId, userId);
+    }
+
+    // Delete multiple students service
+    deleteMultipleStudentsService = async (studentIds: string[], userId: string) => {
+        return await this.repository.deleteMultipleStudents(studentIds, userId);
+    }
+
 }
 
 export default StudentService;

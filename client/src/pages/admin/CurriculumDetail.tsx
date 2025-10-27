@@ -2,9 +2,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { CurriculumEditor } from '@/components/admin/curriculum/CurriculumEditor';
-import { checkIfTableExists, createBucketIfNotExists } from '@/integrations/supabase/helpers';
 import { toast } from 'sonner';
-import { supabase } from '@/integrations/supabase/client';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { useAppSelector } from '@/store/hooks';
 
 const CurriculumDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -14,6 +14,7 @@ const CurriculumDetail = () => {
   const [error, setError] = useState<string | null>(null);
   const curriculumName = searchParams.get('name') || 'Curriculum';
   const courseId = searchParams.get('courseId');
+  const user = useAppSelector(state => state.user.user);
 
   useEffect(() => {
     if (!id) {
@@ -25,30 +26,45 @@ const CurriculumDetail = () => {
 
     // Check if curriculum exists first
     const validateCurriculum = async () => {
+      if (!user?.accessToken) {
+        toast.error("Authentication required");
+        setError("Authentication required");
+        setIsLoading(false);
+        return false;
+      }
+
       try {
-        const { data, error } = await supabase
-          .from('curriculum')
-          .select('id, name')
-          .eq('id', id)
-          .single();
-          
-        if (error) {
-          console.error("Error fetching curriculum:", error);
+        const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.getById}/${id}`, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${user.accessToken}`
+          },
+          credentials: 'include'
+        });
+
+        const responseData = await response.json();
+        
+        if (!response.ok) {
+          console.error("Error fetching curriculum:", responseData);
           toast.error("Curriculum not found");
           setError("Curriculum not found");
           setIsLoading(false);
           return false;
         }
         
-        console.log("Curriculum found:", data);
+        console.log("Curriculum found:", responseData.data);
         return true;
       } catch (e) {
         console.error("Error validating curriculum:", e);
+        toast.error("Error validating curriculum");
+        setError("Error validating curriculum");
+        setIsLoading(false);
         return false;
       }
     };
 
-    // Check if curriculum_materials table exists
+    // Setup curriculum resources
     const setupCurriculumResources = async () => {
       try {
         setIsLoading(true);
@@ -59,21 +75,7 @@ const CurriculumDetail = () => {
           return;
         }
         
-        console.log("Setting up curriculum resources for ID:", id);
-        
-        // Check if the materials table exists
-        const materialsTableExists = await checkIfTableExists('curriculum_materials');
-        console.log("Materials table exists:", materialsTableExists);
-        
-        if (!materialsTableExists) {
-          console.warn('curriculum_materials table does not exist. This should be created through SQL migrations.');
-          toast.warning('Some features may not work properly. Please contact support.');
-        }
-        
-        // Create the course-materials bucket if it doesn't exist
-        const bucketCreated = await createBucketIfNotExists('course-materials');
-        console.log("Course materials bucket created/exists:", bucketCreated);
-        
+        console.log("Curriculum resources setup complete for ID:", id);
         setIsLoading(false);
       } catch (error) {
         console.error('Error setting up curriculum resources:', error);
@@ -113,7 +115,24 @@ const CurriculumDetail = () => {
   }
 
   return (
-    <CurriculumEditor />
+    <div className="container mx-auto p-6">
+      <div className="text-center py-12">
+        <h2 className="text-2xl font-bold mb-4">Curriculum Management</h2>
+        <p className="text-lg text-gray-600 mb-6">
+          The curriculum management interface is currently being migrated from Supabase to MongoDB API.
+        </p>
+        <p className="text-gray-500 mb-8">
+          Curriculum "{curriculumName}" has been created successfully. 
+          The detailed curriculum editor will be available soon.
+        </p>
+        <button
+          onClick={() => navigate(`/admin/course-detail/${courseId}`)}
+          className="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+        >
+          Back to Course Details
+        </button>
+      </div>
+    </div>
   );
 };
 

@@ -1,0 +1,346 @@
+import 'dotenv/config';
+import cron from 'node-cron';
+import Batch from '@/models/Courses/batches.model';
+import BatchSchedule from '@/models/Courses/batch_schedules';
+import ZoomService from '@/services/zoom/zoom.service';
+import ZoomRepository from '@/repository/zoom/zoom.repository';
+import logger from '@/utils/logger';
+import { ObjectId } from 'mongoose';
+import automationSettings, { AutomationSettings } from '@/config/automation.settings';
+
+export class ZoomAutomationService {
+    private static instance: ZoomAutomationService;
+    private isRunning = false;
+
+    private constructor() {}
+
+    public static getInstance(): ZoomAutomationService {
+        if (!ZoomAutomationService.instance) {
+            ZoomAutomationService.instance = new ZoomAutomationService();
+        }
+        return ZoomAutomationService.instance;
+    }
+
+    /**
+     * Start the automation service with cron jobs
+     */
+    public startAutomation(): void {
+        if (this.isRunning) {
+            logger.warn('Zoom automation service is already running');
+            return;
+        }
+
+        logger.info('Starting Zoom automation service...');
+
+        // Run every 30 minutes to check for upcoming meetings (if enabled)
+        if (automationSettings.enableMeetingCreation) {
+            cron.schedule('*/30 * * * *', async () => {
+                logger.info('Running scheduled meeting creation check...');
+                await this.checkAndCreateUpcomingMeetings();
+            });
+            logger.info('Meeting creation automation enabled - runs every 30 minutes from 6AM to 11PM');
+        } else {
+            logger.info('Meeting creation automation disabled in settings');
+        }
+
+        // Run every 30 minutes to check for completed meetings and fetch recordings (if enabled)
+        if (automationSettings.enableRecordingFetch) {
+            cron.schedule('*/30 * * * *', async () => {
+                logger.info('Running scheduled recording fetch check...');
+                await this.checkAndFetchRecordings();
+            });
+            logger.info('Recording fetch automation enabled - runs every 30 minutes from 10AM to 1AM');
+        } else {
+            logger.info('Recording fetch automation disabled in settings');
+        }
+
+        this.isRunning = true;
+        logger.info('Zoom automation service started successfully');
+    }
+
+    /**
+     * Stop the automation service
+     */
+    public stopAutomation(): void {
+        if (!this.isRunning) {
+            logger.warn('Zoom automation service is not running');
+            return;
+        }
+
+        cron.getTasks().forEach(task => task.destroy());
+        this.isRunning = false;
+        logger.info('Zoom automation service stopped');
+    }
+
+    /**
+     * Check for batches that need Zoom meetings created (30 minutes before start time)
+     */
+    private async checkAndCreateUpcomingMeetings(): Promise<void> {
+        try {
+            const now = new Date();
+            const currentHour = now.getHours();
+            
+            // Check if we're within the allowed time window (6AM to 11PM)
+            if (currentHour < 6 || currentHour >= 23) {
+                logger.info('Meeting creation check skipped - outside allowed time window (6AM to 11PM)');
+                return;
+            }
+            
+            const thirtyMinutesFromNow = new Date(now.getTime() + 30 * 60 * 1000);
+            
+            // Get current day of week (0 = Sunday, 1 = Monday, etc.)
+            const currentDayOfWeek = now.getDay();
+            
+            // Get current time in HH:MM format
+            const currentTime = now.toTimeString().slice(0, 5);
+            
+            // Find batch schedules for today that start within the next 30 minutes
+            const upcomingSchedules = await BatchSchedule.find({
+                day_of_week: currentDayOfWeek,
+                start_time: {
+                    $gte: currentTime,
+                    $lte: thirtyMinutesFromNow.toTimeString().slice(0, 5)
+                }
+            }).populate('batch_id');
+
+            logger.info(`Found ${upcomingSchedules.length} upcoming batch schedules`);
+
+            for (const schedule of upcomingSchedules) {
+                const batch = schedule.batch_id as any;
+                
+                // Check if batch is within its active period
+                const batchStartDate = new Date(batch.start_date);
+                const batchEndDate = new Date(batch.end_date);
+                
+                if (now < batchStartDate || now > batchEndDate) {
+                    logger.info(`Batch ${batch._id} is not in active period, skipping...`);
+                    continue;
+                }
+
+                // Always create a new meeting (previous links may have expired)
+                if (batch.zoom_meeting_id) {
+                    logger.info(`Batch ${batch._id} already has a Zoom meeting, but creating a new one as previous may have expired...`);
+                } else {
+                    logger.info(`Creating new Zoom meeting for batch ${batch._id}...`);
+                }
+
+                await this.createMeetingForBatch(batch, schedule);
+            }
+        } catch (error) {
+            logger.error(`Error in checkAndCreateUpcomingMeetings: ${error}`);
+        }
+    }
+
+    /**
+     * Check for completed meetings and fetch recordings (2 hours after end time)
+     */
+    private async checkAndFetchRecordings(): Promise<void> {
+        try {
+            const now = new Date();
+            const currentHour = now.getHours();
+            
+            // Check if we're within the allowed time window (10AM to 1AM next day)
+            // Note: 1AM is hour 1, so we check for hours 10-23 (10AM-11PM) or 0-1 (12AM-1AM)
+            if (!((currentHour >= 10 && currentHour <= 23) || (currentHour >= 0 && currentHour <= 1))) {
+                logger.info('Recording fetch check skipped - outside allowed time window (10AM to 1AM)');
+                return;
+            }
+            
+            // Look for batches that ended 1-4 hours ago (wider window for better coverage)
+            const oneHourAgo = new Date(now.getTime() - 1 * 60 * 60 * 1000);
+            const fourHoursAgo = new Date(now.getTime() - 4 * 60 * 60 * 1000);
+            
+            // Get current day of week
+            const currentDayOfWeek = now.getDay();
+            
+            // Get time ranges in HH:MM format
+            const fourHoursAgoTime = fourHoursAgo.toTimeString().slice(0, 5);
+            const oneHourAgoTime = oneHourAgo.toTimeString().slice(0, 5);
+            
+            logger.info(`Looking for batches that ended between ${fourHoursAgoTime} and ${oneHourAgoTime} on day ${currentDayOfWeek}`);
+            
+            // Find batch schedules that ended 1-4 hours ago
+            const completedSchedules = await BatchSchedule.find({
+                day_of_week: currentDayOfWeek,
+                end_time: {
+                    $gte: fourHoursAgoTime,
+                    $lte: oneHourAgoTime
+                }
+            }).populate('batch_id');
+
+            logger.info(`Found ${completedSchedules.length} completed batch schedules in time window`);
+
+            for (const schedule of completedSchedules) {
+                const batch = schedule.batch_id as any;
+                
+                // Check if batch has a Zoom meeting and doesn't already have recording
+                if (!batch.zoom_meeting_id) {
+                    logger.info(`Batch ${batch._id} has no Zoom meeting ID, skipping recording fetch`);
+                    continue;
+                }
+
+                if (batch.zoom_meeting_recording_url) {
+                    logger.info(`Batch ${batch._id} already has recording URL, skipping`);
+                    continue;
+                }
+
+                // Check if batch is within its active period
+                const batchStartDate = new Date(batch.start_date);
+                const batchEndDate = new Date(batch.end_date);
+                
+                if (now < batchStartDate || now > batchEndDate) {
+                    logger.info(`Batch ${batch._id} is not in active period, skipping recording fetch`);
+                    continue;
+                }
+
+                logger.info(`Processing batch ${batch._id} for recording fetch (ended at ${schedule.end_time})`);
+                await this.fetchRecordingForBatch(batch);
+            }
+        } catch (error) {
+            logger.error(`Error in checkAndFetchRecordings: ${error}`);
+        }
+    }
+
+    /**
+     * Create a Zoom meeting for a specific batch
+     */
+    private async createMeetingForBatch(batch: any, schedule: any): Promise<void> {
+        try {
+            logger.info(`Creating Zoom meeting for batch ${batch._id}`);
+
+            // Get access token
+            const tokenResponse = await ZoomService.getAccessToken();
+            if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
+                logger.error('Failed to get Zoom access token');
+                return;
+            }
+
+            // Calculate meeting start time
+            const today = new Date();
+            const [startHour, startMin] = schedule.start_time.split(':').map(Number);
+            const [endHour, endMin] = schedule.end_time.split(':').map(Number);
+            
+            const meetingStartTime = new Date(today);
+            meetingStartTime.setHours(startHour, startMin, 0, 0);
+            
+            const duration = (endHour * 60 + endMin) - (startHour * 60 + startMin);
+
+            // Create the meeting
+            const meetingResponse = await ZoomService.createZoomMeeting(
+                tokenResponse.data.access_token,
+                meetingStartTime.toISOString(),
+                duration,
+                `${batch.title} - ${today.toDateString()}`,
+                batch._id,
+                batch.course_id,
+                schedule.emailforTheMeeting!
+            );
+
+            if (meetingResponse?.success) {
+                logger.info(`Successfully created Zoom meeting for batch ${batch._id}`);
+            } else {
+                logger.error(`Failed to create Zoom meeting for batch ${batch._id}`);
+            }
+        } catch (error) {
+            logger.error(`Error creating meeting for batch ${batch._id}: ${error}`);
+        }
+    }
+
+    /**
+     * Fetch recording for a completed batch
+     */
+    private async fetchRecordingForBatch(batch: any): Promise<void> {
+        try {
+            logger.info(`Fetching recording for batch ${batch._id} (meeting ID: ${batch.zoom_meeting_id})`);
+
+            // Validate batch has a Zoom meeting ID
+            if (!batch.zoom_meeting_id) {
+                logger.warn(`Batch ${batch._id} has no Zoom meeting ID, skipping recording fetch`);
+                return;
+            }
+
+            // Get access token
+            const tokenResponse = await ZoomService.getAccessToken();
+            if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
+                logger.error('Failed to get Zoom access token for recording fetch');
+                return;
+            }
+
+            logger.info(`Got Zoom access token, fetching recording for meeting ${batch.zoom_meeting_id}`);
+
+            // Fetch the recording
+            const recordingResponse = await ZoomService.getZoomMeetingRecordingLink(
+                batch.zoom_meeting_id,
+                tokenResponse.data.access_token,
+                batch._id.toString()
+            );
+
+            if (recordingResponse?.success) {
+                logger.info(`Successfully fetched and stored recording for batch ${batch._id}`);
+            } else {
+                const errorMessage = recordingResponse?.message || 'Unknown error';
+                const errorCode = recordingResponse?.statusCode || 'Unknown';
+                
+                // Log different error types with appropriate severity
+                if (errorCode === 404) {
+                    logger.warn(`No recording found for batch ${batch._id} (meeting ${batch.zoom_meeting_id}) - this is normal if the meeting hasn't been recorded yet`);
+                } else if (errorCode === 401) {
+                    logger.error(`Authentication failed for batch ${batch._id}: ${errorMessage}`);
+                } else if (errorCode === 403) {
+                    logger.error(`Permission denied for batch ${batch._id}: ${errorMessage}`);
+                } else {
+                    logger.error(`Failed to fetch recording for batch ${batch._id}: ${errorMessage} (Code: ${errorCode})`);
+                }
+            }
+        } catch (error) {
+            logger.error(`Error fetching recording for batch ${batch._id}: ${error}`);
+        }
+    }
+
+    /**
+     * Manual trigger for testing purposes
+     */
+    public async manualTriggerMeetingCreation(): Promise<void> {
+        logger.info('Manual trigger: Checking for upcoming meetings...');
+        await this.checkAndCreateUpcomingMeetings();
+    }
+
+    /**
+     * Manual trigger for testing purposes
+     */
+    public async manualTriggerRecordingFetch(): Promise<void> {
+        logger.info('Manual trigger: Checking for completed meetings...');
+        await this.checkAndFetchRecordings();
+    }
+
+    /**
+     * Get the current status of the automation service
+     */
+    public getStatus(): { 
+        isRunning: boolean; 
+        settings: AutomationSettings;
+        cronJobs: { 
+            meetingCreation: { schedule: string; timeWindow: string; enabled: boolean }; 
+            recordingFetch: { schedule: string; timeWindow: string; enabled: boolean } 
+        } 
+    } {
+        return {
+            isRunning: this.isRunning,
+            settings: automationSettings,
+            cronJobs: {
+                meetingCreation: { 
+                    schedule: "*/30 * * * *", // Every 30 minutes
+                    timeWindow: "6AM to 11PM",
+                    enabled: automationSettings.enableMeetingCreation
+                },
+                recordingFetch: { 
+                    schedule: "*/30 * * * *", // Every 30 minutes
+                    timeWindow: "10AM to 1AM",
+                    enabled: automationSettings.enableRecordingFetch
+                }
+            }
+        };
+    }
+}
+
+export default ZoomAutomationService.getInstance();

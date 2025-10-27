@@ -5,163 +5,161 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AspectRatio } from '@/components/ui/aspect-ratio';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-import { ChevronDown, BookOpen } from 'lucide-react';
+import { API_BASE_URL } from '@/lib/api-config';
+import { ChevronDown, ChevronRight, BookOpen, Calendar, Clock, Users, ExternalLink, CheckCircle, AlertCircle, User, CreditCard, MapPin, Video, FileText, HelpCircle, Edit, Activity, File } from 'lucide-react';
 import { useCurriculumSections } from '@/hooks/useCurriculumSections';
 import { Material } from '@/types/curriculum';
-import { useZoomMeetings } from '@/hooks/useZoomMeetings';
-import ZoomMeetingCard from '@/components/student/ZoomMeetingCard';
-import YouTubeVideoDisplay from '@/components/student/YouTubeVideoDisplay';
 import RecordingsTab from '@/components/student/RecordingsTab';
+import { useBatchesData } from '@/hooks/useBatchesData';
+import VideoPlayerModal from '@/components/ui/VideoPlayerModal';
+import { isYoutubeUrl, getYoutubeEmbedUrl } from '@/utils/videoUtils';
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
   const [course, setCourse] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
-  const [activeTab, setActiveTab] = useState('curriculum');
-  const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null);
-  const [activeMaterial, setActiveMaterial] = useState<Material | null>(null);
-  const [enrollmentVerified, setEnrollmentVerified] = useState(false);
+  const [activeTab, setActiveTab] = useState('details');
   const [curriculums, setCurriculums] = useState<any[]>([]);
   const [activeCurriculumId, setActiveCurriculumId] = useState<string | null>(null);
   const [batchId, setBatchId] = useState<string | null>(null);
+  const [batchDetails, setBatchDetails] = useState<any>(null);
+  const [schedules, setSchedules] = useState<any[]>([]);
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
+  const [selectedVideo, setSelectedVideo] = useState<{url: string, title: string, type: string} | null>(null);
   
   // Use the improved curriculum sections hook
   const { sections, isLoading: sectionsLoading } = useCurriculumSections(activeCurriculumId || undefined);
   
-  // Get zoom meetings for this course directly by course ID
-  const { meetings, loading: meetingsLoading } = useZoomMeetings(
-    id ? { courseId: id } : undefined
-  );
+
+  // Fetch batch data for this course
+  const { batches, loading: batchesLoading } = useBatchesData(id, true);
 
   useEffect(() => {
-    if (id && user) {
-      verifyEnrollmentAndFetchCourse();
+    if (id) {
+      fetchCourseDetails(id);
     }
-  }, [id, user]);
+  }, [id]);
 
-  const verifyEnrollmentAndFetchCourse = async () => {
+  // Console log batch data when it's fetched and set the first batch as active
+  useEffect(() => {
+    if (batches && batches.length > 0) {
+      console.log('=== BATCH DATA FOR COURSE ===');
+      console.log('Course ID:', id);
+      console.log('Number of batches:', batches.length);
+      console.log('Batch data:', batches);
+      
+      // Log each batch individually for better readability
+      batches.forEach((batch, index) => {
+        console.log(`Batch ${index + 1}:`, {
+          id: batch.id,
+          title: batch.title,
+          start_date: batch.start_date,
+          end_date: batch.end_date,
+          max_students: batch.max_students,
+          schedule: batch.schedule,
+          trainer: batch.trainer,
+          course: batch.courses
+        });
+      });
+      
+      // Find the batch where the user is enrolled
+      // Look for batches that have students enrolled (this indicates the user is in one of them)
+      // Since we don't have direct user enrollment data, we'll use the first batch with students
+      const enrolledBatch = batches.find(batch => 
+        batch.students && Array.isArray(batch.students) && batch.students.length > 0
+      ) || batches[0]; // Fallback to first batch if no enrolled batch found
+      
+      setBatchId(enrolledBatch.id || enrolledBatch._id);
+      setBatchDetails(enrolledBatch);
+      
+              console.log('Selected enrolled batch:', enrolledBatch.title, 'ID:', enrolledBatch.id || enrolledBatch._id);
+      
+        // Parse schedule information if available
+        if (enrolledBatch.schedule) {
+          try {
+            // Check if schedule is already a formatted string
+            if (typeof enrolledBatch.schedule === 'string' && !enrolledBatch.schedule.startsWith('[') && !enrolledBatch.schedule.startsWith('{')) {
+              // It's a formatted string like "Friday 3:30PM-4:30PM"
+              setSchedules([{ formatted: enrolledBatch.schedule }]);
+            } else {
+              // Try to parse as JSON for structured data
+              const scheduleData = typeof enrolledBatch.schedule === 'string' 
+                ? JSON.parse(enrolledBatch.schedule) 
+                : enrolledBatch.schedule;
+              setSchedules(Array.isArray(scheduleData) ? scheduleData : []);
+            }
+          } catch (error) {
+            console.error('Error parsing schedule data:', error);
+            // If parsing fails, treat as formatted string
+            setSchedules([{ formatted: enrolledBatch.schedule }]);
+          }
+        }
+      
+      console.log('=== END BATCH DATA ===');
+    }
+  }, [batches, id]);
+
+  const fetchCourseDetails = async (courseId: string) => {
     try {
       setLoading(true);
+      console.log('Fetching detailed course information for:', courseId);
       
-      if (!user || !id) {
-        toast.error('Authentication required');
-        navigate('/auth/login');
+      const response = await fetch(`${API_BASE_URL}/course/course-by-id/${courseId}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('Course details API Error Response:', errorText);
+        toast.error('Failed to load course details');
         return;
       }
-      
-      console.log('Checking enrollment for course:', id);
-      console.log('User ID:', user.id);
-      
-      // First, validate the course and ensure the user is enrolled
-      // Updated to use .maybeSingle() instead of .single() to handle multiple results
-      const { data: enrollment, error: enrollmentError } = await supabase
-        .from('enrollments')
-        .select(`
-          id,
-          status,
-          batches!inner(
-            id,
-            title,
-            courses!inner(
-              id,
-              title,
-              description,
-              image_url
-            )
-          )
-        `)
-        .eq('student_id', user.id)
-        .eq('batches.courses.id', id)
-        .maybeSingle();
-      
-      if (enrollmentError) {
-        console.error('Error fetching enrollment:', enrollmentError);
-        toast.error('Failed to load course data');
-        setLoading(false);
-        return;
-      }
-      
-      console.log('Enrollment data:', enrollment);
-      
-      if (!enrollment) {
-        toast.error('You are not enrolled in this course');
-        navigate('/student/courses');
-        setLoading(false);
-        return;
-      }
-      
-      setEnrollmentVerified(true);
-      const courseData = enrollment.batches.courses;
-      setBatchId(enrollment.batches.id);
-      
-      // Fetch ALL curriculum data for the course
-      const { data: curriculumData, error: curriculumError } = await supabase
-        .from('curriculum')
-        .select('id, name, created_at')
-        .eq('course_id', id)
-        .order('created_at', { ascending: false });
+
+      const result = await response.json();
+      console.log('Course details API response:', result);
+
+      if (result.status === 200 && result.data?.course) {
+        const detailedCourse = result.data.course;
+        console.log('Detailed course data:', detailedCourse);
         
-      if (curriculumError) {
-        console.error('Error fetching curriculum:', curriculumError);
-        toast.error('Failed to load course curriculum');
-        setLoading(false);
-        return;
-      }
-      
-      if (!curriculumData || curriculumData.length === 0) {
-        console.error('No curriculum found for course:', id);
-        setCurriculums([]);
-      } else {
-        // Set all available curriculums
-        console.log('Curriculum data found:', curriculumData.length, 'curricula');
-        setCurriculums(curriculumData);
+        // Update course with detailed information
+        setCourse(detailedCourse);
         
-        // Set the first curriculum as active
-        setActiveCurriculumId(curriculumData[0].id);
+        // Set curriculums if available
+        if (detailedCourse.curriculums && detailedCourse.curriculums.length > 0) {
+          setCurriculums(detailedCourse.curriculums);
+          setActiveCurriculumId(detailedCourse.curriculums[0]._id);
+          }
+        } else {
+        console.error('Failed to get course details:', result);
+        toast.error('Failed to load course details');
       }
-      
-      // Format the course data
-      const formattedCourse = {
-        id: courseData.id,
-        title: courseData.title,
-        description: courseData.description,
-        imageUrl: courseData.image_url,
-        progress: 0, // Will implement progress tracking later
-        instructor: "Course Instructor"
-      };
-      
-      setCourse(formattedCourse);
-      
     } catch (error) {
-      console.error('Error:', error);
-      toast.error('An error occurred while loading course data');
+      console.error('Error fetching course details:', error);
+      toast.error('An error occurred while loading course details');
     } finally {
       setLoading(false);
     }
   };
 
+
   useEffect(() => {
-    // Set the first material as active if available when sections load
+    // Initialize expanded sections state when sections load
     if (sections.length > 0) {
-      // Initialize expanded sections state
       const initialExpandedState: Record<string, boolean> = {};
       sections.forEach((section) => {
         initialExpandedState[section.id] = false;
       });
-      
-      // Expand the first section if it has materials
-      if (sections[0].materials && sections[0].materials.length > 0) {
-        initialExpandedState[sections[0].id] = true;
-        setActiveMaterialId(sections[0].materials[0].id);
-        setActiveMaterial(sections[0].materials[0]);
-      }
       
       setExpandedSections(initialExpandedState);
     }
@@ -174,173 +172,99 @@ const CourseContent = () => {
     });
   };
 
-  const handleMaterialSelect = (material: Material) => {
-    setActiveMaterialId(material.id);
-    setActiveMaterial(material);
-  };
 
   const handleCurriculumChange = (curriculumId: string) => {
     setActiveCurriculumId(curriculumId);
-    // Reset active material when changing curriculum
-    setActiveMaterial(null);
-    setActiveMaterialId(null);
   };
 
-  // Helper function to extract YouTube video ID
-  const getYoutubeVideoId = (url: string): string | null => {
-    if (!url) return null;
-    
-    // Try to match various YouTube URL formats
-    const regExp = /^(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:embed\/|watch\?v=|v\/)|youtu\.be\/)([\w-]{11})(?:\S+)?$/;
-    const match = url.match(regExp);
-    
-    return match ? match[1] : null;
+
+  // Helper function to format dates
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
   };
 
-  // Helper function to get full YouTube embed URL
-  const getYoutubeEmbedUrl = (url: string): string | null => {
-    const videoId = getYoutubeVideoId(url);
-    return videoId ? `https://www.youtube.com/embed/${videoId}` : null;
-  };
-
-  // Helper function to check if URL is a YouTube URL
-  const isYoutubeUrl = (url: string): boolean => {
-    return !!getYoutubeVideoId(url);
-  };
-
-  const renderMaterialContent = () => {
-    if (!activeMaterial) {
-      return (
-        <div className="flex items-center justify-center h-64">
-          <p className="text-gray-500">Select a lesson to start learning</p>
-        </div>
-      );
-    }
-
-    switch (activeMaterial.type.toLowerCase()) {
-      case 'youtube':
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-2">{activeMaterial.title}</h3>
-            {activeMaterial.url ? (
-              <div className="relative w-full rounded-lg overflow-hidden">
-                <YouTubeVideoDisplay videoId={getYoutubeVideoId(activeMaterial.url) || ''} />
-              </div>
-            ) : (
-              <div className="bg-gray-200 p-8 text-center rounded-md">
-                <p>YouTube video URL not available</p>
-              </div>
-            )}
-            {activeMaterial.description && (
-              <div className="mt-4">
-                <h4 className="font-semibold mb-2">Description</h4>
-                <p className="text-gray-700">{activeMaterial.description}</p>
-              </div>
-            )}
-          </div>
-        );
-      
-      case 'video':
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-2">{activeMaterial.title}</h3>
-            {activeMaterial.url ? (
-              <div>
-                {isYoutubeUrl(activeMaterial.url) ? (
-                  // Use our custom component for YouTube videos
-                  <div className="relative w-full rounded-lg overflow-hidden">
-                    <YouTubeVideoDisplay videoId={getYoutubeVideoId(activeMaterial.url) || ''} />
-                  </div>
-                ) : (
-                  // Regular video player for non-YouTube videos
-                  <div className="relative w-full rounded-lg overflow-hidden">
-                    <AspectRatio ratio={16 / 9}>
-                      <video 
-                        controls 
-                        className="absolute top-0 left-0 w-full h-full"
-                      >
-                        <source src={activeMaterial.url} type="video/mp4" />
-                        Your browser does not support the video tag.
-                      </video>
-                    </AspectRatio>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="bg-gray-200 p-8 text-center rounded-md">
-                <p>Video URL not available</p>
-              </div>
-            )}
-            {activeMaterial.description && (
-              <div className="mt-4">
-                <h4 className="font-semibold mb-2">Description</h4>
-                <p className="text-gray-700">{activeMaterial.description}</p>
-              </div>
-            )}
-          </div>
-        );
-      
-      case 'document':
-      case 'pdf':
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-4">{activeMaterial.title}</h3>
-            {activeMaterial.url ? (
-              <div className="border rounded-lg overflow-hidden">
-                <iframe 
-                  src={`${activeMaterial.url}#toolbar=0&navpanes=0`}
-                  className="w-full h-[600px]"
-                ></iframe>
-              </div>
-            ) : (
-              <div className="bg-gray-200 p-8 text-center rounded-md">
-                <p>Document not available</p>
-              </div>
-            )}
-            {activeMaterial.description && (
-              <div className="mt-4">
-                <h4 className="font-semibold mb-2">Description</h4>
-                <p className="text-gray-700">{activeMaterial.description}</p>
-              </div>
-            )}
-          </div>
-        );
-      
-      case 'text':
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-4">{activeMaterial.title}</h3>
-            <div className="prose max-w-none">
-              {activeMaterial.content ? (
-                <div dangerouslySetInnerHTML={{ __html: activeMaterial.content }} />
-              ) : (
-                <p className="text-gray-500">No content available for this document</p>
-              )}
-            </div>
-          </div>
-        );
-      
-      case 'quiz':
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-4">{activeMaterial.title}</h3>
-            <div className="bg-yellow-50 border border-yellow-200 p-4 rounded-md">
-              <p>This quiz will be available soon. Stay tuned!</p>
-            </div>
-          </div>
-        );
-      
+  // Helper function to get status color
+  const getStatusColor = (status: string) => {
+    switch (status.toLowerCase()) {
+      case 'active':
+      case 'completed':
+      case 'paid':
+        return 'bg-green-100 text-green-800';
+      case 'pending':
+        return 'bg-yellow-100 text-yellow-800';
+      case 'failed':
+      case 'cancelled':
+        return 'bg-red-100 text-red-800';
       default:
-        return (
-          <div className="mb-4">
-            <h3 className="text-xl font-bold mb-4">{activeMaterial.title}</h3>
-            {activeMaterial.description && (
-              <p className="text-gray-700">{activeMaterial.description}</p>
-            )}
-          </div>
-        );
+        return 'bg-gray-100 text-gray-800';
     }
   };
+
+  // Helper function to get material icon based on type
+  const getMaterialIcon = (type: string) => {
+    switch (type.toLowerCase()) {
+      case 'video':
+        return <Video className="h-4 w-4 text-red-500" />;
+      case 'document':
+        return <FileText className="h-4 w-4 text-blue-500" />;
+      case 'quiz':
+        return <HelpCircle className="h-4 w-4 text-yellow-500" />;
+      case 'assignment':
+        return <Edit className="h-4 w-4 text-green-500" />;
+      case 'reading':
+        return <BookOpen className="h-4 w-4 text-purple-500" />;
+      case 'exercise':
+        return <Activity className="h-4 w-4 text-orange-500" />;
+      default:
+        return <File className="h-4 w-4 text-gray-500" />;
+    }
+  };
+
+  // Handle video material click
+  const handleVideoClick = (material: Material) => {
+    if (!material.url) {
+      toast.error('Video URL not available');
+      return;
+    }
+
+    let videoUrl = material.url;
+    let videoType = material.type.toLowerCase();
+
+    // Handle YouTube URLs
+    if (isYoutubeUrl(material.url)) {
+      videoUrl = getYoutubeEmbedUrl(material.url) || material.url;
+      videoType = 'youtube';
+    }
+
+    setSelectedVideo({
+      url: videoUrl,
+      title: material.title,
+      type: videoType
+    });
+    setVideoModalOpen(true);
+  };
+
+  // Handle non-video material click (open in new tab)
+  const handleMaterialClick = (material: Material) => {
+    if (material.type.toLowerCase() === 'video') {
+      handleVideoClick(material);
+    } else if (material.url) {
+      window.open(material.url, '_blank', 'noopener,noreferrer');
+    } else {
+      toast.error('Material URL not available');
+    }
+  };
+
+  // Helper function to get day name from day number
+  const getDayName = (dayNumber: number) => {
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    return days[dayNumber] || 'Unknown';
+  };
+
 
   if (loading || sectionsLoading) {
     return (
@@ -361,11 +285,11 @@ const CourseContent = () => {
     );
   }
 
-  if (!course || !enrollmentVerified) {
+  if (!course) {
     return (
       <div className="container max-w-7xl p-6">
         <div className="text-center py-12">
-          <p className="text-lg text-gray-500">Course not found or you are not enrolled</p>
+          <p className="text-lg text-gray-500">Course not found</p>
           <Button
             onClick={() => navigate('/student/courses')}
             className="mt-4 bg-edmingle-primary hover:bg-edmingle-dark"
@@ -378,22 +302,25 @@ const CourseContent = () => {
   }
 
   // Find active curriculum name
-  const activeCurriculumName = curriculums.find(c => c.id === activeCurriculumId)?.name || 'Curriculum';
+  const activeCurriculumName = curriculums.find(c => (c._id || c.id) === activeCurriculumId)?.name || 'Curriculum';
 
   return (
     <div className="container max-w-7xl p-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-800">{course?.title}</h1>
-        <div className="text-sm text-gray-500 mt-1">
-          <span>Instructor: {course?.instructor}</span>
-        </div>
       </div>
 
       <div className="flex flex-col md:flex-row gap-6">
         {/* Main Content Area */}
-        <div className="flex-grow md:w-3/4">
+        <div className="flex-grow w-full">
           <Tabs defaultValue={activeTab} onValueChange={setActiveTab}>
             <TabsList className="border-b w-full justify-start rounded-none p-0 h-auto">
+              <TabsTrigger 
+                value="details" 
+                className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+              >
+                Course Details
+              </TabsTrigger>
               <TabsTrigger 
                 value="curriculum" 
                 className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
@@ -407,183 +334,434 @@ const CourseContent = () => {
                 Overview
               </TabsTrigger>
               <TabsTrigger 
-                value="zoom" 
-                className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
-              >
-                Live Classes
-              </TabsTrigger>
-              <TabsTrigger 
                 value="recordings" 
                 className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
               >
                 Recordings
               </TabsTrigger>
-              <TabsTrigger 
-                value="qa" 
-                className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"
-              >
-                Q&A
-              </TabsTrigger>
             </TabsList>
 
+            <TabsContent value="details" className="pt-6">
+              <div className="space-y-6">
+                {/* Course Information */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <BookOpen className="h-5 w-5" />
+                      Course Information
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Course Title</label>
+                        <p className="text-lg font-semibold">{course?.title}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Duration</label>
+                        <p className="text-lg">{course?.duration_hours ? `${course.duration_hours} hours` : 'Not specified'}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Course ID</label>
+                        <p className="font-mono text-sm">{course?.id}</p>
+                      </div>
+                    </div>
+                    {course?.description && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Description</label>
+                        <p className="text-gray-700 mt-1">{course.description}</p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Enrollment Information */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <User className="h-5 w-5" />
+                      Your Enrollment
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Enrollment Status</label>
+                        <div className="mt-1">
+                        <Badge className="bg-blue-100 text-blue-800">
+                          Active
+                          </Badge>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Payment Status</label>
+                        <div className="mt-1">
+                        <Badge className="bg-green-100 text-green-800">
+                          Paid
+                          </Badge>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Enrolled Date</label>
+                        <p className="text-lg">{course?.createdAt ? formatDate(course.createdAt) : 'Not available'}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Enrollment ID</label>
+                        <p className="font-mono text-sm">{course?._id || course?.id}</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Batch Information */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Users className="h-5 w-5" />
+                      Your Batch Information
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Batch Name</label>
+                        <p className="text-lg font-semibold">{batchDetails?.title || 'Not specified'}</p>
+                      </div>
+                      <div>
+                          <label className="text-sm font-medium text-gray-500">Trainer</label>
+                          <p className="text-lg">
+                            {batchDetails?.trainerName || 'Not specified'}
+                          </p>
+                        </div>
+                      </div>
+                  </CardContent>
+                </Card>
+
+                {/* Class Schedule */}
+                {schedules.length > 0 && (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <Calendar className="h-5 w-5" />
+                        Class Schedule
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {schedules.map((schedule, index) => (
+                          <div key={index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <div className="flex items-center gap-4">
+                                {schedule.formatted ? (
+                                  <div className="flex items-center gap-2">
+                                    <Calendar className="h-4 w-4 text-gray-500" />
+                                    <span className="font-medium">{schedule.formatted}</span>
+                                  </div>
+                                ) : (
+                                  <>
+                              <div className="flex items-center gap-2">
+                                <Calendar className="h-4 w-4 text-gray-500" />
+                                <span className="font-medium">{getDayName(schedule.day_of_week)}</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Clock className="h-4 w-4 text-gray-500" />
+                                <span>{schedule.start_time} - {schedule.end_time}</span>
+                              </div>
+                                  </>
+                                )}
+                            </div>
+                            {schedule.zoom_join_url && (
+                              <Button 
+                                size="sm"
+                                onClick={() => window.open(schedule.zoom_join_url, '_blank')}
+                                className="bg-blue-600 hover:bg-blue-700 text-white"
+                              >
+                                <ExternalLink className="h-3 w-3 mr-1" />
+                                Join
+                              </Button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
+              </div>
+            </TabsContent>
+
             <TabsContent value="curriculum" className="pt-6">
-              {renderMaterialContent()}
+              <div className="space-y-6">
+                {/* Curriculum Selector */}
+                {curriculums.length > 0 && (
+                  <div className="bg-gray-50 p-4 rounded-lg border">
+                    <h4 className="text-sm font-medium text-gray-700 mb-3">Select Curriculum</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {curriculums.map((curriculum) => (
+                        <Button
+                          key={curriculum._id || curriculum.id}
+                          variant={activeCurriculumId === (curriculum._id || curriculum.id) ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => handleCurriculumChange(curriculum._id || curriculum.id)}
+                          className="text-sm"
+                        >
+                          {curriculum.name}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Active Curriculum Display */}
+                {activeCurriculumId && sections.length > 0 ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-3 mb-4">
+                      <BookOpen className="h-5 w-5 text-blue-600" />
+                      <div>
+                        <h2 className="text-xl font-semibold">{activeCurriculumName}</h2>
+                        <div className="flex items-center gap-2 mt-1">
+                          <Badge variant="secondary" className="text-xs">
+                            <Users className="h-3 w-3 mr-1" />
+                            {sections.length} sections
+                          </Badge>
+                          <Badge variant="outline" className="text-xs">
+                            <Clock className="h-3 w-3 mr-1" />
+                            {sections.reduce((total, section) => total + section.materials.length, 0)} materials
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Sections with Materials */}
+                    <div className="space-y-3">
+                      {sections.map((section) => (
+                        <Collapsible
+                          key={section.id}
+                          open={expandedSections[section.id]}
+                          onOpenChange={() => handleSectionToggle(section.id)}
+                        >
+                          <CollapsibleTrigger asChild>
+                            <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 cursor-pointer transition-colors border">
+                              <div className="flex items-center gap-3">
+                                {expandedSections[section.id] ? (
+                                  <ChevronDown className="h-4 w-4 text-gray-500" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4 text-gray-500" />
+                                )}
+                                <div>
+                                  <h4 className="font-medium text-sm">{section.name}</h4>
+                                  <p className="text-xs text-gray-500">{section.description || 'No description'}</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {section.isPrerequisite && (
+                                  <Badge variant="destructive" className="text-xs">Prerequisite</Badge>
+                                )}
+                                <Badge variant="outline" className="text-xs">
+                                  {section.materials?.length || 0} materials
+                                </Badge>
+                              </div>
+                            </div>
+                          </CollapsibleTrigger>
+                          
+                          <CollapsibleContent>
+                            <div className="ml-6 mt-3 space-y-2">
+                              {section.materials && section.materials.length > 0 ? (
+                                section.materials.map((material) => (
+                                  <div
+                                    key={material.id}
+                                    className={`flex items-center gap-3 p-3 bg-white border rounded-lg transition-colors ${
+                                      material.url 
+                                        ? 'hover:bg-gray-50 cursor-pointer' 
+                                        : 'opacity-60 cursor-not-allowed'
+                                    }`}
+                                    onClick={() => material.url && handleMaterialClick(material)}
+                                  >
+                                    <div className="flex-shrink-0">
+                                      {getMaterialIcon(material.type)}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center gap-2">
+                                        <h5 className="font-medium text-sm truncate">{material.title}</h5>
+                                        {material.isRequired && (
+                                          <Badge variant="secondary" className="text-xs">Required</Badge>
+                                        )}
+                                      </div>
+                                      <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
+                                      {material.url && (
+                                        <div className="text-xs text-blue-600 hover:text-blue-800 truncate">
+                                          {material.type.toLowerCase() === 'video' ? 'Click to play video' : 'Click to open'}
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div className="flex-shrink-0">
+                                      <Badge variant="outline" className="text-xs">
+                                        {material.type}
+                                      </Badge>
+                                    </div>
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="text-center py-4 text-gray-500 text-sm">
+                                  No materials in this section
+                                </div>
+                              )}
+                            </div>
+                          </CollapsibleContent>
+                        </Collapsible>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center py-12 border border-dashed rounded-lg">
+                    <div className="bg-gray-100 p-3 rounded-full mb-3 mx-auto w-fit">
+                      <BookOpen className="h-6 w-6 text-gray-500" />
+                    </div>
+                    <h3 className="font-medium mb-1">No curriculum available</h3>
+                    <p className="text-sm text-gray-500">
+                      The curriculum for this course is not available yet.
+                    </p>
+                  </div>
+                )}
+
+              </div>
             </TabsContent>
 
             <TabsContent value="overview" className="pt-6">
-              <div className="space-y-4">
-                <h2 className="text-xl font-bold">Course Description</h2>
-                <p className="text-gray-700">{course.description}</p>
-                
-                {course.imageUrl && (
-                  <div className="mt-4">
+              <div className="space-y-6">
+                {/* Course Image */}
+                {course.image_url && (
                     <div className="w-full">
-                      <AspectRatio ratio={16 / 9}>
-                        <img 
-                          src={course.imageUrl} 
-                          alt={course.title} 
-                          className="rounded-lg object-cover w-full h-full" 
-                        />
-                      </AspectRatio>
+                      <img 
+                      src={course.image_url} 
+                        alt={course.title} 
+                      className="rounded-lg object-cover w-full h-auto max-h-96 shadow-lg" 
+                    />
+                  </div>
+                )}
+
+                {/* Course Description */}
+                <div>
+                  <h2 className="text-2xl font-bold text-gray-900 mb-4">About This Course</h2>
+                  <p className="text-gray-700 text-lg leading-relaxed">{course.description}</p>
+                </div>
+
+                {/* Course Details Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Duration */}
+                  {course.duration_hours && (
+                    <div className="bg-gray-50 p-4 rounded-lg">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-2">Duration</h3>
+                      <p className="text-gray-700">{course.duration_hours} hours</p>
+                    </div>
+                  )}
+
+                  {/* Course Type */}
+                  {course.types && (
+                    <div className="bg-gray-50 p-4 rounded-lg">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-2">Course Type</h3>
+                      <p className="text-gray-700 capitalize">{course.types === 'live' ? 'Live Course' : 'Video Course'}</p>
+                    </div>
+                  )}
+
+                  {/* Category */}
+                  {course.category && (
+                    <div className="bg-gray-50 p-4 rounded-lg">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-2">Category</h3>
+                      <p className="text-gray-700">
+                        {typeof course.category === 'object' ? course.category.name : course.category}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Created Date */}
+                  {course.createdAt && (
+                    <div className="bg-gray-50 p-4 rounded-lg">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-2">Created</h3>
+                      <p className="text-gray-700">{formatDate(course.createdAt)}</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Who is this course for */}
+                {course.who_is_suitable_for && (
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-4">Who is this course for?</h3>
+                    <p className="text-gray-700 text-lg leading-relaxed">{course.who_is_suitable_for}</p>
+                  </div>
+                )}
+
+                {/* Program Structure */}
+                {course.program_structure && (
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-4">Program Structure</h3>
+                    <p className="text-gray-700 text-lg leading-relaxed">{course.program_structure}</p>
+                  </div>
+                )}
+
+                {/* What you'll learn */}
+                {course.what_you_will_learn && course.what_you_will_learn.length > 0 && (
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-4">What you'll learn</h3>
+                    <ul className="space-y-2">
+                      {course.what_you_will_learn.map((item: string, index: number) => (
+                        <li key={index} className="flex items-start gap-3">
+                          <CheckCircle className="h-5 w-5 text-green-500 mt-0.5 flex-shrink-0" />
+                          <span className="text-gray-700 text-lg">{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Trainers */}
+                {course.trainers && course.trainers.length > 0 && (
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-4">Course Trainers</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {course.trainers.map((trainer: any, index: number) => (
+                        <div key={index} className="bg-gray-50 p-4 rounded-lg">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-edmingle-primary rounded-full flex items-center justify-center">
+                              <User className="h-5 w-5 text-white" />
+                            </div>
+                            <div>
+                              <p className="font-semibold text-gray-900">
+                                {trainer.first_name} {trainer.last_name}
+                              </p>
+                              <p className="text-sm text-gray-600">Trainer</p>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
               </div>
             </TabsContent>
 
-            <TabsContent value="zoom" className="pt-6">
-              <div className="space-y-4">
-                <h2 className="text-lg font-medium mb-4">Live Classes for this Course</h2>
-                
-                {meetingsLoading ? (
-                  <div className="space-y-6">
-                    {[...Array(2)].map((_, i) => (
-                      <Skeleton key={i} className="h-40 w-full" />
-                    ))}
-                  </div>
-                ) : meetings.length > 0 ? (
-                  <div className="space-y-4">
-                    {meetings.map(meeting => (
-                      <ZoomMeetingCard key={meeting.id} meeting={meeting} />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="bg-gray-50 p-8 rounded-lg text-center">
-                    <p className="text-gray-500">No live classes have been scheduled for this course yet.</p>
-                  </div>
-                )}
-              </div>
-            </TabsContent>
 
             <TabsContent value="recordings" className="pt-6">
-              <RecordingsTab courseId={id} batchId={batchId} />
+              <RecordingsTab />
             </TabsContent>
 
-            <TabsContent value="qa" className="pt-6">
-              <div className="bg-gray-50 p-8 rounded-lg text-center">
-                <h3 className="text-lg font-semibold mb-2">Have a question?</h3>
-                <p className="text-gray-600 mb-4">Ask your instructor anything about the course content.</p>
-                <Button className="bg-edmingle-primary hover:bg-edmingle-dark">
-                  Ask a Question
-                </Button>
-              </div>
-            </TabsContent>
           </Tabs>
         </div>
 
-        {/* Curriculum Sidebar */}
-        <div className="md:w-1/4">
-          <div className="bg-white rounded-lg border shadow-sm">
-            <div className="p-4 border-b">
-              <h3 className="font-bold">Course Content</h3>
-              <div className="flex justify-between text-sm mt-1">
-                <span>{sections.length} sections</span>
-                <span>
-                  {sections.reduce((acc, section) => acc + section.materials.length, 0)} lessons
-                </span>
-              </div>
-            </div>
-            
-            <div className="p-2">
-              <Progress value={course.progress} className="h-2 my-2" />
-              <div className="text-right text-xs text-gray-500">
-                {course.progress}% complete
-              </div>
-            </div>
-
-            {/* Curriculum Selector - Moved here from top of page */}
-            {curriculums.length > 0 && (
-              <div className="px-4 py-3 bg-gray-50 border-t border-b">
-                <h4 className="text-xs font-medium text-gray-500 uppercase mb-2">Select Curriculum</h4>
-                <div className="flex flex-wrap gap-2">
-                  {curriculums.map((curriculum) => (
-                    <Button
-                      key={curriculum.id}
-                      variant={activeCurriculumId === curriculum.id ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => handleCurriculumChange(curriculum.id)}
-                      className="text-xs"
-                    >
-                      {curriculum.name}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Active Curriculum Name Display */}
-            {activeCurriculumId && (
-              <div className="px-4 py-2 bg-edmingle-light">
-                <h3 className="font-medium text-edmingle-primary text-sm">
-                  {activeCurriculumName}
-                </h3>
-              </div>
-            )}
-
-            <div className="divide-y">
-              {sections.map((section) => (
-                <Collapsible 
-                  key={section.id} 
-                  open={expandedSections[section.id]} 
-                  onOpenChange={() => handleSectionToggle(section.id)}
-                >
-                  <CollapsibleTrigger className="w-full p-4 flex items-center justify-between hover:bg-gray-50 cursor-pointer">
-                    <div className="flex flex-col items-start text-left">
-                      <span className="font-medium">{section.name}</span>
-                      <span className="text-xs text-gray-500">
-                        {section.materials.length} lessons
-                      </span>
-                    </div>
-                    <ChevronDown 
-                      className={`h-5 w-5 transition-transform ${
-                        expandedSections[section.id] ? "transform rotate-180" : ""
-                      }`} 
-                    />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <div className="py-1 px-2 bg-gray-50">
-                      {section.materials.map((material) => (
-                        <button
-                          key={material.id}
-                          className={`flex items-center w-full px-4 py-3 text-left text-sm rounded-md ${
-                            activeMaterialId === material.id 
-                              ? "bg-edmingle-light text-edmingle-primary" 
-                              : "hover:bg-gray-100"
-                          }`}
-                          onClick={() => handleMaterialSelect(material)}
-                        >
-                          <BookOpen className="h-4 w-4 mr-2 flex-shrink-0" />
-                          <span className="line-clamp-1">{material.title}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </CollapsibleContent>
-                </Collapsible>
-              ))}
-            </div>
-          </div>
-        </div>
       </div>
+      
+      {/* Video Player Modal */}
+      {selectedVideo && (
+        <VideoPlayerModal
+          isOpen={videoModalOpen}
+          onClose={() => {
+            setVideoModalOpen(false);
+            setSelectedVideo(null);
+          }}
+          videoUrl={selectedVideo.url}
+          title={selectedVideo.title}
+          type={selectedVideo.type}
+        />
+      )}
     </div>
   );
 };

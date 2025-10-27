@@ -5,23 +5,25 @@ import Courses from '@/pages/Courses';
 import CourseDetail from '@/pages/CourseDetail';
 import Login from '@/pages/auth/Login';
 import Signup from '@/pages/auth/Signup';
+import OTPVerification from '@/pages/auth/OTPVerification';
 import NotFound from '@/pages/NotFound';
+import CheckoutPage from '@/pages/checkout';
+import PaymentSuccess from '@/pages/PaymentSuccess';
+import PaymentFailure from '@/pages/PaymentFailure';
 
-import CheckoutPage from '@/pages/CheckoutPage';
-import PaymentSuccess from '@/pages/PaymentSuccess/PaymentSuccess';
 
 
 // Student pages
 import StudentDashboard from '@/pages/student/Dashboard';
 import EnrolledCourses from '@/pages/student/EnrolledCourses';
 import CourseContent from '@/pages/student/CourseContent';
-import Calendar from '@/pages/student/Calendar';
+import ClassSchedules from '@/pages/student/ClassSchedules';
+import UpcomingClasses from '@/pages/student/UpcomingClasses';
 import QuizAttempts from '@/pages/student/QuizAttempts';
 import QuestionAnswer from '@/pages/student/QuestionAnswer';
 import Reviews from '@/pages/student/Reviews';
 import Wishlist from '@/pages/student/Wishlist';
 import Subscriptions from '@/pages/student/Subscriptions';
-import OrderHistory from '@/pages/student/OrderHistory';
 import Profile from '@/pages/student/Profile';
 import Settings from '@/pages/student/Settings';
 import Recordings from '@/pages/student/Recordings';
@@ -35,16 +37,20 @@ import AdminCourses from '@/pages/admin/Courses';
 import { default as AdminCourseDetail } from '@/pages/admin/CourseDetail';
 import CurriculumDetail from '@/pages/admin/CurriculumDetail';
 import Batches from '@/pages/admin/Batches';
+import Schedules from '@/pages/admin/Schedules';
 import Sessions from '@/pages/admin/Sessions';
 import Curriculum from '@/pages/admin/Curriculum';
 import Sections from '@/pages/admin/Sections';
 import Materials from '@/pages/admin/Materials';
 import Submissions from '@/pages/admin/Submissions';
 import AdminRecordings from '@/pages/admin/Recordings';
+import TodayClasses from '@/pages/admin/TodayClasses';
 import Integrations from '@/pages/admin/Integrations';
 import Learners from '@/pages/admin/Learners';
-import NewEnrollment from '@/pages/admin/NewEnrollment';
+import LearnerDetails from '@/pages/admin/LearnerDetails';
 import AdminsInstructors from '@/pages/admin/AdminsInstructors';
+import TrainerDetails from '@/pages/admin/TrainerDetails';
+import NewEnrollment from '@/pages/admin/NewEnrollment';
 import Categories from '@/pages/admin/Categories';
 import CategoriesPage from '@/pages/admin/CategoriesPage';
 import Payments from '@/pages/admin/Payments';
@@ -52,7 +58,7 @@ import Users from '@/pages/admin/Users';
 import AdminSettings from '@/pages/admin/Settings';
 
 // Admin reports
-import EnrollmentsReport from '@/pages/admin/reports/EnrollmentsReport';
+import EnrollmentReport from '@/pages/admin/reports/EnrollmentReport';
 import CourseWiseEnrollmentsReport from '@/pages/admin/reports/CourseWiseEnrollmentsReport';
 import SalesReport from '@/pages/admin/reports/SalesReport';
 import PromoCodeStatisticsReport from '@/pages/admin/reports/PromoCodeStatisticsReport';
@@ -79,6 +85,18 @@ import PromoCodes from '@/pages/admin/sales/PromoCodes';
 import RouteGuard from '@/components/admin/RouteGuard';
 import StudentLayout from '@/components/student/StudentLayout';
 import AdminLayout from '@/components/admin/AdminLayout';
+import TrainerLayout from '@/components/trainer/TrainerLayout';
+
+// Trainer pages
+import TrainerDashboard from '@/pages/trainer/Dashboard';
+import TrainerProfile from '@/pages/trainer/Profile';
+import TrainerCourses from '@/pages/trainer/Courses';
+import TrainerBatches from '@/pages/trainer/Batches';
+import TrainerSchedule from '@/pages/trainer/TrainerSchedule';
+import TrainerRecordings from '@/pages/trainer/Recordings';
+import TrainerAttendance from '@/pages/trainer/Attendance';
+import TrainerReports from '@/pages/trainer/Reports';
+import TrainerSettings from '@/pages/trainer/Settings';
 
 function App() {
   return (
@@ -88,9 +106,18 @@ function App() {
         {/* Public Pages */}
         <Route path="/" element={<Index />} />
         <Route path="/courses" element={<Courses />} />
+
         <Route path="/course/:id" element={<CourseDetail />} />
+
+        <Route path="/course/:id" element={<CourseDetail />} /> 
+        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/payment/success" element={<PaymentSuccess />} />
+        <Route path="/payment/failure" element={<PaymentFailure />} />
+
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/signup" element={<Signup />} />
+        <Route path="/auth/otp-verification" element={<OTPVerification />} />
+        <Route path="/auth/mandatory-info" element={<MandatoryInfoPage />} />
 
 
         {/* Payment Routes */}
@@ -108,16 +135,30 @@ function App() {
           <Route path="mandatory-info" element={<MandatoryInfoPage />} />
           <Route path="courses" element={<EnrolledCourses />} />
           <Route path="courses/:id" element={<CourseContent />} />
-          <Route path="calendar" element={<Calendar />} />
+          <Route path="schedules" element={<ClassSchedules />} />
+          <Route path="upcoming-classes" element={<UpcomingClasses />} />
           <Route path="recordings" element={<Recordings />} />
           <Route path="quiz-attempts" element={<QuizAttempts />} />
           <Route path="qa" element={<QuestionAnswer />} />
           <Route path="reviews" element={<Reviews />} />
           <Route path="wishlist" element={<Wishlist />} />
           <Route path="subscriptions" element={<Subscriptions />} />
-          <Route path="order-history" element={<OrderHistory />} />
           <Route path="profile" element={<Profile />} />
           <Route path="settings" element={<Settings />} />
+        </Route>
+
+        {/* Trainer Routes */}
+        <Route path="/trainer" element={<TrainerLayout />}>
+          <Route index element={<TrainerDashboard />} />
+          <Route path="dashboard" element={<TrainerDashboard />} />
+          <Route path="profile" element={<TrainerProfile />} />
+          <Route path="courses" element={<TrainerCourses />} />
+          <Route path="batches" element={<TrainerBatches />} />
+          <Route path="schedule" element={<TrainerSchedule />} />
+          <Route path="recordings" element={<TrainerRecordings />} />
+          <Route path="attendance" element={<TrainerAttendance />} />
+          <Route path="reports" element={<TrainerReports />} />
+          <Route path="settings" element={<TrainerSettings />} />
         </Route>
 
         {/* Admin Routes */}
@@ -129,6 +170,8 @@ function App() {
           <Route path="curriculum/:id" element={<AdminLayout><CurriculumDetail /></AdminLayout>} />
           <Route path="course-detail/:id" element={<AdminLayout><AdminCourseDetail /></AdminLayout>} />
           <Route path="batches" element={<AdminLayout><Batches /></AdminLayout>} />
+          <Route path="today-classes" element={<AdminLayout><TodayClasses /></AdminLayout>} />
+          <Route path="schedules" element={<AdminLayout><Schedules /></AdminLayout>} />
           <Route path="sessions" element={<AdminLayout><Sessions /></AdminLayout>} />
           <Route path="curriculum" element={<AdminLayout><Curriculum /></AdminLayout>} />
           <Route path="sections/:curriculumId" element={<AdminLayout><Sections /></AdminLayout>} />
@@ -140,8 +183,14 @@ function App() {
           {/* Users section routes - Fixed to match sidebar paths */}
           <Route path="users" element={<AdminLayout><Users /></AdminLayout>} />
           <Route path="learners" element={<AdminLayout><Learners /></AdminLayout>} />
+          <Route path="learners/:id" element={<AdminLayout><LearnerDetails /></AdminLayout>} />
           <Route path="admins-instructors" element={<AdminLayout><AdminsInstructors /></AdminLayout>} />
+
           <Route path="new-enrollment" element={<AdminLayout><NewEnrollment /></AdminLayout>} />
+
+
+          <Route path="admins-instructors/:id" element={<AdminLayout><TrainerDetails /></AdminLayout>} />
+          
 
           <Route path="categories" element={<AdminLayout><Categories /></AdminLayout>} />
           <Route path="categories-page" element={<AdminLayout><CategoriesPage /></AdminLayout>} />
@@ -149,7 +198,7 @@ function App() {
           <Route path="settings" element={<Navigate to="/admin/settings/your-profile" replace />} />
 
           {/* Admin Reports */}
-          <Route path="reports/enrollments" element={<AdminLayout><EnrollmentsReport /></AdminLayout>} />
+          <Route path="reports/enrollments" element={<AdminLayout><EnrollmentReport /></AdminLayout>} />
           <Route path="reports/course-wise-enrollments" element={<AdminLayout><CourseWiseEnrollmentsReport /></AdminLayout>} />
           <Route path="reports/sales" element={<AdminLayout><SalesReport /></AdminLayout>} />
           <Route path="reports/promo-code-statistics" element={<AdminLayout><PromoCodeStatisticsReport /></AdminLayout>} />

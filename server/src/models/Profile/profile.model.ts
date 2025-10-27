@@ -40,6 +40,34 @@ const userSchema:Schema<IUser> = new Schema({
         },
         minlength:[8,"Password must be at least 8 characters long"],
     },
+    pregnancy_stage:{
+        type:String,
+        required:function(){
+            return this.role=="student";
+        }
+    },
+    trimester:{
+        type:String,
+        enum:["1st", "2nd", "3rd"],
+        required:function(){
+            return this.role=="student" && this.pregnancy_stage=="Pregnant";
+        }
+    },
+    otp:{
+        type:String,
+        required:false
+    },
+    otp_expiry:{
+        type:Date,
+        required:false
+    },
+    verified:{
+        type:Boolean,
+        required: function(this: IUser): boolean {
+            return this.role == "student";
+        }
+    },
+
     googleId:{
         type:String,
         required:false,

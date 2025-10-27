@@ -4,18 +4,170 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { useAuth } from '@/contexts/AuthContext';
-import { BookOpen, Award, Trophy } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { BookOpen, Award, Trophy, Calendar, Clock, Search, Users, ExternalLink, Play, ChevronRight } from 'lucide-react';
+// Removed supabase import - using server API instead
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import UpcomingMeetings from '@/components/student/UpcomingMeetings';
-import JoinMeetingButton from '@/components/student/JoinMeetingButton';
-import { useZoomMeetings } from '@/hooks/useZoomMeetings';
+import { API_BASE_URL } from '@/lib/api-config';
 
 const Dashboard = () => {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const firstName = user?.user_metadata?.first_name || 'Student';
+
+  // Helper function to convert day number to day name
+  const getDayName = (dayNumber: number) => {
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    return days[dayNumber] || 'Unknown';
+  };
+
+  // Helper function to calculate time until next class
+  const getTimeUntilClass = (classDate: Date) => {
+    const now = new Date();
+    const timeDiff = classDate.getTime() - now.getTime();
+    
+    if (timeDiff <= 0) return null;
+    
+    const days = Math.floor(timeDiff / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((timeDiff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    const minutes = Math.floor((timeDiff % (1000 * 60 * 60)) / (1000 * 60));
+    
+    if (days > 0) {
+      return `${days}d ${hours}h`;
+    } else if (hours > 0) {
+      return `${hours}h ${minutes}m`;
+    } else {
+      return `${minutes}m`;
+    }
+  };
+
+  // Helper function to get upcoming classes (next 3)
+  const getUpcomingClasses = (schedules: any[]) => {
+    if (!schedules || schedules.length === 0) return [];
+
+    const now = new Date();
+    const upcomingClasses = [];
+
+    // Generate upcoming classes for the next 2 weeks
+    for (let week = 0; week < 2; week++) {
+      schedules.forEach(schedule => {
+        // Create a modified schedule for the specific week
+        const modifiedSchedule = { ...schedule };
+        const classData = calculateNextClassDate([modifiedSchedule]);
+        if (classData && classData.calculatedDate >= now) {
+          // Adjust the date for the week offset
+          const adjustedDate = new Date(classData.calculatedDate);
+          adjustedDate.setDate(adjustedDate.getDate() + (week * 7));
+          
+          upcomingClasses.push({
+            ...classData,
+            calculatedDate: adjustedDate,
+            formattedDate: adjustedDate.toLocaleDateString('en-US', {
+              weekday: 'long',
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric'
+            })
+          });
+        }
+      });
+    }
+
+    // Sort by date and return next 3
+    return upcomingClasses
+      .sort((a, b) => a.calculatedDate.getTime() - b.calculatedDate.getTime())
+      .slice(0, 3);
+  };
+
+  // Helper function to calculate next class date from schedule
+  const calculateNextClassDate = (schedules: any[]) => {
+    if (!schedules || schedules.length === 0) return null;
+
+    const now = new Date();
+    const currentDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
+    const currentTime = now.toTimeString().slice(0, 5); // HH:MM format
+
+    // Filter for upcoming classes (today after current time or future days)
+    const upcomingClasses = schedules.filter(schedule => {
+      const scheduleDay = schedule.day_of_week;
+      const scheduleTime = schedule.start_time;
+      
+      // If it's a future day of the week
+      if (scheduleDay > currentDayOfWeek) {
+        return true;
+      }
+      
+      // If it's today and the time is in the future
+      if (scheduleDay === currentDayOfWeek && scheduleTime > currentTime) {
+        return true;
+      }
+      
+      return false;
+    });
+
+    // If no upcoming classes this week, get all classes for next week
+    let classesToConsider = upcomingClasses;
+    if (upcomingClasses.length === 0) {
+      classesToConsider = schedules; // All classes for next week
+    }
+
+    if (classesToConsider.length === 0) return null;
+
+    // Sort by day of week and time to get the next one
+    classesToConsider.sort((a, b) => {
+      if (a.day_of_week !== b.day_of_week) {
+        return a.day_of_week - b.day_of_week;
+      }
+      return a.start_time.localeCompare(b.start_time);
+    });
+
+    const nextClassSchedule = classesToConsider[0];
+    
+    // Calculate the actual date for the next class
+    const daysUntilNextClass = nextClassSchedule.day_of_week - currentDayOfWeek;
+    const nextClassDate = new Date(now);
+    const isNextWeek = upcomingClasses.length === 0; // If no classes this week, it's next week
+    
+    console.log('=== DATE CALCULATION DEBUG ===');
+    console.log('Current day of week:', currentDayOfWeek, '(' + getDayName(currentDayOfWeek) + ')');
+    console.log('Next class day of week:', nextClassSchedule.day_of_week, '(' + getDayName(nextClassSchedule.day_of_week) + ')');
+    console.log('Days until next class:', daysUntilNextClass);
+    console.log('Is next week:', isNextWeek);
+    
+    if (isNextWeek) {
+      // All classes are next week, so we need to add 7 days plus the difference
+      const daysToAdd = 7 + daysUntilNextClass;
+      nextClassDate.setDate(now.getDate() + daysToAdd);
+      console.log('Next week calculation: adding', daysToAdd, 'days');
+    } else if (daysUntilNextClass > 0) {
+      // Next class is later in the same week (e.g., today is Monday, class is Wednesday)
+      nextClassDate.setDate(now.getDate() + daysUntilNextClass);
+      console.log('Same week calculation: adding', daysUntilNextClass, 'days');
+    } else if (daysUntilNextClass === 0) {
+      // Next class is today (already filtered for future time)
+      nextClassDate.setDate(now.getDate());
+      console.log('Today calculation: same day');
+    } else {
+      // Next class is next week (e.g., today is Friday, class is Wednesday)
+      // daysUntilNextClass is negative, so we add 7 + the negative number
+      nextClassDate.setDate(now.getDate() + (7 + daysUntilNextClass));
+      console.log('Next week calculation: adding', (7 + daysUntilNextClass), 'days');
+    }
+    
+    console.log('Calculated next class date:', nextClassDate);
+    console.log('=== END DATE CALCULATION DEBUG ===');
+
+    return {
+      ...nextClassSchedule,
+      calculatedDate: nextClassDate,
+      formattedDate: nextClassDate.toLocaleDateString('en-US', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      })
+    };
+  };
   const [loading, setLoading] = useState(true);
   const [courseStats, setCourseStats] = useState({
     enrolled: 0,
@@ -23,41 +175,14 @@ const Dashboard = () => {
     completed: 0
   });
   const [inProgressCourses, setInProgressCourses] = useState<any[]>([]);
+  const [nextClass, setNextClass] = useState<any>(null);
+  const [allSchedules, setAllSchedules] = useState<any[]>([]);
+  const [upcomingClasses, setUpcomingClasses] = useState<any[]>([]);
   
-  // Get upcoming zoom meetings for the student (only fetch when user is authenticated)
-  const { meetings, loading: meetingsLoading } = useZoomMeetings();
-  
-  // Get the next upcoming meeting (closest to current time)
-  const nextMeeting = meetings.length > 0 ? 
-    meetings.sort((a, b) => 
-      new Date(a.start_time).getTime() - new Date(b.start_time).getTime()
-    )[0] : null;
 
-  // Check for mandatory info before allowing access to dashboard
-  useEffect(() => {
-    if (!authLoading && user) {
-      const storedInfo = localStorage.getItem('mandatoryInfo');
-      
-      if (!storedInfo) {
-        navigate('/student/mandatory-info', { replace: true });
-        return;
-      }
-      
-      try {
-        const parsedInfo = JSON.parse(storedInfo);
-        if (!parsedInfo.contactNumber || !parsedInfo.pregnancyStage || parsedInfo.userId !== user.id) {
-          localStorage.removeItem('mandatoryInfo');
-          navigate('/student/mandatory-info', { replace: true });
-        }
-      } catch (error) {
-        console.error('Error parsing mandatory info:', error);
-        localStorage.removeItem('mandatoryInfo');
-        navigate('/student/mandatory-info', { replace: true });
-      }
-    }
-  }, [user, authLoading, navigate]);
+  // Remove mandatory info check - let students access their dashboard directly
 
-  // Fetch user's enrolled courses from database
+  // Fetch user's enrolled courses from server API
   useEffect(() => {
     // Don't fetch if auth is still loading or user is not authenticated
     if (authLoading || !user) {
@@ -69,40 +194,52 @@ const Dashboard = () => {
       try {
         setLoading(true);
         
+        console.log('=== DASHBOARD DEBUG START ===');
         console.log('Fetching dashboard data for user:', user.id);
+        console.log('User object:', user);
+        console.log('User keys:', Object.keys(user));
+        console.log('User id type:', typeof user.id);
+        console.log('User id value:', user.id);
         
-        // Fetch enrollments for the current user
-        const { data: enrollments, error: enrollmentsError } = await supabase
-          .from('enrollments')
-          .select(`
-            id,
-            status,
-            batches(
-              id,
-              title,
-              courses(
-                id,
-                title,
-                image_url,
-                description
-              )
-            )
-          `)
-          .eq('student_id', user.id);
-        
-        if (enrollmentsError) {
-          console.error('Error fetching enrollments:', enrollmentsError);
-          toast.error('Failed to load your courses');
-          return;
+        // Check if we have authentication cookies
+        console.log('Document cookies:', document.cookie);
+
+        // Fetch enrollments for the current user from server API
+        const apiUrl = `${API_BASE_URL}/enrollment/student/my-enrollments`;
+        console.log('Making API call to:', apiUrl);
+        const response = await fetch(apiUrl, {
+          method: 'GET',
+          credentials: 'include', // Include cookies for authentication
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+
+        console.log('API Response status:', response.status);
+        console.log('API Response ok:', response.ok);
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error('API Error Response:', errorText);
+          throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`);
         }
 
-        console.log('Dashboard enrollments data:', enrollments);
+        const result = await response.json();
+        console.log('Dashboard enrollments API response:', result);
 
-        if (enrollments) {
+        if (result.status === 200 && result.data) {
+          const enrollments = result.data.enrollments || [];
+          const totalCount = result.data.totalCount || 0;
+          
+          console.log('=== ENROLLMENT COUNT DEBUG ===');
+          console.log('Number of enrolled courses:', totalCount);
+          console.log('Enrollments data:', enrollments);
+          console.log('=== END ENROLLMENT COUNT DEBUG ===');
+
           // Calculate statistics
-          const enrolled = enrollments.length;
-          const active = enrollments.filter(e => e.status === 'active').length;
-          const completed = enrollments.filter(e => e.status === 'completed').length;
+          const enrolled = totalCount;
+          const active = enrollments.filter((e: any) => e.status === 'active').length;
+          const completed = enrollments.filter((e: any) => e.status === 'completed').length;
           
           setCourseStats({
             enrolled,
@@ -112,30 +249,81 @@ const Dashboard = () => {
           
           // Process in-progress courses data
           const activeCourses = enrollments
-            .filter(enrollment => enrollment.batches && enrollment.batches.courses)
-            .map(enrollment => {
-              const course = enrollment.batches.courses;
+            .filter((enrollment: any) => enrollment.course_id)
+            .map((enrollment: any) => {
+              const course = enrollment.course_id;
               return {
-                id: course.id,
+                id: course._id || course.id,
                 title: course.title,
-                batchId: enrollment.batches.id,
-                batchTitle: enrollment.batches.title,
-                enrollmentId: enrollment.id,
+                batchId: enrollment.batch_id?._id || enrollment.batch_id?.id,
+                batchTitle: enrollment.batch_id?.title || 'Default Batch',
+                enrollmentId: enrollment._id || enrollment.id,
                 completedLessons: 0, // This would come from progress tracking
                 totalLessons: 1,    // This would come from curriculum count
-                imageUrl: course.image_url,
+                imageUrl: course.image_url || course.imageUrl,
                 description: course.description
               };
             });
           
           console.log('Processed active courses:', activeCourses);
           setInProgressCourses(activeCourses);
+        } else {
+          console.error('API response indicates failure:', result.message);
+          console.log('Full API response:', result);
+          toast.error('Failed to load your courses');
         }
+
+        // Fetch student schedules data
+        console.log('Fetching student schedules data...');
+        try {
+          const schedulesResponse = await fetch(`${API_BASE_URL}/batch/student/schedules`, {
+            method: 'GET',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+          });
+
+          if (schedulesResponse.ok) {
+            const schedulesResult = await schedulesResponse.json();
+            console.log('Schedules API response:', schedulesResult);
+            
+            if (schedulesResult.status === 200 && schedulesResult.data) {
+              const schedules = schedulesResult.data.schedules || [];
+              console.log('=== SCHEDULES DEBUG ===');
+              console.log('Found schedules:', schedules.length);
+              console.log('Schedules data:', schedules);
+              
+              // Store all schedules
+              setAllSchedules(schedules);
+              
+              // Calculate next class from schedules
+              const nextClassData = calculateNextClassDate(schedules);
+              console.log('Calculated next class:', nextClassData);
+              
+              // Calculate upcoming classes (next 3)
+              const upcomingClassesData = getUpcomingClasses(schedules);
+              console.log('Upcoming classes:', upcomingClassesData);
+              console.log('=== END SCHEDULES DEBUG ===');
+              
+              setNextClass(nextClassData);
+              setUpcomingClasses(upcomingClassesData);
+            }
+          } else {
+            console.error('Failed to fetch schedules:', schedulesResponse.status);
+          }
+        } catch (schedulesError) {
+          console.error('Error fetching schedules:', schedulesError);
+        }
+
       } catch (error) {
+        console.error('=== ERROR IN FETCH STUDENT DATA ===');
         console.error('Error fetching student data:', error);
+        console.error('Error details:', error);
         toast.error('Failed to load dashboard data');
       } finally {
         setLoading(false);
+        console.log('=== DASHBOARD DEBUG END ===');
       }
     };
 
@@ -177,38 +365,14 @@ const Dashboard = () => {
     <div className="container p-6 max-w-6xl">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold text-gray-800">Welcome back, {firstName}!</h1>
-        
-        {/* Add prominent next meeting button if available */}
-        {nextMeeting && !meetingsLoading && (
-          <div className="hidden sm:block">
-            <JoinMeetingButton 
-              joinUrl={nextMeeting.join_url} 
-              className="ml-2"
-            />
-          </div>
-        )}
+        <Button 
+          className="bg-edmingle-primary hover:bg-edmingle-dark text-white"
+          onClick={() => navigate('/courses')}
+        >
+          <Search className="h-4 w-4 mr-2" />
+          Browse Courses
+        </Button>
       </div>
-
-      {/* Next Meeting Banner (mobile only) */}
-      {nextMeeting && !meetingsLoading && (
-        <div className="sm:hidden mb-4">
-          <Card className="bg-edmingle-light border-edmingle-light">
-            <CardContent className="p-4 flex items-center justify-between">
-              <div>
-                <h3 className="font-medium">Next Class:</h3>
-                <p className="text-sm">{nextMeeting.topic}</p>
-                <p className="text-xs text-edmingle-primary">
-                  {new Date(nextMeeting.start_time).toLocaleString()}
-                </p>
-              </div>
-              <JoinMeetingButton 
-                joinUrl={nextMeeting.join_url} 
-                size="sm"
-              />
-            </CardContent>
-          </Card>
-        </div>
-      )}
 
       {/* Profile Completion Banner */}
       <Card className="mb-6 border border-edmingle-light bg-edmingle-light">
@@ -232,37 +396,40 @@ const Dashboard = () => {
       {/* Dashboard Layout - Two Columns on larger screens */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-            <Card className="border-0 shadow-md">
+          {/* Course Statistics */}
+          <h2 className="text-xl font-bold mb-4 text-gray-800">Course Statistics</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
+            <Card className="border-0 shadow-md hover:shadow-lg transition-shadow duration-200">
               <CardContent className="p-6 flex flex-col items-center">
                 <div className="w-16 h-16 bg-edmingle-light rounded-full flex items-center justify-center mb-4">
                   <BookOpen className="h-8 w-8 text-edmingle-primary" />
                 </div>
                 <h2 className="text-4xl font-bold text-edmingle-primary">{courseStats.enrolled}</h2>
-                <p className="text-center text-gray-500">Enrolled Courses</p>
+                <p className="text-center text-gray-500 font-medium">Enrolled Courses</p>
               </CardContent>
             </Card>
 
-            <Card className="border-0 shadow-md">
+            <Card className="border-0 shadow-md hover:shadow-lg transition-shadow duration-200">
               <CardContent className="p-6 flex flex-col items-center">
                 <div className="w-16 h-16 bg-edmingle-light rounded-full flex items-center justify-center mb-4">
                   <Award className="h-8 w-8 text-edmingle-primary" />
                 </div>
                 <h2 className="text-4xl font-bold text-edmingle-primary">{courseStats.active}</h2>
-                <p className="text-center text-gray-500">Active Courses</p>
+                <p className="text-center text-gray-500 font-medium">Active Courses</p>
               </CardContent>
             </Card>
 
-            <Card className="border-0 shadow-md">
+            <Card className="border-0 shadow-md hover:shadow-lg transition-shadow duration-200">
               <CardContent className="p-6 flex flex-col items-center">
                 <div className="w-16 h-16 bg-edmingle-light rounded-full flex items-center justify-center mb-4">
                   <Trophy className="h-8 w-8 text-edmingle-primary" />
                 </div>
                 <h2 className="text-4xl font-bold text-edmingle-primary">{courseStats.completed}</h2>
-                <p className="text-center text-gray-500">Completed Courses</p>
+                <p className="text-center text-gray-500 font-medium">Completed Courses</p>
               </CardContent>
             </Card>
+
+
           </div>
 
           {/* In Progress Courses */}
@@ -353,8 +520,116 @@ const Dashboard = () => {
         
         {/* Right Sidebar */}
         <div className="lg:col-span-1">
-          {/* Upcoming Zoom Meetings */}
-          <UpcomingMeetings />
+          {/* Upcoming Live Classes */}
+          <Card className="border-0 shadow-lg mb-6">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-lg font-bold text-gray-800 flex items-center">
+                  <Calendar className="h-5 w-5 text-edmingle-primary mr-2" />
+                  Upcoming Live Classes
+                </h3>
+                {upcomingClasses.length > 0 && (
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={() => navigate('/student/upcoming-classes')}
+                    className="text-edmingle-primary hover:text-edmingle-dark text-xs"
+                  >
+                    View All
+                    <ChevronRight className="h-3 w-3 ml-1" />
+                  </Button>
+                )}
+              </div>
+              
+              {nextClass ? (
+                <div className="space-y-4">
+                  <div className="bg-gradient-to-r from-edmingle-primary/5 to-edmingle-light rounded-lg p-4 border border-edmingle-primary/30 transition-all duration-200 hover:shadow-md">
+                    {/* Header with course title and batch */}
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex-1">
+                        <h4 className="font-semibold text-gray-800 text-sm leading-tight mb-1">
+                          {nextClass.batch_id?.course_id?.title}
+                        </h4>
+                        <span className="text-xs bg-edmingle-primary text-white px-2 py-1 rounded-full font-medium">
+                          {nextClass.batch_id?.title}
+                        </span>
+                      </div>
+                      {getTimeUntilClass(nextClass.calculatedDate) && (
+                        <div className="text-right">
+                          <div className="text-xs text-edmingle-primary font-semibold">
+                            {getTimeUntilClass(nextClass.calculatedDate)}
+                          </div>
+                          <div className="text-xs text-gray-500">until class</div>
+                        </div>
+                      )}
+                    </div>
+                    
+                    {/* Class details */}
+                    <div className="space-y-2 mb-3">
+                      <div className="flex items-center text-xs text-gray-600">
+                        <Calendar className="h-3 w-3 mr-2 text-edmingle-primary" />
+                        <span className="font-medium">{nextClass.formattedDate}</span>
+                      </div>
+                      
+                      <div className="flex items-center text-xs text-gray-600">
+                        <Clock className="h-3 w-3 mr-2 text-edmingle-primary" />
+                        <span className="font-medium">{nextClass.start_time} - {nextClass.end_time}</span>
+                      </div>
+                      
+                      <div className="flex items-center text-xs text-gray-600">
+                        <Users className="h-3 w-3 mr-2 text-edmingle-primary" />
+                        <span className="font-medium">{getDayName(nextClass.day_of_week)}</span>
+                      </div>
+                    </div>
+                    
+                    {/* Join button */}
+                    {nextClass.batch_id?.zoom_join_url && (
+                      <Button 
+                        size="sm" 
+                        className="w-full text-xs font-medium bg-edmingle-primary hover:bg-edmingle-primary/90 text-white"
+                        onClick={() => window.open(nextClass.batch_id.zoom_join_url, '_blank')}
+                      >
+                        <Play className="h-3 w-3 mr-1" />
+                        Join Now
+                        <ExternalLink className="h-3 w-3 ml-1" />
+                      </Button>
+                    )}
+                  </div>
+                  
+                  {/* View all classes link */}
+                  {upcomingClasses.length > 1 && (
+                    <div className="pt-2">
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="w-full text-xs border-edmingle-primary text-edmingle-primary hover:bg-edmingle-primary hover:text-white"
+                        onClick={() => navigate('/student/upcoming-classes')}
+                      >
+                        View All Upcoming Classes ({upcomingClasses.length})
+                        <ChevronRight className="h-3 w-3 ml-1" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="text-center py-8">
+                  <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Calendar className="h-8 w-8 text-gray-400" />
+                  </div>
+                  <p className="text-gray-500 text-sm font-medium">No upcoming classes scheduled</p>
+                  <p className="text-gray-400 text-xs mt-1">Check back later for new classes</p>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="mt-4 text-xs"
+                    onClick={() => navigate('/student/upcoming-classes')}
+                  >
+                    View Class Schedules
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>

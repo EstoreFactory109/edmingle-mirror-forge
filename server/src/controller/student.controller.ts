@@ -7,24 +7,105 @@ import StudentRepository from "@/repository/Users/student.repository";
 import logger from "@/utils/logger";
 import "@/Types/requests.d";
 import { NextTokens } from "@/utils/tokens";
+import SendOTPService from "@/services/Whatsapp/sendOTP.service";
 
 class StudentController{
     private repository = new StudentRepository();
     private service = new StudentService(this.repository);
+   
 
     createUser = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
-        const {first_name,last_name,email,phone,role,password}:{first_name:string,last_name:string,email:string,phone:string,role:string,password:string} = req.body;
-        if(!first_name || !last_name || !email || !phone || !role || !password){
+        const {first_name,last_name,email,phone,role,password,pregnancy_stage,trimester}:{first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string} = req.body;
+        if(!first_name || !last_name || !email || !phone || !role || !password || !pregnancy_stage){
             logger.error("All fields are required");
             return res.status(400).json(new asyncError(400,"All fields are required",[]));
         }
-        const createUserResponse = await this.service.createUserService(first_name,last_name,email,phone,role,password);
+        // Validate trimester if pregnancy_stage is "Pregnant"
+        if(pregnancy_stage === "Pregnant" && !trimester){
+            logger.error("Trimester is required when pregnancy stage is Pregnant");
+            return res.status(400).json(new asyncError(400,"Trimester is required when pregnancy stage is Pregnant",[]));
+        }
+        const createUserResponse = await this.service.createUserService(first_name,last_name,email,phone,role,password,pregnancy_stage,trimester);
         if(!createUserResponse?.success){
             logger.error("Student could not be created");
             return res.status(createUserResponse.status).json(new asyncError(createUserResponse.status,createUserResponse.message,[]));
         }
-        return res.status(createUserResponse.status).json(new asyncResponse(createUserResponse.status,createUserResponse.message,createUserResponse.data));
+        const sendOTPResponse = await new SendOTPService(email,phone,this.repository).sendOTP();
+        if(!sendOTPResponse?.success){
+            logger.error("OTP could not be sent");
+            return res.status(sendOTPResponse.status).json(new asyncError(sendOTPResponse.status,sendOTPResponse.message,[]));
+        }
+        return res.status(createUserResponse.status).json(new asyncResponse(createUserResponse.status,"User created successfully. verify your phone number to login",createUserResponse.data));
     })
+
+    verifyPhoneNumber = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
+        const {email,phone,otp}:{email:string,phone:string,otp:string} = req.body;
+        if(!email || !phone || !otp){
+            logger.error("All fields are required");
+            return res.status(400).json(new asyncError(400,"All fields are required",[]));
+        }
+
+        const verifyPhoneNumberResponse = await this.service.verifyPhoneNumberService(email,otp);
+        if(!verifyPhoneNumberResponse?.success){
+            logger.error("Phone number could not be verified");
+            return res.status(verifyPhoneNumberResponse.status).json(new asyncError(verifyPhoneNumberResponse.status,verifyPhoneNumberResponse.message,[]));
+        }
+
+        if(!verifyPhoneNumberResponse.data?.accessToken){
+            logger.error("Token could not be generated");
+            return res.status(401).json(new asyncError(401,"Token could not be generated",[]));
+        }
+
+        
+
+        const options = {
+            httpOnly:true,
+            secure:true,
+        }
+
+        const dataToSend = {
+            accessToken:verifyPhoneNumberResponse.data.accessToken,
+            first_name:verifyPhoneNumberResponse.data.first_name,
+            last_name:verifyPhoneNumberResponse.data.last_name,
+            email:verifyPhoneNumberResponse.data.email,
+            role:verifyPhoneNumberResponse.data.role,
+            userId:verifyPhoneNumberResponse.data.userId
+        }
+        return res.status(verifyPhoneNumberResponse.status)
+        .cookie("accessToken",dataToSend.accessToken,options)
+        .json(new asyncResponse(verifyPhoneNumberResponse.status,verifyPhoneNumberResponse.message,dataToSend));
+    })
+
+    resendOTP = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
+        const {email,phone}:{email:string,phone:string} = req.body;
+        if(!email || !phone){
+            logger.error("Email and phone are required");
+            return res.status(400).json(new asyncError(400,"Email and phone are required",[]));
+        }
+
+        const sendOTPResponse = await new SendOTPService(email,phone,this.repository).sendOTP();
+        if(!sendOTPResponse?.success){
+            logger.error("OTP could not be sent");
+            return res.status(sendOTPResponse.status).json(new asyncError(sendOTPResponse.status,sendOTPResponse.message,[]));
+        }
+        return res.status(sendOTPResponse.status).json(new asyncResponse(sendOTPResponse.status,"OTP sent successfully",sendOTPResponse.data));
+    })
+
+    updatePhoneNumber = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
+        const {email,phone}:{email:string,phone:string} = req.body;
+        if(!email || !phone){
+            logger.error("Email and phone are required");
+            return res.status(400).json(new asyncError(400,"Email and phone are required",[]));
+        }
+
+        const updatePhoneResponse = await this.repository.updatePhoneNumber(email,phone);
+        if(!updatePhoneResponse?.success){
+            logger.error("Phone number could not be updated");
+            return res.status(updatePhoneResponse.status).json(new asyncError(updatePhoneResponse.status,updatePhoneResponse.message,[]));
+        }
+        return res.status(updatePhoneResponse.status).json(new asyncResponse(updatePhoneResponse.status,"Phone number updated successfully",updatePhoneResponse.data));
+    })
+
     loginUser = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
         const {email,password}:{email:string,password:string} = req.body;
         if(!email || !password){
@@ -102,6 +183,225 @@ class StudentController{
             }
         ));
     })
+
+    // Get student by ID
+    getStudentById = asyncHandler(async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const userId = req.User?.userId;
+
+        if (!id) {
+            logger.error("Student ID not provided");
+            return res.status(400).json(new asyncError(400, "Student ID is required", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const getStudentResponse = await this.service.getStudentByIdService(id, userId);
+        if (!getStudentResponse?.success) {
+            logger.error("Student could not be fetched");
+            return res.status(getStudentResponse?.status || 500).json(new asyncError(getStudentResponse?.status || 500, getStudentResponse?.message || "Internal server error", []));
+        }
+
+        return res.status(getStudentResponse.status).json(new asyncResponse(getStudentResponse.status, getStudentResponse.message, getStudentResponse.data));
+    })
+
+    // Get student profile
+    getStudentProfile = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        console.log("userId in getStudentProfile:", userId);
+        if (!userId) {
+            logger.error("User not authenticated in getStudentProfile");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        logger.info(`Fetching profile for student: ${userId}`);
+        const getStudentProfileResponse = await this.service.getStudentProfileService(userId);
+        
+        if (!getStudentProfileResponse?.success) {
+            logger.error(`Failed to fetch student profile: ${getStudentProfileResponse.message}`);
+            return res.status(getStudentProfileResponse.status).json(new asyncError(getStudentProfileResponse.status, getStudentProfileResponse.message, []));
+        }
+
+        logger.info(`Successfully fetched student profile for: ${userId}`);
+        return res.status(getStudentProfileResponse.status).json(new asyncResponse(getStudentProfileResponse.status, getStudentProfileResponse.message, getStudentProfileResponse.data));
+    });
+
+    // Update student profile
+    updateStudentProfile = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        const updateData = req.body;
+        
+        if (!userId) {
+            logger.error("User not authenticated in updateStudentProfile");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        // Remove sensitive fields that shouldn't be updated through this endpoint
+        const { password, otp, otp_expiry, role, googleId, ...allowedUpdateData } = updateData;
+
+        logger.info(`Updating profile for student: ${userId}`);
+        const updateStudentProfileResponse = await this.service.updateStudentProfileService(userId, allowedUpdateData);
+        
+        if (!updateStudentProfileResponse?.success) {
+            logger.error(`Failed to update student profile: ${updateStudentProfileResponse.message}`);
+            return res.status(updateStudentProfileResponse.status).json(new asyncError(updateStudentProfileResponse.status, updateStudentProfileResponse.message, []));
+        }
+
+        logger.info(`Successfully updated student profile for: ${userId}`);
+        return res.status(updateStudentProfileResponse.status).json(new asyncResponse(updateStudentProfileResponse.status, updateStudentProfileResponse.message, updateStudentProfileResponse.data));
+    });
+
+    // Get enrolled courses with batches
+    getEnrolledCoursesWithBatches = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        
+        if (!userId) {
+            logger.error("User not authenticated in getEnrolledCoursesWithBatches");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        logger.info(`Fetching enrolled courses with batches for student: ${userId}`);
+        const getEnrolledCoursesResponse = await this.service.getEnrolledCoursesWithBatchesService(userId);
+        
+        if (!getEnrolledCoursesResponse?.success) {
+            logger.error(`Failed to fetch enrolled courses: ${getEnrolledCoursesResponse.message}`);
+            return res.status(getEnrolledCoursesResponse.status).json(new asyncError(getEnrolledCoursesResponse.status, getEnrolledCoursesResponse.message, []));
+        }
+
+        logger.info(`Successfully fetched enrolled courses for student: ${userId}`);
+        return res.status(getEnrolledCoursesResponse.status).json(new asyncResponse(getEnrolledCoursesResponse.status, getEnrolledCoursesResponse.message, getEnrolledCoursesResponse.data));
+    });
+
+    // Get student payment history
+    getStudentPaymentHistory = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        
+        if (!userId) {
+            logger.error("User not authenticated in getStudentPaymentHistory");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        logger.info(`Fetching payment history for student: ${userId}`);
+        const getPaymentHistoryResponse = await this.service.getStudentPaymentHistoryService(userId);
+        
+        if (!getPaymentHistoryResponse?.success) {
+            logger.error(`Failed to fetch payment history: ${getPaymentHistoryResponse.message}`);
+            return res.status(getPaymentHistoryResponse.status).json(new asyncError(getPaymentHistoryResponse.status, getPaymentHistoryResponse.message, []));
+        }
+
+        logger.info(`Successfully fetched payment history for student: ${userId}`);
+        return res.status(getPaymentHistoryResponse.status).json(new asyncResponse(getPaymentHistoryResponse.status, getPaymentHistoryResponse.message, getPaymentHistoryResponse.data));
+    });
+
+    // Verify current password controller
+    verifyCurrentPassword = asyncHandler(async (req: Request, res: Response) => {
+        const { currentPassword } = req.body;
+        const userId = req.User?.userId;
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!currentPassword) {
+            logger.error("Current password is required");
+            return res.status(400).json(new asyncError(400, "Current password is required", []));
+        }
+
+        logger.info(`Verifying current password for user: ${userId}`);
+        const verifyPasswordResponse = await this.service.verifyCurrentPasswordService(userId, currentPassword);
+        
+        if (!verifyPasswordResponse?.success) {
+            logger.error(`Password verification failed: ${verifyPasswordResponse.message}`);
+            return res.status(verifyPasswordResponse.status).json(new asyncError(verifyPasswordResponse.status, verifyPasswordResponse.message, []));
+        }
+
+        logger.info(`Successfully verified current password for user: ${userId}`);
+        return res.status(verifyPasswordResponse.status).json(new asyncResponse(verifyPasswordResponse.status, verifyPasswordResponse.message, verifyPasswordResponse.data));
+    });
+
+    // Change password controller
+    changePassword = asyncHandler(async (req: Request, res: Response) => {
+        const { newPassword } = req.body;
+        const userId = req.User?.userId;
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!newPassword) {
+            logger.error("New password is required");
+            return res.status(400).json(new asyncError(400, "New password is required", []));
+        }
+
+        if (newPassword.length < 8) {
+            logger.error("Password must be at least 8 characters long");
+            return res.status(400).json(new asyncError(400, "Password must be at least 8 characters long", []));
+        }
+
+        logger.info(`Changing password for user: ${userId}`);
+        const changePasswordResponse = await this.service.changePasswordService(userId, newPassword);
+        
+        if (!changePasswordResponse?.success) {
+            logger.error(`Password change failed: ${changePasswordResponse.message}`);
+            return res.status(changePasswordResponse.status).json(new asyncError(changePasswordResponse.status, changePasswordResponse.message, []));
+        }
+
+        logger.info(`Successfully changed password for user: ${userId}`);
+        return res.status(changePasswordResponse.status).json(new asyncResponse(changePasswordResponse.status, changePasswordResponse.message, changePasswordResponse.data));
+    });
+
+    // Delete student by ID
+    deleteStudent = asyncHandler(async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const userId = req.User?.userId;
+
+        if (!id) {
+            logger.error("Student ID not provided");
+            return res.status(400).json(new asyncError(400, "Student ID is required", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const deleteResponse = await this.service.deleteStudentService(id, userId);
+        if (!deleteResponse?.success) {
+            logger.error("Student could not be deleted");
+            return res.status(deleteResponse?.status || 500).json(new asyncError(deleteResponse?.status || 500, deleteResponse?.message || "Internal server error", []));
+        }
+
+        return res.status(deleteResponse.status).json(new asyncResponse(deleteResponse.status, deleteResponse.message, deleteResponse.data));
+    });
+
+    // Delete multiple students
+    deleteMultipleStudents = asyncHandler(async (req: Request, res: Response) => {
+        const { studentIds } = req.body;
+        const userId = req.User?.userId;
+
+        if (!studentIds || !Array.isArray(studentIds) || studentIds.length === 0) {
+            logger.error("Student IDs not provided");
+            return res.status(400).json(new asyncError(400, "Student IDs array is required", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const deleteResponse = await this.service.deleteMultipleStudentsService(studentIds, userId);
+        if (!deleteResponse?.success) {
+            logger.error("Students could not be deleted");
+            return res.status(deleteResponse?.status || 500).json(new asyncError(deleteResponse?.status || 500, deleteResponse?.message || "Internal server error", []));
+        }
+
+        return res.status(deleteResponse.status).json(new asyncResponse(deleteResponse.status, deleteResponse.message, deleteResponse.data));
+    });
 }
 
 export default new StudentController();

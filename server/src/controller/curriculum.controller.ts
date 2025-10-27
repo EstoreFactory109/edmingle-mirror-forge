@@ -17,6 +17,7 @@ class CurriculumController {
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
+        
         const { course_id, name } = req.body;
         
         if (!course_id || !name) {

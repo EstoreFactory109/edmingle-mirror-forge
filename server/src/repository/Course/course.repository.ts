@@ -4,9 +4,10 @@ import Profile from "@/models/Profile/profile.model";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { ICourse } from "@/Types/Models.Types";
+import CourseCascadeDeleteService from "@/services/CascadeDelete/courseCascadeDelete.service";
 
 class CourseRepository{
-    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:number)=>{
+    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string)=>{
 
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
@@ -23,7 +24,7 @@ class CourseRepository{
             title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price
         });
         
-        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || [],price: price || 0});
+        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || [],price: price || [],who_is_suitable_for: who_is_suitable_for || '',program_structure: program_structure || ''});
         if(!course){
             logger.error("Course could not be created");
             return new serviceResponse<null>(false, 500, "Course could not be created", null);
@@ -48,30 +49,56 @@ class CourseRepository{
         return new serviceResponse<{course:ICourse}>(true, 200, "Course created successfully", {course:course});
     }
 
-    getAllCourses = async(afterId:string | undefined)=>{
+    getAllCourses = async(afterId:string | undefined, userId?: string)=>{
+        // Check if user is admin
+        let isAdmin = false;
+        if (userId) {
+            const userProfile = await Profile.findById(userId).select('role');
+            isAdmin = userProfile?.role === 'admin';
+        }
+
+        // Build query - only show published courses for non-admin users
+        let query: any = {};
+        if (!isAdmin) {
+            query.is_published = true;
+        }
+
         let getCourses = [];
         if(!afterId){
-            getCourses = await Course.find().populate('trainers', '_id first_name last_name').sort({_id:-1}).limit(10);
+            getCourses = await Course.find(query).populate('trainers', '_id first_name last_name').populate('category', '_id name').sort({_id:-1}).limit(10);
         }else{
-            getCourses = await Course.find({_id:{$gt:afterId}}).populate('trainers', '_id first_name last_name').sort({_id:-1}).limit(10);
+            query._id = {$gt: afterId};
+            getCourses = await Course.find(query).populate('trainers', '_id first_name last_name').populate('category', '_id name').sort({_id:-1}).limit(10);
         }
+        
         if(!getCourses || getCourses.length === 0){
-            logger.error("Courses could not be fetched");
-            return new serviceResponse<null>(false, 404, "Courses not found", null);
+            logger.info("No courses found for the given criteria");
+            return new serviceResponse<{courses:ICourse[]}>(true, 200, "No courses found", {courses:[]});
         }
 
         console.log("Get All Courses - Total courses found:", getCourses.length);
+        console.log("Get All Courses - User is admin:", isAdmin);
+        console.log("Get All Courses - User ID:", userId);
+        console.log("Get All Courses - Query used:", query);
         console.log("Get All Courses - Sample course data:", getCourses[0] ? {
             _id: getCourses[0]._id,
             title: getCourses[0].title,
             types: getCourses[0].types,
-            duration_hours: getCourses[0].duration_hours
+            duration_hours: getCourses[0].duration_hours,
+            is_published: getCourses[0].is_published
         } : "No courses found");
 
         return new serviceResponse<{courses:ICourse[]}>(true, 200, "Courses fetched successfully", {courses:getCourses});
     }
 
-    getCourseById = async(id:string)=>{
+    getCourseById = async(id:string, userId?: string)=>{
+        // Check if user is admin
+        let isAdmin = false;
+        if (userId) {
+            const userProfile = await Profile.findById(userId).select('role');
+            isAdmin = userProfile?.role === 'admin';
+        }
+
         const getCourse = await Course.findById(id)
                             .populate('category', '_id name')
                             .populate('created_by', '_id first_name last_name')
@@ -92,10 +119,24 @@ class CourseRepository{
             return new serviceResponse<null>(false, 404, "Course not found", null);
         }
 
+        // If user is not admin and course is not published, return 404
+        if (!isAdmin && !getCourse.is_published) {
+            logger.error("Course not found - draft course accessed by non-admin user");
+            return new serviceResponse<null>(false, 404, "Course not found", null);
+        }
+
+        console.log("Get Course By ID - Course found:", {
+            _id: getCourse._id,
+            title: getCourse.title,
+            is_published: getCourse.is_published,
+            user_is_admin: isAdmin,
+            user_id: userId
+        });
+
         return new serviceResponse<{course:ICourse}>(true, 200, "Course fetched successfully", {course:getCourse});
     }
 
-    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:number)=>{
+    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string)=>{
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
             logger.error("Profile not found");
@@ -140,7 +181,17 @@ class CourseRepository{
 
         if(price !== undefined){
             console.log("Update Course Repository - Setting price:", price);
-            getCourse.price = price;
+            getCourse.price = price as any;
+        }
+
+        if(who_is_suitable_for !== undefined){
+            console.log("Update Course Repository - Setting who_is_suitable_for:", who_is_suitable_for);
+            getCourse.who_is_suitable_for = who_is_suitable_for;
+        }
+
+        if(program_structure !== undefined){
+            console.log("Update Course Repository - Setting program_structure:", program_structure);
+            getCourse.program_structure = program_structure;
         }
 
         // Handle trainer assignments
@@ -195,13 +246,26 @@ class CourseRepository{
             return new serviceResponse<null>(false, 403, "User is not an admin", null);
         }
 
-        const deleteCourse = await Course.findByIdAndDelete(id);
-        if(!deleteCourse){
-            logger.error("Course could not be deleted");
-            return new serviceResponse<null>(false, 500, "Course could not be deleted", null);
+        // Use the cascade delete service
+        const result = await CourseCascadeDeleteService.deleteCourseAndRelatedData(id);
+        
+        if(!result.success){
+            logger.error(`Failed to delete course ${id}: ${result.error}`);
+            return new serviceResponse<null>(false, 500, result.error || "Course could not be deleted", null);
+        }
+
+        logger.info(`Successfully deleted course ${id} and related data: ${JSON.stringify(result.deletedCounts)}`);
+        return new serviceResponse<null>(true, 200, "Course and all related data deleted successfully", null);
+    }
+
+    getCourseDeletionSummary = async(id:string)=>{
+        const summary = await CourseCascadeDeleteService.getDeletionSummary(id);
+        if(!summary){
+            logger.error("Course not found for deletion summary");
+            return new serviceResponse<null>(false, 404, "Course not found", null);
         }
         
-        return new serviceResponse<null>(true, 200, "Course deleted successfully", null);
+        return new serviceResponse<any>(true, 200, "Deletion summary retrieved successfully", summary);
     }
 }
 

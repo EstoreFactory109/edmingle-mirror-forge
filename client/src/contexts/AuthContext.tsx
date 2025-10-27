@@ -14,7 +14,7 @@ type AuthContextType = {
   loading: boolean;
   userRole: string | null;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string) => Promise<void>;
+  signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string, pregnancyStage?: string, trimester?: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -32,11 +32,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isAuthenticated = useAppSelector(state => state.user.isAuthenticated);
 
   useEffect(() => {
-    console.log("AuthProvider initialized");
-    
     // Check for existing user in Redux store
     if (reduxUser) {
-      console.log("Found user in Redux store:", reduxUser);
       setUser({ id: reduxUser.userId, email: reduxUser.email } as any);
       setUserRole(reduxUser.role);
       setLoading(false);
@@ -46,7 +43,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (storedUser) {
         try {
           const userData = JSON.parse(storedUser);
-          console.log("Found stored user in localStorage:", userData);
           // Dispatch to Redux store
           dispatch(loginSuccess(userData));
           setUser({ id: userData.userId, email: userData.email } as any);
@@ -64,8 +60,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // to fetch user role from your server API instead of Supabase
   const fetchUserRole = async (userId: string) => {
     try {
-      console.log("Fetching role for user:", userId);
-      // For now, default to student role since we're focusing on student signup
+      // First check if we have the role in stored user data
+      const storedUser = localStorage.getItem('user');
+      if (storedUser) {
+        try {
+          const userData = JSON.parse(storedUser);
+          if (userData.role) {
+            setUserRole(userData.role);
+            setLoading(false);
+            return;
+          }
+        } catch (error) {
+          console.error("Error parsing stored user for role:", error);
+        }
+      }
+      
+      // If no role found, default to student
       setUserRole('student');
       setLoading(false);
     } catch (error) {
@@ -132,24 +142,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else if (data.data.role === 'trainer') {
         navigate('/trainer/dashboard');
       } else if (data.data.role === 'student') {
-        // Check if student has completed mandatory info
-        const mandatoryInfo = localStorage.getItem('mandatoryInfo');
-        if (!mandatoryInfo) {
-          navigate('/student/mandatory-info');
-        } else {
-          try {
-            const parsedInfo = JSON.parse(mandatoryInfo);
-            if (!parsedInfo.contactNumber || !parsedInfo.pregnancyStage || parsedInfo.userId !== userData.userId) {
-              localStorage.removeItem('mandatoryInfo');
-              navigate('/student/mandatory-info');
-            } else {
-              navigate('/student/dashboard');
-            }
-          } catch (error) {
-            localStorage.removeItem('mandatoryInfo');
-            navigate('/student/mandatory-info');
-          }
-        }
+        // Redirect students to student dashboard
+        navigate('/student/dashboard');
       } else {
         // Default fallback
         navigate('/');
@@ -163,7 +157,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signUp = async (email: string, password: string, firstName: string, lastName: string, contactNumber = '') => {
+  const signUp = async (email: string, password: string, firstName: string, lastName: string, contactNumber = '', pregnancyStage = '', trimester = '') => {
     try {
       setLoading(true);
       
@@ -180,7 +174,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email,
           phone: contactNumber,
           role: 'student', // Default role is student
-          password
+          password,
+          pregnancy_stage: pregnancyStage,
+          trimester: pregnancyStage === 'Pregnant' ? trimester : undefined
         })
       });
 
@@ -191,9 +187,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      toast.success('Account created successfully! Please proceed to login.');
-      // After successful signup, redirect to login page
-      navigate('/auth/login');
+      toast.success('Account created successfully! Please verify your phone number.');
+      // After successful signup, redirect to OTP verification page
+      navigate('/auth/otp-verification', {
+        state: {
+          email: email,
+          phone: contactNumber
+        }
+      });
     } catch (error) {
       console.error('Error in signUp:', error);
       toast.error('An error occurred during sign up');
@@ -254,8 +255,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signOut
   };
 
-  console.log("AuthProvider rendering - User:", user?.id, "Role:", userRole, "Loading:", loading);
-  
   return (
     <AuthContext.Provider value={contextValue}>
       {children}

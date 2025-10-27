@@ -1,21 +1,25 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GoogleLogin } from '@react-oauth/google';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAppDispatch } from '@/store/hooks';
 import { loginSuccess } from '@/store/slices/userSlice';
+import { Loader2 } from 'lucide-react';
+import { API_BASE_URL } from '@/lib/api-config';
 
 const GoogleSignUpButton = () => {
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
+    const [isLoading, setIsLoading] = useState(false);
 
     const handleSignUpSuccess = async (response) => {
+        setIsLoading(true);
         const token = response.credential; // Google token received
         console.log("Google token received:", token);
 
         try {
             // Send token to the backend for verification
-            const response = await axios.post(`${import.meta.env.VITE_API_BASE_URL}/google/signup`, {
+            const response = await axios.post(`${API_BASE_URL}/google/signup`, {
                 token // Send the Google token to backend for verification
             }, {
                 headers: {
@@ -46,7 +50,18 @@ const GoogleSignUpButton = () => {
                 // Dispatch to Redux store
                 dispatch(loginSuccess(userData));
                 
-                navigate('/student/dashboard');  // Redirect to the student's dashboard
+                // Store temporary user ID for mandatory info page
+                localStorage.setItem('tempUserId', userData.userId);
+                
+                // Redirect to mandatory info page for Google signup users
+                navigate('/auth/mandatory-info', { 
+                    state: { 
+                        email: userData.email,
+                        firstName: userData.first_name,
+                        lastName: userData.last_name,
+                        fromGoogleSignup: true
+                    } 
+                });
             } else {
                 console.log("Signup failed - response structure:", response.data);
                 alert('Sign up failed - check console for details');
@@ -54,6 +69,8 @@ const GoogleSignUpButton = () => {
         } catch (error) {
             console.error('Sign up Error:', error);
             alert('Sign up failed. Please try again.');
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -62,12 +79,19 @@ const GoogleSignUpButton = () => {
     };
 
     return (
-        <GoogleLogin
-            onSuccess={handleSignUpSuccess}
-            onError={handleSignUpFailure}
-            text="signup_with"
-            useOneTap
-        />
+        <div className="relative">
+            <GoogleLogin
+                onSuccess={handleSignUpSuccess}
+                onError={handleSignUpFailure}
+                text="signup_with"
+                useOneTap
+            />
+            {isLoading && (
+                <div className="absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 rounded-lg">
+                    <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+                </div>
+            )}
+        </div>
     );
 };
 

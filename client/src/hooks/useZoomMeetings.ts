@@ -91,7 +91,10 @@ export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string
           console.error("useZoomMeetings: Error fetching zoom meetings:", error);
           setError(`Error fetching meetings: ${error.message}`);
           setMeetings([]);
-          toast.error("Failed to load Zoom meetings");
+          // Don't show toast error for network issues to avoid spam
+          if (!error.message.includes('ERR_NAME_NOT_RESOLVED') && !error.message.includes('Failed to fetch')) {
+            toast.error("Failed to load Zoom meetings");
+          }
           return;
         } 
         
@@ -125,7 +128,10 @@ export const useZoomMeetings = (filterBy?: { batchId?: string; courseId?: string
         console.error("useZoomMeetings: Error in hook:", error);
         setError(`Unexpected error: ${error instanceof Error ? error.message : 'Unknown error'}`);
         setMeetings([]);
-        toast.error("An unexpected error occurred while loading meetings");
+        // Don't show toast error for network issues to avoid spam
+        if (error instanceof Error && !error.message.includes('ERR_NAME_NOT_RESOLVED') && !error.message.includes('Failed to fetch')) {
+          toast.error("An unexpected error occurred while loading meetings");
+        }
       } finally {
         setLoading(false);
       }

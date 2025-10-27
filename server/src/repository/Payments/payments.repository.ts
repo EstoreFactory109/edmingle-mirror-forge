@@ -1,0 +1,390 @@
+import serviceResponse from "@/utils/serviceResponse";
+import Payment from "@/models/Payments/payments.model";
+import PaymentTransaction from "@/models/Payments/payment_transactions.model";
+import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
+import logger from "@/utils/logger";
+import { razorpayConfig } from "@/config/configurations";
+import razorpay from "razorpay";
+import mongoose, { Types } from "mongoose";
+// import { format } from "date-fns";
+
+class PaymentsRepository{
+    private razorpay = new razorpay(razorpayConfig);
+    createPayment = async(enrollment_id:string, student_id:string, amount:number, currency:string, payment_method:string, status:string, razorpay_order_id:string, user_id:string)=>{
+
+        const payment = await Payment.create({
+            temporary_enrollment_id: enrollment_id, // Store as temporary ID
+            student_id: student_id || null,
+            amount: Number(amount),
+            currency: 'INR',
+            payment_method: 'razorpay',
+            status: 'pending',
+            razorpay_order_id: razorpay_order_id
+          });
+
+          if(!payment){
+            logger.error("Failed to create payment");
+            return new serviceResponse(false,500,"Failed to create payment",null);
+          }
+
+         const txn = await PaymentTransaction.create({
+            user_id: String(user_id),
+            amount: Number(amount),
+            currency: 'INR',
+            status: 'pending',
+            payment_method: 'razorpay',
+         });
+
+         if(!txn){
+            logger.error("Failed to create transaction");
+            return new serviceResponse(false,500,"Failed to create transaction",null);
+         }
+
+         return new serviceResponse(true,200,"Payment and transaction created successfully",{payment,txn});
+    }
+
+    checkValidAndUpdate = async(razorpay_order_id:string, razorpay_payment_id:string, isValid:boolean, user_id:string)=>{
+        const payment = await Payment.findOne({ razorpay_order_id: razorpay_order_id });
+        if(!payment){
+            logger.error("Payment not found");
+            return new serviceResponse(false,404,"Payment not found",null);
+        }
+
+        const txn = await PaymentTransaction.findOne({
+            user_id: String(user_id),
+            amount: payment.amount,
+            status: 'pending',
+            payment_method: 'razorpay'
+          }).sort({ createdAt: -1 });
+
+          if(!txn){
+            logger.error("Transaction not found");
+            return new serviceResponse(false,404,"Transaction not found",null);
+          }
+
+          if (!isValid) {
+            // mark failed
+            await payment.markFailed();
+            if (txn) await txn.markFailed();
+            return new serviceResponse(false, 400, "Payment verification failed", null);
+          }
+          
+          // Payment is valid - create enrollment record if enrollment data exists
+          let enrollmentId: any = null;
+          try {
+            // Get the order details from Razorpay to extract enrollment info from notes
+            const order = await this.razorpay.orders.fetch(razorpay_order_id);
+            const notes = order.notes || {};
+            
+            logger.info(`Razorpay order notes for payment ${payment._id}: ${JSON.stringify(notes, null, 2)}`);
+            
+            // Check if we have enrollment details in notes
+            if (notes.course_id && notes.course_id !== '' && notes.student_id && notes.student_id !== '') {
+              logger.info(`Processing enrollment record for payment ${payment._id}`);
+              
+              // Check if enrollment already exists
+              const existingEnrollment = await Enrollment.findOne({
+                student_id: new mongoose.Types.ObjectId(notes.student_id),
+                course_id: new mongoose.Types.ObjectId(notes.course_id)
+              });
+              
+              if (existingEnrollment) {
+                logger.info(`Found existing enrollment ${existingEnrollment._id} for student ${notes.student_id}`);
+                
+                // Update existing enrollment
+                existingEnrollment.status = 'active';
+                existingEnrollment.payment_status = 'paid';
+                existingEnrollment.payment_id = razorpay_payment_id;
+                existingEnrollment.payment_intent_id = razorpay_order_id;
+                
+                // Only update pricing_plan_id if it exists and is a valid ObjectId
+                if (notes.pricing_plan_id && typeof notes.pricing_plan_id === 'string' && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
+                  existingEnrollment.pricing_plan_id = notes.pricing_plan_id as any;
+                }
+                
+                await existingEnrollment.save();
+                enrollmentId = existingEnrollment._id;
+                logger.info(`Successfully updated existing enrollment record ${enrollmentId} for payment ${payment._id}`);
+              } else {
+                logger.info(`No existing enrollment found for student ${notes.student_id} in course ${notes.course_id}`);
+                // Create new enrollment record
+                const enrollmentData: any = {
+                  student_id: new mongoose.Types.ObjectId(notes.student_id),
+                  course_id: new mongoose.Types.ObjectId(notes.course_id),
+                  status: 'active',
+                  payment_status: 'paid',
+                  payment_id: razorpay_payment_id,
+                  payment_intent_id: razorpay_order_id
+                };
+
+                // Only add pricing_plan_id if it exists and is a valid ObjectId
+                if (notes.pricing_plan_id && typeof notes.pricing_plan_id === 'string' && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
+                  enrollmentData.pricing_plan_id = notes.pricing_plan_id as any;
+                }
+
+                logger.info(`Attempting to create enrollment with data: ${JSON.stringify(enrollmentData, null, 2)}`);
+                
+                const enrollment = await Enrollment.create(enrollmentData);
+                
+                if (enrollment) {
+                  enrollmentId = enrollment._id;
+                  logger.info(`Successfully created new enrollment record ${enrollmentId} for payment ${payment._id}`);
+                } else {
+                  logger.error(`Failed to create enrollment - Enrollment.create returned null/undefined`);
+                }
+              }
+            } else {
+              logger.warn(`No enrollment data found in order notes for payment ${payment._id}`);
+              logger.warn(`Missing data - course_id: ${notes.course_id}, student_id: ${notes.student_id}`);
+              logger.warn(`Available notes keys: ${Object.keys(notes).join(', ')}`);
+            }
+          } catch (enrollmentError) {
+            logger.error("Failed to create enrollment record: " + (enrollmentError instanceof Error ? enrollmentError.message : String(enrollmentError)));
+            // Continue with payment completion even if enrollment creation fails
+            // This ensures payment is still marked as successful
+          }
+          
+          // mark successful
+          await payment.markCompleted(razorpay_payment_id, razorpay_order_id);
+          await txn.markCompleted(razorpay_payment_id);
+          
+          return new serviceResponse(true, 200, "Payment verified successfully", { verified: true, enrollmentId });
+    }
+
+    // Get all payments with pagination and filtering
+    getAllPayments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string, studentId?: string) => {
+        try {
+            console.log('getAllPayments repository called with:', { page, limit, startDate, endDate, studentId });
+            const skip = (page - 1) * limit;
+            let query: any = {};
+
+            // Add student filtering if provided
+            if (studentId) {
+                query.student_id = studentId;
+                console.log('Student filter applied:', { studentId });
+            }
+
+            // Add date filtering if provided
+            if (startDate && endDate) {
+                query.createdAt = {
+                    $gte: new Date(startDate),
+                    $lte: new Date(endDate)
+                };
+                console.log('Date filter applied:', { startDate, endDate });
+            } else if (!studentId) {
+                console.log('No date filter applied - showing all payments');
+            }
+            
+            console.log('Query:', query);
+
+            const payments = await Payment.find(query)
+                .populate('student_id', 'first_name last_name email contact_number')
+                .populate('enrollment_id')
+                .sort({ createdAt: -1 })
+                .skip(skip)
+                .limit(limit);
+
+            const totalCount = await Payment.countDocuments(query);
+            
+            console.log('Found payments:', payments.length);
+            console.log('Total count:', totalCount);
+            console.log('Sample payment:', payments[0]);
+
+            return new serviceResponse(true, 200, "Payments fetched successfully", {
+                payments,
+                totalCount,
+                currentPage: page,
+                totalPages: Math.ceil(totalCount / limit)
+            });
+        } catch (error) {
+            logger.error("Error fetching payments: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch payments", null);
+        }
+    }
+
+    // Get all payments without date filtering (for testing)
+    getAllPaymentsNoFilter = async () => {
+        try {
+            console.log('getAllPaymentsNoFilter called');
+            
+            const payments = await Payment.find({})
+                .populate('student_id', 'first_name last_name email contact_number')
+                .populate('enrollment_id')
+                .sort({ createdAt: -1 })
+                .limit(10);
+
+            const totalCount = await Payment.countDocuments({});
+            
+            console.log('All payments count:', totalCount);
+            console.log('Sample payments:', payments);
+
+            return new serviceResponse(true, 200, "All payments fetched successfully", {
+                payments,
+                totalCount
+            });
+        } catch (error) {
+            logger.error("Error fetching all payments: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch all payments", null);
+        }
+    }
+
+    // Get payment statistics
+    getPaymentStats = async (startDate?: string, endDate?: string) => {
+        try {
+            let matchQuery: any = {};
+
+            // Add date filtering if provided
+            if (startDate && endDate) {
+                matchQuery.createdAt = {
+                    $gte: new Date(startDate),
+                    $lte: new Date(endDate)
+                };
+                console.log('Stats date filter applied:', { startDate, endDate });
+            } else {
+                console.log('No date filter applied for stats - showing all payments');
+            }
+
+            const stats = await Payment.aggregate([
+                { $match: matchQuery },
+                {
+                    $group: {
+                        _id: null,
+                        totalAmount: { $sum: "$amount" },
+                        totalCount: { $sum: 1 },
+                        completedAmount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", "completed"] }, "$amount", 0]
+                            }
+                        },
+                        completedCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", "completed"] }, 1, 0]
+                            }
+                        },
+                        pendingAmount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", "pending"] }, "$amount", 0]
+                            }
+                        },
+                        pendingCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", "pending"] }, 1, 0]
+                            }
+                        },
+                        failedAmount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", "failed"] }, "$amount", 0]
+                            }
+                        },
+                        failedCount: {
+                            $sum: {
+                                $cond: [{ $eq: ["$status", "failed"] }, 1, 0]
+                            }
+                        }
+                    }
+                }
+            ]);
+
+            const result = stats[0] || {
+                totalAmount: 0,
+                totalCount: 0,
+                completedAmount: 0,
+                completedCount: 0,
+                pendingAmount: 0,
+                pendingCount: 0,
+                failedAmount: 0,
+                failedCount: 0
+            };
+
+            console.log('Payment stats result:', result);
+            return new serviceResponse(true, 200, "Payment statistics fetched successfully", result);
+        } catch (error) {
+            logger.error("Error fetching payment statistics: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch payment statistics", null);
+        }
+    }
+
+    // Get payment chart data grouped by date
+    getPaymentChartData = async (startDate: string, endDate: string, groupBy: string = 'day') => {
+        try {
+            let groupFormat: any;
+            let dateFormat: string;
+
+            switch (groupBy) {
+                case 'day':
+                    groupFormat = {
+                        year: { $year: "$createdAt" },
+                        month: { $month: "$createdAt" },
+                        day: { $dayOfMonth: "$createdAt" }
+                    };
+                    dateFormat = "%Y-%m-%d";
+                    break;
+                case 'week':
+                    groupFormat = {
+                        year: { $year: "$createdAt" },
+                        week: { $week: "$createdAt" }
+                    };
+                    dateFormat = "%Y-W%U";
+                    break;
+                case 'month':
+                    groupFormat = {
+                        year: { $year: "$createdAt" },
+                        month: { $month: "$createdAt" }
+                    };
+                    dateFormat = "%Y-%m";
+                    break;
+                default:
+                    groupFormat = {
+                        year: { $year: "$createdAt" },
+                        month: { $month: "$createdAt" },
+                        day: { $dayOfMonth: "$createdAt" }
+                    };
+                    dateFormat = "%Y-%m-%d";
+            }
+
+            console.log('Chart data date range:', { startDate, endDate });
+            
+            const chartData = await Payment.aggregate([
+                {
+                    $match: {
+                        createdAt: {
+                            $gte: new Date(startDate),
+                            $lte: new Date(endDate)
+                        },
+                        status: "completed"
+                    }
+                },
+                {
+                    $group: {
+                        _id: groupFormat,
+                        totalAmount: { $sum: "$amount" },
+                        count: { $sum: 1 }
+                    }
+                },
+                {
+                    $sort: { "_id": 1 }
+                }
+            ]);
+
+            console.log('Raw chart data from aggregation:', chartData);
+            
+            // Format the data for the frontend
+            const formattedData = chartData.map(item => {
+                const date = new Date(item._id.year, (item._id.month || 1) - 1, item._id.day || 1);
+                return {
+                    date: date.toISOString().split('T')[0], // Format as YYYY-MM-DD
+                    value: item.totalAmount,
+                    count: item.count
+                };
+            });
+
+            console.log('Formatted chart data:', formattedData);
+            return new serviceResponse(true, 200, "Payment chart data fetched successfully", formattedData);
+        } catch (error) {
+            logger.error("Error fetching payment chart data: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch payment chart data", null);
+        }
+    }
+}
+
+export default PaymentsRepository;

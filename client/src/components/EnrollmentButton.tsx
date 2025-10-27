@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { ShoppingCart, Loader2 } from 'lucide-react';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 interface EnrollmentButtonProps {
   courseId: string;
@@ -41,28 +42,31 @@ const EnrollmentButton: React.FC<EnrollmentButtonProps> = ({
     try {
       setIsEnrolling(true);
       
-      // Get course details and batch information
+      // Get batch information for the course
       const { data: batches, error: batchError } = await supabase
         .from('batches')
-        .select(`
-          id,
-          title,
-          pricing_plans!inner(
-            id,
-            price,
-            name
-          )
-        `)
+        .select('id, title')
         .eq('course_id', courseId)
-        .eq('pricing_plans.is_active', true)
         .limit(1);
 
       if (batchError || !batches || batches.length === 0) {
         throw new Error('No available batches for this course');
       }
 
+      // Get active pricing plan for the course
+      const { data: pricingPlans, error: pricingError } = await supabase
+        .from('pricing_plans')
+        .select('id, name, price')
+        .eq('course_id', courseId)
+        .eq('is_active', true)
+        .limit(1);
+
+      if (pricingError || !pricingPlans || pricingPlans.length === 0) {
+        throw new Error('No active pricing plan found for this course');
+      }
+
       const batch = batches[0];
-      const pricingPlan = batch.pricing_plans[0];
+      const pricingPlan = pricingPlans[0];
 
       if (price > 0) {
         // For paid courses, create enrollment and navigate to checkout
@@ -100,27 +104,32 @@ const EnrollmentButton: React.FC<EnrollmentButtonProps> = ({
           }
         });
       } else {
-        // For free courses, create enrollment directly
-        const { error: enrollmentError } = await supabase
-          .from('enrollments')
-          .insert({
-            student_id: user.id,
-            batch_id: batch.id,
-            pricing_plan_id: pricingPlan.id,
-            status: 'active',
-            payment_status: 'paid'
-          });
+        // For free courses, create enrollment using backend API
+        const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.create}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+          body: JSON.stringify({
+            courseId: courseId,
+            pricingPlanId: pricingPlan.id
+          })
+        });
 
-        if (enrollmentError) {
-          // Check if already enrolled
-          if (enrollmentError.code === '23505') {
+        if (!response.ok) {
+          const errorData = await response.json();
+          if (response.status === 409) {
             toast.info('You are already enrolled in this course');
             navigate('/student/courses');
             return;
           }
-          throw enrollmentError;
+          throw new Error(errorData.message || 'Failed to enroll in course');
         }
 
+        const result = await response.json();
+        console.log('Enrollment created successfully:', result);
+        
         toast.success(`Successfully enrolled in ${courseTitle}!`);
         navigate('/student/courses');
       }

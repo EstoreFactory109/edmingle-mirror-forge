@@ -87,6 +87,7 @@ export class ZoomMeetingService {
   static async getStoredRecordings(filters?: {
     courseId?: string;
     batchId?: string;
+    batchIds?: string[];
     limit?: number;
     offset?: number;
   }): Promise<any[]> {

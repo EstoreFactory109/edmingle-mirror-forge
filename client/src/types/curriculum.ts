@@ -44,10 +44,12 @@ export interface Section {
 
 export interface Curriculum {
   id: string;
+  _id?: string; // MongoDB ObjectId
   name: string;
   sections_count: number;
   course_id?: string;
   created_from?: string | null;
   created_at?: string;
   updated_at?: string;
+  sections?: Section[]; // Populated sections with materials
 }

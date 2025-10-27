@@ -16,7 +16,7 @@ class CourseController{
 
     createCourse = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const userId = req.User?.userId;
-        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:number} = req.body;
+        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price,who_is_suitable_for,program_structure}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string} = req.body;
         
         // Parse trainers from JSON string
         let trainers: string[] = [];
@@ -29,11 +29,22 @@ class CourseController{
             }
         }
         
+        // Parse price from JSON string
+        let parsedPrice: Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}> = [];
+        if(price){
+            try {
+                parsedPrice = JSON.parse(price);
+            } catch (error) {
+                console.error("Error parsing price:", error);
+                parsedPrice = [];
+            }
+        }
+        
         console.log("Create Course Controller - Received data:", {
-            title, description, duration_hours, category, is_published, types, trainers, price
+            title, description, duration_hours, category, is_published, types, trainers, price: parsedPrice
         });
 
-        const tempImageUrl = req.file?.path;
+        const fileData = req.file;
         
         if(!req.User){
             logger.error("User not authenticated");
@@ -43,17 +54,19 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
-        if(!title || !description || !tempImageUrl || !duration_hours  || !category){
+        if(!title || !description || !fileData || !duration_hours  || !category){
             logger.error("All fields are required");
             return res.status(400).json(new asyncError(400,"All fields are required",[]));
         }
 
-        const image_url = await uploadToCloudinary(tempImageUrl);
+        // Handle both file path (local) and buffer (serverless)
+        const fileInput = fileData.buffer || fileData.path;
+        const image_url = await uploadToCloudinary(fileInput, fileData.mimetype);
         if(!image_url){
             logger.error("Image could not be uploaded");
             return res.status(400).json(new asyncError(400,"Image could not be uploaded",[]));
         }
-        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category,is_published,types,trainers,price);
+        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure);
         if(!createCourseResponse?.success){
             logger.error("Course could not be created");
             return res.status(createCourseResponse.status).json(new asyncError(createCourseResponse.status,createCourseResponse.message,[]));
@@ -64,7 +77,11 @@ class CourseController{
 
     getAllCourses = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         let afterId = req.nextTokenForCourse?.index?.toString();
-        const getAllCoursesResponse = await this.service.getAllCoursesService(afterId);
+        const userId = req.User?.userId; // Get userId from authenticated user (optional, can be null)
+        console.log("Get All Courses Controller - User ID:", userId);
+        console.log("Get All Courses Controller - User object:", req.User);
+        
+        const getAllCoursesResponse = await this.service.getAllCoursesService(afterId, userId);
         if(!getAllCoursesResponse?.success){
             logger.error("Courses could not be fetched");
             return res.status(getAllCoursesResponse.status).json(new asyncError(getAllCoursesResponse.status,getAllCoursesResponse.message,[]));
@@ -90,7 +107,11 @@ class CourseController{
 
     getCourseById = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const id = req.params.id;
-        const getCourseByIdResponse = await this.service.getCourseByIdService(id);
+        const userId = req.User?.userId; // Get userId from authenticated user (optional, can be null)
+        console.log("Get Course By ID Controller - User ID:", userId);
+        console.log("Get Course By ID Controller - User object:", req.User);
+        
+        const getCourseByIdResponse = await this.service.getCourseByIdService(id, userId);
         if(!getCourseByIdResponse?.success){
             logger.error("Course could not be fetched");
             return res.status(getCourseByIdResponse.status).json(new asyncError(getCourseByIdResponse.status,getCourseByIdResponse.message,[]));
@@ -105,13 +126,24 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }           
-        const {title,description,image_url,duration_hours,is_published,types,trainers,price} = req.body;
+        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string} = req.body;
+        
+        // Parse price from JSON string if provided
+        let parsedPrice: Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}> | undefined = undefined;
+        if(price){
+            try {
+                parsedPrice = JSON.parse(price);
+            } catch (error) {
+                console.error("Error parsing price:", error);
+                parsedPrice = [];
+            }
+        }
         
         console.log("Update Course Controller - Received data:", {
-            id, title, description, image_url, duration_hours, is_published, types, trainers, price
+            id, title, description, image_url, duration_hours, is_published, types, trainers, price: parsedPrice
         });
         
-        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,price);
+        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure);
         if(!updateCourseResponse?.success){
             logger.error("Course could not be updated");
             return res.status(updateCourseResponse.status).json(new asyncError(updateCourseResponse.status,updateCourseResponse.message,[]));
@@ -132,6 +164,22 @@ class CourseController{
             return res.status(deleteCourseResponse?.status || 500).json(new asyncError(deleteCourseResponse?.status || 500,deleteCourseResponse?.message || "Internal server error",[]));
         }
         return res.status(deleteCourseResponse.status).json(new asyncResponse(deleteCourseResponse.status,deleteCourseResponse.message,deleteCourseResponse.data));
+    })
+
+    getCourseDeletionSummary = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const id = req.params.id;
+        if(!id){
+            logger.error("Course ID not provided");
+            return res.status(400).json(new asyncError(400,"Course ID is required",[]));
+        }
+        
+        const summaryResponse = await this.service.getCourseDeletionSummaryService(id);
+        if(!summaryResponse || !summaryResponse.success){
+            logger.error("Could not get course deletion summary");
+            return res.status(summaryResponse?.status || 500).json(new asyncError(summaryResponse?.status || 500,summaryResponse?.message || "Internal server error",[]));
+        }
+        
+        return res.status(summaryResponse.status).json(new asyncResponse(summaryResponse.status,summaryResponse.message,summaryResponse.data));
     })
 }
 

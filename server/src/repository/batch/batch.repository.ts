@@ -1,12 +1,81 @@
 import Profile from "@/models/Profile/profile.model";
 import Batch from "@/models/Courses/batches.model";
 import BatchSchedule from "@/models/Courses/batch_schedules";
+import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
+import ZoomMeeting from "@/models/Meeting/meeting.model";
+import Attendance from "@/models/Meeting/attendence.model";
 import { IBatch } from "@/Types/Models.Types";
 import { IBatchSchedule } from "@/Types/Models.Types";
 import serviceResponse from "@/utils/serviceResponse";
 import logger from "@/utils/logger";
+import mongoose from "mongoose";
 
 class BatchRepository {
+
+    async checkAvailableEmailForTheMeeting(startTime:Date,endTime:Date) {
+        try {
+            // Available email options
+            const availableEmails = [
+                "vidhi@pregnancy101.in",
+                "rita@pregnancy101.in", 
+                "info@pregnancy101.in"
+            ];
+
+            // Convert time strings to minutes for easier comparison
+            const timeToMinutes = (timeStr: string): number => {
+                const [hours, minutes] = timeStr.split(':').map(Number);
+                return hours * 60 + minutes;
+            };
+
+            const requestedStartTime = startTime.toTimeString().slice(0, 5);
+            const requestedEndTime = endTime.toTimeString().slice(0, 5);
+
+            // Find all batch schedules that have time conflicts with the requested time
+            const conflictingSchedules = await BatchSchedule.find({
+                $or: [
+                    // Meeting starts within existing meeting time
+                    {
+                        start_time: { $lte: requestedStartTime },
+                        end_time: { $gt: requestedStartTime }
+                    },
+                    // Meeting ends within existing meeting time  
+                    {
+                        start_time: { $lt: requestedEndTime },
+                        end_time: { $gte: requestedEndTime }
+                    },
+                    // Meeting completely encompasses existing meeting
+                    {
+                        start_time: { $gte: requestedStartTime },
+                        end_time: { $lte: requestedEndTime }
+                    },
+                    // Existing meeting completely encompasses requested meeting
+                    {
+                        start_time: { $lte: requestedStartTime },
+                        end_time: { $gte: requestedEndTime }
+                    }
+                ]
+            });
+
+            // Get all emails that are currently in use during the conflicting time
+            const usedEmails = new Set(conflictingSchedules.map(schedule => schedule.emailforTheMeeting));
+
+            // Find the first available email that's not in use
+            const availableEmail = availableEmails.find(email => !usedEmails.has(email));
+
+            if (!availableEmail) {
+                logger.error("No available email found for the requested time slot");
+                return new serviceResponse(false, 409, "No available email found for the requested time slot", {availableEmail:""});
+            }
+
+            logger.info(`Available email found: ${availableEmail} for time slot ${startTime} - ${endTime}`);
+            return new serviceResponse<{ availableEmail: string }>(true, 200, "Available email found", { availableEmail });
+
+        } catch (error) {
+            logger.error(`Error checking available email for meeting: ${error}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
     async createBatch(userId:string,batch: IBatch) {
 
         const user = await Profile.findById(userId);
@@ -23,10 +92,28 @@ class BatchRepository {
             logger.error("Batch could not be created");
             return new serviceResponse<null>(false, 400, "Batch could not be created", null);
         }
+        const availableEmail = await this.checkAvailableEmailForTheMeeting(new Date(batch.start_date), new Date(batch.end_date));
+        if(!availableEmail.success){
+            logger.error("No available email found for the requested time slot");
+            return new serviceResponse<null>(false, 409, "No available email found for the requested time slot", null);
+        }
+        newBatch.emailforTheMeeting = availableEmail.data!.availableEmail;
+        await newBatch.save();
         return new serviceResponse<{ batch: IBatch }>(true, 200, "Batch created successfully", { batch: newBatch });
     }
 
     async createBatchSchedule(userId:string,batchSchedule: IBatchSchedule) {
+        console.log("DEBUG: Repository - createBatchSchedule called");
+        console.log("DEBUG: Repository - userId:", userId);
+        console.log("DEBUG: Repository - batchSchedule:", batchSchedule);
+        console.log("DEBUG: Repository - batch_id:", batchSchedule.batch_id);
+        console.log("DEBUG: Repository - batch_id type:", typeof batchSchedule.batch_id);
+
+        // Validate ObjectId format
+        if (!mongoose.Types.ObjectId.isValid(batchSchedule.batch_id.toString())) {
+            logger.error("Invalid batch_id format");
+            return new serviceResponse<null>(false, 400, "Invalid batch_id format", null);
+        }
 
         const user = await Profile.findById(userId);
         if(!user){
@@ -37,16 +124,68 @@ class BatchRepository {
             logger.error("User is not an admin");
             return new serviceResponse<null>(false, 403, "User is not an admin", null);
         }
-        const newBatchSchedule = await BatchSchedule.create(batchSchedule);
-        if (!newBatchSchedule) {
-            logger.error("Batch schedule could not be created");
-            return new serviceResponse<null>(false, 400, "Batch schedule could not be created", null);
+
+        console.log("DEBUG: Repository - Looking for batch with ID:", batchSchedule.batch_id);
+        
+
+        console.log("DEBUG: Repository - Looking for batch with ID:", batchSchedule.batch_id);
+        const getBatchEmail = await Batch.findById(batchSchedule.batch_id)
+        const allBatches = await Batch.find({}, '_id title');
+        console.log("DEBUG: Repository - Sample existing batches:", allBatches);
+
+        console.log("DEBUG: Repository - Found batch:", getBatchEmail);
+        console.log("DEBUG: Repository - Batch email field:", getBatchEmail?.emailforTheMeeting);
+
+        
+        if(!getBatchEmail){
+            logger.error("Batch email not found");
+            return new serviceResponse<null>(false, 404, "Batch email not found", null);
         }
+
+        // Handle missing emailforTheMeeting field
+        if(!getBatchEmail.emailforTheMeeting){
+            console.log("DEBUG: Repository - Batch exists but emailforTheMeeting field is missing, using default");
+            // Use a default email or generate one
+            batchSchedule.emailforTheMeeting = `batch-${batchSchedule.batch_id}@edmingle.com`;
+        } else {
+            batchSchedule.emailforTheMeeting = getBatchEmail.emailforTheMeeting;
+        }
+        
+        let newBatchSchedule;
+        try {
+            newBatchSchedule = await BatchSchedule.create(batchSchedule);
+            if (!newBatchSchedule) {
+                logger.error("Batch schedule could not be created");
+                return new serviceResponse<null>(false, 400, "Batch schedule could not be created", null);
+            }
+            console.log("DEBUG: Repository - Schedule created successfully:", newBatchSchedule);
+        } catch (error: any) {
+            console.log("DEBUG: Repository - Error creating schedule:", error);
+            if (error.code === 11000) {
+                logger.error("Schedule already exists for this batch and day");
+                return new serviceResponse<null>(false, 409, "Schedule already exists for this batch and day", null);
+            }
+            logger.error(`Error creating batch schedule:${error.message}`);
+            return new serviceResponse<null>(false, 400, `Error creating batch schedule: ${error.message}`, null);
+        }
+        const batch = await Batch.findById(batchSchedule.batch_id);
+        if(!batch){
+            logger.error("Batch not found");
+            return new serviceResponse<null>(false, 404, "Batch not found", null);
+        }
+        if (!batch.schedule) {
+            batch.schedule = [];
+        }
+        batch.schedule.push(newBatchSchedule._id as any);
+        await batch.save();
         return new serviceResponse<{ batchSchedule: IBatchSchedule }>(true, 200, "Batch schedule created successfully", { batchSchedule: newBatchSchedule });
     }
 
     async getBatchById(id: string) {
-        const batch = await Batch.findById(id);
+        const batch = await Batch.findById(id)
+            .populate('course_id', 'title')
+            .populate('trainer_id', 'first_name last_name')
+            .populate('students', 'first_name last_name email phone');
         if (!batch) {
             logger.error("Batch not found");
             return new serviceResponse<null>(false, 404, "Batch not found", null);
@@ -100,12 +239,65 @@ class BatchRepository {
     }
 
     async deleteBatch(id: string) {
-        const deletedBatch = await Batch.findByIdAndDelete(id);
-        if (!deletedBatch) {
-            logger.error("Batch could not be deleted");
-            return new serviceResponse<null>(false, 400, "Batch could not be deleted", null);
+        try {
+            // First, get the batch to check for assigned students
+            const batchToDelete = await Batch.findById(id);
+            if (!batchToDelete) {
+                logger.error("Batch not found for deletion");
+                return new serviceResponse<null>(false, 404, "Batch not found", null);
+            }
+            
+            const assignedStudentsCount = batchToDelete.students ? batchToDelete.students.length : 0;
+            logger.info(`Deleting batch ${id} with ${assignedStudentsCount} assigned students`);
+            
+            // Delete all related entities associated with this batch
+            
+            // 1. Delete all batch schedules
+            const deletedSchedules = await BatchSchedule.deleteMany({ batch_id: id });
+            logger.info(`Deleted ${deletedSchedules.deletedCount} schedules for batch ${id}`);
+            
+            // 2. Delete all zoom meetings
+            const deletedMeetings = await ZoomMeeting.deleteMany({ batch_id: id });
+            logger.info(`Deleted ${deletedMeetings.deletedCount} zoom meetings for batch ${id}`);
+            
+            // 3. Delete all attendance records
+            const deletedAttendance = await Attendance.deleteMany({ batch_id: id });
+            logger.info(`Deleted ${deletedAttendance.deletedCount} attendance records for batch ${id}`);
+            
+            // 4. Finally, delete the batch itself
+            const deletedBatch = await Batch.findByIdAndDelete(id);
+            if (!deletedBatch) {
+                logger.error("Batch could not be deleted");
+                return new serviceResponse<null>(false, 400, "Batch could not be deleted", null);
+            }
+            
+            const totalDeleted = deletedSchedules.deletedCount + deletedMeetings.deletedCount + deletedAttendance.deletedCount;
+            logger.info(`Successfully deleted batch ${id} and ${totalDeleted} associated records (${deletedSchedules.deletedCount} schedules, ${deletedMeetings.deletedCount} meetings, ${deletedAttendance.deletedCount} attendance records). ${assignedStudentsCount} students were unassigned from this batch.`);
+            
+            return new serviceResponse<{ 
+                batch: IBatch; 
+                deletedSchedulesCount: number;
+                deletedMeetingsCount: number;
+                deletedAttendanceCount: number;
+                totalDeletedCount: number;
+                assignedStudentsCount: number;
+            }>(
+                true, 
+                200, 
+                "Batch and all associated records deleted successfully", 
+                { 
+                    batch: deletedBatch, 
+                    deletedSchedulesCount: deletedSchedules.deletedCount,
+                    deletedMeetingsCount: deletedMeetings.deletedCount,
+                    deletedAttendanceCount: deletedAttendance.deletedCount,
+                    totalDeletedCount: totalDeleted,
+                    assignedStudentsCount: assignedStudentsCount
+                }
+            );
+        } catch (error) {
+            logger.error("Error deleting batch and related records: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to delete batch and related records", null);
         }
-        return new serviceResponse<{ batch: IBatch }>(true, 200, "Batch deleted successfully", { batch: deletedBatch });
     }
 
     async deleteBatchSchedule(id: string) {
@@ -118,39 +310,430 @@ class BatchRepository {
     }
 
     async getAllBatches() {
-        const batches = await Batch.find();
-        if (!batches || batches.length === 0) {
-            logger.error("Batches not found");
-            return new serviceResponse<null>(false, 404, "Batches not found", null);
+        const batches = await Batch.find()
+            .populate('course_id', 'title')
+            .populate('trainer_id', 'first_name last_name')
+            .populate({
+                path: 'schedule',
+                select: 'day_of_week start_time end_time',
+                options: { sort: { day_of_week: 1 } } // Sort by day of week
+            });
+        if (!batches) {
+            logger.error("Error fetching batches");
+            return new serviceResponse<null>(false, 500, "Error fetching batches", null);
         }
-        return new serviceResponse<{ batches: IBatch[] }>(true, 200, "Batches found successfully", { batches: batches });
+        // Return success even if array is empty
+        return new serviceResponse<{ batches: IBatch[] }>(true, 200, batches.length > 0 ? "Batches found successfully" : "No batches found", { batches: batches });
     }
 
     async getAllBatchSchedules() {
         const batchSchedules = await BatchSchedule.find();
-        if (!batchSchedules || batchSchedules.length === 0) {
-            logger.error("Batch schedules not found");
-            return new serviceResponse<null>(false, 404, "Batch schedules not found", null);
+        if (!batchSchedules) {
+            logger.error("Error fetching batch schedules");
+            return new serviceResponse<null>(false, 500, "Error fetching batch schedules", null);
         }
-        return new serviceResponse<{ batchSchedules: IBatchSchedule[] }>(true, 200, "Batch schedules found successfully", { batchSchedules: batchSchedules });
+        // Return success even if array is empty
+        return new serviceResponse<IBatchSchedule[]>(true, 200, batchSchedules.length > 0 ? "Batch schedules found successfully" : "No batch schedules found", batchSchedules);
     }
 
     async getAllBatchesByCourseId(courseId: string) {
-        const batches = await Batch.find({ course_id: courseId });
-        if (!batches || batches.length === 0) {
-            logger.error("Batches not found");
-            return new serviceResponse<null>(false, 404, "Batches not found", null);
+        const batches = await Batch.find({ course_id: courseId })
+            .populate('course_id', 'title')
+            .populate('trainer_id', 'first_name last_name')
+            .populate({
+                path: 'schedule',
+                select: 'day_of_week start_time end_time',
+                options: { sort: { day_of_week: 1 } } // Sort by day of week
+            });
+        if (!batches) {
+            logger.error("Error fetching batches");
+            return new serviceResponse<null>(false, 500, "Error fetching batches", null);
         }
-        return new serviceResponse<{ batches: IBatch[] }>(true, 200, "Batches found successfully", { batches: batches });
+        
+        console.log("DEBUG: Repository - getAllBatchesByCourseId - Raw batches:", batches);
+        console.log("DEBUG: Repository - First batch _id:", batches[0]?._id);
+        console.log("DEBUG: Repository - First batch id:", batches[0]?.id);
+        
+        // Return success even if array is empty
+        return new serviceResponse<{ batches: IBatch[] }>(true, 200, batches.length > 0 ? "Batches found successfully" : "No batches found", { batches: batches });
     }
 
     async getAllBatchSchedulesByBatchId(batchId: string) {
-        const batchSchedules = await BatchSchedule.find({batch_id:batchId});
+        const batchSchedules = await BatchSchedule.find({batch_id:batchId})
+            .populate({
+                path: 'batch_id',
+                select: 'title course_id',
+                populate: {
+                    path: 'course_id',
+                    select: 'title'
+                }
+            });
         if(!batchSchedules || batchSchedules.length === 0){
             logger.error("Batch schedules not found");
             return new serviceResponse<null>(false, 404, "Batch schedules not found", null);
         }
         return new serviceResponse<{ batchSchedules: IBatchSchedule[] }>(true, 200, "Batch schedules found successfully", { batchSchedules: batchSchedules });
+    }
+
+    async getAvailableStudentsForCourse(courseId: string) {
+        try {
+            logger.info(`Fetching available students for course: ${courseId}`);
+            
+            // Validate courseId
+            if (!courseId || courseId === 'undefined' || courseId === 'null') {
+                logger.error(`Invalid courseId provided: ${courseId}`);
+                return new serviceResponse<{ students: any[] }>(false, 400, "Invalid course ID provided", { students: [] });
+            }
+            
+            // Get all paid enrollments for the course
+            const enrollments = await Enrollment.find({ 
+                course_id: courseId, 
+                payment_status: 'paid' 
+            }).populate('student_id', 'first_name last_name email phone');
+
+            logger.info(`Found ${enrollments.length} paid enrollments for course ${courseId}`);
+            
+            // Debug: Log enrollment details to identify null references
+            if (enrollments && enrollments.length > 0) {
+                enrollments.forEach((enrollment: any, index: number) => {
+                    logger.info(`Enrollment ${index}: ID=${enrollment._id}, student_id=${enrollment.student_id ? enrollment.student_id._id : 'NULL'}`);
+                });
+            }
+
+            if (!enrollments || enrollments.length === 0) {
+                // Let's also check if there are ANY enrollments for this course
+                const allEnrollments = await Enrollment.find({ course_id: courseId });
+                logger.info(`Total enrollments for course ${courseId}: ${allEnrollments.length}`);
+                
+                if (allEnrollments.length > 0) {
+                    logger.info(`Enrollment statuses: ${allEnrollments.map(e => e.payment_status).join(', ')}`);
+                }
+                
+                return new serviceResponse<{ students: any[] }>(true, 200, "No enrolled students found for this course", { students: [] });
+            }
+
+            // Get all batches for this course and extract student IDs already assigned
+            const batches = await Batch.find({ course_id: courseId }).select('students');
+            logger.info(`Found ${batches.length} batches for course ${courseId}`);
+            
+            const assignedStudentIds = new Set();
+            
+            batches.forEach(batch => {
+                if (batch.students) {
+                    logger.info(`Batch ${batch._id} has ${batch.students.length} students assigned`);
+                    batch.students.forEach(studentId => {
+                        assignedStudentIds.add(studentId.toString());
+                    });
+                }
+            });
+
+            logger.info(`Total assigned student IDs: ${assignedStudentIds.size}`);
+
+            // Filter out students who are already assigned to batches
+            const availableStudents = enrollments
+                .filter((enrollment: any) => {
+                    // Check if student_id is populated and not null
+                    if (!enrollment.student_id || !enrollment.student_id._id) {
+                        logger.warn(`Enrollment ${enrollment._id} has null or missing student_id, skipping`);
+                        return false;
+                    }
+                    
+                    const studentId = enrollment.student_id._id.toString();
+                    const isAssigned = assignedStudentIds.has(studentId);
+                    logger.info(`Student ${studentId} assigned: ${isAssigned}`);
+                    return !isAssigned;
+                })
+                .map((enrollment: any) => ({
+                    _id: enrollment.student_id._id.toString(),
+                    id: enrollment.student_id._id.toString(),
+                    first_name: enrollment.student_id.first_name || 'Unknown',
+                    last_name: enrollment.student_id.last_name || '',
+                    email: enrollment.student_id.email || 'N/A',
+                    phone: enrollment.student_id.phone || 'N/A',
+                    enrollment_id: enrollment._id.toString(),
+                    payment_status: 'paid' as const
+                }));
+
+            logger.info(`Available students after filtering: ${availableStudents.length}`);
+
+            return new serviceResponse<{ students: any[] }>(
+                true, 
+                200, 
+                availableStudents.length > 0 ? "Available students found successfully" : "All enrolled students are already assigned to batches", 
+                { students: availableStudents }
+            );
+
+        } catch (error) {
+            logger.error("Error fetching available students: " + (error instanceof Error ? error.message : String(error)));
+            return new serviceResponse<null>(false, 500, "Error fetching available students", null);
+        }
+    }
+
+    // Get student schedules for next class calculation
+    async getStudentSchedules(studentId: string) {
+        try {
+            console.log('getStudentSchedules repository called with studentId:', studentId);
+            
+            // Get all enrollments for the student
+            const enrollments = await Enrollment.find({ 
+                student_id: studentId,
+                payment_status: 'paid'
+            }).populate('course_id', 'title description');
+            
+            console.log('Found enrollments for student:', enrollments.length);
+            
+            if (enrollments.length === 0) {
+                return new serviceResponse(true, 200, "No enrollments found for student", {
+                    schedules: [],
+                    totalCount: 0
+                });
+            }
+            
+            // Get course IDs from enrollments - filter out null course_id
+            const courseIds = enrollments
+                .filter(enrollment => enrollment.course_id && enrollment.course_id._id)
+                .map(enrollment => enrollment.course_id._id);
+            console.log('Course IDs from enrollments:', courseIds);
+            
+            if (courseIds.length === 0) {
+                return new serviceResponse(true, 200, "No valid course enrollments found", {
+                    schedules: [],
+                    totalCount: 0
+                });
+            }
+            
+            // Get live batches for these courses - include both assigned and available batches
+            const now = new Date();
+            const studentBatches = await Batch.find({
+                course_id: { $in: courseIds },
+                $or: [
+                    { students: studentId }, // Student is explicitly assigned to this batch
+                    { students: { $exists: false } }, // Batch has no students assigned yet
+                    { students: { $size: 0 } } // Batch has empty students array
+                ],
+                start_date: { $lte: now },
+                end_date: { $gte: now }
+            }).populate('course_id', 'title description');
+            
+            console.log('Found student batches (assigned + available):', studentBatches.length);
+            
+            if (studentBatches.length === 0) {
+                return new serviceResponse(true, 200, "No batches found for student", {
+                    schedules: [],
+                    totalCount: 0
+                });
+            }
+            
+            // Get batch IDs
+            const batchIds = studentBatches.map(batch => batch._id);
+            console.log('Batch IDs:', batchIds);
+            
+            // Get all schedules for these specific batches
+            const schedules = await BatchSchedule.find({
+                batch_id: { $in: batchIds }
+            }).populate({
+                path: 'batch_id',
+                select: 'title course_id zoom_join_url zoom_meeting_id zoom_meeting_password',
+                populate: {
+                    path: 'course_id',
+                    select: 'title'
+                }
+            });
+            
+            console.log('Found schedules for student batches:', schedules.length);
+            console.log('Sample schedule:', schedules[0]);
+            
+            return new serviceResponse(true, 200, "Student schedules fetched successfully", {
+                schedules,
+                totalCount: schedules.length
+            });
+        } catch (error) {
+            logger.error("Error fetching student schedules: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch student schedules", null);
+        }
+    }
+
+    // Get upcoming batch schedule meetings for enrolled student
+    async getUpcomingMeetingsForStudent(studentId: string) {
+        try {
+            console.log('getUpcomingMeetingsForStudent repository called with studentId:', studentId);
+            
+            // Get current date and time
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const currentDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
+            const currentTime = now.toTimeString().slice(0, 5); // HH:MM format
+            
+            // Get all enrollments for the student
+            const enrollments = await Enrollment.find({ 
+                student_id: studentId,
+                payment_status: 'paid'
+            }).populate('course_id', 'title description');
+            
+            console.log('Found enrollments for student:', enrollments.length);
+            
+            if (enrollments.length === 0) {
+                return new serviceResponse(true, 200, "No enrollments found for student", {
+                    upcomingMeetings: [],
+                    totalCount: 0
+                });
+            }
+            
+            // Get course IDs from enrollments
+            const courseIds = enrollments.map(enrollment => enrollment.course_id._id);
+            
+            // Get live batches for these courses
+            const liveBatches = await Batch.find({
+                course_id: { $in: courseIds },
+                start_date: { $lte: now },
+                end_date: { $gte: now }
+            }).populate('course_id', 'title description');
+            
+            if (liveBatches.length === 0) {
+                return new serviceResponse(true, 200, "No live batches found", {
+                    upcomingMeetings: [],
+                    totalCount: 0
+                });
+            }
+            
+            // Get batch IDs
+            const batchIds = liveBatches.map(batch => batch._id);
+            
+            // Get all schedules for these batches
+            const schedules = await BatchSchedule.find({
+                batch_id: { $in: batchIds }
+            }).populate({
+                path: 'batch_id',
+                select: 'title course_id zoom_join_url zoom_meeting_id',
+                populate: {
+                    path: 'course_id',
+                    select: 'title'
+                }
+            });
+            
+            console.log('Found schedules:', schedules.length);
+            
+            // Filter for upcoming meetings (today or future, and if today, then after current time)
+            const upcomingMeetings = schedules.filter(schedule => {
+                const scheduleDay = schedule.day_of_week;
+                const scheduleTime = schedule.start_time;
+                
+                // If it's a future day of the week
+                if (scheduleDay > currentDayOfWeek) {
+                    return true;
+                }
+                
+                // If it's today and the time is in the future
+                if (scheduleDay === currentDayOfWeek && scheduleTime > currentTime) {
+                    return true;
+                }
+                
+                return false;
+            });
+            
+            // Sort by day of week and time
+            upcomingMeetings.sort((a, b) => {
+                if (a.day_of_week !== b.day_of_week) {
+                    return a.day_of_week - b.day_of_week;
+                }
+                return a.start_time.localeCompare(b.start_time);
+            });
+            
+            console.log('Found upcoming meetings:', upcomingMeetings.length);
+            
+            return new serviceResponse(true, 200, "Upcoming meetings fetched successfully", {
+                upcomingMeetings,
+                totalCount: upcomingMeetings.length
+            });
+        } catch (error) {
+            logger.error("Error fetching upcoming meetings for student: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch upcoming meetings", null);
+        }
+    }
+
+    // Get today's schedules with start and join links
+    async getTodaySchedules() {
+        try {
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const currentDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
+            
+            logger.info(`Fetching schedules for day of week: ${currentDayOfWeek} (${this.getDayName(currentDayOfWeek)})`);
+            
+            // Get all batch schedules for today's day of week
+            const todaySchedules = await BatchSchedule.find({
+                day_of_week: currentDayOfWeek
+            }).populate({
+                path: 'batch_id',
+                select: 'title course_id zoom_join_url zoom_start_url zoom_meeting_id zoom_meeting_password emailforTheMeeting start_date end_date',
+                populate: {
+                    path: 'course_id',
+                    select: 'title description'
+                }
+            });
+            
+            logger.info(`Found ${todaySchedules.length} schedules for today`);
+            
+            // Filter out schedules from batches that are not currently active
+            const activeTodaySchedules = todaySchedules.filter(schedule => {
+                const batch = schedule.batch_id as any;
+                if (!batch) return false;
+                
+                const batchStartDate = new Date(batch.start_date);
+                const batchEndDate = new Date(batch.end_date);
+                const todayDate = new Date();
+                
+                // Check if batch is currently active (today is between start and end date)
+                return todayDate >= batchStartDate && todayDate <= batchEndDate;
+            });
+            
+            logger.info(`Found ${activeTodaySchedules.length} active schedules for today`);
+            
+            // Format the response with all required information
+            const formattedSchedules = activeTodaySchedules.map(schedule => {
+                const batch = schedule.batch_id as any;
+                const course = batch?.course_id;
+                
+                return {
+                    _id: schedule._id,
+                    batch_id: schedule.batch_id._id,
+                    batch_title: batch?.title || 'Unknown Batch',
+                    course_title: course?.title || 'Unknown Course',
+                    course_description: course?.description || '',
+                    day_of_week: schedule.day_of_week,
+                    day_name: this.getDayName(schedule.day_of_week),
+                    start_time: schedule.start_time,
+                    end_time: schedule.end_time,
+                    zoom_join_url: batch?.zoom_join_url || null,
+                    zoom_start_url: batch?.zoom_start_url || null,
+                    zoom_meeting_id: batch?.zoom_meeting_id || null,
+                    zoom_meeting_password: batch?.zoom_meeting_password || null,
+                    emailforTheMeeting: batch?.emailforTheMeeting || schedule.emailforTheMeeting || null,
+                    batch_start_date: batch?.start_date,
+                    batch_end_date: batch?.end_date
+                };
+            });
+            
+            // Sort by start time
+            formattedSchedules.sort((a, b) => a.start_time.localeCompare(b.start_time));
+            
+            return new serviceResponse<{ schedules: any[] }>(
+                true, 
+                200, 
+                formattedSchedules.length > 0 ? "Today's schedules found successfully" : "No schedules found for today", 
+                { schedules: formattedSchedules }
+            );
+            
+        } catch (error) {
+            logger.error("Error fetching today's schedules: " + (error instanceof Error ? error.message : String(error)));
+            return new serviceResponse<null>(false, 500, "Error fetching today's schedules", null);
+        }
+    }
+    
+    // Helper method to get day name from day of week number
+    private getDayName(dayOfWeek: number): string {
+        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        return days[dayOfWeek] || 'Unknown';
     }
 
 }

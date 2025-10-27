@@ -35,6 +35,40 @@ class TrainerService{
     getAllTrainersService = async(afterId:string | undefined,userId:string)=>{
         return await this.repository.getAllTrainers(afterId,userId);
     }
+
+    // Get trainer by ID service
+    getTrainerByIdService = async (trainerId: string, userId: string) => {
+        return await this.repository.getTrainerById(trainerId, userId);
+    }
+
+    // Delete trainer service
+    deleteTrainerService = async (trainerId: string, userId: string) => {
+        return await this.repository.deleteTrainer(trainerId, userId);
+    }
+
+    getTrainerProfileService = async(trainerId: string) => {
+        return await this.repository.getTrainerProfile(trainerId);
+    }
+
+    updateTrainerProfileService = async(trainerId: string, updateData: any) => {
+        return await this.repository.updateTrainerProfile(trainerId, updateData);
+    }
+
+    getTrainerCoursesService = async(trainerId: string) => {
+        return await this.repository.getTrainerCourses(trainerId);
+    }
+
+    getTrainerBatchesService = async(trainerId: string) => {
+        return await this.repository.getTrainerBatches(trainerId);
+    }
+
+    verifyCurrentPasswordService = async(trainerId: string, currentPassword: string) => {
+        return await this.repository.verifyCurrentPassword(trainerId, currentPassword);
+    }
+
+    changePasswordService = async(trainerId: string, newPassword: string) => {
+        return await this.repository.changePassword(trainerId, newPassword);
+    }
 }
 
 export default TrainerService;

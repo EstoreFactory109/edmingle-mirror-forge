@@ -32,6 +32,22 @@ class AdminService{
             accessToken:accessToken,
         })
     }
+
+    getAdminProfileService = async(adminId: string) => {
+        return await this.repository.getAdminProfile(adminId);
+    }
+
+    updateAdminProfileService = async(adminId: string, updateData: any) => {
+        return await this.repository.updateAdminProfile(adminId, updateData);
+    }
+
+    verifyCurrentPasswordService = async(adminId: string, currentPassword: string) => {
+        return await this.repository.verifyCurrentPassword(adminId, currentPassword);
+    }
+
+    changePasswordService = async(adminId: string, newPassword: string) => {
+        return await this.repository.changePassword(adminId, newPassword);
+    }
 }
 
 export default AdminService;

@@ -3,10 +3,41 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Users, BookOpen, GraduationCap, DollarSign } from 'lucide-react';
 import QuickBatchActions from '@/components/admin/QuickBatchActions';
+import UpcomingClassCard from '@/components/admin/UpcomingClassCard';
 import ErrorBoundary from '@/components/ErrorBoundary';
+import { useDashboardStats, useRecentActivity } from '@/hooks/useDashboardData';
 
 const Dashboard = () => {
   console.log("Dashboard component rendering");
+
+  // Fetch dashboard data
+  const { data: statsData, isLoading: statsLoading, error: statsError } = useDashboardStats();
+  const { data: activityData, isLoading: activityLoading, error: activityError } = useRecentActivity(5);
+
+  // Format currency
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  };
+
+  // Format timestamp
+  const formatTimestamp = (timestamp: string) => {
+    const date = new Date(timestamp);
+    const now = new Date();
+    const diffInHours = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60));
+    
+    if (diffInHours < 1) return 'Just now';
+    if (diffInHours < 24) return `${diffInHours} hour${diffInHours > 1 ? 's' : ''} ago`;
+    
+    const diffInDays = Math.floor(diffInHours / 24);
+    if (diffInDays < 7) return `${diffInDays} day${diffInDays > 1 ? 's' : ''} ago`;
+    
+    return date.toLocaleDateString();
+  };
 
   return (
     <div className="p-6 space-y-6">
@@ -23,8 +54,19 @@ const Dashboard = () => {
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">1,234</div>
-              <p className="text-xs text-muted-foreground">+20.1% from last month</p>
+              {statsLoading ? (
+                <div className="animate-pulse">
+                  <div className="h-8 bg-gray-200 rounded mb-2"></div>
+                  <div className="h-4 bg-gray-200 rounded w-3/4"></div>
+                </div>
+              ) : statsError ? (
+                <div className="text-red-500">Error loading data</div>
+              ) : (
+                <>
+                  <div className="text-2xl font-bold">{statsData?.totalStudents?.toLocaleString() || '0'}</div>
+                  <p className="text-xs text-muted-foreground">{statsData?.changes?.students || 'No change'}</p>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -34,8 +76,19 @@ const Dashboard = () => {
               <BookOpen className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">23</div>
-              <p className="text-xs text-muted-foreground">+2 new this month</p>
+              {statsLoading ? (
+                <div className="animate-pulse">
+                  <div className="h-8 bg-gray-200 rounded mb-2"></div>
+                  <div className="h-4 bg-gray-200 rounded w-3/4"></div>
+                </div>
+              ) : statsError ? (
+                <div className="text-red-500">Error loading data</div>
+              ) : (
+                <>
+                  <div className="text-2xl font-bold">{statsData?.activeCourses || '0'}</div>
+                  <p className="text-xs text-muted-foreground">{statsData?.changes?.courses || 'No change'}</p>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -45,8 +98,19 @@ const Dashboard = () => {
               <GraduationCap className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">892</div>
-              <p className="text-xs text-muted-foreground">+15% from last month</p>
+              {statsLoading ? (
+                <div className="animate-pulse">
+                  <div className="h-8 bg-gray-200 rounded mb-2"></div>
+                  <div className="h-4 bg-gray-200 rounded w-3/4"></div>
+                </div>
+              ) : statsError ? (
+                <div className="text-red-500">Error loading data</div>
+              ) : (
+                <>
+                  <div className="text-2xl font-bold">{statsData?.totalEnrollments?.toLocaleString() || '0'}</div>
+                  <p className="text-xs text-muted-foreground">{statsData?.changes?.enrollments || 'No change'}</p>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -56,11 +120,36 @@ const Dashboard = () => {
               <DollarSign className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">₹45,231</div>
-              <p className="text-xs text-muted-foreground">+7% from last month</p>
+              {statsLoading ? (
+                <div className="animate-pulse">
+                  <div className="h-8 bg-gray-200 rounded mb-2"></div>
+                  <div className="h-4 bg-gray-200 rounded w-3/4"></div>
+                </div>
+              ) : statsError ? (
+                <div className="text-red-500">Error loading data</div>
+              ) : (
+                <>
+                  <div className="text-2xl font-bold">{formatCurrency(statsData?.totalRevenue || 0)}</div>
+                  <p className="text-xs text-muted-foreground">{statsData?.changes?.revenue || 'No change'}</p>
+                </>
+              )}
             </CardContent>
           </Card>
         </div>
+      </ErrorBoundary>
+
+      {/* Next Upcoming Class */}
+      <ErrorBoundary fallback={
+        <Card>
+          <CardHeader>
+            <CardTitle>Next Upcoming Class</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-red-500">Error loading upcoming class. Please refresh the page.</p>
+          </CardContent>
+        </Card>
+      }>
+        <UpcomingClassCard />
       </ErrorBoundary>
 
       {/* Quick Actions for Batches Missing Meetings */}
@@ -84,32 +173,42 @@ const Dashboard = () => {
             <CardTitle>Recent Activity</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              <div className="flex items-center space-x-4">
-                <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                <div className="flex-1">
-                  <p className="text-sm font-medium">New student enrollment</p>
-                  <p className="text-xs text-muted-foreground">John Doe enrolled in React Fundamentals</p>
-                </div>
-                <div className="text-xs text-muted-foreground">2 hours ago</div>
+            {activityLoading ? (
+              <div className="space-y-4">
+                {[...Array(3)].map((_, i) => (
+                  <div key={i} className="flex items-center space-x-4">
+                    <div className="w-2 h-2 bg-gray-200 rounded-full animate-pulse"></div>
+                    <div className="flex-1">
+                      <div className="h-4 bg-gray-200 rounded mb-2 animate-pulse"></div>
+                      <div className="h-3 bg-gray-200 rounded w-3/4 animate-pulse"></div>
+                    </div>
+                    <div className="h-3 bg-gray-200 rounded w-16 animate-pulse"></div>
+                  </div>
+                ))}
               </div>
-              <div className="flex items-center space-x-4">
-                <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                <div className="flex-1">
-                  <p className="text-sm font-medium">Course published</p>
-                  <p className="text-xs text-muted-foreground">Advanced JavaScript course is now live</p>
-                </div>
-                <div className="text-xs text-muted-foreground">5 hours ago</div>
+            ) : activityError ? (
+              <div className="text-red-500">Error loading recent activity</div>
+            ) : !activityData || activityData.length === 0 ? (
+              <div className="text-gray-500 text-center py-4">No recent activity</div>
+            ) : (
+              <div className="space-y-4">
+                {activityData.map((activity: any, index: number) => (
+                  <div key={index} className="flex items-center space-x-4">
+                    <div className={`w-2 h-2 rounded-full ${
+                      activity.color === 'blue' ? 'bg-blue-500' :
+                      activity.color === 'green' ? 'bg-green-500' :
+                      activity.color === 'orange' ? 'bg-orange-500' :
+                      'bg-gray-500'
+                    }`}></div>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium">{activity.title}</p>
+                      <p className="text-xs text-muted-foreground">{activity.description}</p>
+                    </div>
+                    <div className="text-xs text-muted-foreground">{formatTimestamp(activity.timestamp)}</div>
+                  </div>
+                ))}
               </div>
-              <div className="flex items-center space-x-4">
-                <div className="w-2 h-2 bg-orange-500 rounded-full"></div>
-                <div className="flex-1">
-                  <p className="text-sm font-medium">Payment received</p>
-                  <p className="text-xs text-muted-foreground">₹2,999 payment confirmed for Node.js course</p>
-                </div>
-                <div className="text-xs text-muted-foreground">1 day ago</div>
-              </div>
-            </div>
+            )}
           </CardContent>
         </Card>
       </ErrorBoundary>

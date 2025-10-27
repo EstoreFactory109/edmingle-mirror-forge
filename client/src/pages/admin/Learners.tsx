@@ -1,8 +1,7 @@
 
 import * as React from 'react';
 import { useState, useEffect } from 'react';
-import { ChevronDown, Search, Download, Filter, MoreVertical, UserPlus, Trash2 } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { ChevronDown, Search, Download, Filter, MoreVertical, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -219,23 +218,41 @@ const Learners: React.FC = () => {
     }
 
     try {
-      // Delete learners (This will cascade to delete auth users due to RLS policies)
-      const { error } = await supabase
-        .from('profiles')
-        .delete()
-        .in('id', selectedIds);
-
-      if (error) {
-        console.error('Error deleting learners:', error);
-        toast('Failed to delete learners');
-        return;
+      // Get token from localStorage
+      const storedUser = localStorage.getItem('user');
+      let token = null;
+      
+      if (storedUser) {
+        try {
+          const userData = JSON.parse(storedUser);
+          token = userData.accessToken;
+        } catch (error) {
+          console.error('Error parsing stored user data:', error);
+        }
       }
 
-      toast(`Successfully deleted ${selectedIds.length} learners`);
-      setCurrentPage(1);
-      await fetchInitialData();
-      setSelected({});
-      setSelectAll(false);
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.student.deleteBulk}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { 'Authorization': `Bearer ${token}` }),
+        },
+        credentials: 'include',
+        body: JSON.stringify({ studentIds: selectedIds })
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast(`Successfully deleted ${selectedIds.length} learners`);
+        setCurrentPage(1);
+        await fetchInitialData();
+        setSelected({});
+        setSelectAll(false);
+      } else {
+        console.error('Error deleting learners:', data);
+        toast(data.message || 'Failed to delete learners');
+      }
     } catch (error) {
       console.error('Unexpected error:', error);
       toast('An unexpected error occurred');
@@ -243,6 +260,12 @@ const Learners: React.FC = () => {
       setShowBulkDeleteDialog(false);
     }
   };
+
+  // Handle viewing learner details
+  const handleViewLearner = (learner: Learner) => {
+    navigate(`/admin/learners/${learner.id}`);
+  };
+
 
   // Handle deleting a single learner
   const handleDeleteLearner = (id: string) => {
@@ -255,20 +278,38 @@ const Learners: React.FC = () => {
     if (!learnerToDelete) return;
 
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .delete()
-        .eq('id', learnerToDelete);
-
-      if (error) {
-        console.error('Error deleting learner:', error);
-        toast('Failed to delete learner');
-        return;
+      // Get token from localStorage
+      const storedUser = localStorage.getItem('user');
+      let token = null;
+      
+      if (storedUser) {
+        try {
+          const userData = JSON.parse(storedUser);
+          token = userData.accessToken;
+        } catch (error) {
+          console.error('Error parsing stored user data:', error);
+        }
       }
 
-      toast('Learner deleted successfully');
-      setCurrentPage(1);
-      await fetchInitialData();
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.student.delete}/${learnerToDelete}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { 'Authorization': `Bearer ${token}` }),
+        },
+        credentials: 'include'
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast('Learner deleted successfully');
+        setCurrentPage(1);
+        await fetchInitialData();
+      } else {
+        console.error('Error deleting learner:', data);
+        toast(data.message || 'Failed to delete learner');
+      }
     } catch (error) {
       console.error('Unexpected error:', error);
       toast('An unexpected error occurred');
@@ -355,12 +396,6 @@ const Learners: React.FC = () => {
             </DropdownMenu>
           </div>
           
-          <button 
-            className="flex items-center bg-blue-600 text-white px-4 py-2 rounded-md shadow hover:bg-blue-700 transition"
-            onClick={() => navigate('/admin/new-enrollment')}
-          >
-            <UserPlus className="h-4 w-4 mr-2" /> Add Learner(s)
-          </button>
           
           <button 
             className="flex items-center px-3 py-2 rounded-md border border-gray-200 bg-white text-blue-600 hover:bg-blue-50"
@@ -438,13 +473,14 @@ const Learners: React.FC = () => {
                           <MoreVertical className="h-3 w-3 text-gray-500" />
                         </button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent>
-                        <DropdownMenuItem>View Details</DropdownMenuItem>
-                        <DropdownMenuItem>Edit</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleDeleteLearner(l.id)} className="text-red-600">
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
+                <DropdownMenuContent>
+                  <DropdownMenuItem onClick={() => handleViewLearner(l)}>
+                    View Details
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleDeleteLearner(l.id)} className="text-red-600">
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
                     </DropdownMenu>
                   </td>
                 </tr>

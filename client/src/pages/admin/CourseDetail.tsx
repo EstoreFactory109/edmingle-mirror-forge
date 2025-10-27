@@ -9,8 +9,6 @@ import { ArrowLeft, BookOpen, Calendar, Users, Video, Clock } from "lucide-react
 import { useCourseDetails } from "@/hooks/useCourseDetails";
 import { useBatchesData, Batch } from "@/hooks/useBatchesData";
 import { useCurriculumData } from "@/hooks/useCurriculumData";
-import { usePricingPlans } from "@/hooks/usePricingPlans";
-import { useLearnersData } from "@/hooks/useLearnersData";
 import { useStorageSetup } from "@/hooks/useStorageSetup";
 
 // Import components
@@ -18,9 +16,8 @@ import { CourseDetailHeader } from "@/components/admin/courses/CourseDetailHeade
 import { DetailsTab } from "@/components/admin/courses/tabs/DetailsTab";
 import { CurriculumTab } from "@/components/admin/courses/tabs/CurriculumTab";
 import { BatchesTab } from "@/components/admin/courses/tabs/BatchesTab";
-import { PricingTab } from "@/components/admin/courses/tabs/PricingTab";
-import { LearnersTab } from "@/components/admin/courses/tabs/LearnersTab";
-import { DripTab } from "@/components/admin/courses/tabs/DripTab";
+import { SectionsTab } from "@/components/admin/courses/tabs/SectionsTab";
+import { MaterialsTab } from "@/components/admin/courses/tabs/MaterialsTab";
 
 const CourseDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -29,10 +26,8 @@ const CourseDetail = () => {
   
   // Use custom hooks
   const { course, loading: courseLoading, refetchCourse } = useCourseDetails(id);
-  const { batches, refetchBatches } = useBatchesData(id);
+  const { batches, refetchBatches } = useBatchesData(id, true); // Use API instead of Supabase
   const { curriculum } = useCurriculumData(id, course);
-  const { pricingPlans, refetchPricingPlans } = usePricingPlans(id);
-  const { learners } = useLearnersData(id);
   
   // Setup storage bucket for course assets
   useStorageSetup();
@@ -40,7 +35,6 @@ const CourseDetail = () => {
   const handleUpdateSuccess = () => {
     refetchCourse();
     refetchBatches();
-    refetchPricingPlans();
   };
 
   if (courseLoading) {
@@ -139,8 +133,8 @@ const CourseDetail = () => {
                 </div>
               </div>
               
-              {/* Status Badge */}
-              <div className="flex flex-col items-end space-y-2">
+              {/* Right Side - Status Badge */}
+              <div className="flex flex-col items-end space-y-4">
                 <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                   course.is_published 
                     ? 'bg-green-100 text-green-800' 
@@ -153,15 +147,15 @@ const CourseDetail = () => {
           </div>
         </div>
 
+
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="w-full overflow-x-auto flex flex-nowrap md:grid md:grid-cols-6 mb-6 md:mb-8">
+          <TabsList className="w-full overflow-x-auto flex flex-nowrap md:grid md:grid-cols-5 mb-6 md:mb-8">
             <TabsTrigger value="details" className="flex-shrink-0">Details</TabsTrigger>
             <TabsTrigger value="curriculum" className="flex-shrink-0">Curriculum</TabsTrigger>
+            <TabsTrigger value="sections" className="flex-shrink-0">Sections</TabsTrigger>
+            <TabsTrigger value="materials" className="flex-shrink-0">Materials</TabsTrigger>
             <TabsTrigger value="batches" className="flex-shrink-0">Batches</TabsTrigger>
-            <TabsTrigger value="pricing" className="flex-shrink-0">Pricing</TabsTrigger>
-            <TabsTrigger value="learners" className="flex-shrink-0">Learners</TabsTrigger>
-            <TabsTrigger value="drip" className="flex-shrink-0">Drip</TabsTrigger>
           </TabsList>
 
           {/* Details Tab */}
@@ -175,32 +169,34 @@ const CourseDetail = () => {
 
           {/* Curriculum Tab */}
           <TabsContent value="curriculum" className="space-y-6">
-            <CurriculumTab curriculum={curriculum} courseId={course.id} />
+            <CurriculumTab 
+              curriculum={curriculum} 
+              courseId={course._id || course.id} 
+              onUpdateSuccess={handleUpdateSuccess} 
+            />
+          </TabsContent>
+
+          {/* Sections Tab */}
+          <TabsContent value="sections" className="space-y-6">
+            <SectionsTab 
+              courseId={course._id || course.id} 
+              curriculum={curriculum} 
+              onUpdateSuccess={handleUpdateSuccess} 
+            />
+          </TabsContent>
+
+          {/* Materials Tab */}
+          <TabsContent value="materials" className="space-y-6">
+            <MaterialsTab 
+              courseId={course._id || course.id} 
+              curriculum={curriculum} 
+              onUpdateSuccess={handleUpdateSuccess} 
+            />
           </TabsContent>
 
           {/* Batches Tab */}
           <TabsContent value="batches" className="space-y-6">
             <BatchesTab batches={batches} courseTitle={course.title} courseId={course.id} />
-          </TabsContent>
-
-          {/* Pricing Tab */}
-          <TabsContent value="pricing" className="space-y-6">
-            <PricingTab 
-              courseId={course.id} 
-              pricingPlans={pricingPlans} 
-              isPublished={course.is_published || false}
-              onUpdateSuccess={handleUpdateSuccess}
-            />
-          </TabsContent>
-
-          {/* Learners Tab */}
-          <TabsContent value="learners" className="space-y-6">
-            <LearnersTab batches={batches} learners={learners} />
-          </TabsContent>
-
-          {/* Drip Tab */}
-          <TabsContent value="drip" className="space-y-6">
-            <DripTab initialReleaseType="enrollment" />
           </TabsContent>
         </Tabs>
       </div>

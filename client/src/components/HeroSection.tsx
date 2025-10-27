@@ -15,12 +15,12 @@ const HeroSection = () => {
               Access high-quality courses, connect with expert instructors, and advance your skills on our comprehensive education platform.
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
-              <Button asChild size="lg" className="bg-pregnancy101-primary hover:bg-pregnancy101-dark text-lg">
+              <Button asChild size="lg" className="bg-pregnancy101-primary text-white text-lg hover:bg-pregnancy101-dark transition-colors duration-200">
                 <Link to="/courses">
                   Browse Courses
                 </Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="border-pregnancy101-primary text-pregnancy101-primary hover:bg-pregnancy101-light text-lg">
+              <Button asChild size="lg" variant="outline" className="border-pregnancy101-primary text-pregnancy101-primary hover:bg-pregnancy101-primary hover:text-white text-lg transition-colors duration-200">
                 <Link to="/">
                   Learn More
                 </Link>

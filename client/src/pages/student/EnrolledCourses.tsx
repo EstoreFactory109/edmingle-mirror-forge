@@ -5,23 +5,45 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL } from '@/lib/api-config';
 
 interface EnrolledCourse {
-  id: string;
-  title: string;
-  description: string;
-  image_url: string | null;
+  _id: string;
+  course_id: {
+    _id: string;
+    title: string;
+    description: string;
+    image_url: string | null;
+    duration_hours: number;
+    category: {
+      _id: string;
+      name: string;
+    };
+    price: number;
+  };
+  batch_id: {
+    _id: string;
+    title: string;
+    start_date: string;
+    end_date: string;
+    zoom_join_url: string;
+    zoom_meeting_id: string;
+    zoom_meeting_password: string;
+  };
+  pricing_plan_id: {
+    _id: string;
+    name: string;
+    price: number;
+  };
+  payment_status: string;
+  status: string;
+  createdAt: string;
   completed: number;
   total: number;
   progress: number;
   rating: number;
-  batch_id: string;
-  enrollment_id: string;
-  status: 'enrolled' | 'active' | 'completed';
-  payment_status: string;
 }
 
 const EnrolledCourses = () => {
@@ -42,93 +64,61 @@ const EnrolledCourses = () => {
     
     try {
       setLoading(true);
+      console.log('Fetching enrolled courses from server...');
       
-      console.log('Fetching enrolled courses for user:', user.id);
-      
-      // Get user's enrollments with course details
-      const { data, error } = await supabase
-        .from('enrollments')
-        .select(`
-          id,
-          batch_id,
-          status,
-          payment_status,
-          batches!inner(
-            id,
-            title,
-            course_id,
-            courses!inner(
-              id,
-              title,
-              description,
-              image_url,
-              duration_hours
-            )
-          )
-        `)
-        .eq('student_id', user.id);
+      const response = await fetch(`${API_BASE_URL}/student/enrolled-courses`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        console.log('Enrolled courses API response:', result);
         
-      if (error) {
-        console.error("Error fetching enrollments:", error);
-        toast.error("Failed to load your enrolled courses");
-        return;
-      }
-      
-      console.log('Enrollments data:', data);
-      
-      if (!data || data.length === 0) {
-        setCourses([]);
-        setLoading(false);
-        return;
-      }
-      
-      // Format courses data
-      const formattedCourses = data.map(enrollment => {
-        const courseData = enrollment.batches?.courses;
-        
-        if (!courseData) {
-          console.log('Missing course data for enrollment:', enrollment.id);
-          return null;
-        }
-        
-        // Ensure status is one of the allowed values
-        let enrollmentStatus: 'active' | 'enrolled' | 'completed';
-        if (enrollment.status === 'active') {
-          enrollmentStatus = 'active';
-        } else if (enrollment.status === 'completed') {
-          enrollmentStatus = 'completed';
+        if (result.status === 200 && result.data) {
+          const enrollments = result.data.enrollments || [];
+          console.log('Found enrollments:', enrollments.length);
+          
+          // Format courses data to match the interface
+          const formattedCourses = enrollments.map((enrollment: any) => {
+            return {
+              _id: enrollment._id,
+              course_id: enrollment.course_id,
+              batch_id: enrollment.batch_id,
+              pricing_plan_id: enrollment.pricing_plan_id,
+              payment_status: enrollment.payment_status,
+              status: enrollment.status,
+              createdAt: enrollment.createdAt,
+              completed: 0, // We'll implement progress tracking later
+              total: enrollment.course_id?.duration_hours || 1,
+              progress: 0, // We'll implement progress tracking later
+              rating: 0, // We'll implement ratings later
+            };
+          });
+          
+          console.log('Formatted courses:', formattedCourses);
+          setCourses(formattedCourses);
         } else {
-          enrollmentStatus = 'enrolled';
+          console.log('No enrollments found');
+          setCourses([]);
         }
-        
-        return {
-          id: courseData.id || '',
-          title: courseData.title || 'Untitled Course',
-          description: courseData.description || '',
-          image_url: courseData.image_url || null,
-          completed: 0, // We'll implement progress tracking later
-          total: courseData.duration_hours || 1,
-          progress: 0, // We'll implement progress tracking later
-          rating: 0, // We'll implement ratings later
-          batch_id: enrollment.batch_id,
-          enrollment_id: enrollment.id,
-          status: enrollmentStatus,
-          payment_status: enrollment.payment_status
-        };
-      }).filter(Boolean) as EnrolledCourse[];
-      
-      console.log('Formatted courses:', formattedCourses);
-      setCourses(formattedCourses);
+      } else {
+        console.error('Failed to fetch enrolled courses:', response.status);
+        toast.error('Failed to load your enrolled courses');
+      }
     } catch (error) {
-      console.error("Error:", error);
-      toast.error("An error occurred while loading your courses");
+      console.error('Error fetching enrolled courses:', error);
+      toast.error('An error occurred while loading your courses');
     } finally {
       setLoading(false);
     }
   };
   
-  const enrolledCourses = courses.filter(c => c.status === 'enrolled' || c.payment_status === 'pending');
-  const activeCourses = courses.filter(c => c.status === 'active' && c.payment_status === 'paid');
+  const enrolledCourses = courses.filter(c => c.payment_status === 'pending' || c.payment_status === 'paid');
+  const activeCourses = courses.filter(c => c.payment_status === 'paid' && c.status === 'active');
   const completedCourses = courses.filter(c => c.status === 'completed');
   
   const handleStartLearning = (courseId: string) => {
@@ -138,13 +128,13 @@ const EnrolledCourses = () => {
   
   // Render course card
   const renderCourseCard = (course: EnrolledCourse) => (
-    <Card key={course.enrollment_id} className="overflow-hidden mb-6">
+    <Card key={course._id} className="overflow-hidden mb-6">
       <div className="grid grid-cols-1 md:grid-cols-3">
         <div className="bg-gray-100 h-44 md:h-full flex items-center justify-center">
-          {course.image_url ? (
+          {course.course_id?.image_url ? (
             <img 
-              src={course.image_url}
-              alt={course.title}
+              src={course.course_id.image_url}
+              alt={course.course_id.title}
               className="w-full h-full object-cover"
             />
           ) : (
@@ -175,11 +165,31 @@ const EnrolledCourses = () => {
             ))}
           </div>
           
-          <h3 className="text-lg font-bold">{course.title}</h3>
+          <h3 className="text-lg font-bold">{course.course_id?.title || 'Untitled Course'}</h3>
           
+          {/* Batch Information */}
+          {course.batch_id && (
+            <div className="my-2 px-3 py-1 bg-blue-50 border border-blue-200 text-blue-600 rounded-md text-sm inline-block">
+              Batch: {course.batch_id.title}
+            </div>
+          )}
+          
+          {/* Payment Status */}
           {course.payment_status === 'pending' && (
             <div className="my-2 px-3 py-1 bg-yellow-50 border border-yellow-200 text-yellow-600 rounded-md text-sm inline-block">
               Payment pending
+            </div>
+          )}
+          
+          {/* Course Description */}
+          <p className="text-gray-600 text-sm mt-2 mb-3">
+            {course.course_id?.description || 'No description available'}
+          </p>
+          
+          {/* Category */}
+          {course.course_id?.category && (
+            <div className="text-xs text-gray-500 mb-2">
+              Category: {course.course_id.category.name}
             </div>
           )}
           
@@ -193,7 +203,7 @@ const EnrolledCourses = () => {
             <Button 
               disabled={course.payment_status === 'pending'}
               className="bg-edmingle-primary hover:bg-red-600 w-full md:w-56"
-              onClick={() => course.payment_status !== 'pending' && handleStartLearning(course.id)}
+              onClick={() => course.payment_status !== 'pending' && handleStartLearning(course.course_id._id)}
             >
               {course.payment_status === 'pending' ? 'Complete Payment' : 'Start Learning'}
             </Button>

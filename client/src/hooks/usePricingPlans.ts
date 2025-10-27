@@ -1,6 +1,5 @@
 
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
 
 export interface PricingPlan {
   id: string;
@@ -25,28 +24,10 @@ export const usePricingPlans = (courseId: string | undefined) => {
     
     setLoading(true);
     try {
-      const { data: pricingData, error: pricingError } = await supabase
-        .from('pricing_plans')
-        .select('*')
-        .eq('course_id', courseId);
-        
-      if (!pricingError && pricingData) {
-        const formattedPricingPlans = pricingData.map(plan => ({
-          id: plan.id,
-          name: plan.name || "Standard Plan",
-          type: plan.is_active ? "Active" : "Inactive",
-          price: plan.price || 0,
-          currency: plan.currency || "INR",
-          expiry: plan.expiry_duration ? `${plan.expiry_duration} ${plan.expiry_unit}` : null,
-          is_active: plan.is_active,
-          course_id: plan.course_id
-        }));
-        
-        setPricingPlans(formattedPricingPlans);
-      } else {
-        console.error("Error fetching pricing plans:", pricingError);
-        setPricingPlans([]);
-      }
+      // TODO: Implement MongoDB API pricing plans endpoint
+      // For now, return empty array to prevent Supabase errors
+      console.log("Pricing plans not yet implemented with MongoDB API");
+      setPricingPlans([]);
     } catch (error) {
       console.error("Error fetching pricing plans:", error);
       setPricingPlans([]);

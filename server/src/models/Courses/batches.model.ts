@@ -18,9 +18,25 @@ const batchSchema: Schema<IBatch> = new Schema({
         required: true,
         validate: {
             validator: function(v: Date) {
-                return v > new Date(); // Start date should be in the future
+                // For update operations, skip validation if value hasn't changed
+                if (this.isModified && !this.isModified('start_date')) {
+                    return true;
+                }
+                
+                // Skip validation during updates if batch already exists
+                if (this._id && !this.isNew) {
+                    return true;
+                }
+                
+                const now = new Date();
+                
+                // Convert both dates to YYYY-MM-DD format for comparison
+                const startDateStr = v.toISOString().split('T')[0];
+                const todayStr = now.toISOString().split('T')[0];
+                
+                return startDateStr >= todayStr; // Allow today or future dates
             },
-            message: "Start date must be in the future"
+            message: "Start date must be today or in the future"
         }
     },
     end_date: {
@@ -50,10 +66,9 @@ const batchSchema: Schema<IBatch> = new Schema({
         ref: "Profile"
     },
     schedule: {
-        type: String,
+        type: [Schema.Types.ObjectId],
         required: false,
-        trim: true,
-        maxLength: [500, "Schedule description must be less than 500 characters long"]
+        ref: "BatchSchedule"
     },
     zoom_meeting_id: {
         type: String,
@@ -64,15 +79,6 @@ const batchSchema: Schema<IBatch> = new Schema({
         type: String,
         required: false,
         trim: true
-    },
-    zoom_recurring_meeting_id: {
-        type: String,
-        required: false,
-        trim: true
-    },
-    zoom_recurring_meeting_settings: {
-        type: Schema.Types.Mixed,
-        required: false
     },
     zoom_join_url: {
         type: String,
@@ -97,6 +103,21 @@ const batchSchema: Schema<IBatch> = new Schema({
             },
             message: "Zoom start URL must be a valid Zoom meeting start URL"
         }
+    },
+    zoom_meeting_recording_url: {
+        type: String,
+        required: false,
+        trim: true
+    },
+    zoom_meeting_recording_password: {
+        type: String,
+        required: false,
+        trim: true
+    },
+    emailforTheMeeting: {
+        type: String,
+        required: false,
+        trim: true
     }
 }, {
     timestamps: true
@@ -107,7 +128,6 @@ batchSchema.index({ course_id: 1 })
 batchSchema.index({ trainer_id: 1 })
 batchSchema.index({ start_date: 1 })
 batchSchema.index({ end_date: 1 })
-batchSchema.index({ is_published: 1 })
 
 const Batch: Model<IBatch> = model<IBatch>("Batch", batchSchema)
 

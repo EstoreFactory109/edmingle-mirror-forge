@@ -2,23 +2,36 @@ import { IStudentRepository } from "@/Types/repository.Types";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import Profile from "@/models/Profile/profile.model";
+import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
+import Batch from "@/models/Courses/batches.model";
+import Payment from "@/models/Payments/payments.model";
 import bcrypt from "bcryptjs";
+
 
 
 class StudentRepository implements IStudentRepository {
 
-    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string) => {
+    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string, pregnancy_stage: string, trimester?: string) => {
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        const profile = await Profile.create({
+        const profileData: any = {
             first_name,
             last_name,
             email,
             phone,
             role,
+            pregnancy_stage,
             password: hashedPassword,
-            status: role === 'student' ? 'Not-Enrolled' : undefined
-        })
+            status: role === 'student' ? 'Not-Enrolled' : undefined,
+            verified: role === 'student' ? false : undefined // Phone number not verified yet for students
+        };
+
+        // Only add trimester if pregnancy_stage is "Pregnant"
+        if (pregnancy_stage === 'Pregnant' && trimester) {
+            profileData.trimester = trimester;
+        }
+
+        const profile = await Profile.create(profileData)
 
         if (!profile) {
             logger.error("Profile could not be created");
@@ -36,6 +49,11 @@ class StudentRepository implements IStudentRepository {
             return new serviceResponse<null>(false, 404, "Student not found", null);
         }
 
+        if (!profile.password) {
+            logger.error("No password set for this user");
+            return new serviceResponse<null>(false, 400, "No password set for this user", null);
+        }
+
         const isPasswordCorrect = await bcrypt.compare(password, profile.password);
 
         if (!isPasswordCorrect) {
@@ -48,6 +66,71 @@ class StudentRepository implements IStudentRepository {
             email: email as string
         });
 
+    }
+
+    verifyCurrentPassword = async (userId: string, currentPassword: string) => {
+        const profile = await Profile.findOne({ _id: userId }).select("_id password googleId");
+        if (!profile) {
+            logger.error("User not found");
+            return new serviceResponse<null>(false, 404, "User not found", null);
+        }
+
+        // Check if user has Google ID (logged in with Google)
+        if (profile.googleId) {
+            logger.error("User logged in with Google, password verification not allowed");
+            return new serviceResponse<null>(false, 400, "You logged in with Google. Password verification is not available for Google accounts.", null);
+        }
+
+        // Check if user has a password set
+        if (!profile.password) {
+            logger.error("No password set for this user");
+            return new serviceResponse<null>(false, 400, "No password set for this user", null);
+        }
+
+        // Verify the current password
+        const isPasswordCorrect = await bcrypt.compare(currentPassword, profile.password);
+
+        if (!isPasswordCorrect) {
+            logger.error("Current password is incorrect");
+            return new serviceResponse<null>(false, 401, "Current password is incorrect", null);
+        }
+
+        return new serviceResponse<{ verified: boolean }>(true, 200, "Current password verified successfully", {
+            verified: true
+        });
+    }
+
+    changePassword = async (userId: string, newPassword: string) => {
+        const profile = await Profile.findOne({ _id: userId }).select("_id password googleId");
+        if (!profile) {
+            logger.error("User not found");
+            return new serviceResponse<null>(false, 404, "User not found", null);
+        }
+
+        // Check if user has Google ID (logged in with Google)
+        if (profile.googleId) {
+            logger.error("User logged in with Google, password change not allowed");
+            return new serviceResponse<null>(false, 400, "You logged in with Google. Password change is not available for Google accounts.", null);
+        }
+
+        // Hash the new password
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+        // Update the password
+        const updatedProfile = await Profile.findByIdAndUpdate(
+            userId,
+            { password: hashedPassword },
+            { new: true }
+        );
+
+        if (!updatedProfile) {
+            logger.error("Failed to update password");
+            return new serviceResponse<null>(false, 500, "Failed to update password", null);
+        }
+
+        return new serviceResponse<{ success: boolean }>(true, 200, "Password changed successfully", {
+            success: true
+        });
     }
 
     getAllStudents = async(afterId:string|undefined)=>{
@@ -64,6 +147,20 @@ class StudentRepository implements IStudentRepository {
             return new serviceResponse<null>(false,404,"Students could not be fetched",null);
         }
         
+        // Check enrollment status for each student
+        const studentsWithEnrollmentStatus = await Promise.all(
+            getStudents.map(async (student) => {
+                // Check if student has any enrollments
+                const enrollment = await Enrollment.findOne({ student_id: student._id });
+                
+                // Update status based on enrollment
+                const updatedStudent = student.toObject();
+                updatedStudent.status = enrollment ? 'Enrolled' : 'Not-Enrolled';
+                
+                return updatedStudent;
+            })
+        );
+        
         // Check if there are more students after the current batch
         let hasMore = false;
         if(getStudents.length === 10){
@@ -73,9 +170,389 @@ class StudentRepository implements IStudentRepository {
         }
         
         return new serviceResponse<{students:any[],hasMore:boolean}>(true,200,"Students fetched successfully",{
-            students:getStudents,
+            students:studentsWithEnrollmentStatus,
             hasMore:hasMore
         });
+    }
+
+    // Get student by ID
+    getStudentById = async (studentId: string, userId: string) => {
+        try {
+            logger.info(`Fetching student details for ID: ${studentId}`);
+
+            // Check if user has permission to view student details (admin only)
+            const userProfile = await Profile.findById(userId).select("role");
+            if (!userProfile || userProfile.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "Only admins can view student details", null);
+            }
+
+            // Find the student
+            const student = await Profile.findById(studentId).select("-password");
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            logger.info(`Successfully fetched student details for: ${studentId}`);
+            return new serviceResponse<any>(true, 200, "Student details retrieved successfully", student);
+
+        } catch (error: any) {
+            logger.error(`Error fetching student ${studentId}: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Failed to fetch student details", null);
+        }
+    }
+
+    updateOtp = async(email:string,phone:string,otp:string,otp_expiry:Date)=>{
+        const profile = await Profile.findOneAndUpdate({email:email,phone:phone},{$set:{otp:otp,otp_expiry:otp_expiry}},{new:true});
+        if(!profile){
+            logger.error("Profile not found");
+            return new serviceResponse<null>(false,404,"Profile not found",null);
+        }
+        return new serviceResponse<any>(true,200,"OTP updated successfully",profile);
+    }
+
+    updateVerificationStatus = async(email:string)=>{
+        const profile = await Profile.findOneAndUpdate({email:email},{otp:null,otp_expiry:null,verified:true},{new:true});
+        if(!profile){
+            logger.error("Profile not found");
+            return new serviceResponse<null>(false,404,"Profile not found",null);
+        }
+        return new serviceResponse<any>(true,200,"Verification status updated successfully",profile);
+    }
+
+    getOtp = async(email:string)=>{
+        const profile = await Profile.findOne({email:email}).select("otp otp_expiry");
+        if(!profile){
+            logger.error("Profile not found");
+            return new serviceResponse<null>(false,404,"Profile not found",null);
+        }
+        return new serviceResponse<any>(true,200,"OTP fetched successfully",profile);
+    }
+
+    updatePhoneNumber = async(email:string,phone:string)=>{
+        const profile = await Profile.findOneAndUpdate({email:email},{phone:phone},{new:true});
+        if(!profile){
+            logger.error("Profile not found");
+            return new serviceResponse<null>(false,404,"Profile not found",null);
+        }
+        return new serviceResponse<any>(true,200,"Phone number updated successfully",profile);
+    }
+
+    // Get student profile by ID
+    getStudentProfile = async (studentId: string) => {
+        try {
+            console.log('=== BACKEND: Fetching student profile ===');
+            console.log('Student ID:', studentId);
+            
+            const student = await Profile.findById(studentId)
+                .select("-password -otp -otp_expiry");
+            
+            console.log('=== BACKEND: Student data ===');
+            console.log('Student found:', !!student);
+            
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            if (student.role !== "student") {
+                logger.error("User is not a student");
+                return new serviceResponse<null>(false, 403, "User is not a student", null);
+            }
+
+            console.log('Student profile data:', {
+                id: student._id,
+                first_name: student.first_name,
+                last_name: student.last_name,
+                email: student.email,
+                phone: student.phone,
+                role: student.role,
+                pregnancy_stage: student.pregnancy_stage,
+                trimester: student.trimester,
+                verified: student.verified,
+                status: student.status,
+                createdAt: student.createdAt
+            });
+
+            return new serviceResponse<any>(true, 200, "Student profile fetched successfully", student);
+        } catch (error) {
+            logger.error("Error fetching student profile: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to fetch student profile", null);
+        }
+    }
+
+    // Update student profile
+    updateStudentProfile = async (studentId: string, updateData: any) => {
+        try {
+            console.log('=== BACKEND: Updating student profile ===');
+            console.log('Student ID:', studentId);
+            console.log('Update data:', updateData);
+            
+            const student = await Profile.findByIdAndUpdate(
+                studentId,
+                { $set: updateData },
+                { new: true, runValidators: true }
+            ).select("-password -otp -otp_expiry");
+            
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            if (student.role !== "student") {
+                logger.error("User is not a student");
+                return new serviceResponse<null>(false, 403, "User is not a student", null);
+            }
+
+            console.log('Updated student profile:', {
+                id: student._id,
+                first_name: student.first_name,
+                last_name: student.last_name,
+                email: student.email,
+                phone: student.phone,
+                role: student.role,
+                pregnancy_stage: student.pregnancy_stage,
+                trimester: student.trimester,
+                verified: student.verified,
+                status: student.status
+            });
+
+            return new serviceResponse<any>(true, 200, "Student profile updated successfully", student);
+        } catch (error) {
+            logger.error("Error updating student profile: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to update student profile", null);
+        }
+    }
+
+    // Get enrolled courses with batch information for a student
+    getEnrolledCoursesWithBatches = async (studentId: string) => {
+        try {
+            console.log('=== BACKEND: Fetching enrolled courses with batches ===');
+            console.log('Student ID:', studentId);
+            
+            // First verify the student exists
+            const student = await Profile.findById(studentId).select("role");
+            
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            if (student.role !== "student") {
+                logger.error("User is not a student");
+                return new serviceResponse<null>(false, 403, "User is not a student", null);
+            }
+
+            // Get enrollments with populated course information
+            const enrollments = await Enrollment.find({ 
+                student_id: studentId 
+            })
+            .populate({
+                path: 'course_id',
+                select: 'title description image_url duration_hours category is_published types price createdAt',
+                populate: {
+                    path: 'category',
+                    select: 'name'
+                }
+            })
+            .populate({
+                path: 'pricing_plan_id',
+                select: 'name price'
+            })
+            .sort({ createdAt: -1 });
+
+            console.log('Found enrollments for student:', enrollments.length);
+
+            // For each enrollment, find the batch where the student is assigned
+            const enrollmentsWithBatches = await Promise.all(
+                enrollments.map(async (enrollment) => {
+                    // Skip enrollments with null course_id
+                    if (!enrollment.course_id) {
+                        console.log('Skipping enrollment with null course_id:', enrollment._id);
+                        return {
+                            ...enrollment.toObject(),
+                            batch_id: null
+                        };
+                    }
+
+                    // Find batch where student is assigned and course matches
+                    const batch = await Batch.findOne({
+                        course_id: enrollment.course_id,
+                        students: studentId
+                    }).select('title start_date end_date zoom_join_url zoom_meeting_id zoom_meeting_password');
+
+                    console.log('Batch found for enrollment:', {
+                        course: (enrollment.course_id as any)?.title,
+                        batch: batch?.title || 'No batch found',
+                        payment_status: enrollment.payment_status
+                    });
+
+                    return {
+                        ...enrollment.toObject(),
+                        batch_id: batch
+                    };
+                })
+            );
+
+            return new serviceResponse<any>(true, 200, "Student enrolled courses fetched successfully", {
+                enrollments: enrollmentsWithBatches,
+                totalCount: enrollmentsWithBatches.length
+            });
+        } catch (error) {
+            logger.error("Error fetching student enrolled courses: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to fetch student enrolled courses", null);
+        }
+    }
+
+    // Get student payment history
+    getStudentPaymentHistory = async (studentId: string) => {
+        try {
+            console.log('=== BACKEND: Fetching student payment history ===');
+            console.log('Student ID:', studentId);
+            
+            // First verify the student exists
+            const student = await Profile.findById(studentId).select("role");
+            
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            if (student.role !== "student") {
+                logger.error("User is not a student");
+                return new serviceResponse<null>(false, 403, "User is not a student", null);
+            }
+
+            // Get payments with populated enrollment and course information
+            const payments = await Payment.find({ 
+                student_id: studentId 
+            })
+            .populate({
+                path: 'enrollment_id',
+                select: 'course_id pricing_plan_id status payment_status createdAt',
+                populate: [
+                    {
+                        path: 'course_id',
+                        select: 'title description image_url',
+                        populate: {
+                            path: 'category',
+                            select: 'name'
+                        }
+                    },
+                    {
+                        path: 'pricing_plan_id',
+                        select: 'name price currency'
+                    }
+                ]
+            })
+            .sort({ createdAt: -1 });
+
+            console.log('Found payments for student:', payments.length);
+            if (payments.length > 0) {
+                console.log('First payment:', {
+                    amount: payments[0].amount,
+                    currency: payments[0].currency,
+                    status: payments[0].status,
+                    payment_method: payments[0].payment_method,
+                    course: (payments[0].enrollment_id as any)?.course_id?.title || 'No course'
+                });
+            }
+
+            return new serviceResponse<any>(true, 200, "Student payment history fetched successfully", {
+                payments,
+                totalCount: payments.length
+            });
+        } catch (error) {
+            logger.error("Error fetching student payment history: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to fetch student payment history", null);
+        }
+    }
+
+    // Delete student by ID
+    deleteStudent = async (studentId: string, userId: string) => {
+        try {
+            logger.info(`Starting deletion of student: ${studentId}`);
+
+            // Check if student exists
+            const student = await Profile.findById(studentId);
+            if (!student) {
+                logger.error("Student not found");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+
+            // Check if user has permission to delete (admin only)
+            const userProfile = await Profile.findById(userId).select("role");
+            if (!userProfile || userProfile.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "Only admins can delete students", null);
+            }
+
+            // Delete all enrollments for this student
+            const deletedEnrollments = await Enrollment.deleteMany({ student_id: studentId });
+            logger.info(`Deleted ${deletedEnrollments.deletedCount} enrollments for student ${studentId}`);
+
+            // Delete all payments for this student
+            const deletedPayments = await Payment.deleteMany({ student_id: studentId });
+            logger.info(`Deleted ${deletedPayments.deletedCount} payments for student ${studentId}`);
+
+            // Finally, delete the student profile
+            const deletedStudent = await Profile.findByIdAndDelete(studentId);
+            if (!deletedStudent) {
+                logger.error("Failed to delete student profile");
+                return new serviceResponse<null>(false, 500, "Failed to delete student", null);
+            }
+
+            logger.info(`Successfully deleted student: ${studentId}`);
+            return new serviceResponse<null>(true, 200, "Student deleted successfully", null);
+
+        } catch (error: any) {
+            logger.error(`Error deleting student ${studentId}: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Failed to delete student", null);
+        }
+    }
+
+    // Delete multiple students
+    deleteMultipleStudents = async (studentIds: string[], userId: string) => {
+        try {
+            logger.info(`Starting bulk deletion of ${studentIds.length} students`);
+
+            // Check if user has permission to delete (admin only)
+            const userProfile = await Profile.findById(userId).select("role");
+            if (!userProfile || userProfile.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "Only admins can delete students", null);
+            }
+
+            // Check if all students exist
+            const existingStudents = await Profile.find({ _id: { $in: studentIds } });
+            if (existingStudents.length !== studentIds.length) {
+                logger.error(`Found ${existingStudents.length} students out of ${studentIds.length} requested`);
+                return new serviceResponse<null>(false, 404, "Some students not found", null);
+            }
+
+            // Delete all enrollments for these students
+            const deletedEnrollments = await Enrollment.deleteMany({ student_id: { $in: studentIds } });
+            logger.info(`Deleted ${deletedEnrollments.deletedCount} enrollments for ${studentIds.length} students`);
+
+            // Delete all payments for these students
+            const deletedPayments = await Payment.deleteMany({ student_id: { $in: studentIds } });
+            logger.info(`Deleted ${deletedPayments.deletedCount} payments for ${studentIds.length} students`);
+
+            // Finally, delete the student profiles
+            const deletedStudents = await Profile.deleteMany({ _id: { $in: studentIds } });
+            if (deletedStudents.deletedCount !== studentIds.length) {
+                logger.error(`Only deleted ${deletedStudents.deletedCount} out of ${studentIds.length} students`);
+                return new serviceResponse<null>(false, 500, "Failed to delete all students", null);
+            }
+
+            logger.info(`Successfully deleted ${deletedStudents.deletedCount} students`);
+            return new serviceResponse<null>(true, 200, `Successfully deleted ${deletedStudents.deletedCount} students`, null);
+
+        } catch (error: any) {
+            logger.error(`Error deleting multiple students: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Failed to delete students", null);
+        }
     }
 
 }

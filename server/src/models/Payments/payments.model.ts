@@ -6,7 +6,11 @@ const paymentSchema = new Schema<IPayment>({
     enrollment_id: {
         type: Schema.Types.ObjectId,
         ref: 'Enrollment',
-        required: true
+        required: false // Made optional since we create enrollment after payment
+    },
+    temporary_enrollment_id: {
+        type: String,
+        required: false // Temporary ID used during checkout
     },
     student_id: {
         type: Schema.Types.ObjectId,

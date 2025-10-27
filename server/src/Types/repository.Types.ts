@@ -3,17 +3,30 @@ import serviceResponse from "@/utils/serviceResponse";
 export interface IAdminRepository{
     createUser:(first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>Promise<serviceResponse<any> | undefined>;
     loginUser:(email:string,password:string)=>Promise<serviceResponse<any> | undefined>;
+    getAdminProfile:(adminId:string)=>Promise<serviceResponse<any> | undefined>;
+    updateAdminProfile:(adminId:string,updateData:any)=>Promise<serviceResponse<any> | undefined>;
+    verifyCurrentPassword:(adminId:string,currentPassword:string)=>Promise<serviceResponse<any> | undefined>;
+    changePassword:(adminId:string,newPassword:string)=>Promise<serviceResponse<any> | undefined>;
 }
 
 export interface IStudentRepository{
-    createUser:(first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>Promise<serviceResponse<any> | undefined>;
+    createUser:(first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string)=>Promise<serviceResponse<any> | undefined>;
     loginUser:(email:string,password:string)=>Promise<serviceResponse<any> | undefined>;
     getAllStudents:(afterId:string|undefined)=>Promise<serviceResponse<any> | undefined>;
+    verifyCurrentPassword:(userId:string,currentPassword:string)=>Promise<serviceResponse<any> | undefined>;
+    changePassword:(userId:string,newPassword:string)=>Promise<serviceResponse<any> | undefined>;
 }
 
 export interface ITrainerRepository{
     createUser:(userId:string,first_name:string,last_name:string,email:string,phone:string,role:string,password:string)=>Promise<serviceResponse<any> | undefined>;
     loginUser:(email:string,password:string)=>Promise<serviceResponse<any> | undefined>;
+    getAllTrainers:(afterId:string|undefined,userId:string)=>Promise<serviceResponse<any> | undefined>;
+    getTrainerProfile:(trainerId:string)=>Promise<serviceResponse<any> | undefined>;
+    updateTrainerProfile:(trainerId:string,updateData:any)=>Promise<serviceResponse<any> | undefined>;
+    getTrainerCourses:(trainerId:string)=>Promise<serviceResponse<any> | undefined>;
+    getTrainerBatches:(trainerId:string)=>Promise<serviceResponse<any> | undefined>;
+    verifyCurrentPassword:(trainerId:string,currentPassword:string)=>Promise<serviceResponse<any> | undefined>;
+    changePassword:(trainerId:string,newPassword:string)=>Promise<serviceResponse<any> | undefined>;
 }
 
 export interface ICurriculumRepository{
@@ -50,4 +63,8 @@ export interface ICommonLoginRepository {
 export interface ICommonRepository {
     loginUser: (email: string, password: string) => Promise<serviceResponse<any> | undefined>;
     getAllUsers: (afterId: string | undefined) => Promise<serviceResponse<any> | undefined>;
+}
+
+export interface IMandatoryInfoRepository{
+    updateMandatoryInfo:(email:string,phone:string,pregnancy_stage:string,trimester?:string)=>Promise<serviceResponse<any> | undefined>;
 }

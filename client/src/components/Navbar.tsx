@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuth } from '@/contexts/AuthContext';
@@ -9,6 +9,7 @@ const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const isMobile = useIsMobile();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const navigate = useNavigate();
   
   // Use try/catch to help debug the useAuth issue
   let user, userRole, signOut;
@@ -45,9 +46,7 @@ const Navbar = () => {
       <div className="container flex justify-between items-center">
         <Link
           to="/"
-          className={`text-2xl font-bold ${
-            isScrolled ? 'text-pregnancy101-primary' : 'text-white'
-          }`}
+          className="text-2xl font-bold text-pregnancy101-primary"
         >
           Pregnancy101
         </Link>
@@ -66,7 +65,7 @@ const Navbar = () => {
               <div className="absolute top-16 right-0 w-full bg-white shadow-lg p-4 space-y-3">
                 <Link
                   to="/courses"
-                  className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                  className="block px-4 py-2 text-gray-800 hover:text-pregnancy101-primary rounded transition-colors duration-200"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   Courses
@@ -77,10 +76,28 @@ const Navbar = () => {
                     {userRole === 'admin' && (
                       <Link
                         to="/admin/dashboard"
-                        className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                        className="block px-4 py-2 text-gray-800 hover:text-pregnancy101-primary rounded transition-colors duration-200"
                         onClick={() => setIsMenuOpen(false)}
                       >
                         Admin Dashboard
+                      </Link>
+                    )}
+                    {userRole === 'student' && (
+                      <Link
+                        to="/student/dashboard"
+                        className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                        onClick={() => setIsMenuOpen(false)}
+                      >
+                        Student Dashboard
+                      </Link>
+                    )}
+                    {userRole === 'trainer' && (
+                      <Link
+                        to="/trainer/dashboard"
+                        className="block px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                        onClick={() => setIsMenuOpen(false)}
+                      >
+                        Trainer Dashboard
                       </Link>
                     )}
                     <button
@@ -88,7 +105,7 @@ const Navbar = () => {
                         signOut();
                         setIsMenuOpen(false);
                       }}
-                      className="block w-full text-left px-4 py-2 text-gray-800 hover:bg-gray-100 rounded"
+                      className="block w-full text-left px-4 py-2 text-gray-800 hover:text-pregnancy101-primary rounded transition-colors duration-200"
                     >
                       Sign Out
                     </button>
@@ -109,9 +126,7 @@ const Navbar = () => {
           <div className="flex items-center space-x-6">
             <Link
               to="/courses"
-              className={`text-base font-medium ${
-                isScrolled ? 'text-gray-800' : 'text-white'
-              } hover:opacity-80`}
+              className="text-base font-medium transition-colors duration-200 text-gray-800 hover:text-pregnancy101-primary"
             >
               Courses
             </Link>
@@ -121,16 +136,35 @@ const Navbar = () => {
                 {userRole === 'admin' && (
                   <Link
                     to="/admin/dashboard"
+                    className="text-base font-medium transition-colors duration-200 text-gray-800 hover:text-pregnancy101-primary"
+                  >
+                    Admin Dashboard
+                  </Link>
+                )}
+                {userRole === 'student' && (
+                  <Link
+                    to="/student/dashboard"
                     className={`text-base font-medium ${
                       isScrolled ? 'text-gray-800' : 'text-white'
                     } hover:opacity-80`}
                   >
-                    Admin Dashboard
+                    Student Dashboard
+                  </Link>
+                )}
+                {userRole === 'trainer' && (
+                  <Link
+                    to="/trainer/dashboard"
+                    className={`text-base font-medium ${
+                      isScrolled ? 'text-gray-800' : 'text-white'
+                    } hover:opacity-80`}
+                  >
+                    Trainer Dashboard
                   </Link>
                 )}
                 <Button 
                   onClick={signOut} 
                   variant={isScrolled ? "outline" : "secondary"}
+                  className="text-gray-800 hover:text-pregnancy101-primary transition-colors duration-200"
                 >
                   Sign Out
                 </Button>
