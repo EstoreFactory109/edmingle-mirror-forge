@@ -13,7 +13,6 @@ import {
 // src/api/server.ts
 import "dotenv/config";
 import express8 from "express";
-import cors from "cors";
 import cookieParser from "cookie-parser";
 
 // src/config/dbConnect.ts
@@ -9333,10 +9332,6 @@ var recording_routes_default = router17;
 
 // src/api/server.ts
 var app = express8();
-app.use(cors({
-  origin: process.env.CLIENT_BASE_URI || "http://localhost:8080",
-  credentials: true
-}));
 app.use((req, res, next) => {
   res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
   next();
@@ -9371,16 +9366,14 @@ dbConnect_default();
 var server_default = app;
 
 // src/index.ts
-var port = env.port || 4e3;
-server_default.listen(port, () => {
-  logger_default.info(`Server is running on port: ${port}`);
+if (process.env.NODE_ENV === "production") {
   try {
     zoomAutomations_service_default.startAutomation();
     logger_default.info("Zoom automation service initialized successfully");
   } catch (error) {
     logger_default.error(`Failed to initialize Zoom automation service: ${error}`);
   }
-});
+}
 var index_default = server_default;
 export {
   index_default as default
