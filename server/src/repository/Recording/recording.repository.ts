@@ -11,7 +11,7 @@ class RecordingRepository {
             const skip = (page - 1) * limit;
 
             const recordings = await Batch.find({
-                zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: '' }
+                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
             })
                 .populate('course_id', 'title')
                 .populate('trainer_id', 'first_name last_name')
@@ -21,7 +21,7 @@ class RecordingRepository {
                 .limit(limit);
 
             const totalCount = await Batch.countDocuments({
-                zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: '' }
+                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
             });
 
             // Format the data for frontend
@@ -80,7 +80,7 @@ class RecordingRepository {
             // Get recordings for batches of enrolled courses
             const recordings = await Batch.find({
                 course_id: { $in: courseIds },
-                zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: '' }
+                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
             })
                 .populate('course_id', 'title')
                 .populate('trainer_id', 'first_name last_name')
@@ -91,7 +91,7 @@ class RecordingRepository {
 
             const totalCount = await Batch.countDocuments({
                 course_id: { $in: courseIds },
-                zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: '' }
+                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
             });
 
             // Format the data for frontend
@@ -132,7 +132,7 @@ class RecordingRepository {
 
             const recordings = await Batch.find({
                 trainer_id: trainerId,
-                zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: '' }
+                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
             })
                 .populate('course_id', 'title')
                 .populate('trainer_id', 'first_name last_name')
@@ -143,7 +143,7 @@ class RecordingRepository {
 
             const totalCount = await Batch.countDocuments({
                 trainer_id: trainerId,
-                zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: '' }
+                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
             });
 
             // Format the data for frontend

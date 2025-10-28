@@ -39,7 +39,7 @@ class TrainerDashboardRepository {
             // Get recordings count for trainer's batches
             const recordingsCount = await Batch.countDocuments({
                 trainer_id: trainerId,
-                zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: '' }
+                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
             });
 
             // Calculate upcoming classes (batches that haven't ended yet)
@@ -124,7 +124,7 @@ class TrainerDashboardRepository {
 
             const recentRecordings = await Batch.find({
                 trainer_id: trainerId,
-                zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: '' }
+                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
             })
                 .populate('course_id', 'title')
                 .sort({ updatedAt: -1 })

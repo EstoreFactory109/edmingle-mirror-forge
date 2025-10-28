@@ -5716,7 +5716,7 @@ var TrainerDashboardRepository = class {
         });
         const recordingsCount = await batches_model_default.countDocuments({
           trainer_id: trainerId,
-          zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: "" }
+          zoom_meeting_recording_url: { $exists: true, $nin: [null, ""] }
         });
         const today = /* @__PURE__ */ new Date();
         const upcomingBatches = batches.filter((batch) => new Date(batch.end_date) >= today);
@@ -5781,7 +5781,7 @@ var TrainerDashboardRepository = class {
         console.log("getTrainerRecentRecordings repository called with trainerId:", trainerId);
         const recentRecordings = await batches_model_default.find({
           trainer_id: trainerId,
-          zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: "" }
+          zoom_meeting_recording_url: { $exists: true, $nin: [null, ""] }
         }).populate("course_id", "title").sort({ updatedAt: -1 }).limit(limit);
         const formattedRecordings = recentRecordings.map((batch) => ({
           _id: batch._id,
@@ -9116,10 +9116,10 @@ var RecordingRepository = class {
         console.log("getAllRecordings repository called with:", { page, limit });
         const skip = (page - 1) * limit;
         const recordings = await batches_model_default.find({
-          zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: "" }
+          zoom_meeting_recording_url: { $exists: true, $nin: [null, ""] }
         }).populate("course_id", "title").populate("trainer_id", "first_name last_name").populate("schedule", "day_of_week start_time end_time").sort({ createdAt: -1 }).skip(skip).limit(limit);
         const totalCount = await batches_model_default.countDocuments({
-          zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: "" }
+          zoom_meeting_recording_url: { $exists: true, $nin: [null, ""] }
         });
         const formattedRecordings = recordings.map((batch) => ({
           _id: batch._id,
@@ -9166,11 +9166,11 @@ var RecordingRepository = class {
         const courseIds = enrollments.map((enrollment) => enrollment.course_id._id);
         const recordings = await batches_model_default.find({
           course_id: { $in: courseIds },
-          zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: "" }
+          zoom_meeting_recording_url: { $exists: true, $nin: [null, ""] }
         }).populate("course_id", "title").populate("trainer_id", "first_name last_name").populate("schedule", "day_of_week start_time end_time").sort({ createdAt: -1 }).skip(skip).limit(limit);
         const totalCount = await batches_model_default.countDocuments({
           course_id: { $in: courseIds },
-          zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: "" }
+          zoom_meeting_recording_url: { $exists: true, $nin: [null, ""] }
         });
         const formattedRecordings = recordings.map((batch) => ({
           _id: batch._id,
@@ -9204,11 +9204,11 @@ var RecordingRepository = class {
         const skip = (page - 1) * limit;
         const recordings = await batches_model_default.find({
           trainer_id: trainerId,
-          zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: "" }
+          zoom_meeting_recording_url: { $exists: true, $nin: [null, ""] }
         }).populate("course_id", "title").populate("trainer_id", "first_name last_name").populate("schedule", "day_of_week start_time end_time").sort({ createdAt: -1 }).skip(skip).limit(limit);
         const totalCount = await batches_model_default.countDocuments({
           trainer_id: trainerId,
-          zoom_meeting_recording_url: { $exists: true, $ne: null, $ne: "" }
+          zoom_meeting_recording_url: { $exists: true, $nin: [null, ""] }
         });
         const formattedRecordings = recordings.map((batch) => ({
           _id: batch._id,

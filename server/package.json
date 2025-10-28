@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsup src/index.ts --out-dir dist --format esm && cp dist/index.js api/index.js",
+    "build": "tsup src/index.ts --out-dir dist --format esm && cp dist/*.js api/",
     "start": "node -r tsconfig-paths/register dist/index.js"
   },
   "keywords": [],
