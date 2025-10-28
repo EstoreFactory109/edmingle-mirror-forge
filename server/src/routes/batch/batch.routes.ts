@@ -29,4 +29,7 @@ router.get("/student/upcoming-meetings", authenticate, batchController.getUpcomi
 // Today's schedules endpoint
 router.get("/today-schedules", batchController.getTodaySchedules);
 
+// Manual automation trigger (admin only)
+router.post("/trigger-automation", authenticate, batchController.triggerAutomation);
+
 export default router;

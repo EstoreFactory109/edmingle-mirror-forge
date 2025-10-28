@@ -32,13 +32,14 @@ export class ZoomAutomationService {
 
         logger.info('Starting Zoom automation service...');
 
-        // Run every 30 minutes to check for upcoming meetings (if enabled)
+        // Run every 15 minutes to check for upcoming meetings (if enabled)
+        // More frequent checks to catch schedules that might be missed
         if (automationSettings.enableMeetingCreation) {
-            cron.schedule('*/30 * * * *', async () => {
+            cron.schedule('*/15 * * * *', async () => {
                 logger.info('Running scheduled meeting creation check...');
                 await this.checkAndCreateUpcomingMeetings();
             });
-            logger.info('Meeting creation automation enabled - runs every 30 minutes from 6AM to 11PM');
+            logger.info('Meeting creation automation enabled - runs every 15 minutes from 6AM to 11PM');
         } else {
             logger.info('Meeting creation automation disabled in settings');
         }
@@ -95,31 +96,67 @@ export class ZoomAutomationService {
             const currentTime = now.toTimeString().slice(0, 5);
             
             // Find batch schedules for today that start within the next 30 minutes
+            // OR schedules that should have been created but don't have Zoom meetings yet
             const upcomingSchedules = await BatchSchedule.find({
                 day_of_week: currentDayOfWeek,
-                start_time: {
-                    $gte: currentTime,
-                    $lte: thirtyMinutesFromNow.toTimeString().slice(0, 5)
-                }
+                $or: [
+                    // Schedules starting within next 30 minutes (normal case)
+                    {
+                        start_time: {
+                            $gte: currentTime,
+                            $lte: thirtyMinutesFromNow.toTimeString().slice(0, 5)
+                        }
+                    },
+                    // Schedules that should have been created but don't have Zoom meetings
+                    // This catches schedules that were missed due to timing issues
+                    // Look for schedules that started in the last 2 hours but don't have Zoom meetings
+                    {
+                        start_time: {
+                            $gte: new Date(now.getTime() - 2 * 60 * 60 * 1000).toTimeString().slice(0, 5), // 2 hours ago
+                            $lte: currentTime // Up to current time
+                        },
+                        'batch_id.zoom_meeting_id': { $exists: false }
+                    }
+                ]
             }).populate('batch_id');
 
             logger.info(`Found ${upcomingSchedules.length} upcoming batch schedules`);
 
+            if (upcomingSchedules.length === 0) {
+                logger.info('No upcoming schedules found - automation will not create any meetings');
+                return;
+            }
+
             for (const schedule of upcomingSchedules) {
                 const batch = schedule.batch_id as any;
+                
+                logger.info(`Processing schedule for batch ${batch._id} (${batch.title})`);
                 
                 // Check if batch is within its active period
                 const batchStartDate = new Date(batch.start_date);
                 const batchEndDate = new Date(batch.end_date);
+                
+                logger.info(`Batch ${batch._id} period: ${batchStartDate.toISOString()} to ${batchEndDate.toISOString()}, Current: ${now.toISOString()}`);
                 
                 if (now < batchStartDate || now > batchEndDate) {
                     logger.info(`Batch ${batch._id} is not in active period, skipping...`);
                     continue;
                 }
 
+                // Check if batch has required fields
+                if (!batch.course_id) {
+                    logger.error(`Batch ${batch._id} has no course_id, skipping...`);
+                    continue;
+                }
+
+                if (!schedule.emailforTheMeeting) {
+                    logger.error(`Schedule ${schedule._id} has no emailforTheMeeting, skipping...`);
+                    continue;
+                }
+
                 // Always create a new meeting (previous links may have expired)
                 if (batch.zoom_meeting_id) {
-                    logger.info(`Batch ${batch._id} already has a Zoom meeting, but creating a new one as previous may have expired...`);
+                    logger.info(`Batch ${batch._id} already has a Zoom meeting (${batch.zoom_meeting_id}), but creating a new one as previous may have expired...`);
                 } else {
                     logger.info(`Creating new Zoom meeting for batch ${batch._id}...`);
                 }
@@ -206,14 +243,27 @@ export class ZoomAutomationService {
      */
     private async createMeetingForBatch(batch: any, schedule: any): Promise<void> {
         try {
-            logger.info(`Creating Zoom meeting for batch ${batch._id}`);
+            logger.info(`Creating Zoom meeting for batch ${batch._id} (${batch.title})`);
+
+            // Validate required fields
+            if (!schedule.emailforTheMeeting) {
+                logger.error(`No email for meeting found for batch ${batch._id}, schedule ${schedule._id}`);
+                return;
+            }
+
+            if (!batch.course_id) {
+                logger.error(`No course_id found for batch ${batch._id}`);
+                return;
+            }
 
             // Get access token
             const tokenResponse = await ZoomService.getAccessToken();
             if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
-                logger.error('Failed to get Zoom access token');
+                logger.error(`Failed to get Zoom access token for batch ${batch._id}`);
                 return;
             }
+
+            logger.info(`Got Zoom access token for batch ${batch._id}`);
 
             // Calculate meeting start time
             const today = new Date();
@@ -225,6 +275,8 @@ export class ZoomAutomationService {
             
             const duration = (endHour * 60 + endMin) - (startHour * 60 + startMin);
 
+            logger.info(`Meeting details for batch ${batch._id}: Start=${meetingStartTime.toISOString()}, Duration=${duration}min, Email=${schedule.emailforTheMeeting}`);
+
             // Create the meeting
             const meetingResponse = await ZoomService.createZoomMeeting(
                 tokenResponse.data.access_token,
@@ -233,13 +285,13 @@ export class ZoomAutomationService {
                 `${batch.title} - ${today.toDateString()}`,
                 batch._id,
                 batch.course_id,
-                schedule.emailforTheMeeting!
+                schedule.emailforTheMeeting
             );
 
             if (meetingResponse?.success) {
                 logger.info(`Successfully created Zoom meeting for batch ${batch._id}`);
             } else {
-                logger.error(`Failed to create Zoom meeting for batch ${batch._id}`);
+                logger.error(`Failed to create Zoom meeting for batch ${batch._id}: ${meetingResponse?.message || 'Unknown error'}`);
             }
         } catch (error) {
             logger.error(`Error creating meeting for batch ${batch._id}: ${error}`);
@@ -329,7 +381,7 @@ export class ZoomAutomationService {
             settings: automationSettings,
             cronJobs: {
                 meetingCreation: { 
-                    schedule: "*/30 * * * *", // Every 30 minutes
+                    schedule: "*/15 * * * *", // Every 15 minutes
                     timeWindow: "6AM to 11PM",
                     enabled: automationSettings.enableMeetingCreation
                 },

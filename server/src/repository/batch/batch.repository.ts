@@ -679,12 +679,38 @@ class BatchRepository {
                 const batch = schedule.batch_id as any;
                 if (!batch) return false;
                 
-                const batchStartDate = new Date(batch.start_date);
-                const batchEndDate = new Date(batch.end_date);
-                const todayDate = new Date();
+                // Handle both string and Date object formats
+                let batchStartDate: Date;
+                let batchEndDate: Date;
+                
+                if (typeof batch.start_date === 'string') {
+                    // Parse string dates properly to avoid timezone issues
+                    const [batchStartYear, batchStartMonth, batchStartDay] = batch.start_date.split('-').map(Number);
+                    batchStartDate = new Date(batchStartYear, batchStartMonth - 1, batchStartDay);
+                } else {
+                    // Handle Date objects
+                    batchStartDate = new Date(batch.start_date);
+                    batchStartDate.setHours(0, 0, 0, 0); // Reset time to start of day
+                }
+                
+                if (typeof batch.end_date === 'string') {
+                    // Parse string dates properly to avoid timezone issues
+                    const [batchEndYear, batchEndMonth, batchEndDay] = batch.end_date.split('-').map(Number);
+                    batchEndDate = new Date(batchEndYear, batchEndMonth - 1, batchEndDay);
+                } else {
+                    // Handle Date objects
+                    batchEndDate = new Date(batch.end_date);
+                    batchEndDate.setHours(0, 0, 0, 0); // Reset time to start of day
+                }
+                
+                const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
                 
                 // Check if batch is currently active (today is between start and end date)
-                return todayDate >= batchStartDate && todayDate <= batchEndDate;
+                const isActive = todayDate >= batchStartDate && todayDate <= batchEndDate;
+                
+                logger.info(`Batch ${batch.title}: Start: ${batchStartDate.toISOString()}, End: ${batchEndDate.toISOString()}, Today: ${todayDate.toISOString()}, Active: ${isActive}`);
+                
+                return isActive;
             });
             
             logger.info(`Found ${activeTodaySchedules.length} active schedules for today`);

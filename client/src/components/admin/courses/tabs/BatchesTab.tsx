@@ -223,13 +223,20 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
     try {
       setIsLoading(true);
 
-      // Format for API
+      // Format for API - Use local date to avoid timezone issues
+      const formatDateForAPI = (date: Date) => {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      };
+
       const batchData = {
         title: values.title,
         course_id: values.courseId,
         max_students: values.maxStudents,
-        start_date: values.startDate.toISOString().split('T')[0],
-        end_date: values.endDate.toISOString().split('T')[0],
+        start_date: formatDateForAPI(values.startDate),
+        end_date: formatDateForAPI(values.endDate),
         trainer_id: values.trainerId === "no-trainer" ? undefined : values.trainerId,
         description: `Batch for ${values.title}`, // Basic description
       };

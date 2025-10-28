@@ -7,6 +7,7 @@ import asyncHandler from "@/utils/asynchandler";
 import asyncError from "@/utils/asyncError";
 import asyncResponse from "@/utils/asyncResponse";
 import { IBatch, IBatchSchedule } from "@/Types/Models.Types";
+import Profile from "@/models/Profile/profile.model";
 
 class BatchController {
     private repository = BatchRepository;
@@ -33,21 +34,24 @@ class BatchController {
             return res.status(400).json(new asyncError(400, "Required fields missing: course_id, title, start_date, end_date, max_students", []));
         }
 
-        // Validate dates
-        const startDate = new Date(batchData.start_date);
-        const endDate = new Date(batchData.end_date);
-        const now = new Date();
+        // Validate dates - Parse date string directly to avoid timezone issues
+        const [startYear, startMonth, startDay] = batchData.start_date.split('-').map(Number);
+        const [endYear, endMonth, endDay] = batchData.end_date.split('-').map(Number);
         
-        // Set time to start of day for proper date comparison
-        const startDateOnly = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+        const startDateOnly = new Date(startYear, startMonth - 1, startDay); // Month is 0-indexed
+        const endDateOnly = new Date(endYear, endMonth - 1, endDay);
+        const now = new Date();
         const todayOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+        // Debug logging
+        logger.info(`Date validation - Input: ${batchData.start_date}, Parsed: ${startDateOnly.toISOString()}, Today: ${todayOnly.toISOString()}, Comparison: ${startDateOnly < todayOnly}`);
 
         if (startDateOnly < todayOnly) {
             logger.error("Start date must be today or in the future");
             return res.status(400).json(new asyncError(400, "Start date must be today or in the future", []));
         }
 
-        if (endDate <= startDate) {
+        if (endDateOnly <= startDateOnly) {
             logger.error("End date must be after start date");
             return res.status(400).json(new asyncError(400, "End date must be after start date", []));
         }
@@ -106,20 +110,24 @@ class BatchController {
 
         // Validate dates if provided
         if (batchData.start_date && batchData.end_date) {
-            const startDate = new Date(batchData.start_date);
-            const endDate = new Date(batchData.end_date);
-            const now = new Date();
+            // Parse date string directly to avoid timezone issues
+            const [startYear, startMonth, startDay] = batchData.start_date.split('-').map(Number);
+            const [endYear, endMonth, endDay] = batchData.end_date.split('-').map(Number);
             
-            // Set time to start of day for proper date comparison
-            const startDateOnly = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+            const startDateOnly = new Date(startYear, startMonth - 1, startDay); // Month is 0-indexed
+            const endDateOnly = new Date(endYear, endMonth - 1, endDay);
+            const now = new Date();
             const todayOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+            // Debug logging
+            logger.info(`Date validation (update) - Input: ${batchData.start_date}, Parsed: ${startDateOnly.toISOString()}, Today: ${todayOnly.toISOString()}, Comparison: ${startDateOnly < todayOnly}`);
 
             if (startDateOnly < todayOnly) {
                 logger.error("Start date must be today or in the future");
                 return res.status(400).json(new asyncError(400, "Start date must be today or in the future", []));
             }
 
-            if (endDate <= startDate) {
+            if (endDateOnly <= startDateOnly) {
                 logger.error("End date must be after start date");
                 return res.status(400).json(new asyncError(400, "End date must be after start date", []));
             }
@@ -458,6 +466,51 @@ class BatchController {
         }
 
         return res.status(getTodaySchedulesResponse.status).json(new asyncResponse(getTodaySchedulesResponse.status, getTodaySchedulesResponse.message, getTodaySchedulesResponse.data));
+    });
+
+    // Manual trigger for testing automation
+    triggerAutomation = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        // Check if user is admin
+        const user = await Profile.findById(userId);
+        if (!user || user.role !== "admin") {
+            logger.error("User is not an admin");
+            return res.status(403).json(new asyncError(403, "Admin access required", []));
+        }
+
+        try {
+            // Import ZoomAutomationService dynamically to avoid circular imports
+            const { default: ZoomAutomationService } = await import('@/services/BackgroundAutomation/zoomAutomations.service');
+            
+            logger.info("Manual automation trigger requested by admin");
+            
+            // Trigger meeting creation
+            await ZoomAutomationService.manualTriggerMeetingCreation();
+            
+            // Trigger recording fetch
+            await ZoomAutomationService.manualTriggerRecordingFetch();
+            
+            logger.info("Manual automation trigger completed");
+            
+            return res.status(200).json(new asyncResponse(200, "Automation triggered successfully", { 
+                message: "Automation has been manually triggered. Check logs for details.",
+                timestamp: new Date().toISOString()
+            }));
+        } catch (error) {
+            logger.error(`Error triggering automation: ${error}`);
+            return res.status(500).json(new asyncError(500, "Failed to trigger automation", []));
+        }
     });
 }
 

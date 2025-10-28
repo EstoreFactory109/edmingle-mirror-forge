@@ -215,7 +215,7 @@ const TodayClasses: React.FC = () => {
         <CardHeader>
           <CardTitle>Class Schedule</CardTitle>
           <CardDescription>
-            All classes scheduled for today with meeting links
+            All classes scheduled for today - buttons are enabled/disabled based on Zoom meeting availability
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -236,7 +236,6 @@ const TodayClasses: React.FC = () => {
                     <TableHead>Meeting ID</TableHead>
                     <TableHead>Join Link</TableHead>
                     <TableHead>Start Link</TableHead>
-                    <TableHead>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -295,7 +294,10 @@ const TodayClasses: React.FC = () => {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => window.open(schedule.zoom_join_url!, '_blank')}
+                                onClick={() => {
+                                  console.log('Join URL:', schedule.zoom_join_url);
+                                  window.open(schedule.zoom_join_url!, '_blank');
+                                }}
                                 className="flex items-center gap-1"
                               >
                                 <ExternalLink className="h-3 w-3" />
@@ -315,7 +317,18 @@ const TodayClasses: React.FC = () => {
                               </Button>
                             </div>
                           ) : (
-                            <span className="text-gray-400">Not available</span>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled
+                                className="flex items-center gap-1 opacity-50"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                Join
+                              </Button>
+                              <span className="text-xs text-gray-400">No meeting</span>
+                            </div>
                           )}
                         </TableCell>
                         <TableCell>
@@ -324,7 +337,10 @@ const TodayClasses: React.FC = () => {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => window.open(schedule.zoom_start_url!, '_blank')}
+                                onClick={() => {
+                                  console.log('Start URL:', schedule.zoom_start_url);
+                                  window.open(schedule.zoom_start_url!, '_blank');
+                                }}
                                 className="flex items-center gap-1"
                               >
                                 <Video className="h-3 w-3" />
@@ -344,23 +360,19 @@ const TodayClasses: React.FC = () => {
                               </Button>
                             </div>
                           ) : (
-                            <span className="text-gray-400">Not available</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2">
-                            {schedule.zoom_join_url && (
+                            <div className="flex items-center gap-2">
                               <Button
                                 size="sm"
-                                variant="default"
-                                onClick={() => window.open(schedule.zoom_join_url!, '_blank')}
-                                className="flex items-center gap-1"
+                                variant="outline"
+                                disabled
+                                className="flex items-center gap-1 opacity-50"
                               >
-                                <Users className="h-3 w-3" />
-                                Join Class
+                                <Video className="h-3 w-3" />
+                                Start
                               </Button>
-                            )}
-                          </div>
+                              <span className="text-xs text-gray-400">No meeting</span>
+                            </div>
+                          )}
                         </TableCell>
                       </TableRow>
                     );
