@@ -131,6 +131,7 @@ const MaterialsPage: React.FC = () => {
         content: data.content,
         is_required: data.is_required,
         material_order: data.material_order,
+        display: data.display,
       })).unwrap();
       
       toast.success('Material updated successfully');

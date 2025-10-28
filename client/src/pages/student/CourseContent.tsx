@@ -525,7 +525,7 @@ const CourseContent = () => {
                 )}
 
                 {/* Active Curriculum Display */}
-                {activeCurriculumId && sections.length > 0 ? (
+                {activeCurriculumId ? (
                   <div className="space-y-4">
                     <div className="flex items-center gap-3 mb-4">
                       <BookOpen className="h-5 w-5 text-blue-600" />
@@ -545,8 +545,9 @@ const CourseContent = () => {
                     </div>
 
                     {/* Sections with Materials */}
-                    <div className="space-y-3">
-                      {sections.map((section) => (
+                    {sections.length > 0 ? (
+                      <div className="space-y-3">
+                        {sections.map((section) => (
                         <Collapsible
                           key={section.id}
                           open={expandedSections[section.id]}
@@ -623,6 +624,17 @@ const CourseContent = () => {
                         </Collapsible>
                       ))}
                     </div>
+                    ) : (
+                      <div className="text-center py-12 border border-dashed rounded-lg">
+                        <div className="bg-gray-100 p-3 rounded-full mb-3 mx-auto w-fit">
+                          <BookOpen className="h-6 w-6 text-gray-500" />
+                        </div>
+                        <h3 className="font-medium mb-1">No sections available</h3>
+                        <p className="text-sm text-gray-500">
+                          There are no sections available in this curriculum yet.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="text-center py-12 border border-dashed rounded-lg">

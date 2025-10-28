@@ -91,6 +91,7 @@ import TrainerLayout from '@/components/trainer/TrainerLayout';
 import TrainerDashboard from '@/pages/trainer/Dashboard';
 import TrainerProfile from '@/pages/trainer/Profile';
 import TrainerCourses from '@/pages/trainer/Courses';
+import TrainerCourseDetail from './pages/trainer/CourseDetail';
 import TrainerBatches from '@/pages/trainer/Batches';
 import TrainerSchedule from '@/pages/trainer/TrainerSchedule';
 import TrainerRecordings from '@/pages/trainer/Recordings';
@@ -153,6 +154,7 @@ function App() {
           <Route path="dashboard" element={<TrainerDashboard />} />
           <Route path="profile" element={<TrainerProfile />} />
           <Route path="courses" element={<TrainerCourses />} />
+          <Route path="courses/:id" element={<TrainerCourseDetail />} />
           <Route path="batches" element={<TrainerBatches />} />
           <Route path="schedule" element={<TrainerSchedule />} />
           <Route path="recordings" element={<TrainerRecordings />} />

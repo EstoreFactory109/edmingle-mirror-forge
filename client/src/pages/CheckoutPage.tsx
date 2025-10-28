@@ -6,7 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { ShoppingCart, CreditCard } from 'lucide-react';
 import axios from 'axios';
-import { API_BASE_URL } from '@/lib/api-config';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 // Load Razorpay script
 const loadScript = (src: string): Promise<boolean> => {
@@ -68,7 +68,7 @@ export default function CheckoutPage() {
       }
 
       // Create order through backend
-      const orderResponse = await axios.post(`${API_BASE_URL}/api/payments/razorpay/order`, {
+      const orderResponse = await axios.post(`${API_BASE_URL}${API_ENDPOINTS.payments.createOrder}`, {
         enrollment_id: checkoutData.enrollmentId,
         student_id: checkoutData.studentId || user?.id,
         pricing_plan_id: checkoutData.pricingPlanId,
@@ -93,7 +93,7 @@ export default function CheckoutPage() {
         }) {
           try {
             // Verify payment on backend
-            const verifyResponse = await axios.post(`${API_BASE_URL}/api/payments/razorpay/verify`, {
+            const verifyResponse = await axios.post(`${API_BASE_URL}${API_ENDPOINTS.payments.verifyPayment}`, {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,

@@ -147,6 +147,7 @@ export const updateMaterial = createAsyncThunk<
     content?: string;
     is_required?: boolean;
     material_order?: number;
+    display?: 'all' | 'trainer' | 'none';
   },
   { state: RootState }
 >(

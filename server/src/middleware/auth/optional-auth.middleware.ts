@@ -3,6 +3,7 @@ import asyncError from "@/utils/asyncError";
 import asyncResponse from "@/utils/asyncResponse";
 import logger from "@/utils/logger";
 import {AuthTokens} from "@/utils/tokens";
+import User from "@/models/Profile/profile.model";
 
 /**
  * Optional authentication middleware for course routes
@@ -51,7 +52,21 @@ const optionalAuthenticate = async(req:Request,res:Response,next:NextFunction)=>
         return;
     }
 
-    req.User = verifiedToken as {userId:string,email:string};
+    // Fetch user role from database
+    const user = await User.findById(verifiedToken.userId).select('role');
+    if (!user) {
+        console.log('User not found in database - setting user to null and continuing');
+        req.User = null;
+        console.log('=== OPTIONAL AUTH MIDDLEWARE DEBUG END ===');
+        next();
+        return;
+    }
+
+    req.User = {
+        userId: verifiedToken.userId,
+        email: verifiedToken.email,
+        role: user.role
+    };
     console.log('Authentication successful, user:', req.User);
     console.log('=== OPTIONAL AUTH MIDDLEWARE DEBUG END ===');
     next();

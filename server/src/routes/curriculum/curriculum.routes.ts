@@ -1,29 +1,30 @@
 import express from "express";
 import curriculumController from "@/controller/curriculum.controller";
 import authenticate from "@/middleware/auth/auth.middleware";
+import optionalAuthenticate from "@/middleware/auth/optional-auth.middleware";
 
 const router=express.Router();
 
 // Curriculum Routes
 router.post("/create-curriculum",authenticate,curriculumController.createCurriculum);
-router.get("/curriculum-by-id/:id",curriculumController.getCurriculumById);
-router.get("/curriculum-by-course/:course_id",curriculumController.getCurriculumsByCourseId);
+router.get("/curriculum-by-id/:id",optionalAuthenticate,curriculumController.getCurriculumById);
+router.get("/curriculum-by-course/:course_id",optionalAuthenticate,curriculumController.getCurriculumsByCourseId);
 router.put("/update-curriculum/:id",authenticate,curriculumController.updateCurriculum);
 router.delete("/delete-curriculum",authenticate,curriculumController.deleteCurriculum);
 router.get("/all-curriculum",curriculumController.getAllCurriculums);
 
 //Section Controller
 router.post("/create-section",authenticate,curriculumController.createSection);
-router.get("/section-by-id/:id",curriculumController.getSectionById);
-router.get("/section-by-curriculum/:curriculum_id",curriculumController.getSectionsByCurriculumId);
+router.get("/section-by-id/:id",optionalAuthenticate,curriculumController.getSectionById);
+router.get("/section-by-curriculum/:curriculum_id",optionalAuthenticate,curriculumController.getSectionsByCurriculumId);
 router.put("/update-section/:id",authenticate,curriculumController.updateSection);
 router.delete("/delete-section",authenticate,curriculumController.deleteSection);
 router.get("/reorder-section",authenticate,curriculumController.reorderSections);
 
 //Materials Controllers
 router.post("/materials-curriculum",authenticate,curriculumController.createMaterial);
-router.get("/materials-by-id/:id",curriculumController.getMaterialById);
-router.get("/materials-by-section/:section_id",curriculumController.getMaterialsBySectionId);
+router.get("/materials-by-id/:id",optionalAuthenticate,curriculumController.getMaterialById);
+router.get("/materials-by-section/:section_id",optionalAuthenticate,curriculumController.getMaterialsBySectionId);
 router.put("/update-materials/:id",authenticate,curriculumController.updateMaterial);
 router.delete("/delete-materials",authenticate,curriculumController.deleteMaterial);
 router.get("/reorder-materials",authenticate,curriculumController.reorderMaterials);

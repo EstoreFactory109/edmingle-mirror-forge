@@ -3,6 +3,7 @@ import CurriculumSectionRepository from "@/repository/Curriculum/curriculum_sect
 import CurriculumMaterialRepository from "@/repository/Curriculum/curriculum_material.repository";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
+import { filterByDisplay, filterCurriculumHierarchy } from "@/utils/displayFilter";
 
 class CurriculumService {
     private curriculumRepository: CurriculumRepository;
@@ -54,6 +55,31 @@ class CurriculumService {
             return await this.curriculumRepository.getCurriculumsByCourseId(course_id);
         } catch (error: any) {
             logger.error(`Error in getCurriculumsByCourseIdService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    // New method for role-based curriculum filtering
+    getCurriculumsByCourseIdForUserService = async (course_id: string, userRole: string = 'student') => {
+        try {
+            if (!course_id) {
+                logger.error("Course ID is required");
+                return new serviceResponse<null>(false, 400, "Course ID is required", null);
+            }
+
+            const curriculumsResponse = await this.curriculumRepository.getCurriculumsByCourseId(course_id);
+            if (!curriculumsResponse?.success) {
+                return curriculumsResponse;
+            }
+
+            // Apply display filtering to each curriculum and its sections/materials
+            const filteredCurriculums = curriculumsResponse.data.map(curriculum => 
+                filterCurriculumHierarchy(curriculum, userRole)
+            ).filter(curriculum => curriculum !== null); // Remove null curriculums
+            
+            return new serviceResponse<any>(true, 200, "Filtered curriculums retrieved successfully", filteredCurriculums);
+        } catch (error: any) {
+            logger.error(`Error in getCurriculumsByCourseIdForUserService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
         }
     }
@@ -157,6 +183,29 @@ class CurriculumService {
             return await this.sectionRepository.getSectionsByCurriculumId(curriculum_id);
         } catch (error: any) {
             logger.error(`Error in getSectionsByCurriculumIdService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    // New method for role-based section filtering
+    getSectionsByCurriculumIdForUserService = async (curriculum_id: string, userRole: string = 'student') => {
+        try {
+            if (!curriculum_id) {
+                logger.error("Curriculum ID is required");
+                return new serviceResponse<null>(false, 400, "Curriculum ID is required", null);
+            }
+
+            const sectionsResponse = await this.sectionRepository.getSectionsByCurriculumId(curriculum_id);
+            if (!sectionsResponse?.success) {
+                return sectionsResponse;
+            }
+
+            // Apply display filtering based on user role
+            const filteredSections = filterByDisplay(sectionsResponse.data, userRole);
+            
+            return new serviceResponse<any>(true, 200, "Filtered sections retrieved successfully", filteredSections);
+        } catch (error: any) {
+            logger.error(`Error in getSectionsByCurriculumIdForUserService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
         }
     }
@@ -265,6 +314,29 @@ class CurriculumService {
             return await this.materialRepository.getMaterialsBySectionId(section_id);
         } catch (error: any) {
             logger.error(`Error in getMaterialsBySectionIdService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    // New method for role-based material filtering
+    getMaterialsBySectionIdForUserService = async (section_id: string, userRole: string = 'student') => {
+        try {
+            if (!section_id) {
+                logger.error("Section ID is required");
+                return new serviceResponse<null>(false, 400, "Section ID is required", null);
+            }
+
+            const materialsResponse = await this.materialRepository.getMaterialsBySectionId(section_id);
+            if (!materialsResponse?.success) {
+                return materialsResponse;
+            }
+
+            // Apply display filtering based on user role
+            const filteredMaterials = filterByDisplay(materialsResponse.data, userRole);
+            
+            return new serviceResponse<any>(true, 200, "Filtered materials retrieved successfully", filteredMaterials);
+        } catch (error: any) {
+            logger.error(`Error in getMaterialsBySectionIdForUserService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
         }
     }

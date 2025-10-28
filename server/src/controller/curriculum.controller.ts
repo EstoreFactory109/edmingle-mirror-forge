@@ -65,16 +65,14 @@ class CurriculumController {
             return res.status(400).json(new asyncError(400, "Course ID is required", []));
         }
 
-        const getCurriculumsResponse = await this.service.getCurriculumsByCourseIdService(course_id);
+        // Use the new filtered service method for better performance
+        const getCurriculumsResponse = await this.service.getCurriculumsByCourseIdForUserService(course_id, userRole);
         if (!getCurriculumsResponse?.success) {
             logger.error("Curriculums could not be retrieved");
             return res.status(getCurriculumsResponse.status).json(new asyncError(getCurriculumsResponse.status, getCurriculumsResponse.message, []));
         }
 
-        // Apply display filtering based on user role
-        const filteredCurriculums = filterByDisplay(getCurriculumsResponse.data, userRole);
-        
-        return res.status(getCurriculumsResponse.status).json(new asyncResponse(getCurriculumsResponse.status, getCurriculumsResponse.message, filteredCurriculums));
+        return res.status(getCurriculumsResponse.status).json(new asyncResponse(getCurriculumsResponse.status, getCurriculumsResponse.message, getCurriculumsResponse.data));
     });
 
     updateCurriculum = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
@@ -187,16 +185,14 @@ class CurriculumController {
             return res.status(400).json(new asyncError(400, "Curriculum ID is required", []));
         }
 
-        const getSectionsResponse = await this.service.getSectionsByCurriculumIdService(curriculum_id);
+        // Use the new filtered service method for better performance
+        const getSectionsResponse = await this.service.getSectionsByCurriculumIdForUserService(curriculum_id, userRole);
         if (!getSectionsResponse?.success) {
             logger.error("Sections could not be retrieved");
             return res.status(getSectionsResponse.status).json(new asyncError(getSectionsResponse.status, getSectionsResponse.message, []));
         }
 
-        // Apply display filtering based on user role
-        const filteredSections = filterByDisplay(getSectionsResponse.data, userRole);
-        
-        return res.status(getSectionsResponse.status).json(new asyncResponse(getSectionsResponse.status, getSectionsResponse.message, filteredSections));
+        return res.status(getSectionsResponse.status).json(new asyncResponse(getSectionsResponse.status, getSectionsResponse.message, getSectionsResponse.data));
     });
 
     updateSection = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
@@ -315,16 +311,14 @@ class CurriculumController {
             return res.status(400).json(new asyncError(400, "Section ID is required", []));
         }
 
-        const getMaterialsResponse = await this.service.getMaterialsBySectionIdService(section_id);
+        // Use the new filtered service method for better performance
+        const getMaterialsResponse = await this.service.getMaterialsBySectionIdForUserService(section_id, userRole);
         if (!getMaterialsResponse?.success) {
             logger.error("Materials could not be retrieved");
             return res.status(getMaterialsResponse.status).json(new asyncError(getMaterialsResponse.status, getMaterialsResponse.message, []));
         }
 
-        // Apply display filtering based on user role
-        const filteredMaterials = filterByDisplay(getMaterialsResponse.data, userRole);
-        
-        return res.status(getMaterialsResponse.status).json(new asyncResponse(getMaterialsResponse.status, getMaterialsResponse.message, filteredMaterials));
+        return res.status(getMaterialsResponse.status).json(new asyncResponse(getMaterialsResponse.status, getMaterialsResponse.message, getMaterialsResponse.data));
     });
 
     updateMaterial = asyncHandler(async (req: Request, res: Response): Promise<Response> => {

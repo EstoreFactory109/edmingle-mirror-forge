@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { API_BASE_URL } from '@/lib/api-config';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 declare global { 
   interface Window { 
@@ -107,7 +107,7 @@ export default function PayButton({
       }
 
       // 1) create server order + pending DB records
-      const response = await postJSON(`${API_BASE_URL}/api/payments/razorpay/order`, {
+      const response = await postJSON(`${API_BASE_URL}${API_ENDPOINTS.payments.createOrder}`, {
         enrollment_id: enrollmentId,
         student_id: studentId,
         user_id: userId,
@@ -138,13 +138,23 @@ export default function PayButton({
         prefill: {
           name: userName || '',
           email: userEmail || '',
-          contact: userPhone || ''
+          contact: userPhone ? userPhone.replace(/\D/g, '') : '' // Remove non-digits from phone
         },
         theme: { color: '#2563eb' },
+        options: {
+          checkout: {
+            method: {
+              netbanking: 0,
+              wallet: 0,
+              upi: 1,
+              card: 1
+            }
+          }
+        },
         handler: async (response: any) => {
           // response has: razorpay_payment_id, razorpay_order_id, razorpay_signature
           try {
-            const verify = await postJSON(`${API_BASE_URL}/api/payments/razorpay/verify`, {
+            const verify = await postJSON(`${API_BASE_URL}${API_ENDPOINTS.payments.verifyPayment}`, {
               ...response,
               user_id: userId
             });
@@ -200,6 +210,11 @@ export default function PayButton({
         } else {
           navigate(`/payment/failure?reason=${encodeURIComponent(reason)}&order_id=${init.orderId}&amount=${amount}&course_name=${encodeURIComponent(title)}`);
         }
+      });
+
+      rzp.on('modal.closed', () => {
+        console.log('Razorpay modal closed');
+        setIsLoading(false);
       });
 
       rzp.open();

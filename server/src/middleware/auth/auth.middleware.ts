@@ -3,6 +3,7 @@ import asyncError from "@/utils/asyncError";
 import asyncResponse from "@/utils/asyncResponse";
 import logger from "@/utils/logger";
 import {AuthTokens} from "@/utils/tokens";
+import User from "@/models/Profile/profile.model";
 
 
 const authenticate = async(req:Request,res:Response,next:NextFunction)=>{
@@ -46,7 +47,19 @@ const authenticate = async(req:Request,res:Response,next:NextFunction)=>{
             return res.status(401).json(new asyncError(401,"Invalid or expired token",[]));
         }
 
-        req.User = verifiedToken as {userId:string,email:string};
+        // Fetch user role from database
+        const user = await User.findById(verifiedToken.userId).select('role');
+        if (!user) {
+            console.log('User not found in database');
+            logger.error("User not found in database");
+            return res.status(401).json(new asyncError(401,"User not found",[]));
+        }
+
+        req.User = {
+            userId: verifiedToken.userId,
+            email: verifiedToken.email,
+            role: user.role
+        };
         console.log('Authentication successful, user:', req.User);
         console.log('=== AUTH MIDDLEWARE DEBUG END ===');
         next();

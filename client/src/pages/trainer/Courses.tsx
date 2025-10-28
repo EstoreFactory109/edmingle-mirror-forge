@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,20 @@ import { BookOpen, Clock, Users, Search, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { filterCoursesByRole } from '@/utils/courseFilters';
+
+interface Material {
+  _id: string;
+  title: string;
+  type: string;
+  url?: string;
+}
+
+interface CurriculumSection {
+  _id: string;
+  title: string;
+  description: string;
+  materials?: Material[];
+}
 
 interface Course {
   _id: string;
@@ -23,7 +37,7 @@ interface Course {
   price: number;
   createdAt: string;
   trainers?: string[];
-  curriculums?: any[];
+  curriculums?: CurriculumSection[];
 }
 
 const TrainerCourses = () => {
@@ -37,19 +51,7 @@ const TrainerCourses = () => {
   const [courseCount, setCourseCount] = useState<number>(0);
   const [showPublishedOnly, setShowPublishedOnly] = useState(false);
 
-  useEffect(() => {
-    if (user) {
-      if (reduxUser?.courses && reduxUser.courses.length > 0) {
-        setCourses(reduxUser.courses);
-        setLoading(false);
-      } else {
-        fetchCourses();
-      }
-      fetchCourseCount();
-    }
-  }, [user, reduxUser?.courses]);
-
-  const fetchCourses = async (publishedOnly = false) => {
+  const fetchCourses = useCallback(async (publishedOnly = false) => {
     try {
       setLoading(true);
       
@@ -99,9 +101,9 @@ const TrainerCourses = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [reduxUser?.accessToken, reduxUser?.role, dispatch]);
 
-  const fetchCourseCount = async () => {
+  const fetchCourseCount = useCallback(async () => {
     try {
       if (!reduxUser?.accessToken) return;
 
@@ -122,7 +124,19 @@ const TrainerCourses = () => {
     } catch (error) {
       console.error('Error fetching course count:', error);
     }
-  };
+  }, [reduxUser?.accessToken]);
+
+  useEffect(() => {
+    if (user) {
+      if (reduxUser?.courses && reduxUser.courses.length > 0) {
+        setCourses(reduxUser.courses);
+        setLoading(false);
+      } else {
+        fetchCourses();
+      }
+      fetchCourseCount();
+    }
+  }, [user, reduxUser?.courses, fetchCourses, fetchCourseCount]);
 
   const filteredCourses = Array.isArray(courses) ? courses.filter(course => {
     try {
@@ -344,7 +358,7 @@ const TrainerCourses = () => {
                       className="flex-1"
                       onClick={(e) => {
                         e.stopPropagation();
-                        toast.info('Course details feature coming soon!');
+                        navigate(`/trainer/courses/${course._id}`);
                       }}
                     >
                       <BookOpen className="h-4 w-4 mr-1" />

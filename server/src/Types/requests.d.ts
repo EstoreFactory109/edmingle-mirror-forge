@@ -6,6 +6,7 @@ declare global {
       User?: {
         userId: string;
         email: string;
+        role: string;
       };
       nextTokenForCourse?:{
         index:string;

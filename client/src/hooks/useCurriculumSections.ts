@@ -77,6 +77,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
                   content: material.content || '',
                   order: material.material_order,
                   isRequired: material.is_required || false,
+                  display: material.display || 'all',
                   // Add the missing properties to match the Material type
                   is_required: material.is_required || false,
                   material_order: material.material_order,
@@ -145,6 +146,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
       order: newSection.section_order,
       isPrerequisite: newSection.is_prerequisite || false,
       materials: [],
+      display: newSection.display || 'all',
       // Add required properties for compatibility
       section_order: newSection.section_order,
       is_prerequisite: newSection.is_prerequisite,

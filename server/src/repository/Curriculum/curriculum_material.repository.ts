@@ -15,9 +15,9 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 logger.error("User not found");
                 return new serviceResponse<null>(false, 404, "User not found", null);
             }
-            if(getUser.role !== "admin"){
-                logger.error("User is not an admin");
-                return new serviceResponse<null>(false, 403, "User is not an admin", null);
+            if(getUser.role !== "admin" && getUser.role !== "trainer"){
+                logger.error("User is not an admin or trainer");
+                return new serviceResponse<null>(false, 403, "User is not authorized to update materials", null);
             }
             if (!Types.ObjectId.isValid(section_id)) {
                 logger.error("Invalid section ID format");
@@ -122,9 +122,9 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 logger.error("User not found");
                 return new serviceResponse<null>(false, 404, "User not found", null);
             }
-            if(getUser.role !== "admin"){
-                logger.error("User is not an admin");
-                return new serviceResponse<null>(false, 403, "User is not an admin", null);
+            if(getUser.role !== "admin" && getUser.role !== "trainer"){
+                logger.error("User is not an admin or trainer");
+                return new serviceResponse<null>(false, 403, "User is not authorized to update materials", null);
             }
             if (!Types.ObjectId.isValid(id)) {
                 logger.error("Invalid material ID format");

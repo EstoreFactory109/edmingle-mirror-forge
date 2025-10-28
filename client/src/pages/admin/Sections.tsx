@@ -107,6 +107,7 @@ const SectionsPage: React.FC = () => {
         description: data.description,
         is_prerequisite: data.is_prerequisite,
         section_order: data.section_order,
+        display: data.display,
       })).unwrap();
       
       toast.success('Section updated successfully');

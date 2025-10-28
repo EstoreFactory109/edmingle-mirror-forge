@@ -125,7 +125,7 @@ export const createSection = createAsyncThunk<
 
 export const updateSection = createAsyncThunk<
   Section,
-  { id: string; name?: string; description?: string; is_prerequisite?: boolean; section_order?: number },
+  { id: string; name?: string; description?: string; is_prerequisite?: boolean; section_order?: number; display?: 'all' | 'trainer' | 'none' },
   { state: RootState }
 >(
   'sections/update',

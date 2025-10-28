@@ -125,11 +125,10 @@ const CheckoutPage = () => {
             {/* Payment Button */}
             <div className="pt-4">
               <PayButton
-                apiBase={API_BASE_URL}
                 enrollmentId={enrollmentId}
                 studentId={user.userId}
                 userId={user.userId}
-                amountRupees={checkoutData.amount}
+                amount={checkoutData.amount}
                 title={checkoutData.title}
                 userName={`${user.first_name} ${user.last_name}`}
                 userEmail={checkoutData.email || user.email}
