@@ -37,7 +37,6 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
 COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/client/dist ./client/dist
-COPY --from=build /app/server/.env ./server/.env
 
 # Install only production dependencies
 RUN pnpm install --prod --frozen-lockfile
