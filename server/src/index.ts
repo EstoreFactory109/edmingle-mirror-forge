@@ -1,4 +1,4 @@
-/*import app from "@/api/server"
+import app from "@/api/server"
 import logger from "@/utils/logger"
 import {env} from "@/config/configurations"
 import ZoomAutomationService from "@/services/BackgroundAutomation/zoomAutomations.service"
@@ -17,9 +17,9 @@ app.listen(port,()=>{
     }
 })
 
-*/
-//for vercel
 
+
+/*
 import app from "@/api/server";
 import logger from "@/utils/logger";
 import ZoomAutomationService from "@/services/BackgroundAutomation/zoomAutomations.service";
@@ -35,4 +35,4 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 // Export the Express app as the default handler for Vercel
-export default app;
+export default app;*/

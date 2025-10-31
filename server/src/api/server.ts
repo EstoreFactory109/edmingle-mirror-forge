@@ -30,11 +30,11 @@ const app = express();
 
 // Configure CORS
 
-/*app.use(cors({
+app.use(cors({
   origin: process.env.CLIENT_BASE_URI || "http://localhost:8080",
   credentials: true
 })); 
-*/
+
 
 
 // Set proper Content Security Policy
@@ -43,8 +43,9 @@ app.use((req, res, next) => {
   next();
 });
 
-const __dirname = path.resolve();
-app.use(express.static(path.join(__dirname,"public")));
+const repoRoot = process.cwd();
+const clientDistPath = path.join(repoRoot, "client", "dist");
+app.use(express.static(clientDistPath));
 
 app.use(cookieParser() as any);
 app.use(express.json({limit:"16kb"}));
