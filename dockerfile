@@ -12,11 +12,16 @@ COPY client ./client
 FROM base AS build
 WORKDIR /app
 
-# Install dependencies
+# Install root dependencies (server)
 RUN pnpm install --frozen-lockfile
 
-# Build frontend (React)
-RUN pnpm --filter "./client" run build || pnpm run build
+# Build frontend (React) - install and build in client directory
+WORKDIR /app/client
+RUN pnpm install --frozen-lockfile
+RUN pnpm run build
+
+# Return to root for backend build
+WORKDIR /app
 
 # Build backend (TypeScript)
 RUN pnpm run build
