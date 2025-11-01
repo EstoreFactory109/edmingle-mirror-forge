@@ -11,6 +11,18 @@ const GoogleLoginButton = () => {
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
     const [isLoading, setIsLoading] = useState(false);
+    
+    // Check if Google Client ID is properly configured
+    const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    const isGoogleConfigured = googleClientId && 
+                               googleClientId !== 'your-google-client-id-here' && 
+                               googleClientId.trim() !== '';
+    
+    // Don't render button if Google Client ID is not configured
+    if (!isGoogleConfigured) {
+        console.warn('Google Client ID is not configured. Google login button will not be displayed.');
+        return null;
+    }
 
     const handleLoginSuccess = async (response) => {
         setIsLoading(true);

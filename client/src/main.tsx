@@ -29,16 +29,35 @@ const AppWithStorage = () => {
   // Get Google Client ID from environment variable
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'your-google-client-id-here';
   
+  // Validate Google Client ID
+  const isGoogleConfigured = googleClientId && 
+                             googleClientId !== 'your-google-client-id-here' && 
+                             googleClientId.trim() !== '';
+  
+  // Log warning if Google Client ID is not configured (helps with debugging)
+  if (!isGoogleConfigured && import.meta.env.MODE === 'production') {
+    console.warn('WARNING: VITE_GOOGLE_CLIENT_ID is not configured. Google OAuth will not work.');
+  }
+  
   return (
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
-        <GoogleOAuthProvider clientId={googleClientId}>
+        {/* Only wrap with GoogleOAuthProvider if client ID is configured */}
+        {isGoogleConfigured ? (
+          <GoogleOAuthProvider clientId={googleClientId}>
+            <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+              <AuthProvider>
+                <App />
+              </AuthProvider>
+            </Router>
+          </GoogleOAuthProvider>
+        ) : (
           <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <AuthProvider>
               <App />
             </AuthProvider>
           </Router>
-        </GoogleOAuthProvider>
+        )}
       </Provider>
     </QueryClientProvider>
   );

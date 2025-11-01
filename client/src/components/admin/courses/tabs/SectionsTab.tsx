@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 import { useAppSelector } from "@/store/hooks";
-import { Plus, BookOpen, Trash2, Edit, ChevronDown, ChevronRight, Zap, CalendarIcon } from "lucide-react";
+import { Plus, BookOpen, Trash2, Edit, ChevronDown, ChevronRight, Zap, CalendarIcon, CheckCircle2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -28,6 +28,15 @@ interface Section {
   curriculum_id: string;
   created_at: string;
   materials?: Material[];
+  automation?: boolean;
+  automation_period?: 'days' | 'months';
+  automation_days?: string[];
+  automation_months?: string[] | Date[];
+  automation_start_day?: string;
+  automation_end_day?: string;
+  automation_start_date?: string | Date;
+  automation_end_date?: string | Date;
+  automation_type?: 'automatic_suggestions';
 }
 
 interface Material {
@@ -241,12 +250,47 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
   const handleAutomate = (section: Section) => {
     setSelectedSection(section);
     setAutomateDialogOpen(true);
-    // Reset automation form
-    setAutomationPeriod('days');
-    setStartDay('');
-    setEndDay('');
-    setStartDate(undefined);
-    setEndDate(undefined);
+    
+    // Populate form with existing automation data if automation is enabled
+    if (section.automation) {
+      // Set period
+      if (section.automation_period) {
+        setAutomationPeriod(section.automation_period);
+      }
+      
+      // Set day range if period is days
+      if (section.automation_period === 'days') {
+        if (section.automation_start_day) {
+          setStartDay(section.automation_start_day);
+        }
+        if (section.automation_end_day) {
+          setEndDay(section.automation_end_day);
+        }
+      }
+      
+      // Set date range if period is months
+      if (section.automation_period === 'months') {
+        if (section.automation_start_date) {
+          const startDate = typeof section.automation_start_date === 'string' 
+            ? new Date(section.automation_start_date) 
+            : section.automation_start_date;
+          setStartDate(startDate);
+        }
+        if (section.automation_end_date) {
+          const endDate = typeof section.automation_end_date === 'string' 
+            ? new Date(section.automation_end_date) 
+            : section.automation_end_date;
+          setEndDate(endDate);
+        }
+      }
+    } else {
+      // Reset automation form if automation is not enabled
+      setAutomationPeriod('days');
+      setStartDay('');
+      setEndDay('');
+      setStartDate(undefined);
+      setEndDate(undefined);
+    }
   };
 
   const getDaysFromDayRange = (startDay: string, endDay: string): string[] => {
@@ -427,6 +471,12 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
                         {section.is_prerequisite && (
                           <Badge variant="destructive" className="text-xs">Prerequisite</Badge>
                         )}
+                        {section.automation && (
+                          <Badge className="text-xs bg-green-100 text-green-800 hover:bg-green-100">
+                            <Zap className="h-3 w-3 mr-1" />
+                            Automated
+                          </Badge>
+                        )}
                         <Badge variant="outline" className="text-xs">
                           {section.materials?.length || 0} materials
                         </Badge>
@@ -435,13 +485,26 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
                   </div>
                   <div className="flex items-center gap-2">
                     <Button
-                      variant="outline"
+                      variant={section.automation ? "default" : "outline"}
                       size="sm"
                       onClick={() => handleAutomate(section)}
-                      className="flex items-center gap-1"
+                      className={`flex items-center gap-1 ${
+                        section.automation 
+                          ? "bg-green-600 hover:bg-green-700 text-white" 
+                          : ""
+                      }`}
                     >
-                      <Zap className="h-4 w-4" />
-                      Automate
+                      {section.automation ? (
+                        <>
+                          <CheckCircle2 className="h-4 w-4" />
+                          Configured
+                        </>
+                      ) : (
+                        <>
+                          <Zap className="h-4 w-4" />
+                          Automate
+                        </>
+                      )}
                     </Button>
                     <Button
                       variant="outline"

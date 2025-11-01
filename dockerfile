@@ -23,6 +23,13 @@
     ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
     ENV VITE_API_BASE=${VITE_API_BASE}
     
+    # Debug: Log whether Google Client ID is set (without exposing the value)
+    RUN if [ -z "$VITE_GOOGLE_CLIENT_ID" ] || [ "$VITE_GOOGLE_CLIENT_ID" = "your-google-client-id-here" ]; then \
+        echo "⚠️  WARNING: VITE_GOOGLE_CLIENT_ID is not set or is using placeholder value"; \
+    else \
+        echo "✅ VITE_GOOGLE_CLIENT_ID is configured (length: $(echo -n "$VITE_GOOGLE_CLIENT_ID" | wc -c))"; \
+    fi
+    
     # Install dependencies for backend + frontend
     RUN pnpm install --frozen-lockfile
     

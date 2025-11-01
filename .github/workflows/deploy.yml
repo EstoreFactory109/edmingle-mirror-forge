@@ -25,6 +25,17 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      # Step 3.5: Validate environment variables
+      - name: Validate required secrets
+        run: |
+          if [ -z "${{ secrets.VITE_GOOGLE_CLIENT_ID }}" ] || [ "${{ secrets.VITE_GOOGLE_CLIENT_ID }}" = "your-google-client-id-here" ]; then
+            echo "⚠️  WARNING: VITE_GOOGLE_CLIENT_ID is not properly configured in GitHub Secrets"
+            echo "Google OAuth buttons will not be displayed in production"
+            echo "Please set VITE_GOOGLE_CLIENT_ID in GitHub Secrets with your actual Google OAuth Client ID"
+          else
+            echo "✅ VITE_GOOGLE_CLIENT_ID is configured"
+          fi
+
       # Step 4: Build and push image with frontend build args
       - name: Build and push Docker image
         uses: docker/build-push-action@v6

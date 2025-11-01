@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { Plus, ArrowLeft, Folder, Edit, Trash2, GripVertical, Zap, CalendarIcon } from 'lucide-react';
+import { Plus, ArrowLeft, Folder, Edit, Trash2, GripVertical, Zap, CalendarIcon, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -23,6 +23,7 @@ import {
   updateSectionAutomation,
   deleteSection,
   clearSections,
+  Section,
 } from '@/store/slices/sectionsSlice';
 import {
   AlertDialog,
@@ -57,7 +58,7 @@ const SectionsPage: React.FC = () => {
   const [editSectionDialog, setEditSectionDialog] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [automateDialogOpen, setAutomateDialogOpen] = useState(false);
-  const [selectedSection, setSelectedSection] = useState<{ id: string; name: string } | null>(null);
+  const [selectedSection, setSelectedSection] = useState<Section | null>(null);
   const [automationPeriod, setAutomationPeriod] = useState<'days' | 'months'>('days');
   const [startDay, setStartDay] = useState<string>('');
   const [endDay, setEndDay] = useState<string>('');
@@ -114,7 +115,7 @@ const SectionsPage: React.FC = () => {
     
     try {
       await dispatch(updateSection({
-        id: selectedSection.id,
+        id: selectedSection._id,
         name: data.name,
         description: data.description,
         is_prerequisite: data.is_prerequisite,
@@ -135,7 +136,7 @@ const SectionsPage: React.FC = () => {
     if (!selectedSection) return;
     
     try {
-      await dispatch(deleteSection(selectedSection.id)).unwrap();
+      await dispatch(deleteSection(selectedSection._id)).unwrap();
       toast.success('Section deleted successfully');
       setDeleteDialogOpen(false);
       setSelectedSection(null);
@@ -148,15 +149,50 @@ const SectionsPage: React.FC = () => {
     navigate(`/admin/materials/${sectionId}?name=${encodeURIComponent(sectionName)}&curriculumId=${curriculumId}&curriculumName=${encodeURIComponent(curriculumName)}`);
   };
 
-  const handleAutomate = (sectionId: string, sectionName: string) => {
-    setSelectedSection({ id: sectionId, name: sectionName });
+  const handleAutomate = (section: Section) => {
+    setSelectedSection(section);
     setAutomateDialogOpen(true);
-    // Reset automation form
-    setAutomationPeriod('days');
-    setStartDay('');
-    setEndDay('');
-    setStartDate(undefined);
-    setEndDate(undefined);
+    
+    // Populate form with existing automation data if automation is enabled
+    if (section.automation) {
+      // Set period
+      if (section.automation_period) {
+        setAutomationPeriod(section.automation_period);
+      }
+      
+      // Set day range if period is days
+      if (section.automation_period === 'days') {
+        if (section.automation_start_day) {
+          setStartDay(section.automation_start_day);
+        }
+        if (section.automation_end_day) {
+          setEndDay(section.automation_end_day);
+        }
+      }
+      
+      // Set date range if period is months
+      if (section.automation_period === 'months') {
+        if (section.automation_start_date) {
+          const startDate = typeof section.automation_start_date === 'string' 
+            ? new Date(section.automation_start_date) 
+            : section.automation_start_date;
+          setStartDate(startDate);
+        }
+        if (section.automation_end_date) {
+          const endDate = typeof section.automation_end_date === 'string' 
+            ? new Date(section.automation_end_date) 
+            : section.automation_end_date;
+          setEndDate(endDate);
+        }
+      }
+    } else {
+      // Reset automation form if automation is not enabled
+      setAutomationPeriod('days');
+      setStartDay('');
+      setEndDay('');
+      setStartDate(undefined);
+      setEndDate(undefined);
+    }
   };
 
   const getDaysFromDayRange = (startDay: string, endDay: string): string[] => {
@@ -232,7 +268,7 @@ const SectionsPage: React.FC = () => {
       };
 
       await dispatch(updateSectionAutomation({
-        id: selectedSection.id,
+        id: selectedSection._id,
         ...automationData
       })).unwrap();
 
@@ -319,6 +355,12 @@ const SectionsPage: React.FC = () => {
                           Prerequisite
                         </span>
                       )}
+                      {section.automation && (
+                        <span className="px-2 inline-flex items-center gap-1 text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
+                          <Zap className="h-3 w-3" />
+                          Automated
+                        </span>
+                      )}
                       <span className="text-xs text-gray-500">
                         {section.materials?.length || 0} materials
                       </span>
@@ -327,16 +369,29 @@ const SectionsPage: React.FC = () => {
                 </div>
                 <div className="flex items-center space-x-2">
                   <Button
-                    variant="outline"
+                    variant={section.automation ? "default" : "outline"}
                     size="sm"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleAutomate(section._id, section.name);
+                      handleAutomate(section);
                     }}
-                    className="flex items-center gap-1"
+                    className={`flex items-center gap-1 ${
+                      section.automation 
+                        ? "bg-green-600 hover:bg-green-700 text-white" 
+                        : ""
+                    }`}
                   >
-                    <Zap className="h-4 w-4" />
-                    Automate
+                    {section.automation ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" />
+                        Configured
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="h-4 w-4" />
+                        Automate
+                      </>
+                    )}
                   </Button>
                   <Button
                     variant="outline"
@@ -355,7 +410,7 @@ const SectionsPage: React.FC = () => {
                       e.stopPropagation();
                       const currentSection = sections.find(s => s._id === section._id);
                       if (currentSection) {
-                        setSelectedSection({ id: section._id, name: section.name });
+                        setSelectedSection(currentSection);
                         form.setValue('name', currentSection.name);
                         form.setValue('description', currentSection.description || '');
                         form.setValue('is_prerequisite', currentSection.is_prerequisite);
@@ -373,7 +428,7 @@ const SectionsPage: React.FC = () => {
                     className="text-red-500 hover:text-red-600 hover:bg-red-50"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setSelectedSection({ id: section._id, name: section.name });
+                      setSelectedSection(section);
                       setDeleteDialogOpen(true);
                     }}
                   >
@@ -632,7 +687,7 @@ const SectionsPage: React.FC = () => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5" />
-              Configure Automation - {selectedSection?.name}
+              Configure Automation - {selectedSection?.name || 'Section'}
             </DialogTitle>
           </DialogHeader>
           
