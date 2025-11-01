@@ -43,6 +43,17 @@ export interface Section {
   curriculum_id: string;
   created_at: string;
   is_prerequisite: boolean | null;
+  // Automation properties
+  automation?: boolean;
+  automation_period?: 'days' | 'months';
+  automation_days?: string[];
+  automation_months?: string[] | Date[];
+  automation_start_day?: string;
+  automation_end_day?: string;
+  automation_start_date?: string | Date;
+  automation_end_date?: string | Date;
+  automation_type?: 'automatic_suggestions';
+  materialSelected?: string[];
 }
 
 export interface Curriculum {

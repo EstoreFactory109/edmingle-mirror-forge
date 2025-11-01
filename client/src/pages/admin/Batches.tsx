@@ -153,7 +153,7 @@ const Batches = () => {
       maxStudents: 30,
       startDate: new Date(),
       endDate: new Date(new Date().setMonth(new Date().getMonth() + 3)),
-      trainerId: "no-trainer",
+      trainerId: "none",
     },
   });
 
@@ -314,7 +314,7 @@ const Batches = () => {
       maxStudents: 30,
       startDate: new Date(),
       endDate: new Date(new Date().setMonth(new Date().getMonth() + 3)),
-      trainerId: "no-trainer",
+      trainerId: "none",
     });
     setOpenModal("create");
   };
@@ -328,7 +328,7 @@ const Batches = () => {
       maxStudents: batch.maxStudents,
       startDate: new Date(batch.startDate),
       endDate: new Date(batch.endDate),
-      trainerId: batch.trainerId || "no-trainer"
+      trainerId: batch.trainerId || "none"
     });
     setOpenModal("edit");
   };
@@ -358,7 +358,9 @@ const Batches = () => {
     try {
       setLoading(true);
       
-      const success = await deleteBatch(selectedBatch.id);
+      // Use _id if available, otherwise fall back to id
+      const batchId = selectedBatch._id || selectedBatch.id;
+      const success = await deleteBatch(batchId);
       
       if (success) {
         setOpenModal(null);
@@ -391,11 +393,11 @@ const Batches = () => {
         max_students: values.maxStudents,
         start_date: formatDateForAPI(values.startDate),
         end_date: formatDateForAPI(values.endDate),
-        trainer_id: values.trainerId === "none" ? undefined : values.trainerId,
+        trainer_id: values.trainerId === "none" || values.trainerId === "no-trainer" ? undefined : values.trainerId,
         description: `Batch for ${values.title}`, // Basic description
       };
 
-      console.log("Creating batch with data:", batchData);
+      console.log("Creating/updating batch with data:", batchData);
 
       // Determine if creating or updating
       let result;
@@ -404,12 +406,15 @@ const Batches = () => {
       if (openModal === "create") {
         result = await createBatch(batchData as CreateBatchRequest);
         if (result) {
-          newBatchId = result.id;
+          newBatchId = result.id || result._id;
         }
       } else if (openModal === "edit" && selectedBatch) {
-        result = await updateBatch(selectedBatch.id, batchData as UpdateBatchRequest);
+        // Use _id if available, otherwise fall back to id
+        const batchId = selectedBatch._id || selectedBatch.id;
+        console.log("Updating batch with ID:", batchId);
+        result = await updateBatch(batchId, batchData as UpdateBatchRequest);
         if (result) {
-          newBatchId = result.id;
+          newBatchId = result.id || result._id;
         }
       }
 

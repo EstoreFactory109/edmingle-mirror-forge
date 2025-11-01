@@ -102,6 +102,9 @@ export interface ICurriculum extends Document{
     updatedAt?:Date;
 }
 
+// Automation type enum
+export type AutomationType = 'automatic_suggestions';
+
 // Curriculum Sections interface
 export interface ICurriculumSection extends Document{
     _id:string;
@@ -112,6 +115,16 @@ export interface ICurriculumSection extends Document{
     section_order:number;
     materials:ObjectId[]; // Array of curriculum material ObjectIds
     display:'all' | 'trainer' | 'none';
+    automation?:boolean; // Whether automation is enabled for this section
+    automation_period?:'days' | 'months'; // Period type for automation
+    automation_days?:string[]; // Array of day names (e.g., ['Sunday', 'Monday'])
+    automation_months?:Date[]; // Array of dates representing months
+    automation_start_day?:string; // Start day name when period is 'days'
+    automation_end_day?:string; // End day name when period is 'days'
+    automation_start_date?:Date; // Start date when period is 'months'
+    automation_end_date?:Date; // End date when period is 'months'
+    automation_type?:AutomationType; // Type of automation
+    materialSelected?:ObjectId[]; // Array of selected material ObjectIds (only when automation_type is automatic_suggestions)
     createdAt?:Date;
     updatedAt?:Date;
 }

@@ -10,6 +10,17 @@ export interface Section {
   is_prerequisite: boolean;
   section_order: number;
   materials: string[];
+  display?: 'all' | 'trainer' | 'none';
+  automation?: boolean;
+  automation_period?: 'days' | 'months';
+  automation_days?: string[];
+  automation_months?: string[] | Date[];
+  automation_start_day?: string;
+  automation_end_day?: string;
+  automation_start_date?: string | Date;
+  automation_end_date?: string | Date;
+  automation_type?: 'automatic_suggestions';
+  materialSelected?: string[];
   createdAt?: string;
   updatedAt?: string;
 }
@@ -157,6 +168,52 @@ export const updateSection = createAsyncThunk<
   }
 );
 
+export const updateSectionAutomation = createAsyncThunk<
+  Section,
+  { 
+    id: string; 
+    automation?: boolean;
+    automation_period?: 'days' | 'months';
+    automation_days?: string[];
+    automation_months?: string[] | Date[];
+    automation_start_day?: string;
+    automation_end_day?: string;
+    automation_start_date?: string | Date;
+    automation_end_date?: string | Date;
+    automation_type?: 'automatic_suggestions';
+    materialSelected?: string[];
+  },
+  { state: RootState }
+>(
+  'sections/updateAutomation',
+  async ({ id, ...automationData }, { rejectWithValue, getState }) => {
+    try {
+      const state = getState();
+      const token = state.user.user?.accessToken;
+      
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.updateSectionAutomation}/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        credentials: 'include',
+        body: JSON.stringify(automationData),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to update section automation');
+      }
+
+      const data = await response.json();
+      return data.data;
+    } catch (error: any) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
 export const deleteSection = createAsyncThunk<
   string,
   string,
@@ -283,6 +340,25 @@ const sectionsSlice = createSlice({
         if (state.currentSection?._id === action.payload._id) {
           state.currentSection = action.payload;
         }
+      })
+      // Update Automation
+      .addCase(updateSectionAutomation.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(updateSectionAutomation.fulfilled, (state, action) => {
+        state.loading = false;
+        const index = state.sections.findIndex(s => s._id === action.payload._id);
+        if (index !== -1) {
+          state.sections[index] = action.payload;
+        }
+        if (state.currentSection?._id === action.payload._id) {
+          state.currentSection = action.payload;
+        }
+      })
+      .addCase(updateSectionAutomation.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload as string;
       })
       // Delete
       .addCase(deleteSection.fulfilled, (state, action) => {

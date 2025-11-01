@@ -39,6 +39,69 @@ const curriculumSectionSchema: Schema<ICurriculumSection> = new Schema({
         required: true,
         enum: ['all', 'trainer', 'none'],
         default: 'all'
+    },
+    automation: {
+        type: Boolean,
+        required: false,
+        default: false
+    },
+    automation_period: {
+        type: String,
+        required: false,
+        enum: ['days', 'months'],
+        default: undefined
+    },
+    automation_days: {
+        type: [String],
+        required: false,
+        default: undefined
+    },
+    automation_months: {
+        type: [Date],
+        required: false,
+        default: undefined
+    },
+    automation_start_day: {
+        type: String,
+        required: false,
+        default: undefined
+    },
+    automation_end_day: {
+        type: String,
+        required: false,
+        default: undefined
+    },
+    automation_start_date: {
+        type: Date,
+        required: false,
+        default: undefined
+    },
+    automation_end_date: {
+        type: Date,
+        required: false,
+        default: undefined
+    },
+    automation_type: {
+        type: String,
+        required: false,
+        enum: ['automatic_suggestions'],
+        default: undefined
+    },
+    materialSelected: {
+        type: [Schema.Types.ObjectId],
+        required: false,
+        ref: "CurriculumMaterial",
+        validate: {
+            validator: function(this: any, value: any) {
+                // Only allow data if automation_type is 'automatic_suggestions'
+                if (value && value.length > 0) {
+                    return this.automation_type === 'automatic_suggestions';
+                }
+                // Allow empty/undefined values
+                return true;
+            },
+            message: 'materialSelected can only be set when automation_type is automatic_suggestions'
+        }
     }
 }, {
     timestamps: true

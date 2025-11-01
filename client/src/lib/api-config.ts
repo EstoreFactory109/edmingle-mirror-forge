@@ -75,6 +75,8 @@ export const API_ENDPOINTS = {
     getSectionById: '/curriculum/section-by-id',
     getSectionsByCurriculum: '/curriculum/section-by-curriculum',
     updateSection: '/curriculum/update-section',
+    updateSectionAutomation: '/curriculum/update-section-automation',
+    cleanupMaterialSelected: '/curriculum/cleanup-material-selected',
     deleteSection: '/curriculum/delete-section',
     reorderSections: '/curriculum/reorder-section',
     // Material endpoints

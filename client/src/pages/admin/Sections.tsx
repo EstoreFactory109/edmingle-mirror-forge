@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { Plus, ArrowLeft, Folder, Edit, Trash2, GripVertical } from 'lucide-react';
+import { Plus, ArrowLeft, Folder, Edit, Trash2, GripVertical, Zap, CalendarIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -9,12 +9,18 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { Badge } from '@/components/ui/badge';
+import { format } from 'date-fns';
 import { useForm } from 'react-hook-form';
+import { cn } from '@/lib/utils';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
   fetchSectionsByCurriculum,
   createSection,
   updateSection,
+  updateSectionAutomation,
   deleteSection,
   clearSections,
 } from '@/store/slices/sectionsSlice';
@@ -50,7 +56,13 @@ const SectionsPage: React.FC = () => {
   const [addSectionDialog, setAddSectionDialog] = useState(false);
   const [editSectionDialog, setEditSectionDialog] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [automateDialogOpen, setAutomateDialogOpen] = useState(false);
   const [selectedSection, setSelectedSection] = useState<{ id: string; name: string } | null>(null);
+  const [automationPeriod, setAutomationPeriod] = useState<'days' | 'months'>('days');
+  const [startDay, setStartDay] = useState<string>('');
+  const [endDay, setEndDay] = useState<string>('');
+  const [startDate, setStartDate] = useState<Date>();
+  const [endDate, setEndDate] = useState<Date>();
   
   const form = useForm<SectionFormData>({
     defaultValues: {
@@ -136,6 +148,115 @@ const SectionsPage: React.FC = () => {
     navigate(`/admin/materials/${sectionId}?name=${encodeURIComponent(sectionName)}&curriculumId=${curriculumId}&curriculumName=${encodeURIComponent(curriculumName)}`);
   };
 
+  const handleAutomate = (sectionId: string, sectionName: string) => {
+    setSelectedSection({ id: sectionId, name: sectionName });
+    setAutomateDialogOpen(true);
+    // Reset automation form
+    setAutomationPeriod('days');
+    setStartDay('');
+    setEndDay('');
+    setStartDate(undefined);
+    setEndDate(undefined);
+  };
+
+  const getDaysFromDayRange = (startDay: string, endDay: string): string[] => {
+    const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const startIndex = daysOfWeek.indexOf(startDay);
+    const endIndex = daysOfWeek.indexOf(endDay);
+    
+    if (startIndex === -1 || endIndex === -1) return [];
+    
+    if (startIndex <= endIndex) {
+      return daysOfWeek.slice(startIndex, endIndex + 1);
+    } else {
+      // Wrap around the week (e.g., Saturday to Monday)
+      return [...daysOfWeek.slice(startIndex), ...daysOfWeek.slice(0, endIndex + 1)];
+    }
+  };
+
+  const getDaysFromDateRange = (start: Date, end: Date): string[] => {
+    const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const uniqueDays = new Set<string>();
+    const current = new Date(start);
+    
+    while (current <= end) {
+      const dayName = daysOfWeek[current.getDay()];
+      uniqueDays.add(dayName);
+      current.setDate(current.getDate() + 1);
+    }
+    
+    return Array.from(uniqueDays).sort((a, b) => {
+      const dayOrder = daysOfWeek.indexOf(a) - daysOfWeek.indexOf(b);
+      return dayOrder;
+    });
+  };
+
+  const getMonthsFromDateRange = (start: Date, end: Date): Date[] => {
+    const months: Date[] = [];
+    const current = new Date(start.getFullYear(), start.getMonth(), 1);
+    const endMonth = new Date(end.getFullYear(), end.getMonth(), 1);
+    
+    while (current <= endMonth) {
+      months.push(new Date(current));
+      current.setMonth(current.getMonth() + 1);
+    }
+    
+    return months;
+  };
+
+  const handleAutomationSubmit = async () => {
+    if (!selectedSection) return;
+    
+    try {
+      // Calculate days from day range if period is days
+      const days = (automationPeriod === 'days' && startDay && endDay) 
+        ? getDaysFromDayRange(startDay, endDay)
+        : undefined;
+      
+      // Calculate months from date range if period is months
+      const months = (automationPeriod === 'months' && startDate && endDate) 
+        ? getMonthsFromDateRange(startDate, endDate)
+        : undefined;
+      
+      // Map frontend data structure to backend expected format
+      const automationData = {
+        automation: true,
+        automation_period: automationPeriod,
+        automation_days: automationPeriod === 'days' ? days : undefined,
+        automation_months: automationPeriod === 'months' ? months?.map(d => d.toISOString()) : undefined,
+        automation_start_day: automationPeriod === 'days' ? startDay : undefined,
+        automation_end_day: automationPeriod === 'days' ? endDay : undefined,
+        automation_start_date: automationPeriod === 'months' && startDate ? startDate.toISOString() : undefined,
+        automation_end_date: automationPeriod === 'months' && endDate ? endDate.toISOString() : undefined,
+        automation_type: 'automatic_suggestions' as const
+      };
+
+      await dispatch(updateSectionAutomation({
+        id: selectedSection.id,
+        ...automationData
+      })).unwrap();
+
+      toast.success(`Automation configured for section "${selectedSection.name}"`);
+      setAutomateDialogOpen(false);
+      
+      // Reset form
+      setAutomationPeriod('days');
+      setStartDay('');
+      setEndDay('');
+      setStartDate(undefined);
+      setEndDate(undefined);
+      
+      // Refresh sections to see updated data
+      if (curriculumId) {
+        await dispatch(fetchSectionsByCurriculum(curriculumId)).unwrap();
+      }
+    } catch (error: any) {
+      toast.error(error || 'Failed to update section automation');
+    }
+  };
+
+  const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
   return (
     <div className="max-w-7xl mx-auto px-6 py-8">
       {/* Header with breadcrumb */}
@@ -205,6 +326,18 @@ const SectionsPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-center space-x-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleAutomate(section._id, section.name);
+                    }}
+                    className="flex items-center gap-1"
+                  >
+                    <Zap className="h-4 w-4" />
+                    Automate
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -492,6 +625,193 @@ const SectionsPage: React.FC = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Automation Dialog */}
+      <Dialog open={automateDialogOpen} onOpenChange={setAutomateDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Zap className="h-5 w-5" />
+              Configure Automation - {selectedSection?.name}
+            </DialogTitle>
+          </DialogHeader>
+          
+          <div className="space-y-6 py-4">
+            {/* Period Dropdown */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Period</label>
+              <Select 
+                value={automationPeriod} 
+                onValueChange={(value: 'days' | 'months') => setAutomationPeriod(value)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="days">Days</SelectItem>
+                  <SelectItem value="months">Months</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Conditional Fields Based on Period */}
+            {automationPeriod === 'days' && startDay && endDay && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Selected Days</label>
+                <div className="p-3 bg-gray-50 rounded-lg">
+                  <p className="text-sm text-gray-600 mb-2">
+                    Days selected from {startDay} to {endDay}:
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {getDaysFromDayRange(startDay, endDay).map((day, idx) => (
+                      <Badge key={idx} variant="secondary" className="text-xs">
+                        {day}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {automationPeriod === 'months' && startDate && endDate && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Selected Months</label>
+                <div className="p-3 bg-gray-50 rounded-lg">
+                  <p className="text-sm text-gray-600 mb-2">
+                    Months will be calculated from the Start Date and End Date range:
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {getMonthsFromDateRange(startDate, endDate).map((month, idx) => (
+                      <Badge key={idx} variant="secondary" className="text-xs">
+                        {format(month, "MMM yyyy")}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Start Day/Date */}
+            {automationPeriod === 'days' ? (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Start Day</label>
+                <Select value={startDay} onValueChange={setStartDay}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select start day" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {daysOfWeek.map((day) => (
+                      <SelectItem key={day} value={day}>
+                        {day}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Start Date</label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className={cn(
+                        "w-full justify-start text-left font-normal",
+                        !startDate && "text-muted-foreground"
+                      )}
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {startDate ? format(startDate, "PPP") : "Pick a start date"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={startDate}
+                      onSelect={setStartDate}
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
+            )}
+
+            {/* End Day/Date */}
+            {automationPeriod === 'days' ? (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">End Day</label>
+                <Select value={endDay} onValueChange={setEndDay}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select end day" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {daysOfWeek.map((day) => (
+                      <SelectItem key={day} value={day}>
+                        {day}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">End Date</label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className={cn(
+                        "w-full justify-start text-left font-normal",
+                        !endDate && "text-muted-foreground"
+                      )}
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {endDate ? format(endDate, "PPP") : "Pick an end date"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={endDate}
+                      onSelect={setEndDate}
+                      initialFocus
+                      disabled={(date) => startDate ? date < startDate : false}
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
+            )}
+
+            {/* Type of Automation (Second dropdown) */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Type of Automation</label>
+              <Select defaultValue="automatic_suggestions">
+                <SelectTrigger>
+                  <SelectValue placeholder="Select automation type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="automatic_suggestions">Automatic Suggestions</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setAutomateDialogOpen(false);
+                setSelectedSection(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleAutomationSubmit}>
+              Configure Automation
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

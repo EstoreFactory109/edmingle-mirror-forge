@@ -43,6 +43,8 @@ export interface ICurriculumSectionRepository{
     getSectionById:(id:string)=>Promise<serviceResponse<any> | undefined>;
     getSectionsByCurriculumId:(curriculum_id:string)=>Promise<serviceResponse<any> | undefined>;
     updateSection:(id:string,userId:string,updateData:any)=>Promise<serviceResponse<any> | undefined>;
+    updateSectionAutomation:(id:string,userId:string,automationData:any)=>Promise<serviceResponse<any> | undefined>;
+    cleanupMaterialSelectedOutsideRange:(curriculumId?:string)=>Promise<serviceResponse<any> | undefined>;
     deleteSection:(id:string)=>Promise<serviceResponse<any> | undefined>;
     reorderSections:(curriculum_id:string,sectionOrders:Array<{id:string,order:number}>)=>Promise<serviceResponse<any> | undefined>;
 }

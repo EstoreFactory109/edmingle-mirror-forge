@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { Section, Material, CurriculumSection } from "@/types/curriculum";
 import { toast } from "sonner";
-import { API_BASE_URL } from "@/lib/api-config";
+import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 
 export const useCurriculumSections = (curriculumId: string | undefined) => {
   const [sections, setSections] = useState<Section[]>([]);
@@ -31,6 +31,26 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
 
       if (!sectionsResponse.ok) {
         throw new Error(`Error fetching curriculum sections: ${sectionsResponse.statusText}`);
+      }
+
+      // Cleanup materialSelected for sections outside automation range
+      try {
+        const cleanupResponse = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.cleanupMaterialSelected}${curriculumId ? `?curriculum_id=${curriculumId}` : ''}`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+        if (cleanupResponse.ok) {
+          const cleanupResult = await cleanupResponse.json();
+          if (cleanupResult.data?.cleaned > 0) {
+            console.log(`Cleaned up ${cleanupResult.data.cleaned} sections with expired materialSelected`);
+          }
+        }
+      } catch (cleanupError) {
+        // Non-blocking - continue even if cleanup fails
+        console.warn("Failed to cleanup materialSelected:", cleanupError);
       }
 
       const sectionsResult = await sectionsResponse.json();
@@ -98,7 +118,19 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
               section_order: section.section_order,
               is_prerequisite: section.is_prerequisite,
               curriculum_id: section.curriculum_id,
-              created_at: section.createdAt
+              created_at: section.createdAt,
+              display: section.display || 'all',
+              // Automation properties
+              automation: section.automation,
+              automation_period: section.automation_period,
+              automation_days: section.automation_days,
+              automation_months: section.automation_months,
+              automation_start_day: section.automation_start_day,
+              automation_end_day: section.automation_end_day,
+              automation_start_date: section.automation_start_date,
+              automation_end_date: section.automation_end_date,
+              automation_type: section.automation_type,
+              materialSelected: section.materialSelected || []
             };
           } catch (materialError) {
             console.error(`Error fetching materials for section ${section._id}:`, materialError);
@@ -112,7 +144,19 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
               section_order: section.section_order,
               is_prerequisite: section.is_prerequisite,
               curriculum_id: section.curriculum_id,
-              created_at: section.createdAt
+              created_at: section.createdAt,
+              display: section.display || 'all',
+              // Automation properties
+              automation: section.automation,
+              automation_period: section.automation_period,
+              automation_days: section.automation_days,
+              automation_months: section.automation_months,
+              automation_start_day: section.automation_start_day,
+              automation_end_day: section.automation_end_day,
+              automation_start_date: section.automation_start_date,
+              automation_end_date: section.automation_end_date,
+              automation_type: section.automation_type,
+              materialSelected: section.materialSelected || []
             };
           }
         })

@@ -18,6 +18,8 @@ router.post("/create-section",authenticate,curriculumController.createSection);
 router.get("/section-by-id/:id",optionalAuthenticate,curriculumController.getSectionById);
 router.get("/section-by-curriculum/:curriculum_id",optionalAuthenticate,curriculumController.getSectionsByCurriculumId);
 router.put("/update-section/:id",authenticate,curriculumController.updateSection);
+router.put("/update-section-automation/:id",authenticate,curriculumController.updateSectionAutomation);
+router.post("/cleanup-material-selected",optionalAuthenticate,curriculumController.cleanupMaterialSelected);
 router.delete("/delete-section",authenticate,curriculumController.deleteSection);
 router.get("/reorder-section",authenticate,curriculumController.reorderSections);
 

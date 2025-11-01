@@ -88,7 +88,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
       maxStudents: 30,
       startDate: new Date(),
       endDate: new Date(new Date().setMonth(new Date().getMonth() + 3)),
-      trainerId: "no-trainer",
+      trainerId: "none",
     },
   });
 
@@ -160,7 +160,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
       maxStudents: 30,
       startDate: new Date(),
       endDate: new Date(new Date().setMonth(new Date().getMonth() + 3)),
-      trainerId: "no-trainer",
+      trainerId: "none",
     });
     setOpenModal("create");
   };
@@ -174,7 +174,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
       maxStudents: batch.maxStudents,
       startDate: new Date(batch.startDate),
       endDate: new Date(batch.endDate),
-      trainerId: batch.trainerId || "no-trainer",
+      trainerId: batch.trainerId || "none",
     });
     setOpenModal("edit");
   };
@@ -202,7 +202,9 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
     try {
       setIsLoading(true);
       
-      const success = await deleteBatch(selectedBatch.id);
+      // Use _id if available, otherwise fall back to id
+      const batchId = (selectedBatch as any)._id || selectedBatch.id;
+      const success = await deleteBatch(batchId);
       
       if (success) {
       setOpenModal(null);
@@ -237,7 +239,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
         max_students: values.maxStudents,
         start_date: formatDateForAPI(values.startDate),
         end_date: formatDateForAPI(values.endDate),
-        trainer_id: values.trainerId === "no-trainer" ? undefined : values.trainerId,
+        trainer_id: values.trainerId === "none" || values.trainerId === "no-trainer" ? undefined : values.trainerId,
         description: `Batch for ${values.title}`, // Basic description
       };
 
@@ -245,7 +247,10 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
       if (openModal === "create") {
         result = await createBatch(batchData as CreateBatchRequest);
       } else if (openModal === "edit" && selectedBatch) {
-        result = await updateBatch(selectedBatch.id, batchData as UpdateBatchRequest);
+        // Use _id if available, otherwise fall back to id
+        const batchId = (selectedBatch as any)._id || selectedBatch.id;
+        console.log("Updating batch with ID:", batchId);
+        result = await updateBatch(batchId, batchData as UpdateBatchRequest);
       }
 
       if (result) {

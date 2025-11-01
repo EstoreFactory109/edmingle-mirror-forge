@@ -12,11 +12,13 @@ import { toast } from 'sonner';
 import { API_BASE_URL } from '@/lib/api-config';
 import { ChevronDown, ChevronRight, BookOpen, Calendar, Clock, Users, ExternalLink, CheckCircle, AlertCircle, User, CreditCard, MapPin, Video, FileText, HelpCircle, Edit, Activity, File } from 'lucide-react';
 import { useCurriculumSections } from '@/hooks/useCurriculumSections';
-import { Material } from '@/types/curriculum';
+import { Material, Section } from '@/types/curriculum';
 import RecordingsTab from '@/components/student/RecordingsTab';
 import { useBatchesData } from '@/hooks/useBatchesData';
 import VideoPlayerModal from '@/components/ui/VideoPlayerModal';
 import { isYoutubeUrl, getYoutubeEmbedUrl } from '@/utils/videoUtils';
+import { isAutomationActive, isMaterialSelected } from '@/utils/automationUtils';
+import { MaterialSelectionDialog } from '@/components/student/MaterialSelectionDialog';
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
@@ -32,9 +34,11 @@ const CourseContent = () => {
   const [schedules, setSchedules] = useState<any[]>([]);
   const [videoModalOpen, setVideoModalOpen] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<{url: string, title: string, type: string} | null>(null);
+  const [materialDialogOpen, setMaterialDialogOpen] = useState(false);
+  const [selectedSectionForMaterial, setSelectedSectionForMaterial] = useState<Section | null>(null);
   
   // Use the improved curriculum sections hook
-  const { sections, isLoading: sectionsLoading } = useCurriculumSections(activeCurriculumId || undefined);
+  const { sections, isLoading: sectionsLoading, fetchSections } = useCurriculumSections(activeCurriculumId || undefined);
   
 
   // Fetch batch data for this course
@@ -579,46 +583,140 @@ const CourseContent = () => {
                           
                           <CollapsibleContent>
                             <div className="ml-6 mt-3 space-y-2">
-                              {section.materials && section.materials.length > 0 ? (
-                                section.materials.map((material) => (
-                                  <div
-                                    key={material.id}
-                                    className={`flex items-center gap-3 p-3 bg-white border rounded-lg transition-colors ${
-                                      material.url 
-                                        ? 'hover:bg-gray-50 cursor-pointer' 
-                                        : 'opacity-60 cursor-not-allowed'
-                                    }`}
-                                    onClick={() => material.url && handleMaterialClick(material)}
-                                  >
-                                    <div className="flex-shrink-0">
-                                      {getMaterialIcon(material.type)}
+                              {(() => {
+                                // Check if automation is enabled and type is automatic_suggestions
+                                const hasAutomation = section.automation && section.automation_type === 'automatic_suggestions';
+                                
+                                // Check if automation is currently active (within date/day range)
+                                const automationActive = isAutomationActive(
+                                  section.automation,
+                                  section.automation_type,
+                                  section.automation_period,
+                                  section.automation_start_day,
+                                  section.automation_end_day,
+                                  section.automation_start_date,
+                                  section.automation_end_date
+                                );
+
+                                // If automation is enabled but NOT active (outside range), show no materials
+                                if (hasAutomation && !automationActive) {
+                                  return (
+                                    <div className="text-center py-4 text-gray-500 text-sm">
+                                      Materials are not available at this time. They will be accessible during the scheduled period.
                                     </div>
-                                    <div className="flex-1 min-w-0">
-                                      <div className="flex items-center gap-2">
-                                        <h5 className="font-medium text-sm truncate">{material.title}</h5>
-                                        {material.isRequired && (
-                                          <Badge variant="secondary" className="text-xs">Required</Badge>
+                                  );
+                                }
+
+                                // If automation is active and type is automatic_suggestions
+                                if (hasAutomation && automationActive) {
+                                  // Filter materials to show only selected ones
+                                  const visibleMaterials = section.materials.filter((material) =>
+                                    isMaterialSelected(material.id, section.materialSelected)
+                                  );
+
+                                  // If no materials are selected, show selection button
+                                  if (visibleMaterials.length === 0 && section.materials.length > 0) {
+                                    return (
+                                      <div className="text-center py-4">
+                                        <p className="text-sm text-gray-600 mb-2">
+                                          Please select a material to access for this section.
+                                        </p>
+                                        <Button
+                                          size="sm"
+                                          onClick={() => {
+                                            setSelectedSectionForMaterial(section);
+                                            setMaterialDialogOpen(true);
+                                          }}
+                                        >
+                                          Select Material
+                                        </Button>
+                                      </div>
+                                    );
+                                  }
+
+                                  // Show only selected materials
+                                  if (visibleMaterials.length > 0) {
+                                    return visibleMaterials.map((material) => (
+                                      <div
+                                        key={material.id}
+                                        className={`flex items-center gap-3 p-3 bg-white border rounded-lg transition-colors ${
+                                          material.url 
+                                            ? 'hover:bg-gray-50 cursor-pointer' 
+                                            : 'opacity-60 cursor-not-allowed'
+                                        }`}
+                                        onClick={() => material.url && handleMaterialClick(material)}
+                                      >
+                                        <div className="flex-shrink-0">
+                                          {getMaterialIcon(material.type)}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                          <div className="flex items-center gap-2">
+                                            <h5 className="font-medium text-sm truncate">{material.title}</h5>
+                                            {material.isRequired && (
+                                              <Badge variant="secondary" className="text-xs">Required</Badge>
+                                            )}
+                                          </div>
+                                          <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
+                                          {material.url && (
+                                            <div className="text-xs text-blue-600 hover:text-blue-800 truncate">
+                                              {material.type.toLowerCase() === 'video' ? 'Click to play video' : 'Click to open'}
+                                            </div>
+                                          )}
+                                        </div>
+                                        <div className="flex-shrink-0">
+                                          <Badge variant="outline" className="text-xs">
+                                            {material.type}
+                                          </Badge>
+                                        </div>
+                                      </div>
+                                    ));
+                                  }
+                                }
+
+                                // Normal display - show all materials (automation disabled or not automatic_suggestions)
+                                if (section.materials && section.materials.length > 0) {
+                                  return section.materials.map((material) => (
+                                    <div
+                                      key={material.id}
+                                      className={`flex items-center gap-3 p-3 bg-white border rounded-lg transition-colors ${
+                                        material.url 
+                                          ? 'hover:bg-gray-50 cursor-pointer' 
+                                          : 'opacity-60 cursor-not-allowed'
+                                      }`}
+                                      onClick={() => material.url && handleMaterialClick(material)}
+                                    >
+                                      <div className="flex-shrink-0">
+                                        {getMaterialIcon(material.type)}
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-2">
+                                          <h5 className="font-medium text-sm truncate">{material.title}</h5>
+                                          {material.isRequired && (
+                                            <Badge variant="secondary" className="text-xs">Required</Badge>
+                                          )}
+                                        </div>
+                                        <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
+                                        {material.url && (
+                                          <div className="text-xs text-blue-600 hover:text-blue-800 truncate">
+                                            {material.type.toLowerCase() === 'video' ? 'Click to play video' : 'Click to open'}
+                                          </div>
                                         )}
                                       </div>
-                                      <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
-                                      {material.url && (
-                                        <div className="text-xs text-blue-600 hover:text-blue-800 truncate">
-                                          {material.type.toLowerCase() === 'video' ? 'Click to play video' : 'Click to open'}
-                                        </div>
-                                      )}
+                                      <div className="flex-shrink-0">
+                                        <Badge variant="outline" className="text-xs">
+                                          {material.type}
+                                        </Badge>
+                                      </div>
                                     </div>
-                                    <div className="flex-shrink-0">
-                                      <Badge variant="outline" className="text-xs">
-                                        {material.type}
-                                      </Badge>
-                                    </div>
+                                  ));
+                                }
+
+                                return (
+                                  <div className="text-center py-4 text-gray-500 text-sm">
+                                    No materials in this section
                                   </div>
-                                ))
-                              ) : (
-                                <div className="text-center py-4 text-gray-500 text-sm">
-                                  No materials in this section
-                                </div>
-                              )}
+                                );
+                              })()}
                             </div>
                           </CollapsibleContent>
                         </Collapsible>
@@ -785,6 +883,21 @@ const CourseContent = () => {
           videoUrl={selectedVideo.url}
           title={selectedVideo.title}
           type={selectedVideo.type}
+        />
+      )}
+
+      {/* Material Selection Dialog */}
+      {selectedSectionForMaterial && (
+        <MaterialSelectionDialog
+          open={materialDialogOpen}
+          onOpenChange={setMaterialDialogOpen}
+          sectionId={selectedSectionForMaterial.id}
+          sectionName={selectedSectionForMaterial.name}
+          materials={selectedSectionForMaterial.materials}
+          onMaterialSelected={() => {
+            fetchSections();
+            setSelectedSectionForMaterial(null);
+          }}
         />
       )}
     </div>

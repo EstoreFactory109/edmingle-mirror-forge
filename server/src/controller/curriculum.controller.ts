@@ -219,6 +219,47 @@ class CurriculumController {
         return res.status(updateSectionResponse.status).json(new asyncResponse(updateSectionResponse.status, updateSectionResponse.message, updateSectionResponse.data));
     });
 
+    updateSectionAutomation = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        if(!userId){
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+        
+        const { id } = req.params;
+        const automationData = req.body;
+        
+        if (!id) {
+            logger.error("Section ID is required");
+            return res.status(400).json(new asyncError(400, "Section ID is required", []));
+        }
+
+        if (!automationData || Object.keys(automationData).length === 0) {
+            logger.error("Automation data is required");
+            return res.status(400).json(new asyncError(400, "Automation data is required", []));
+        }
+
+        const updateAutomationResponse = await this.service.updateSectionAutomationService(id, userId, automationData);
+        if (!updateAutomationResponse?.success) {
+            logger.error("Section automation could not be updated");
+            return res.status(updateAutomationResponse.status).json(new asyncError(updateAutomationResponse.status, updateAutomationResponse.message, []));
+        }
+
+        return res.status(updateAutomationResponse.status).json(new asyncResponse(updateAutomationResponse.status, updateAutomationResponse.message, updateAutomationResponse.data));
+    });
+
+    cleanupMaterialSelected = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { curriculum_id } = req.query;
+        
+        const cleanupResponse = await this.service.cleanupMaterialSelectedService(curriculum_id as string);
+        if (!cleanupResponse?.success) {
+            logger.error("Material cleanup could not be completed");
+            return res.status(cleanupResponse.status).json(new asyncError(cleanupResponse.status, cleanupResponse.message, []));
+        }
+
+        return res.status(cleanupResponse.status).json(new asyncResponse(cleanupResponse.status, cleanupResponse.message, cleanupResponse.data));
+    });
+
     deleteSection = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const { id } = req.body;
         

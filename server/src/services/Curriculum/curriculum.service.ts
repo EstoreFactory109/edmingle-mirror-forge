@@ -232,6 +232,34 @@ class CurriculumService {
         }
     }
 
+    updateSectionAutomationService = async (id: string, userId: string, automationData: any) => {
+        try {
+            if (!id) {
+                logger.error("Section ID is required");
+                return new serviceResponse<null>(false, 400, "Section ID is required", null);
+            }
+
+            if (!automationData || typeof automationData !== 'object') {
+                logger.error("Automation data is required");
+                return new serviceResponse<null>(false, 400, "Automation data is required", null);
+            }
+
+            return await this.sectionRepository.updateSectionAutomation(id, userId, automationData);
+        } catch (error: any) {
+            logger.error(`Error in updateSectionAutomationService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    cleanupMaterialSelectedService = async (curriculumId?: string) => {
+        try {
+            return await this.sectionRepository.cleanupMaterialSelectedOutsideRange(curriculumId);
+        } catch (error: any) {
+            logger.error(`Error in cleanupMaterialSelectedService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
     deleteSectionService = async (id: string) => {
         try {
             if (!id) {

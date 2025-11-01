@@ -56,17 +56,38 @@ const UpcomingClassCard: React.FC = () => {
     }
   };
 
-  const getNextUpcomingClass = () => {
+  const getNextClass = () => {
     const now = new Date();
     const currentTime = now.toTimeString().slice(0, 5);
     
-    // Filter for upcoming classes (start time is after current time)
+    // First, check for ongoing classes (current time is between start and end time)
+    const ongoingClasses = schedules.filter(schedule => {
+      return currentTime >= schedule.start_time && currentTime <= schedule.end_time;
+    });
+    
+    // If there are ongoing classes, return the first one
+    if (ongoingClasses.length > 0) {
+      // Sort by start time and return the first one
+      return {
+        class: ongoingClasses.sort((a, b) => a.start_time.localeCompare(b.start_time))[0],
+        type: 'ongoing' as const
+      };
+    }
+    
+    // If no ongoing classes, filter for upcoming classes (start time is after current time)
     const upcomingClasses = schedules.filter(schedule => {
       return schedule.start_time > currentTime;
     });
     
     // Sort by start time and return the first one (next upcoming)
-    return upcomingClasses.sort((a, b) => a.start_time.localeCompare(b.start_time))[0];
+    if (upcomingClasses.length > 0) {
+      return {
+        class: upcomingClasses.sort((a, b) => a.start_time.localeCompare(b.start_time))[0],
+        type: 'upcoming' as const
+      };
+    }
+    
+    return null;
   };
 
   const copyToClipboard = async (text: string, itemId: string) => {
@@ -122,7 +143,7 @@ const UpcomingClassCard: React.FC = () => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Clock className="h-5 w-5" />
-            Next Upcoming Class
+            Current Class
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -135,7 +156,8 @@ const UpcomingClassCard: React.FC = () => {
     );
   }
 
-  const nextClass = getNextUpcomingClass();
+  const classData = getNextClass();
+  const nextClass = classData?.class;
 
   if (!nextClass) {
     return (
@@ -143,14 +165,14 @@ const UpcomingClassCard: React.FC = () => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Clock className="h-5 w-5" />
-            Next Upcoming Class
+            Current Class
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
             <Calendar className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-gray-900 mb-2">No upcoming classes today</h3>
-            <p className="text-gray-500 mb-4">All classes for today have been completed.</p>
+            <h3 className="text-lg font-medium text-gray-900 mb-2">No classes today</h3>
+            <p className="text-gray-500 mb-4">There are no ongoing or upcoming classes for today.</p>
             <Link to="/admin/today-classes">
               <Button variant="outline" className="flex items-center gap-2">
                 View All Today's Classes
@@ -164,7 +186,12 @@ const UpcomingClassCard: React.FC = () => {
   }
 
   const timeStatus = getCurrentTimeStatus(nextClass.start_time, nextClass.end_time);
-  const timeUntilClass = getTimeUntilClass(nextClass.start_time);
+  const timeUntilClass = classData?.type === 'ongoing' 
+    ? 'Class in progress' 
+    : getTimeUntilClass(nextClass.start_time);
+  const cardTitle = classData?.type === 'ongoing' 
+    ? 'Ongoing Class' 
+    : 'Next Upcoming Class';
   const joinLinkId = `join-${nextClass._id}`;
   const startLinkId = `start-${nextClass._id}`;
 
@@ -172,8 +199,12 @@ const UpcomingClassCard: React.FC = () => {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Clock className="h-5 w-5" />
-          Next Upcoming Class
+          {classData?.type === 'ongoing' ? (
+            <Video className="h-5 w-5" />
+          ) : (
+            <Clock className="h-5 w-5" />
+          )}
+          {cardTitle}
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -198,8 +229,13 @@ const UpcomingClassCard: React.FC = () => {
               </span>
             </div>
             <div className="text-right">
-              <p className="text-sm text-blue-600 font-medium">
-                Starts in: {timeUntilClass}
+              <p className={`text-sm font-medium ${
+                classData?.type === 'ongoing' 
+                  ? 'text-green-600' 
+                  : 'text-blue-600'
+              }`}>
+                {classData?.type === 'ongoing' ? 'Status: ' : 'Starts in: '}
+                {timeUntilClass}
               </p>
             </div>
           </div>

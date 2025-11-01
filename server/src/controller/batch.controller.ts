@@ -35,8 +35,15 @@ class BatchController {
         }
 
         // Validate dates - Parse date string directly to avoid timezone issues
-        const [startYear, startMonth, startDay] = batchData.start_date.split('-').map(Number);
-        const [endYear, endMonth, endDay] = batchData.end_date.split('-').map(Number);
+        const startDateStr = batchData.start_date instanceof Date 
+            ? batchData.start_date.toISOString().split('T')[0]
+            : String(batchData.start_date);
+        const endDateStr = batchData.end_date instanceof Date
+            ? batchData.end_date.toISOString().split('T')[0]
+            : String(batchData.end_date);
+        
+        const [startYear, startMonth, startDay] = startDateStr.split('-').map(Number);
+        const [endYear, endMonth, endDay] = endDateStr.split('-').map(Number);
         
         const startDateOnly = new Date(startYear, startMonth - 1, startDay); // Month is 0-indexed
         const endDateOnly = new Date(endYear, endMonth - 1, endDay);
@@ -44,7 +51,7 @@ class BatchController {
         const todayOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
         // Debug logging
-        logger.info(`Date validation - Input: ${batchData.start_date}, Parsed: ${startDateOnly.toISOString()}, Today: ${todayOnly.toISOString()}, Comparison: ${startDateOnly < todayOnly}`);
+        logger.info(`Date validation - Input: ${startDateStr}, Parsed: ${startDateOnly.toISOString()}, Today: ${todayOnly.toISOString()}, Comparison: ${startDateOnly < todayOnly}`);
 
         if (startDateOnly < todayOnly) {
             logger.error("Start date must be today or in the future");
@@ -111,8 +118,15 @@ class BatchController {
         // Validate dates if provided
         if (batchData.start_date && batchData.end_date) {
             // Parse date string directly to avoid timezone issues
-            const [startYear, startMonth, startDay] = batchData.start_date.split('-').map(Number);
-            const [endYear, endMonth, endDay] = batchData.end_date.split('-').map(Number);
+            const startDateStr = batchData.start_date instanceof Date 
+                ? batchData.start_date.toISOString().split('T')[0]
+                : String(batchData.start_date);
+            const endDateStr = batchData.end_date instanceof Date
+                ? batchData.end_date.toISOString().split('T')[0]
+                : String(batchData.end_date);
+            
+            const [startYear, startMonth, startDay] = startDateStr.split('-').map(Number);
+            const [endYear, endMonth, endDay] = endDateStr.split('-').map(Number);
             
             const startDateOnly = new Date(startYear, startMonth - 1, startDay); // Month is 0-indexed
             const endDateOnly = new Date(endYear, endMonth - 1, endDay);
@@ -120,13 +134,35 @@ class BatchController {
             const todayOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
             // Debug logging
-            logger.info(`Date validation (update) - Input: ${batchData.start_date}, Parsed: ${startDateOnly.toISOString()}, Today: ${todayOnly.toISOString()}, Comparison: ${startDateOnly < todayOnly}`);
+            logger.info(`Date validation (update) - Input: ${startDateStr}, Parsed: ${startDateOnly.toISOString()}, Today: ${todayOnly.toISOString()}, Comparison: ${startDateOnly < todayOnly}`);
 
-            if (startDateOnly < todayOnly) {
-                logger.error("Start date must be today or in the future");
-                return res.status(400).json(new asyncError(400, "Start date must be today or in the future", []));
+            // For UPDATE operations, we allow past start dates (batches may have already started)
+            // Only validate that end_date > start_date
+            // The "start date must be in future" rule only applies to CREATE operations
+            
+            // Get existing batch to check if start date is being changed to a past date
+            try {
+                const existingBatchResponse = await this.service.getBatchById(id);
+                const existingBatch = existingBatchResponse?.data?.batch;
+                
+                if (existingBatch) {
+                    const existingStartDate = new Date(existingBatch.start_date);
+                    const existingStartDateOnly = new Date(existingStartDate.getFullYear(), existingStartDate.getMonth(), existingStartDate.getDate());
+                    const isStartDateChanged = startDateOnly.getTime() !== existingStartDateOnly.getTime();
+                    
+                    // Only prevent changing start date to past if it's being changed
+                    if (isStartDateChanged && startDateOnly < todayOnly) {
+                        logger.error("Cannot change start date to a past date");
+                        return res.status(400).json(new asyncError(400, "Cannot change start date to a past date", []));
+                    }
+                    // If start date is not being changed or is being kept the same, allow it even if it's in the past
+                }
+                // If we can't fetch existing batch, be lenient and allow the update
+            } catch (error) {
+                logger.warn(`Could not fetch existing batch for validation: ${error}. Proceeding with lenient validation.`);
             }
 
+            // Always validate that end date is after start date
             if (endDateOnly <= startDateOnly) {
                 logger.error("End date must be after start date");
                 return res.status(400).json(new asyncError(400, "End date must be after start date", []));

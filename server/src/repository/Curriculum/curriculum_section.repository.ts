@@ -5,6 +5,7 @@ import CurriculumSection from "@/models/Curriculum/curriculum_sections.model";
 import Curriculum from "@/models/Curriculum/curriculum.model";
 import { Types } from "mongoose";
 import User from "@/models/Profile/profile.model";
+import { isAutomationActive } from "@/utils/automationUtils";
 
 class CurriculumSectionRepository implements ICurriculumSectionRepository {
 
@@ -147,6 +148,204 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             return new serviceResponse<any>(true, 200, "Curriculum section updated successfully", section);
         } catch (error: any) {
             logger.error(`Error updating curriculum section: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    updateSectionAutomation = async (id: string, userId: string, automationData: any) => {
+        try {
+            const getUser = await User.findById(userId).select("role");
+            if(!getUser){
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+
+            if (!Types.ObjectId.isValid(id)) {
+                logger.error("Invalid section ID format");
+                return new serviceResponse<null>(false, 400, "Invalid section ID format", null);
+            }
+
+            // Define allowed automation fields
+            const allowedFields = [
+                'automation',
+                'automation_period',
+                'automation_days',
+                'automation_months',
+                'automation_start_day',
+                'automation_end_day',
+                'automation_start_date',
+                'automation_end_date',
+                'automation_type',
+                'materialSelected'
+            ];
+
+            // Check if user is trying to update only materialSelected (allowed for students)
+            const isOnlyMaterialSelected = Object.keys(automationData).length === 1 && 
+                                         automationData.hasOwnProperty('materialSelected');
+
+            // If updating fields other than materialSelected, require admin/trainer role
+            if (!isOnlyMaterialSelected && getUser.role !== "admin" && getUser.role !== "trainer"){
+                logger.error("User is not an admin or trainer");
+                return new serviceResponse<null>(false, 403, "User is not authorized to update automation settings", null);
+            }
+
+            // Filter only allowed automation fields
+            const filteredData: any = {};
+            for (const field of allowedFields) {
+                if (automationData.hasOwnProperty(field)) {
+                    filteredData[field] = automationData[field];
+                }
+            }
+
+            if (Object.keys(filteredData).length === 0) {
+                logger.error("No valid automation fields to update");
+                return new serviceResponse<null>(false, 400, "No valid automation fields to update", null);
+            }
+
+            // If student is updating, only allow materialSelected
+            if (getUser.role === "student" && !isOnlyMaterialSelected) {
+                logger.error("Students can only update materialSelected field");
+                return new serviceResponse<null>(false, 403, "Students can only update materialSelected field", null);
+            }
+
+            // Convert date strings to Date objects if needed
+            if (filteredData.automation_start_date && typeof filteredData.automation_start_date === 'string') {
+                filteredData.automation_start_date = new Date(filteredData.automation_start_date);
+            }
+            if (filteredData.automation_end_date && typeof filteredData.automation_end_date === 'string') {
+                filteredData.automation_end_date = new Date(filteredData.automation_end_date);
+            }
+            if (filteredData.automation_months && Array.isArray(filteredData.automation_months)) {
+                filteredData.automation_months = filteredData.automation_months.map((date: any) => 
+                    typeof date === 'string' ? new Date(date) : date
+                );
+            }
+
+            // Handle materialSelected separately - use $addToSet to add or $set to replace
+            let updateOperation: any = {};
+            const materialSelected = filteredData.materialSelected;
+            
+            if (materialSelected !== undefined) {
+                delete filteredData.materialSelected; // Remove from $set operation
+                
+                if (Array.isArray(materialSelected) && materialSelected.length > 0) {
+                    // Convert to ObjectIds
+                    const materialIds = materialSelected.map((materialId: any) => {
+                        if (typeof materialId === 'string' && Types.ObjectId.isValid(materialId)) {
+                            return new Types.ObjectId(materialId);
+                        }
+                        return materialId;
+                    });
+                    
+                    // Use $addToSet with $each to add materials without duplicates
+                    // This will append to existing materialSelected array
+                    updateOperation.$addToSet = {
+                        materialSelected: { $each: materialIds }
+                    };
+                } else if (Array.isArray(materialSelected) && materialSelected.length === 0) {
+                    // If empty array, clear materialSelected
+                    if (!updateOperation.$set) {
+                        updateOperation.$set = {};
+                    }
+                    updateOperation.$set.materialSelected = [];
+                }
+            }
+
+            // Add other fields to $set
+            if (Object.keys(filteredData).length > 0) {
+                if (!updateOperation.$set) {
+                    updateOperation.$set = {};
+                }
+                Object.assign(updateOperation.$set, filteredData);
+            }
+            
+            // If no operations, create empty object to ensure update happens
+            if (Object.keys(updateOperation).length === 0) {
+                updateOperation = { $set: {} };
+            }
+
+            const section = await CurriculumSection.findByIdAndUpdate(
+                id,
+                updateOperation,
+                { new: true, runValidators: true }
+            ).populate('curriculum_id', 'name course_id')
+             .populate('materials')
+             .populate('materialSelected');
+
+            if (!section) {
+                logger.error(`Curriculum section not found with ID: ${id}`);
+                return new serviceResponse<null>(false, 404, "Curriculum section not found", null);
+            }
+
+            logger.info(`Curriculum section automation updated successfully with ID: ${id}`);
+            return new serviceResponse<any>(true, 200, "Section automation updated successfully", section);
+        } catch (error: any) {
+            logger.error(`Error updating section automation: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    cleanupMaterialSelectedOutsideRange = async (curriculumId?: string) => {
+        try {
+            // Build query to find sections with automation enabled and materialSelected
+            const query: any = {
+                automation: true,
+                automation_type: 'automatic_suggestions',
+                materialSelected: { $exists: true, $ne: [] } // Has materialSelected that needs cleanup
+            };
+
+            // If curriculumId is provided, filter by it
+            if (curriculumId && Types.ObjectId.isValid(curriculumId)) {
+                query.curriculum_id = new Types.ObjectId(curriculumId);
+            }
+
+            // Find all sections with automation enabled
+            const sections = await CurriculumSection.find(query);
+
+            if (sections.length === 0) {
+                logger.info('No sections found with automation and materialSelected');
+                return new serviceResponse<any>(true, 200, "No sections to cleanup", { cleaned: 0 });
+            }
+
+            let cleanedCount = 0;
+            const cleanedSectionIds: string[] = [];
+
+            for (const section of sections) {
+                try {
+                    // Check if automation is currently active
+                    const isActive = isAutomationActive(
+                        section.automation,
+                        section.automation_type,
+                        section.automation_period,
+                        section.automation_start_day,
+                        section.automation_end_day,
+                        section.automation_start_date,
+                        section.automation_end_date
+                    );
+
+                    // If automation is NOT active (outside range), clear materialSelected
+                    if (!isActive && section.materialSelected && section.materialSelected.length > 0) {
+                        await CurriculumSection.findByIdAndUpdate(
+                            section._id,
+                            { $set: { materialSelected: [] } },
+                            { new: true }
+                        );
+                        cleanedCount++;
+                        cleanedSectionIds.push(section._id.toString());
+                        logger.info(`Cleaned up materialSelected for section: ${section._id} (${section.name}) - outside automation range`);
+                    }
+                } catch (error: any) {
+                    logger.error(`Error cleaning up section ${section._id}: ${error.message}`);
+                }
+            }
+
+            logger.info(`Material automation cleanup completed. Cleaned ${cleanedCount} sections.`);
+            return new serviceResponse<any>(true, 200, "Material cleanup completed", { 
+                cleaned: cleanedCount,
+                sectionIds: cleanedSectionIds
+            });
+        } catch (error: any) {
+            logger.error(`Error in cleanupMaterialSelectedOutsideRange: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
         }
     }
