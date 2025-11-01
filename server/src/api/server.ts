@@ -39,7 +39,7 @@ app.use(cors({
 
 // Set proper Content Security Policy
 app.use((req, res, next) => {
-  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in https://accounts.google.com https://alrtbnysrhbxyhznuils.supabase.co https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co https://accounts.google.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: blob: https: http:; frame-src 'self' https://accounts.google.com https://api.razorpay.com https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
   next();
 });
 
@@ -74,7 +74,7 @@ app.use("/",staticRoutes);
 
 // Handle 404 with proper CSP
 app.use((req, res) => {
-  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; frame-src 'self' https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in https://accounts.google.com https://alrtbnysrhbxyhznuils.supabase.co https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co https://accounts.google.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: blob: https: http:; frame-src 'self' https://accounts.google.com https://api.razorpay.com https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
   res.status(404).json({ error: 'Route not found' });
 });
 
