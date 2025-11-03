@@ -204,7 +204,14 @@ export default function CheckoutPage() {
         <div className="mt-6 text-center">
           <Button
             variant="link"
-            onClick={() => navigate(-1)}
+            onClick={() => {
+              // Try to go back, fallback to courses if no history
+              if (window.history.length > 1) {
+                navigate(-1);
+              } else {
+                navigate('/courses');
+              }
+            }}
             className="text-gray-600"
           >
             ← Back to Course

@@ -148,7 +148,14 @@ const CheckoutPage = () => {
         {/* Back Button */}
         <div className="mt-6 text-center">
           <button
-            onClick={() => navigate(-1)}
+            onClick={() => {
+              // Try to go back, fallback to courses if no history
+              if (window.history.length > 1) {
+                navigate(-1);
+              } else {
+                navigate('/courses');
+              }
+            }}
             className="text-primary hover:underline"
           >
             ← Back to course

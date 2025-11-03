@@ -15,7 +15,12 @@ const NotFound = () => {
   }, [location.pathname]);
 
   const handleGoBack = () => {
-    navigate(-1);
+    // Try to go back, fallback to home if no history
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/');
+    }
   };
 
   const handleGoHome = () => {

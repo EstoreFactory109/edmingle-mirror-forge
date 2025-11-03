@@ -105,7 +105,14 @@ const PaymentFailure = () => {
           {/* Action Buttons */}
           <div className="flex gap-2">
             <button
-              onClick={() => navigate(-1)}
+              onClick={() => {
+                // Try to go back, fallback to courses if no history
+                if (window.history.length > 1) {
+                  navigate(-1);
+                } else {
+                  navigate('/courses');
+                }
+              }}
               className="flex-1 bg-primary text-white py-2 px-4 rounded-lg hover:bg-primary/90 transition-colors"
             >
               Try Again

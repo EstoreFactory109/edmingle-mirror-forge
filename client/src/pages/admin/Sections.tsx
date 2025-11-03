@@ -301,10 +301,15 @@ const SectionsPage: React.FC = () => {
           <Button 
             variant="ghost" 
             size="sm" 
-            onClick={() => navigate(-1)}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              // Navigate to the curriculum list page
+              navigate('/admin/curriculum');
+            }}
             className="mr-2"
           >
-            <ArrowLeft className="h-4 w-4 mr-1" /> Back
+            <ArrowLeft className="h-4 w-4 mr-1" /> Back to Curriculum
           </Button>
         </div>
         <h1 className="text-3xl font-bold text-gray-900">Sections for {curriculumName}</h1>

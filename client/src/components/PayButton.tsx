@@ -169,7 +169,16 @@ export default function PayButton({
                 onSuccess(verify.data?.[0]?.paymentId || response.razorpay_payment_id);
               } else {
                 // Navigate to success page with details
-                navigate(`/payment/success?order_id=${response.razorpay_order_id}&payment_id=${response.razorpay_payment_id}&amount=${amount}&course_name=${encodeURIComponent(title)}`);
+                const params = new URLSearchParams({
+                  order_id: response.razorpay_order_id,
+                  payment_id: response.razorpay_payment_id,
+                  amount: amount.toString(),
+                  course_name: title
+                });
+                if (courseId) {
+                  params.append('courseId', courseId);
+                }
+                navigate(`/payment/success?${params.toString()}`);
               }
             } else {
               if (onError) {

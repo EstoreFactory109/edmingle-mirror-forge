@@ -94,7 +94,16 @@ const CurriculumDetail = () => {
         <div className="flex flex-col items-center justify-center h-64">
           <p className="text-lg text-red-500 mb-4">{error}</p>
           <button 
-            onClick={() => navigate(-1)} 
+            onClick={() => {
+              // Try to go back, fallback to courses if no history
+              if (courseId) {
+                navigate(`/admin/courses/${courseId}`);
+              } else if (window.history.length > 1) {
+                navigate(-1);
+              } else {
+                navigate('/admin/courses');
+              }
+            }} 
             className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
           >
             Go Back

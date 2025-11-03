@@ -36,7 +36,12 @@ export const CurriculumEditor = () => {
   } = useCurriculumSections(id);
   
   const handleNavigateBack = () => {
-    navigate(-1);
+    // Try to go back, fallback to courses if no history
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/admin/courses');
+    }
   };
 
   const handleOpenMaterialDialog = (sectionId: string) => {

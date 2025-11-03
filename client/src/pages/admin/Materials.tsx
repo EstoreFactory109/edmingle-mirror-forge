@@ -158,9 +158,15 @@ const MaterialsPage: React.FC = () => {
 
   const handleBackToSections = () => {
     if (curriculumId) {
-      navigate(`/admin/curriculum/${curriculumId}?name=${encodeURIComponent(curriculumName)}`);
+      // Navigate to the sections page for this curriculum
+      navigate(`/admin/sections/${curriculumId}?name=${encodeURIComponent(curriculumName)}`);
     } else {
-      navigate(-1);
+      // Try to go back, fallback to courses if no history
+      if (window.history.length > 1) {
+        navigate(-1);
+      } else {
+        navigate('/admin/courses');
+      }
     }
   };
 

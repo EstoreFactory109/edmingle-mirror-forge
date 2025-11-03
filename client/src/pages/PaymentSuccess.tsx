@@ -13,14 +13,25 @@ const PaymentSuccess = () => {
   const paymentId = searchParams.get('payment_id');
   const amount = searchParams.get('amount');
   const courseName = searchParams.get('course_name');
+  const courseId = searchParams.get('courseId');
 
   useEffect(() => {
-    // Countdown timer
+    // Countdown timer - redirect to batch selection if courseId is available, otherwise home
     const timer = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
-          navigate('/');
+          if (courseId) {
+            const batchParams = new URLSearchParams({
+              courseId: courseId
+            });
+            if (courseName) {
+              batchParams.append('courseName', courseName);
+            }
+            navigate(`/batch-selection?${batchParams.toString()}`);
+          } else {
+            navigate('/');
+          }
           return 0;
         }
         return prev - 1;
@@ -28,7 +39,7 @@ const PaymentSuccess = () => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [navigate]);
+  }, [navigate, courseId, courseName]);
 
   const progressValue = ((5 - countdown) / 5) * 100;
 
@@ -92,7 +103,9 @@ const PaymentSuccess = () => {
           {/* Auto-redirect Progress */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-600">Redirecting to home page in</span>
+              <span className="text-gray-600">
+                {courseId ? 'Redirecting to batch selection in' : 'Redirecting to home page in'}
+              </span>
               <span className="font-semibold text-primary">{countdown}s</span>
             </div>
             <Progress value={progressValue} className="h-2" />
@@ -100,12 +113,29 @@ const PaymentSuccess = () => {
 
           {/* Action Buttons */}
           <div className="flex gap-2">
-            <button
-              onClick={() => navigate('/')}
-              className="flex-1 bg-primary text-white py-2 px-4 rounded-lg hover:bg-primary/90 transition-colors"
-            >
-              Go to Home
-            </button>
+            {courseId ? (
+              <button
+                onClick={() => {
+                  const batchParams = new URLSearchParams({
+                    courseId: courseId
+                  });
+                  if (courseName) {
+                    batchParams.append('courseName', courseName);
+                  }
+                  navigate(`/batch-selection?${batchParams.toString()}`);
+                }}
+                className="flex-1 bg-primary text-white py-2 px-4 rounded-lg hover:bg-primary/90 transition-colors"
+              >
+                Select Batch
+              </button>
+            ) : (
+              <button
+                onClick={() => navigate('/')}
+                className="flex-1 bg-primary text-white py-2 px-4 rounded-lg hover:bg-primary/90 transition-colors"
+              >
+                Go to Home
+              </button>
+            )}
             <button
               onClick={() => navigate('/student/courses')}
               className="flex-1 bg-gray-200 text-gray-800 py-2 px-4 rounded-lg hover:bg-gray-300 transition-colors"
