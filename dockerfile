@@ -3,10 +3,9 @@
     WORKDIR /app
     RUN corepack enable
     
-    # Copy all necessary files
+    # Copy root package files
     COPY package.json pnpm-lock.yaml tsconfig.json ./
     COPY server ./server
-    COPY client ./client
     
     
     # -------- Build Stage --------
@@ -30,12 +29,17 @@
         echo "✅ VITE_GOOGLE_CLIENT_ID is configured (length: $(echo -n "$VITE_GOOGLE_CLIENT_ID" | wc -c))"; \
     fi
     
-    # Install dependencies for backend + frontend
+    # Install dependencies for backend
     RUN pnpm install --frozen-lockfile
     
     # Build the frontend
     WORKDIR /app/client
+    # Copy client package files first for better caching
+    COPY client/package.json client/pnpm-lock.yaml ./
+    # Install client dependencies (client has its own package.json and lockfile)
     RUN pnpm install --frozen-lockfile
+    # Copy rest of client files for build
+    COPY client ./
     RUN pnpm run build
     
     # Build the backend
