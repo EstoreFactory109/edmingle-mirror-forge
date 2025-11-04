@@ -2,6 +2,8 @@
     FROM node:22.17.1 AS base
     WORKDIR /app
     RUN corepack enable
+    # Install specific pnpm version that matches the lockfile
+    RUN corepack prepare pnpm@9.12.3 --activate
     
     # Copy root package files
     COPY package.json pnpm-lock.yaml tsconfig.json ./
@@ -51,6 +53,8 @@
     FROM node:22.17.1-alpine AS production
     WORKDIR /app
     RUN corepack enable
+    # Install specific pnpm version that matches the lockfile
+    RUN corepack prepare pnpm@9.12.3 --activate
     
     # Copy only necessary files from build stage
     COPY package.json pnpm-lock.yaml ./
