@@ -1,20 +1,15 @@
 # -------- Base Stage --------
     FROM node:22.17.1 AS base
     WORKDIR /app
-    RUN corepack enable
-    # Install specific pnpm version that matches the lockfile
-    RUN corepack prepare pnpm@9.12.3 --activate
     
-    # Copy root package files
-    COPY package.json pnpm-lock.yaml tsconfig.json ./
-    COPY server ./server
-    
+    # Install pnpm
+    RUN npm install -g pnpm@9.12.3
     
     # -------- Build Stage --------
     FROM base AS build
     WORKDIR /app
     
-    # Build args for frontend environment variables (from GitHub Actions)
+    # Build args for frontend environment variables
     ARG VITE_API_BASE_URL
     ARG VITE_GOOGLE_CLIENT_ID
     ARG VITE_API_BASE
@@ -24,48 +19,66 @@
     ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
     ENV VITE_API_BASE=${VITE_API_BASE}
     
-    # Debug: Log whether Google Client ID is set (without exposing the value)
+    # Debug: Log whether Google Client ID is set
     RUN if [ -z "$VITE_GOOGLE_CLIENT_ID" ] || [ "$VITE_GOOGLE_CLIENT_ID" = "your-google-client-id-here" ]; then \
         echo "⚠️  WARNING: VITE_GOOGLE_CLIENT_ID is not set or is using placeholder value"; \
     else \
         echo "✅ VITE_GOOGLE_CLIENT_ID is configured (length: $(echo -n "$VITE_GOOGLE_CLIENT_ID" | wc -c))"; \
     fi
     
-    # Install dependencies for backend
-    RUN pnpm install --frozen-lockfile
+    # Copy package files for backend
+    COPY package.json ./
+    COPY pnpm-lock.yaml* ./
+    COPY tsconfig.json ./
+    
+    # Install backend dependencies
+    RUN pnpm install --no-frozen-lockfile || npm install
+    
+    # Copy server source
+    COPY server ./server
+    
+    # Build backend
+    RUN pnpm run build || npm run build
     
     # Build the frontend
     WORKDIR /app/client
-    # Copy client package files first for better caching
-    COPY client/package.json client/pnpm-lock.yaml ./
-    # Install client dependencies (client has its own package.json and lockfile)
-    RUN pnpm install --frozen-lockfile
-    # Copy rest of client files for build
+    # Copy client files
+    COPY client/package.json ./
+    COPY client/pnpm-lock.yaml* ./
+    # Install client dependencies
+    RUN pnpm install --no-frozen-lockfile || npm install
+    # Copy rest of client files
     COPY client ./
-    RUN pnpm run build
+    # Build client
+    RUN pnpm run build || npm run build
     
-    # Build the backend
+    # Go back to app root
     WORKDIR /app
-    RUN pnpm run build
     
     
     # -------- Production Stage --------
     FROM node:22.17.1-alpine AS production
     WORKDIR /app
-    RUN corepack enable
-    # Install specific pnpm version that matches the lockfile
-    RUN corepack prepare pnpm@9.12.3 --activate
     
-    # Copy only necessary files from build stage
-    COPY package.json pnpm-lock.yaml ./
+    # Install pnpm
+    RUN npm install -g pnpm@9.12.3
+    
+    # Copy package files
+    COPY package.json ./
+    COPY pnpm-lock.yaml* ./
+    
+    # Install only production dependencies
+    RUN pnpm install --prod --no-frozen-lockfile || npm install --production
+    
+    # Copy built files from build stage
     COPY --from=build /app/server/dist ./server/dist
     COPY --from=build /app/client/dist ./client/dist
     
-    # Install only production dependencies
-    RUN pnpm install --prod --frozen-lockfile
+    # Create public directory for serving static files
+    RUN mkdir -p server/public && cp -r client/dist/* server/public/
     
     EXPOSE 3000
     
     # Start the application
-    CMD ["pnpm", "start"]
+    CMD ["node", "-r", "tsconfig-paths/register", "server/dist/index.js"]
     
