@@ -8,7 +8,7 @@ import User from "@/models/Profile/profile.model";
 
 class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
 
-    createMaterial = async (userId: string,section_id: string, title: string, type: string = 'other', description?: string, url?: string, content?: string, is_required: boolean = false, material_order: number = 0, display: string = 'all') => {
+    createMaterial = async (userId: string,section_id: string, title: string, type: string = 'other', description?: string, url?: string, content?: string, is_required: boolean = false, material_order: number = 0, display: string = 'all', automate?: boolean, schedule_day?: string) => {
         try {
             const getUser = await User.findById(userId).select("role");
             if(!getUser){
@@ -54,7 +54,9 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 content,
                 is_required,
                 material_order,
-                display
+                display,
+                automate: automate !== undefined ? automate : false,
+                schedule_day: schedule_day || undefined
             });
 
             if (!material) {

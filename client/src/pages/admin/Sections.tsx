@@ -60,6 +60,7 @@ const SectionsPage: React.FC = () => {
   const [automateDialogOpen, setAutomateDialogOpen] = useState(false);
   const [selectedSection, setSelectedSection] = useState<Section | null>(null);
   const [automationPeriod, setAutomationPeriod] = useState<'days' | 'months'>('days');
+  const [automationType, setAutomationType] = useState<string>('automatic_suggestions');
   const [startDay, setStartDay] = useState<string>('');
   const [endDay, setEndDay] = useState<string>('');
   const [startDate, setStartDate] = useState<Date>();
@@ -264,7 +265,7 @@ const SectionsPage: React.FC = () => {
         automation_end_day: automationPeriod === 'days' ? endDay : undefined,
         automation_start_date: automationPeriod === 'months' && startDate ? startDate.toISOString() : undefined,
         automation_end_date: automationPeriod === 'months' && endDate ? endDate.toISOString() : undefined,
-        automation_type: 'automatic_suggestions' as const
+        automation_type: automationType
       };
 
       await dispatch(updateSectionAutomation({
@@ -277,6 +278,7 @@ const SectionsPage: React.FC = () => {
       
       // Reset form
       setAutomationPeriod('days');
+      setAutomationType('automatic_suggestions');
       setStartDay('');
       setEndDay('');
       setStartDate(undefined);
@@ -697,163 +699,169 @@ const SectionsPage: React.FC = () => {
           </DialogHeader>
           
           <div className="space-y-6 py-4">
-            {/* Period Dropdown */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Period</label>
-              <Select 
-                value={automationPeriod} 
-                onValueChange={(value: 'days' | 'months') => setAutomationPeriod(value)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="days">Days</SelectItem>
-                  <SelectItem value="months">Months</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Conditional Fields Based on Period */}
-            {automationPeriod === 'days' && startDay && endDay && (
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Selected Days</label>
-                <div className="p-3 bg-gray-50 rounded-lg">
-                  <p className="text-sm text-gray-600 mb-2">
-                    Days selected from {startDay} to {endDay}:
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {getDaysFromDayRange(startDay, endDay).map((day, idx) => (
-                      <Badge key={idx} variant="secondary" className="text-xs">
-                        {day}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {automationPeriod === 'months' && startDate && endDate && (
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Selected Months</label>
-                <div className="p-3 bg-gray-50 rounded-lg">
-                  <p className="text-sm text-gray-600 mb-2">
-                    Months will be calculated from the Start Date and End Date range:
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {getMonthsFromDateRange(startDate, endDate).map((month, idx) => (
-                      <Badge key={idx} variant="secondary" className="text-xs">
-                        {format(month, "MMM yyyy")}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Start Day/Date */}
-            {automationPeriod === 'days' ? (
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Start Day</label>
-                <Select value={startDay} onValueChange={setStartDay}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select start day" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {daysOfWeek.map((day) => (
-                      <SelectItem key={day} value={day}>
-                        {day}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Start Date</label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className={cn(
-                        "w-full justify-start text-left font-normal",
-                        !startDate && "text-muted-foreground"
-                      )}
-                    >
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {startDate ? format(startDate, "PPP") : "Pick a start date"}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={startDate}
-                      onSelect={setStartDate}
-                      initialFocus
-                    />
-                  </PopoverContent>
-                </Popover>
-              </div>
-            )}
-
-            {/* End Day/Date */}
-            {automationPeriod === 'days' ? (
-              <div className="space-y-2">
-                <label className="text-sm font-medium">End Day</label>
-                <Select value={endDay} onValueChange={setEndDay}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select end day" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {daysOfWeek.map((day) => (
-                      <SelectItem key={day} value={day}>
-                        {day}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <label className="text-sm font-medium">End Date</label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className={cn(
-                        "w-full justify-start text-left font-normal",
-                        !endDate && "text-muted-foreground"
-                      )}
-                    >
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {endDate ? format(endDate, "PPP") : "Pick an end date"}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={endDate}
-                      onSelect={setEndDate}
-                      initialFocus
-                      disabled={(date) => startDate ? date < startDate : false}
-                    />
-                  </PopoverContent>
-                </Popover>
-              </div>
-            )}
-
-            {/* Type of Automation (Second dropdown) */}
+            {/* Type of Automation (First dropdown - moved to top) */}
             <div className="space-y-2">
               <label className="text-sm font-medium">Type of Automation</label>
-              <Select defaultValue="automatic_suggestions">
+              <Select value={automationType} onValueChange={setAutomationType}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select automation type" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="automatic_suggestions">Automatic Suggestions</SelectItem>
+                  <SelectItem value="video_schedules_for_trainers">Video Schedules for Trainers</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+
+            {/* Only show Period, Start Day, End Day fields if NOT Video Schedules for Trainers */}
+            {automationType !== 'video_schedules_for_trainers' && (
+              <>
+                {/* Period Dropdown */}
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Period</label>
+                  <Select 
+                    value={automationPeriod} 
+                    onValueChange={(value: 'days' | 'months') => setAutomationPeriod(value)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="days">Days</SelectItem>
+                      <SelectItem value="months">Months</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Conditional Fields Based on Period */}
+                {automationPeriod === 'days' && startDay && endDay && (
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">Selected Days</label>
+                    <div className="p-3 bg-gray-50 rounded-lg">
+                      <p className="text-sm text-gray-600 mb-2">
+                        Days selected from {startDay} to {endDay}:
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {getDaysFromDayRange(startDay, endDay).map((day, idx) => (
+                          <Badge key={idx} variant="secondary" className="text-xs">
+                            {day}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {automationPeriod === 'months' && startDate && endDate && (
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">Selected Months</label>
+                    <div className="p-3 bg-gray-50 rounded-lg">
+                      <p className="text-sm text-gray-600 mb-2">
+                        Months will be calculated from the Start Date and End Date range:
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {getMonthsFromDateRange(startDate, endDate).map((month, idx) => (
+                          <Badge key={idx} variant="secondary" className="text-xs">
+                            {format(month, "MMM yyyy")}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Start Day/Date */}
+                {automationPeriod === 'days' ? (
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">Start Day</label>
+                    <Select value={startDay} onValueChange={setStartDay}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select start day" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {daysOfWeek.map((day) => (
+                          <SelectItem key={day} value={day}>
+                            {day}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">Start Date</label>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          className={cn(
+                            "w-full justify-start text-left font-normal",
+                            !startDate && "text-muted-foreground"
+                          )}
+                        >
+                          <CalendarIcon className="mr-2 h-4 w-4" />
+                          {startDate ? format(startDate, "PPP") : "Pick a start date"}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={startDate}
+                          onSelect={setStartDate}
+                          initialFocus
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                )}
+
+                {/* End Day/Date */}
+                {automationPeriod === 'days' ? (
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">End Day</label>
+                    <Select value={endDay} onValueChange={setEndDay}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select end day" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {daysOfWeek.map((day) => (
+                          <SelectItem key={day} value={day}>
+                            {day}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">End Date</label>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          className={cn(
+                            "w-full justify-start text-left font-normal",
+                            !endDate && "text-muted-foreground"
+                          )}
+                        >
+                          <CalendarIcon className="mr-2 h-4 w-4" />
+                          {endDate ? format(endDate, "PPP") : "Pick an end date"}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={endDate}
+                          onSelect={setEndDate}
+                          initialFocus
+                          disabled={(date) => startDate ? date < startDate : false}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                )}
+              </>
+            )}
           </div>
 
           <DialogFooter>

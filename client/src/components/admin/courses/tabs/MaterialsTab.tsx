@@ -27,6 +27,8 @@ interface Material {
   section_id: string;
   display: 'all' | 'trainer' | 'none';
   created_at: string;
+  automate?: boolean;
+  schedule_day?: string;
 }
 
 interface Section {
@@ -39,6 +41,8 @@ interface Section {
   curriculum_id: string;
   created_at: string;
   materials?: Material[];
+  automation?: boolean;
+  automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers';
 }
 
 interface MaterialsTabProps {
@@ -54,7 +58,12 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
   const [addMaterialDialog, setAddMaterialDialog] = useState(false);
   const [editMaterialDialog, setEditMaterialDialog] = useState(false);
   const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
+  const [materialVisibilityDay, setMaterialVisibilityDay] = useState<string>('');
+  const [editMaterialVisibilityDay, setEditMaterialVisibilityDay] = useState<string>('');
+  const [editingMaterialHasAutomation, setEditingMaterialHasAutomation] = useState(false);
   const user = useAppSelector(state => state.user.user);
+  
+  const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
   const form = useForm<{
     title: string;
@@ -97,7 +106,9 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
             is_prerequisite: section.is_prerequisite || false,
             curriculum_id: section.curriculum_id || curriculumItem._id,
             created_at: section.createdAt || "",
-            materials: section.materials || []
+            materials: section.materials || [],
+            automation: section.automation,
+            automation_type: section.automation_type
           };
           allSections.push(sectionData);
           
@@ -114,7 +125,10 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
                 material_order: material.material_order || 0,
                 is_required: material.is_required || false,
                 section_id: material.section_id || section._id,
-                created_at: material.createdAt || ""
+                created_at: material.createdAt || "",
+                automate: material.automate || false,
+                schedule_day: material.schedule_day || undefined,
+                display: material.display || 'all'
               });
             });
           }
@@ -145,13 +159,37 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
     return section ? section.name : "Unknown Section";
   };
 
+  const getSelectedSection = () => {
+    const sectionId = form.watch('section_id');
+    return sections.find(s => s._id === sectionId);
+  };
+
+  // Check if selected section has video schedules automation enabled
+  const selectedSection = getSelectedSection();
+  const hasVideoSchedulesAutomation = selectedSection?.automation === true && 
+    selectedSection?.automation_type === 'video_schedules_for_trainers';
+
   const handleAddMaterial = async (data: any) => {
     if (!user?.accessToken) {
       toast.error("Authentication required");
       return;
     }
 
+    // Validate material visibility day if video schedules automation is enabled
+    if (hasVideoSchedulesAutomation && !materialVisibilityDay) {
+      toast.error("Please select a material visibility day");
+      return;
+    }
+
     try {
+      const materialData: any = { ...data };
+      
+      // If section has video schedules automation, include automate and schedule_day
+      if (hasVideoSchedulesAutomation && materialVisibilityDay) {
+        materialData.automate = true;
+        materialData.schedule_day = materialVisibilityDay;
+      }
+
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.createMaterial}`, {
         method: 'POST',
         headers: {
@@ -159,7 +197,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
           'Authorization': `Bearer ${user.accessToken}`
         },
         credentials: 'include',
-        body: JSON.stringify(data)
+        body: JSON.stringify(materialData)
       });
 
       const responseData = await response.json();
@@ -171,6 +209,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
 
       toast.success("Material created successfully");
       setAddMaterialDialog(false);
+      setMaterialVisibilityDay('');
       form.reset();
       
       if (onUpdateSuccess) {
@@ -188,7 +227,25 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
       return;
     }
 
+    // Validate material visibility day if material has automation or section has video schedules automation
+    if ((editingMaterialHasAutomation || hasVideoSchedulesAutomation) && !editMaterialVisibilityDay) {
+      toast.error("Please select a material visibility day");
+      return;
+    }
+
     try {
+      const updateData: any = { ...data };
+
+      // If material has automation or section has video schedules automation, include automate and schedule_day
+      if (editingMaterialHasAutomation || (hasVideoSchedulesAutomation && editMaterialVisibilityDay)) {
+        updateData.automate = true;
+        updateData.schedule_day = editMaterialVisibilityDay;
+      } else if (editingMaterialHasAutomation && !editMaterialVisibilityDay) {
+        // If editing a material that had automation but user removes the day, disable automation
+        updateData.automate = false;
+        updateData.schedule_day = undefined;
+      }
+
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.updateMaterial}/${selectedMaterial._id}`, {
         method: 'PUT',
         headers: {
@@ -196,7 +253,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
           'Authorization': `Bearer ${user.accessToken}`
         },
         credentials: 'include',
-        body: JSON.stringify(data)
+        body: JSON.stringify(updateData)
       });
 
       const responseData = await response.json();
@@ -209,6 +266,8 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
       toast.success("Material updated successfully");
       setEditMaterialDialog(false);
       setSelectedMaterial(null);
+      setEditMaterialVisibilityDay('');
+      setEditingMaterialHasAutomation(false);
       form.reset();
       
       if (onUpdateSuccess) {
@@ -270,7 +329,12 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
       material_order: material.material_order,
       is_required: material.is_required,
       section_id: material.section_id,
+      display: material.display || 'all',
     });
+    // Set automation fields if material has automation
+    const hasAutomation = material.automate === true;
+    setEditingMaterialHasAutomation(hasAutomation);
+    setEditMaterialVisibilityDay(material.schedule_day || '');
     setEditMaterialDialog(true);
   };
 
@@ -379,7 +443,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
 
       {/* Add Material Dialog */}
       <Dialog open={addMaterialDialog} onOpenChange={setAddMaterialDialog}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Add New Material</DialogTitle>
           </DialogHeader>
@@ -534,11 +598,37 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
                   </FormItem>
                 )}
               />
+              {hasVideoSchedulesAutomation && (
+                <FormItem className="mb-4">
+                  <FormLabel>Material Visibility Day <span className="text-red-500">*</span></FormLabel>
+                  <FormControl>
+                    <Select value={materialVisibilityDay} onValueChange={setMaterialVisibilityDay}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select visibility day" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {daysOfWeek.map((day) => (
+                          <SelectItem key={day} value={day}>
+                            {day}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormControl>
+                  <FormMessage />
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Select the day when this material should be visible
+                  </p>
+                </FormItem>
+              )}
               <DialogFooter>
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setAddMaterialDialog(false)}
+                  onClick={() => {
+                    setAddMaterialDialog(false);
+                    setMaterialVisibilityDay('');
+                  }}
                 >
                   Cancel
                 </Button>
@@ -551,7 +641,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
 
       {/* Edit Material Dialog */}
       <Dialog open={editMaterialDialog} onOpenChange={setEditMaterialDialog}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Material</DialogTitle>
           </DialogHeader>
@@ -682,11 +772,38 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
                   </FormItem>
                 )}
               />
+              {(editingMaterialHasAutomation || hasVideoSchedulesAutomation) && (
+                <FormItem className="mb-4">
+                  <FormLabel>Material Visibility Day <span className="text-red-500">*</span></FormLabel>
+                  <FormControl>
+                    <Select value={editMaterialVisibilityDay} onValueChange={setEditMaterialVisibilityDay}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select visibility day" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {daysOfWeek.map((day) => (
+                          <SelectItem key={day} value={day}>
+                            {day}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormControl>
+                  <FormMessage />
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Select the day when this material should be visible
+                  </p>
+                </FormItem>
+              )}
               <DialogFooter>
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setEditMaterialDialog(false)}
+                  onClick={() => {
+                    setEditMaterialDialog(false);
+                    setEditMaterialVisibilityDay('');
+                    setEditingMaterialHasAutomation(false);
+                  }}
                 >
                   Cancel
                 </Button>

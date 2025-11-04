@@ -304,14 +304,14 @@ class CurriculumService {
     }
 
     // Material Services
-    createMaterialService = async (userId: string,section_id: string, title: string, type?: string, description?: string, url?: string, content?: string, is_required?: boolean, material_order?: number, display: string = 'all') => {
+    createMaterialService = async (userId: string,section_id: string, title: string, type?: string, description?: string, url?: string, content?: string, is_required?: boolean, material_order?: number, display: string = 'all', automate?: boolean, schedule_day?: string) => {
         try {
             if (!section_id || !title) {
                 logger.error("Section ID and title are required");
                 return new serviceResponse<null>(false, 400, "Section ID and title are required", null);
             }
 
-            return await this.materialRepository.createMaterial(userId,section_id, title, type, description, url, content, is_required, material_order, display);
+            return await this.materialRepository.createMaterial(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_day);
         } catch (error: any) {
             logger.error(`Error in createMaterialService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
@@ -415,6 +415,25 @@ class CurriculumService {
             return await this.materialRepository.reorderMaterials(section_id, materialOrders);
         } catch (error: any) {
             logger.error(`Error in reorderMaterialsService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    enableVideoSchedulesAutomationService = async (sectionId: string, userId: string) => {
+        try {
+            if (!sectionId) {
+                logger.error("Section ID is required");
+                return new serviceResponse<null>(false, 400, "Section ID is required", null);
+            }
+
+            if (!userId) {
+                logger.error("User ID is required");
+                return new serviceResponse<null>(false, 400, "User ID is required", null);
+            }
+
+            return await this.sectionRepository.enableVideoSchedulesAutomation(sectionId, userId);
+        } catch (error: any) {
+            logger.error(`Error in enableVideoSchedulesAutomationService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
         }
     }

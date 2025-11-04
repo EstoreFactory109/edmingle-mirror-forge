@@ -59,6 +59,28 @@ const curriculumMaterialSchema: Schema<ICurriculumMaterial> = new Schema({
         required: true,
         enum: ['all', 'trainer', 'none'],
         default: 'all'
+    },
+    automate: {
+        type: Boolean,
+        required: true,
+        default: false
+    },
+    schedule_day: {
+        type: String,
+        required: function(this: any) {
+            return this.automate === true;
+        },
+        default: undefined,
+        validate: {
+            validator: function(this: any, value: string) {
+                // If automate is true, schedule_day must be provided
+                if (this.automate && !value) {
+                    return false;
+                }
+                return true;
+            },
+            message: 'schedule_day is required when automate is true'
+        }
     }
 }, {
     timestamps: true

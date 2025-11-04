@@ -57,12 +57,7 @@ interface CurriculumSection {
   materials?: Material[];
 }
 
-interface Material {
-  _id: string;
-  title: string;
-  type: string;
-  url?: string;
-}
+// Material type is imported from @/types/curriculum
 
 const TrainerCourseDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -203,8 +198,16 @@ const TrainerCourseDetail = () => {
     console.log('Sections data:', sections);
   }, [curriculumId, sections, sectionsLoading]);
 
+  // Helper function to get current day name
+  const getCurrentDayName = () => {
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const today = new Date();
+    return days[today.getDay()];
+  };
+
   // Filter sections and materials for trainer visibility
   // Show sections with display === 'trainer' or display === 'all'
+  const currentDay = getCurrentDayName();
   const filteredSections = sections
     .filter(section => {
       const isVisible = section.display === 'trainer' || section.display === 'all';
@@ -216,11 +219,28 @@ const TrainerCourseDetail = () => {
     .map(section => {
       const filteredMaterials = section.materials.filter(
         (material: Material) => {
-          const isVisible = material.display === 'trainer' || material.display === 'all';
-          if (!isVisible) {
+          // First check display visibility
+          const isDisplayVisible = material.display === 'trainer' || material.display === 'all';
+          if (!isDisplayVisible) {
             console.log('Material filtered out (display):', material.title, 'display:', material.display);
+            return false;
           }
-          return isVisible;
+
+          // If material has automation enabled, check if it matches today's day
+          if (material.automate === true) {
+            if (material.schedule_day && material.schedule_day === currentDay) {
+              // Material is automated and today matches the schedule day - show it
+              console.log('Material shown (automation match):', material.title, 'schedule_day:', material.schedule_day, 'current day:', currentDay);
+              return true;
+            } else {
+              // Material is automated but today doesn't match - hide it
+              console.log('Material filtered out (automation):', material.title, 'schedule_day:', material.schedule_day, 'current day:', currentDay);
+              return false;
+            }
+          }
+
+          // Material doesn't have automation (automate is false or undefined) - show based on display settings
+          return true;
         }
       );
       return {

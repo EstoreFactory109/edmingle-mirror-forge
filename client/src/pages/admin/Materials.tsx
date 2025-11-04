@@ -19,6 +19,7 @@ import {
   clearMaterials,
   MaterialType,
 } from '@/store/slices/materialsSlice';
+import { fetchSectionById } from '@/store/slices/sectionsSlice';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -57,6 +58,7 @@ const MaterialsPage: React.FC = () => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { materials, loading, error } = useAppSelector((state) => state.materials);
+  const { currentSection } = useAppSelector((state) => state.sections);
   
   const sectionName = searchParams.get('name') || 'Section';
   const curriculumId = searchParams.get('curriculumId');
@@ -66,6 +68,15 @@ const MaterialsPage: React.FC = () => {
   const [editMaterialDialog, setEditMaterialDialog] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedMaterial, setSelectedMaterial] = useState<{ id: string; title: string } | null>(null);
+  const [materialVisibilityDay, setMaterialVisibilityDay] = useState<string>('');
+  const [editMaterialVisibilityDay, setEditMaterialVisibilityDay] = useState<string>('');
+  const [editingMaterialHasAutomation, setEditingMaterialHasAutomation] = useState(false);
+  
+  const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  
+  // Check if section has video schedules automation enabled
+  const hasVideoSchedulesAutomation = currentSection?.automation === true && 
+    currentSection?.automation_type === 'video_schedules_for_trainers';
   
   const form = useForm<MaterialFormData>({
     defaultValues: {
@@ -83,6 +94,7 @@ const MaterialsPage: React.FC = () => {
   useEffect(() => {
     if (sectionId) {
       dispatch(fetchMaterialsBySection(sectionId));
+      dispatch(fetchSectionById(sectionId));
     }
     
     return () => {
@@ -93,13 +105,21 @@ const MaterialsPage: React.FC = () => {
   const handleAddMaterial = async (data: MaterialFormData) => {
     if (!sectionId) return;
     
+    // Validate material visibility day only if video schedules automation is enabled AND field is visible
+    if (hasVideoSchedulesAutomation) {
+      if (!materialVisibilityDay) {
+        toast.error('Please select a material visibility day');
+        return;
+      }
+    }
+    
     try {
       // Set the order to be after the last material
       const maxOrder = materials.reduce((max, material) => 
         Math.max(max, material.material_order), 0
       );
       
-      await dispatch(createMaterial({
+      const materialData: any = {
         section_id: sectionId,
         title: data.title,
         description: data.description,
@@ -108,10 +128,20 @@ const MaterialsPage: React.FC = () => {
         content: data.content,
         is_required: data.is_required,
         material_order: maxOrder + 1,
-      })).unwrap();
+        display: data.display,
+      };
+
+      // If section has video schedules automation, include automate and schedule_day
+      if (hasVideoSchedulesAutomation && materialVisibilityDay) {
+        materialData.automate = true;
+        materialData.schedule_day = materialVisibilityDay;
+      }
+
+      await dispatch(createMaterial(materialData)).unwrap();
       
       toast.success('Material created successfully');
       setAddMaterialDialog(false);
+      setMaterialVisibilityDay('');
       form.reset();
     } catch (error: any) {
       toast.error(error || 'Failed to create material');
@@ -121,8 +151,14 @@ const MaterialsPage: React.FC = () => {
   const handleEditMaterial = async (data: MaterialFormData) => {
     if (!selectedMaterial) return;
     
+    // Validate material visibility day if material has automation or section has video schedules automation
+    if ((editingMaterialHasAutomation || hasVideoSchedulesAutomation) && !editMaterialVisibilityDay) {
+      toast.error('Please select a material visibility day');
+      return;
+    }
+    
     try {
-      await dispatch(updateMaterial({
+      const updateData: any = {
         id: selectedMaterial.id,
         title: data.title,
         description: data.description,
@@ -132,11 +168,25 @@ const MaterialsPage: React.FC = () => {
         is_required: data.is_required,
         material_order: data.material_order,
         display: data.display,
-      })).unwrap();
+      };
+
+      // If material has automation or section has video schedules automation, include automate and schedule_day
+      if (editingMaterialHasAutomation || (hasVideoSchedulesAutomation && editMaterialVisibilityDay)) {
+        updateData.automate = true;
+        updateData.schedule_day = editMaterialVisibilityDay;
+      } else if (editingMaterialHasAutomation && !editMaterialVisibilityDay) {
+        // If editing a material that had automation but user removes the day, disable automation
+        updateData.automate = false;
+        updateData.schedule_day = undefined;
+      }
+
+      await dispatch(updateMaterial(updateData)).unwrap();
       
       toast.success('Material updated successfully');
       setEditMaterialDialog(false);
       setSelectedMaterial(null);
+      setEditMaterialVisibilityDay('');
+      setEditingMaterialHasAutomation(false);
       form.reset();
     } catch (error: any) {
       toast.error(error || 'Failed to update material');
@@ -267,6 +317,10 @@ const MaterialsPage: React.FC = () => {
                         form.setValue('is_required', currentMaterial.is_required);
                         form.setValue('material_order', currentMaterial.material_order);
                         form.setValue('display', currentMaterial.display || 'all');
+                        // Set automation fields if material has automation
+                        const hasAutomation = currentMaterial.automate === true;
+                        setEditingMaterialHasAutomation(hasAutomation);
+                        setEditMaterialVisibilityDay(currentMaterial.schedule_day || '');
                         setEditMaterialDialog(true);
                       }
                     }}
@@ -294,7 +348,7 @@ const MaterialsPage: React.FC = () => {
 
       {/* Add Material Dialog */}
       <Dialog open={addMaterialDialog} onOpenChange={setAddMaterialDialog}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Add New Material</DialogTitle>
           </DialogHeader>
@@ -432,12 +486,35 @@ const MaterialsPage: React.FC = () => {
                   </FormItem>
                 )}
               />
+              {hasVideoSchedulesAutomation && (
+                <FormItem className="mt-4">
+                  <FormLabel>Material Visibility Day <span className="text-red-500">*</span></FormLabel>
+                  <Select value={materialVisibilityDay} onValueChange={setMaterialVisibilityDay}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select visibility day" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {daysOfWeek.map((day) => (
+                        <SelectItem key={day} value={day}>
+                          {day}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormDescription>
+                    Select the day when this material should be visible
+                  </FormDescription>
+                </FormItem>
+              )}
               <DialogFooter className="mt-6">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => {
                     setAddMaterialDialog(false);
+                    setMaterialVisibilityDay('');
                     form.reset();
                   }}
                 >
@@ -452,7 +529,7 @@ const MaterialsPage: React.FC = () => {
 
       {/* Edit Material Dialog */}
       <Dialog open={editMaterialDialog} onOpenChange={setEditMaterialDialog}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Material</DialogTitle>
           </DialogHeader>
@@ -607,6 +684,28 @@ const MaterialsPage: React.FC = () => {
                   </FormItem>
                 )}
               />
+              {(editingMaterialHasAutomation || hasVideoSchedulesAutomation) && (
+                <FormItem className="mt-4">
+                  <FormLabel>Material Visibility Day <span className="text-red-500">*</span></FormLabel>
+                  <Select value={editMaterialVisibilityDay} onValueChange={setEditMaterialVisibilityDay}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select visibility day" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {daysOfWeek.map((day) => (
+                        <SelectItem key={day} value={day}>
+                          {day}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormDescription>
+                    Select the day when this material should be visible
+                  </FormDescription>
+                </FormItem>
+              )}
               <DialogFooter className="mt-6">
                 <Button
                   type="button"
@@ -614,6 +713,8 @@ const MaterialsPage: React.FC = () => {
                   onClick={() => {
                     setEditMaterialDialog(false);
                     setSelectedMaterial(null);
+                    setEditMaterialVisibilityDay('');
+                    setEditingMaterialHasAutomation(false);
                     form.reset();
                   }}
                 >

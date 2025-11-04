@@ -102,7 +102,9 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
                   is_required: material.is_required || false,
                   material_order: material.material_order,
                   created_at: material.createdAt,
-                  section_id: material.section_id
+                  section_id: material.section_id,
+                  automate: material.automate || false,
+                  schedule_day: material.schedule_day || undefined
                 } as Material));
               }
             }

@@ -304,14 +304,14 @@ class CurriculumController {
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
 
-        const { section_id, title, type, description, url, content, is_required, material_order, display } = req.body;
+        const { section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_day } = req.body;
         
         if (!section_id || !title) {
             logger.error("Section ID and title are required");
             return res.status(400).json(new asyncError(400, "Section ID and title are required", []));
         }
 
-        const createMaterialResponse = await this.service.createMaterialService(userId,section_id, title, type, description, url, content, is_required, material_order, display);
+        const createMaterialResponse = await this.service.createMaterialService(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_day);
         if (!createMaterialResponse?.success) {
             logger.error("Material could not be created");
             return res.status(createMaterialResponse.status).json(new asyncError(createMaterialResponse.status, createMaterialResponse.message, []));
@@ -419,6 +419,29 @@ class CurriculumController {
         }
 
         return res.status(reorderMaterialsResponse.status).json(new asyncResponse(reorderMaterialsResponse.status, reorderMaterialsResponse.message, reorderMaterialsResponse.data));
+    });
+
+    enableVideoSchedulesAutomation = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const { sectionId } = req.params;
+        
+        if (!sectionId) {
+            logger.error("Section ID is required");
+            return res.status(400).json(new asyncError(400, "Section ID is required", []));
+        }
+
+        const enableAutomationResponse = await this.service.enableVideoSchedulesAutomationService(sectionId, userId);
+        if (!enableAutomationResponse?.success) {
+            logger.error("Video schedules automation could not be enabled");
+            return res.status(enableAutomationResponse.status).json(new asyncError(enableAutomationResponse.status, enableAutomationResponse.message, []));
+        }
+
+        return res.status(enableAutomationResponse.status).json(new asyncResponse(enableAutomationResponse.status, enableAutomationResponse.message, enableAutomationResponse.data));
     });
 }
 

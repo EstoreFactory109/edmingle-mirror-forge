@@ -103,7 +103,7 @@ export interface ICurriculum extends Document{
 }
 
 // Automation type enum
-export type AutomationType = 'automatic_suggestions';
+export type AutomationType = 'automatic_suggestions' | 'video_schedules_for_trainers';
 
 // Curriculum Sections interface
 export interface ICurriculumSection extends Document{
@@ -141,6 +141,8 @@ export interface ICurriculumMaterial extends Document{
     is_required:boolean;
     material_order:number;
     display:'all' | 'trainer' | 'none';
+    automate:boolean; // Whether automation is enabled for this material
+    schedule_day?:string; // Schedule day (required when automate is true)
     createdAt?:Date;
     updatedAt?:Date;
 }

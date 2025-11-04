@@ -154,6 +154,11 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
 
     updateSectionAutomation = async (id: string, userId: string, automationData: any) => {
         try {
+            // Log the received automation data for debugging
+            logger.info(`[DEBUG] Received automation data: ${JSON.stringify(automationData)}`);
+            logger.info(`[DEBUG] automation_type value: ${automationData.automation_type}`);
+            logger.info(`[DEBUG] automation_type type: ${typeof automationData.automation_type}`);
+
             const getUser = await User.findById(userId).select("role");
             if(!getUser){
                 logger.error("User not found");
@@ -163,6 +168,13 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             if (!Types.ObjectId.isValid(id)) {
                 logger.error("Invalid section ID format");
                 return new serviceResponse<null>(false, 400, "Invalid section ID format", null);
+            }
+
+            // Check if automation_type is 'video_schedules_for_trainers'
+            // If so, call the dedicated method instead
+            if (automationData.automation_type === 'video_schedules_for_trainers') {
+                logger.info("Video schedules for trainers automation type detected, using dedicated method");
+                return await this.enableVideoSchedulesAutomation(id, userId);
             }
 
             // Define allowed automation fields
@@ -413,6 +425,61 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             return new serviceResponse<any>(true, 200, "Curriculum sections reordered successfully", sections);
         } catch (error: any) {
             logger.error(`Error reordering curriculum sections: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    enableVideoSchedulesAutomation = async (sectionId: string, userId: string) => {
+        try {
+            const getUser = await User.findById(userId).select("role");
+            if(!getUser){
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            if(getUser.role !== "admin" && getUser.role !== "trainer"){
+                logger.error("User is not an admin or trainer");
+                return new serviceResponse<null>(false, 403, "User is not authorized to enable automation", null);
+            }
+
+            if (!Types.ObjectId.isValid(sectionId)) {
+                logger.error("Invalid section ID format");
+                return new serviceResponse<null>(false, 400, "Invalid section ID format", null);
+            }
+
+            // Find the section
+            const section = await CurriculumSection.findById(sectionId).populate('materials');
+            if (!section) {
+                logger.error(`Curriculum section not found with ID: ${sectionId}`);
+                return new serviceResponse<null>(false, 404, "Curriculum section not found", null);
+            }
+
+            // Update section with automation enabled and type set to video_schedules_for_trainers
+            section.automation = true;
+            section.automation_type = 'video_schedules_for_trainers';
+            await section.save();
+
+            // Import CurriculumMaterial model
+            const CurriculumMaterial = (await import('@/models/Curriculum/curriculum_materials.model')).default;
+
+            // Update all materials in this section to have automate = true
+            const materialIds = section.materials as Types.ObjectId[];
+            if (materialIds && materialIds.length > 0) {
+                await CurriculumMaterial.updateMany(
+                    { _id: { $in: materialIds } },
+                    { $set: { automate: true } }
+                );
+                logger.info(`Updated ${materialIds.length} materials to automate = true for section ${sectionId}`);
+            }
+
+            // Reload section with updated materials
+            const updatedSection = await CurriculumSection.findById(sectionId)
+                .populate('curriculum_id', 'name course_id')
+                .populate('materials');
+
+            logger.info(`Video schedules automation enabled for section: ${sectionId}`);
+            return new serviceResponse<any>(true, 200, "Video schedules automation enabled successfully", updatedSection);
+        } catch (error: any) {
+            logger.error(`Error enabling video schedules automation: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
         }
     }
