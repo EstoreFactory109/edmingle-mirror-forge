@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { usePagination } from "@/hooks/usePagination";
+import { PaginationControls } from "@/components/admin/PaginationControls";
 import { 
   Table, 
   TableBody, 
@@ -284,6 +286,19 @@ const Batches = () => {
     searchTerm === ""
   );
 
+  // Pagination
+  const {
+    currentPage,
+    totalPages,
+    paginatedData: paginatedBatches,
+    goToPage,
+    canGoNext,
+    canGoPrevious,
+    startIndex,
+    endIndex,
+    totalItems,
+  } = usePagination({ data: filteredBatches, itemsPerPage: 10 });
+
   // Format date
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -488,8 +503,8 @@ const Batches = () => {
                     Loading batches...
                   </TableCell>
                 </TableRow>
-              ) : filteredBatches.length > 0 ? (
-                filteredBatches.map((batch) => {
+              ) : paginatedBatches.length > 0 ? (
+                paginatedBatches.map((batch) => {
                   const status = getBatchStatus(batch.startDate, batch.endDate);
                   
                   return (
@@ -602,6 +617,18 @@ const Batches = () => {
               )}
             </TableBody>
           </Table>
+          {filteredBatches.length > 0 && (
+            <PaginationControls
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={goToPage}
+              canGoNext={canGoNext}
+              canGoPrevious={canGoPrevious}
+              startIndex={startIndex}
+              endIndex={endIndex}
+              totalItems={totalItems}
+            />
+          )}
         </CardContent>
       </Card>
 

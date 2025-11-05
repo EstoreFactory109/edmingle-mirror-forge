@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import BatchService, { TodaySchedule } from '@/services/BatchService';
+import { usePagination } from '@/hooks/usePagination';
+import { PaginationControls } from '@/components/admin/PaginationControls';
 import { 
   Table, 
   TableBody, 
@@ -105,6 +107,19 @@ const TodayClasses: React.FC = () => {
       toast.error('Failed to copy to clipboard');
     }
   };
+
+  // Pagination
+  const {
+    currentPage,
+    totalPages,
+    paginatedData: paginatedSchedules,
+    goToPage,
+    canGoNext,
+    canGoPrevious,
+    startIndex,
+    endIndex,
+    totalItems,
+  } = usePagination({ data: schedules, itemsPerPage: 10 });
 
   const formatTime = (time: string) => {
     const [hours, minutes] = time.split(':');
@@ -239,7 +254,7 @@ const TodayClasses: React.FC = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {schedules.map((schedule) => {
+                  {paginatedSchedules.map((schedule) => {
                     const timeStatus = getCurrentTimeStatus(schedule.start_time, schedule.end_time);
                     const joinLinkId = `join-${schedule._id}`;
                     const startLinkId = `start-${schedule._id}`;
@@ -379,6 +394,18 @@ const TodayClasses: React.FC = () => {
                   })}
                 </TableBody>
               </Table>
+              {schedules.length > 0 && (
+                <PaginationControls
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={goToPage}
+                  canGoNext={canGoNext}
+                  canGoPrevious={canGoPrevious}
+                  startIndex={startIndex}
+                  endIndex={endIndex}
+                  totalItems={totalItems}
+                />
+              )}
             </div>
           )}
         </CardContent>

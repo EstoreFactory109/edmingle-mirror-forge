@@ -6,6 +6,8 @@ import { filterCoursesByRole } from "@/utils/courseFilters";
 import { useAppSelector, useAppDispatch } from "@/store/hooks";
 import { setNextToken } from "@/store/slices/nextTokenSlice";
 import { useTrainers } from "@/hooks/useTrainers";
+import { usePagination } from "@/hooks/usePagination";
+import { PaginationControls } from "@/components/admin/PaginationControls";
 import { 
   Table, 
   TableBody, 
@@ -823,6 +825,19 @@ const Courses = () => {
       (tabView === "draft" && course.status === "draft"))
   );
 
+  // Pagination
+  const {
+    currentPage,
+    totalPages,
+    paginatedData: paginatedCourses,
+    goToPage,
+    canGoNext,
+    canGoPrevious,
+    startIndex,
+    endIndex,
+    totalItems,
+  } = usePagination({ data: filteredCourses, itemsPerPage: 10 });
+
   // Format date
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -1026,8 +1041,8 @@ const Courses = () => {
                     Loading courses...
                   </TableCell>
                 </TableRow>
-              ) : filteredCourses.length > 0 ? (
-                filteredCourses.map((course) => (
+              ) : paginatedCourses.length > 0 ? (
+                paginatedCourses.map((course) => (
                   <TableRow key={course._id}>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
@@ -1138,6 +1153,18 @@ const Courses = () => {
               )}
             </TableBody>
           </Table>
+          {filteredCourses.length > 0 && (
+            <PaginationControls
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={goToPage}
+              canGoNext={canGoNext}
+              canGoPrevious={canGoPrevious}
+              startIndex={startIndex}
+              endIndex={endIndex}
+              totalItems={totalItems}
+            />
+          )}
         </CardContent>
       </Card>
 

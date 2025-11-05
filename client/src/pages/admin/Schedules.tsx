@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { usePagination } from "@/hooks/usePagination";
+import { PaginationControls } from "@/components/admin/PaginationControls";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -331,6 +333,19 @@ const Schedules = () => {
     );
   });
 
+  // Pagination
+  const {
+    currentPage,
+    totalPages,
+    paginatedData: paginatedSchedules,
+    goToPage,
+    canGoNext,
+    canGoPrevious,
+    startIndex,
+    endIndex,
+    totalItems,
+  } = usePagination({ data: filteredSchedules, itemsPerPage: 10 });
+
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="p-4 md:p-6 w-full max-w-7xl mx-auto">
@@ -370,78 +385,92 @@ const Schedules = () => {
                 </p>
               </div>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Course</TableHead>
-                    <TableHead>Batch</TableHead>
-                    <TableHead>Batch Schedule</TableHead>
-                    <TableHead>Start Time</TableHead>
-                    <TableHead>End Time</TableHead>
-                    <TableHead>Duration</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredSchedules.map((schedule, index) => {
-                    const { batchTitle, courseName, scheduleInfo } = getBatchInfo(schedule.batch_id);
-                    const start = schedule.start_time.split(':').map(Number);
-                    const end = schedule.end_time.split(':').map(Number);
-                    const duration = (end[0] * 60 + end[1]) - (start[0] * 60 + start[1]);
-                    const hours = Math.floor(duration / 60);
-                    const minutes = duration % 60;
+              <>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Course</TableHead>
+                      <TableHead>Batch</TableHead>
+                      <TableHead>Batch Schedule</TableHead>
+                      <TableHead>Start Time</TableHead>
+                      <TableHead>End Time</TableHead>
+                      <TableHead>Duration</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedSchedules.map((schedule, index) => {
+                      const { batchTitle, courseName, scheduleInfo } = getBatchInfo(schedule.batch_id);
+                      const start = schedule.start_time.split(':').map(Number);
+                      const end = schedule.end_time.split(':').map(Number);
+                      const duration = (end[0] * 60 + end[1]) - (start[0] * 60 + start[1]);
+                      const hours = Math.floor(duration / 60);
+                      const minutes = duration % 60;
 
-                    // Create a unique key using multiple properties to ensure uniqueness
-                    const uniqueKey = schedule.id || schedule._id || `${schedule.batch_id}-${schedule.day_of_week}-${schedule.start_time}-${schedule.end_time}-${index}`;
+                      // Create a unique key using multiple properties to ensure uniqueness
+                      const uniqueKey = schedule.id || schedule._id || `${schedule.batch_id}-${schedule.day_of_week}-${schedule.start_time}-${schedule.end_time}-${index}`;
 
-                    return (
-                      <TableRow key={uniqueKey}>
-                        <TableCell className="font-medium">{courseName}</TableCell>
-                        <TableCell>{batchTitle}</TableCell>
-                        <TableCell>
-                          <div className="text-sm text-muted-foreground">
-                            {scheduleInfo}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1">
-                            <Clock className="h-3 w-3 text-muted-foreground" />
-                            {formatTime(schedule.start_time)}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1">
-                            <Clock className="h-3 w-3 text-muted-foreground" />
-                            {formatTime(schedule.end_time)}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {hours > 0 && `${hours}h`} {minutes > 0 && `${minutes}m`}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleEditSchedule(schedule)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-red-500 hover:text-red-600"
-                              onClick={() => handleDeleteConfirm(schedule)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                      return (
+                        <TableRow key={uniqueKey}>
+                          <TableCell className="font-medium">{courseName}</TableCell>
+                          <TableCell>{batchTitle}</TableCell>
+                          <TableCell>
+                            <div className="text-sm text-muted-foreground">
+                              {scheduleInfo}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              <Clock className="h-3 w-3 text-muted-foreground" />
+                              {formatTime(schedule.start_time)}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              <Clock className="h-3 w-3 text-muted-foreground" />
+                              {formatTime(schedule.end_time)}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            {hours > 0 && `${hours}h`} {minutes > 0 && `${minutes}m`}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleEditSchedule(schedule)}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-red-500 hover:text-red-600"
+                                onClick={() => handleDeleteConfirm(schedule)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+                {filteredSchedules.length > 0 && (
+                  <PaginationControls
+                    currentPage={currentPage}
+                    totalPages={totalPages}
+                    onPageChange={goToPage}
+                    canGoNext={canGoNext}
+                    canGoPrevious={canGoPrevious}
+                    startIndex={startIndex}
+                    endIndex={endIndex}
+                    totalItems={totalItems}
+                  />
+                )}
+              </>
             )}
           </CardContent>
         </Card>

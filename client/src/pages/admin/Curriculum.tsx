@@ -3,6 +3,8 @@ import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { Plus, Search, Folder, Trash2, Edit } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { usePagination } from '@/hooks/usePagination';
+import { PaginationControls } from '@/components/admin/PaginationControls';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -188,6 +190,19 @@ const CurriculumPage: React.FC = () => {
     );
   }, [curricula, searchQuery, loading]);
 
+  // Pagination
+  const {
+    currentPage,
+    totalPages,
+    paginatedData: paginatedCurricula,
+    goToPage,
+    canGoNext,
+    canGoPrevious,
+    startIndex,
+    endIndex,
+    totalItems,
+  } = usePagination({ data: filteredCurriculums, itemsPerPage: 10 });
+
   return (
     <div className="max-w-7xl mx-auto px-6 py-8">
       {/* Header */}
@@ -258,7 +273,7 @@ const CurriculumPage: React.FC = () => {
                 </td>
               </tr>
             ) : (
-              filteredCurriculums.map((curriculum, index) => (
+              paginatedCurricula.map((curriculum, index) => (
                 <tr 
                   key={curriculum._id} 
                   className="hover:bg-gray-50 cursor-pointer"
@@ -342,6 +357,20 @@ const CurriculumPage: React.FC = () => {
             )}
           </tbody>
         </table>
+        {filteredCurriculums.length > 0 && (
+          <div className="px-4 py-4 border-t">
+            <PaginationControls
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={goToPage}
+              canGoNext={canGoNext}
+              canGoPrevious={canGoPrevious}
+              startIndex={startIndex}
+              endIndex={endIndex}
+              totalItems={totalItems}
+            />
+          </div>
+        )}
       </div>
 
       {/* Add Curriculum Dialog */}

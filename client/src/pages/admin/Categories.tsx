@@ -2,9 +2,11 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { CategoryForm, CategoryFormValues } from "@/components/admin/categories/CategoryForm";
 import { CategoriesTable } from "@/components/admin/categories/CategoriesTable";
+import { PaginationControls } from "@/components/admin/PaginationControls";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { usePagination } from "@/hooks/usePagination";
 import { 
   fetchCategories, 
   createCategory, 
@@ -46,11 +48,44 @@ const Categories = () => {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [allCategories, setAllCategories] = useState<Category[]>([]);
 
-  // Fetch categories on component mount
+  // Fetch all categories on component mount
   useEffect(() => {
-    dispatch(fetchCategories({ reset: true }));
+    const loadAllCategories = async () => {
+      let allCats: Category[] = [];
+      let hasMore = true;
+      let reset = true;
+      
+      while (hasMore) {
+        const result = await dispatch(fetchCategories({ reset }));
+        if (fetchCategories.fulfilled.match(result)) {
+          allCats = [...allCats, ...result.payload.categories];
+          hasMore = result.payload.hasMore;
+          reset = false;
+        } else {
+          hasMore = false;
+        }
+      }
+      
+      setAllCategories(allCats);
+    };
+    
+    loadAllCategories();
   }, [dispatch]);
+
+  // Pagination
+  const {
+    currentPage,
+    totalPages,
+    paginatedData: paginatedCategories,
+    goToPage,
+    canGoNext,
+    canGoPrevious,
+    startIndex,
+    endIndex,
+    totalItems,
+  } = usePagination({ data: allCategories, itemsPerPage: 10 });
 
   // Show error messages
   useEffect(() => {
@@ -69,6 +104,8 @@ const Categories = () => {
     if (createCategory.fulfilled.match(result)) {
       toast.success("Category created successfully");
       setIsDrawerOpen(false);
+      // Refresh categories list
+      setAllCategories([result.payload, ...allCategories]);
     }
   };
 
@@ -99,6 +136,8 @@ const Categories = () => {
       toast.success("Category deleted successfully");
       setIsDeleteDialogOpen(false);
       setSelectedCategoryId(null);
+      // Update local state
+      setAllCategories(allCategories.filter(cat => cat._id !== selectedCategoryId));
     }
   };
 
@@ -173,10 +212,20 @@ const Categories = () => {
         </CardHeader>
         <CardContent>
           <CategoriesTable
-            categories={categories}
+            categories={paginatedCategories}
             onEdit={handleEditCategory}
             onDelete={handleDeleteClick}
-            isLoading={loading}
+            isLoading={loading && allCategories.length === 0}
+          />
+          <PaginationControls
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={goToPage}
+            canGoNext={canGoNext}
+            canGoPrevious={canGoPrevious}
+            startIndex={startIndex}
+            endIndex={endIndex}
+            totalItems={totalItems}
           />
         </CardContent>
       </Card>
