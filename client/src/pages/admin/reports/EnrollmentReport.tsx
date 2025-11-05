@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { FileText, ChevronLeft, ChevronRight, Trash2, AlertTriangle } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { FileText, ChevronLeft, ChevronRight, Trash2, AlertTriangle, Edit, Plus } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
@@ -31,6 +32,7 @@ import {
 } from '@/hooks/usePaymentsData';
 
 const EnrollmentReport = () => {
+  const navigate = useNavigate();
   const [selectedCourse, setSelectedCourse] = useState('All Courses');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -41,6 +43,16 @@ const EnrollmentReport = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedEnrollments, setSelectedEnrollments] = useState<string[]>([]);
   const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
+  
+  // Edit state
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [enrollmentToEdit, setEnrollmentToEdit] = useState<any>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editForm, setEditForm] = useState({
+    status: '',
+    payment_status: '',
+    expire_date: ''
+  });
   
   // Get user from Redux store
   const user = useAppSelector(state => state.user.user);
@@ -74,6 +86,7 @@ const EnrollmentReport = () => {
         CourseName: enrollment.course_id?.title || 'N/A',
         Status: enrollment.status,
         PaymentStatus: enrollment.payment_status,
+        ExpireDate: enrollment.expire_date ? format(new Date(enrollment.expire_date), 'dd/MM/yyyy') : 'N/A',
       }));
       exportToCSV(exportData, 'enrollments_report');
     } else {
@@ -85,6 +98,107 @@ const EnrollmentReport = () => {
   const handleDeleteEnrollment = (enrollment: any) => {
     setEnrollmentToDelete(enrollment);
     setDeleteDialogOpen(true);
+  };
+
+  // Handle edit enrollment
+  const handleEditEnrollment = (enrollment: any) => {
+    setEnrollmentToEdit(enrollment);
+    setEditForm({
+      status: enrollment.status || '',
+      payment_status: enrollment.payment_status || '',
+      expire_date: enrollment.expire_date 
+        ? format(new Date(enrollment.expire_date), 'yyyy-MM-dd')
+        : ''
+    });
+    setEditDialogOpen(true);
+  };
+
+  // Handle edit form change
+  const handleEditFormChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    setEditForm(prev => ({ ...prev, [name]: value }));
+  };
+
+  // Confirm edit enrollment
+  const confirmEditEnrollment = async () => {
+    if (!enrollmentToEdit || !user?.accessToken) return;
+
+    setIsEditing(true);
+    try {
+      // Update status if changed
+      if (editForm.status !== enrollmentToEdit.status) {
+        const statusResponse = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.updateStatus}/${enrollmentToEdit._id}/status`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${user.accessToken}`
+          },
+          credentials: 'include',
+          body: JSON.stringify({ status: editForm.status })
+        });
+
+        if (!statusResponse.ok) {
+          const data = await statusResponse.json();
+          toast.error(data.message || 'Failed to update enrollment status');
+          setIsEditing(false);
+          return;
+        }
+      }
+
+      // Update payment status if changed
+      if (editForm.payment_status !== enrollmentToEdit.payment_status) {
+        const paymentStatusResponse = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.updatePaymentStatus}/${enrollmentToEdit._id}/payment-status`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${user.accessToken}`
+          },
+          credentials: 'include',
+          body: JSON.stringify({ paymentStatus: editForm.payment_status })
+        });
+
+        if (!paymentStatusResponse.ok) {
+          const data = await paymentStatusResponse.json();
+          toast.error(data.message || 'Failed to update payment status');
+          setIsEditing(false);
+          return;
+        }
+      }
+
+      // Update expire_date if changed
+      const oldExpireDate = enrollmentToEdit.expire_date 
+        ? format(new Date(enrollmentToEdit.expire_date), 'yyyy-MM-dd')
+        : '';
+      if (editForm.expire_date && editForm.expire_date !== oldExpireDate) {
+        const expireDateResponse = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.update}/${enrollmentToEdit._id}/expire-date`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${user.accessToken}`
+          },
+          credentials: 'include',
+          body: JSON.stringify({ expire_date: editForm.expire_date })
+        });
+
+        if (!expireDateResponse.ok) {
+          const data = await expireDateResponse.json();
+          toast.error(data.message || 'Failed to update expire date');
+          setIsEditing(false);
+          return;
+        }
+      }
+
+      toast.success('Enrollment updated successfully');
+      setEditDialogOpen(false);
+      setEnrollmentToEdit(null);
+      // Refresh the data
+      window.location.reload();
+    } catch (error) {
+      console.error('Error updating enrollment:', error);
+      toast.error('Failed to update enrollment');
+    } finally {
+      setIsEditing(false);
+    }
   };
 
   // Confirm single enrollment deletion
@@ -224,6 +338,13 @@ const EnrollmentReport = () => {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Enrollment Reports</h1>
         <div className="flex items-center space-x-2">
+          <Button 
+            onClick={() => navigate('/admin/manual-enrollment')}
+            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white"
+          >
+            <Plus className="h-4 w-4" />
+            Create Enrollment
+          </Button>
           <div className="relative">
             <select 
               className="appearance-none bg-white border border-gray-300 rounded-md px-3 py-1 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -333,13 +454,14 @@ const EnrollmentReport = () => {
                   <TableHead>Course</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Payment Status</TableHead>
+                  <TableHead>Expire Date</TableHead>
                   <TableHead className="w-[100px]">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {enrollmentsLoading ? (
                   <TableRow>
-                    <TableCell colSpan={9} className="h-40 text-center">
+                    <TableCell colSpan={10} className="h-40 text-center">
                       <div className="flex flex-col items-center justify-center py-8">
                         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
                         <p className="mt-2 text-gray-500">Loading data...</p>
@@ -348,7 +470,7 @@ const EnrollmentReport = () => {
                   </TableRow>
                 ) : enrollmentsError ? (
                   <TableRow>
-                    <TableCell colSpan={9} className="h-40 text-center">
+                    <TableCell colSpan={10} className="h-40 text-center">
                       <div className="flex flex-col items-center justify-center py-8">
                         <div className="bg-red-100 p-4 rounded-full mb-2">
                           <span className="text-red-600 text-xl">!</span>
@@ -399,20 +521,37 @@ const EnrollmentReport = () => {
                         </span>
                       </TableCell>
                       <TableCell>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => handleDeleteEnrollment(enrollment)}
-                          className="h-8 w-8 p-0"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        {enrollment.expire_date 
+                          ? format(new Date(enrollment.expire_date), 'dd/MM/yyyy')
+                          : 'N/A'}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleEditEnrollment(enrollment)}
+                            className="h-8 w-8 p-0"
+                            title="Edit enrollment"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => handleDeleteEnrollment(enrollment)}
+                            className="h-8 w-8 p-0"
+                            title="Delete enrollment"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))
                 ) : (
                 <TableRow>
-                  <TableCell colSpan={9} className="h-40 text-center">
+                  <TableCell colSpan={10} className="h-40 text-center">
                     <div className="flex flex-col items-center justify-center py-8">
                       <div className="bg-gray-100 p-4 rounded-full mb-2">
                         <FileText className="h-6 w-6 text-gray-400" />
@@ -556,6 +695,94 @@ const EnrollmentReport = () => {
               disabled={isDeleting}
             >
               {isDeleting ? 'Deleting...' : `Delete ${selectedEnrollments.length} Enrollment(s)`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Enrollment Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Edit className="h-5 w-5 text-blue-500" />
+              Edit Enrollment
+            </DialogTitle>
+            <DialogDescription>
+              Update the enrollment details below.
+              <br />
+              <br />
+              <strong>Student:</strong> {enrollmentToEdit?.student_id ? `${enrollmentToEdit.student_id.first_name} ${enrollmentToEdit.student_id.last_name}` : 'N/A'}
+              <br />
+              <strong>Course:</strong> {enrollmentToEdit?.course_id?.title || 'N/A'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <label htmlFor="status" className="text-sm font-medium">
+                Status
+              </label>
+              <select
+                id="status"
+                name="status"
+                value={editForm.status}
+                onChange={handleEditFormChange}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                disabled={isEditing}
+              >
+                <option value="pending">Pending</option>
+                <option value="active">Active</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="suspended">Suspended</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="payment_status" className="text-sm font-medium">
+                Payment Status
+              </label>
+              <select
+                id="payment_status"
+                name="payment_status"
+                value={editForm.payment_status}
+                onChange={handleEditFormChange}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                disabled={isEditing}
+              >
+                <option value="pending">Pending</option>
+                <option value="paid">Paid</option>
+                <option value="failed">Failed</option>
+                <option value="refunded">Refunded</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="expire_date" className="text-sm font-medium">
+                Expire Date
+              </label>
+              <input
+                type="date"
+                id="expire_date"
+                name="expire_date"
+                value={editForm.expire_date}
+                onChange={handleEditFormChange}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                disabled={isEditing}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setEditDialogOpen(false)}
+              disabled={isEditing}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={confirmEditEnrollment}
+              disabled={isEditing}
+            >
+              {isEditing ? 'Updating...' : 'Update Enrollment'}
             </Button>
           </DialogFooter>
         </DialogContent>

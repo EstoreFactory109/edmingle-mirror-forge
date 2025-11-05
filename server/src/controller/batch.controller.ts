@@ -548,6 +548,203 @@ class BatchController {
             return res.status(500).json(new asyncError(500, "Failed to trigger automation", []));
         }
     });
+
+    // Manual trigger for clearing Zoom links (admin only)
+    triggerClearZoomLinks = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        // Check if user is admin
+        const user = await Profile.findById(userId);
+        if (!user || user.role !== "admin") {
+            logger.error("User is not an admin");
+            return res.status(403).json(new asyncError(403, "Admin access required", []));
+        }
+
+        try {
+            // Import ZoomAutomationService dynamically to avoid circular imports
+            const { default: ZoomAutomationService } = await import('@/services/BackgroundAutomation/zoomAutomations.service');
+            
+            logger.info("Manual Zoom links cleanup triggered by admin");
+            
+            // Trigger cleanup
+            await ZoomAutomationService.manualTriggerClearZoomLinks();
+            
+            logger.info("Manual Zoom links cleanup completed");
+            
+            return res.status(200).json(new asyncResponse(200, "Zoom links cleanup triggered successfully", { 
+                message: "Zoom meeting links have been cleared from all batches. Check logs for details.",
+                timestamp: new Date().toISOString()
+            }));
+        } catch (error) {
+            logger.error(`Error triggering Zoom links cleanup: ${error}`);
+            return res.status(500).json(new asyncError(500, "Failed to trigger Zoom links cleanup", []));
+        }
+    });
+
+    // Get automation status (admin only)
+    getAutomationStatus = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        // Check if user is admin
+        const user = await Profile.findById(userId);
+        if (!user || user.role !== "admin") {
+            logger.error("User is not an admin");
+            return res.status(403).json(new asyncError(403, "Admin access required", []));
+        }
+
+        try {
+            // Import ZoomAutomationService dynamically to avoid circular imports
+            const { default: ZoomAutomationService } = await import('@/services/BackgroundAutomation/zoomAutomations.service');
+            
+            const status = ZoomAutomationService.getStatus();
+            
+            return res.status(200).json(new asyncResponse(200, "Automation status retrieved successfully", status));
+        } catch (error) {
+            logger.error(`Error getting automation status: ${error}`);
+            return res.status(500).json(new asyncError(500, "Failed to get automation status", []));
+        }
+    });
+
+    // Get finished meetings without recordings for manual fetch
+    getFinishedMeetingsWithoutRecordings = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        // Check if user is admin
+        const user = await Profile.findById(userId);
+        if (!user || user.role !== "admin") {
+            logger.error("User is not an admin");
+            return res.status(403).json(new asyncError(403, "Admin access required", []));
+        }
+
+        const response = await this.service.getFinishedMeetingsWithoutRecordings();
+        if (!response?.success) {
+            logger.error("Finished meetings could not be retrieved");
+            return res.status(response.status).json(new asyncError(response.status, response.message, []));
+        }
+
+        return res.status(response.status).json(new asyncResponse(response.status, response.message, response.data));
+    });
+
+    // Manually fetch recording for a batch
+    manuallyFetchRecording = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        const { batchId } = req.params;
+
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!batchId) {
+            logger.error("Batch ID is required");
+            return res.status(400).json(new asyncError(400, "Batch ID is required", []));
+        }
+
+        // Check if user is admin
+        const user = await Profile.findById(userId);
+        if (!user || user.role !== "admin") {
+            logger.error("User is not an admin");
+            return res.status(403).json(new asyncError(403, "Admin access required", []));
+        }
+
+        try {
+            // Get batch details
+            const batchResponse = await this.service.getBatchById(batchId);
+            if (!batchResponse?.success || !batchResponse.data) {
+                logger.error("Batch not found");
+                return res.status(404).json(new asyncError(404, "Batch not found", []));
+            }
+
+            // getBatchById returns { batch: ... }, so we need to access .batch
+            const batch = (batchResponse.data as any)?.batch || batchResponse.data;
+
+            if (!batch) {
+                logger.error("Batch data is null or undefined");
+                return res.status(404).json(new asyncError(404, "Batch data not found", []));
+            }
+
+            logger.info(`Fetching recording for batch ${batchId}, zoom_meeting_id: ${batch.zoom_meeting_id || 'NOT SET'}`);
+
+            // Check if batch has zoom_meeting_id
+            if (!batch.zoom_meeting_id) {
+                logger.error(`Batch ${batchId} does not have a Zoom meeting ID`);
+                return res.status(400).json(new asyncError(400, "Batch does not have a Zoom meeting ID", []));
+            }
+
+            // If batch already has recording, we'll replace it with the new one
+            if (batch.zoom_meeting_recording_url) {
+                logger.info(`Batch ${batchId} already has recording URL (${batch.zoom_meeting_recording_url}), will replace with new one`);
+            }
+
+            // Import ZoomService dynamically
+            const { default: ZoomService } = await import('@/services/zoom/zoom.service');
+            
+            // Get access token
+            const tokenResponse = await ZoomService.getAccessToken();
+            if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
+                logger.error("Failed to get Zoom access token");
+                return res.status(500).json(new asyncError(500, "Failed to get Zoom access token", []));
+            }
+
+            // Fetch the recording
+            const recordingResponse = await ZoomService.getZoomMeetingRecordingLink(
+                batch.zoom_meeting_id,
+                tokenResponse.data.access_token,
+                batchId
+            );
+
+            if (recordingResponse?.success) {
+                logger.info(`Successfully fetched recording for batch ${batchId}`);
+                return res.status(200).json(new asyncResponse(200, "Recording fetched successfully", {
+                    message: "Recording has been fetched and saved",
+                    recordingUrl: recordingResponse.data
+                }));
+            } else {
+                logger.error(`Failed to fetch recording: ${recordingResponse?.message}`);
+                return res.status(recordingResponse?.status || 500).json(
+                    new asyncError(recordingResponse?.status || 500, recordingResponse?.message || "Failed to fetch recording", [])
+                );
+            }
+        } catch (error) {
+            logger.error(`Error manually fetching recording: ${error}`);
+            return res.status(500).json(new asyncError(500, "Failed to fetch recording", []));
+        }
+    });
 }
 
 export default new BatchController();

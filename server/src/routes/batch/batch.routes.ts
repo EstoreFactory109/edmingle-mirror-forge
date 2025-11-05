@@ -32,4 +32,14 @@ router.get("/today-schedules", batchController.getTodaySchedules);
 // Manual automation trigger (admin only)
 router.post("/trigger-automation", authenticate, batchController.triggerAutomation);
 
+// Manual Zoom links cleanup trigger (admin only)
+router.post("/trigger-clear-zoom-links", authenticate, batchController.triggerClearZoomLinks);
+
+// Get automation status (admin only)
+router.get("/automation-status", authenticate, batchController.getAutomationStatus);
+
+// Manual recording fetch endpoints (admin only)
+router.get("/finished-meetings", authenticate, batchController.getFinishedMeetingsWithoutRecordings);
+router.post("/fetch-recording/:batchId", authenticate, batchController.manuallyFetchRecording);
+
 export default router;

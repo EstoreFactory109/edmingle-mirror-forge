@@ -37,6 +37,10 @@ const enrollmentSchema = new Schema<IEnrollment>({
     payment_id: {
         type: String,
         required: false
+    },
+    expire_date: {
+        type: Date,
+        required: false
     }
 }, {
     timestamps: true, // This automatically adds createdAt and updatedAt fields

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import EnrollmentController from "@/controller/enrollment.controller";
+import AdminEnrollmentController from "@/controller/adminEnrollment.controller";
 import authenticate from "@/middleware/auth/auth.middleware";
 
 const router = Router();
@@ -12,6 +13,9 @@ router.get('/admin/all', EnrollmentController.getAllEnrollments);
 
 // Get enrollment statistics for admin dashboard
 router.get('/admin/stats', EnrollmentController.getEnrollmentStats);
+
+// Admin: Create enrollment with user update
+router.post('/admin/create', AdminEnrollmentController.createEnrollmentWithUserUpdate);
 
 // Get enrollments by student ID (for logged-in student) - MUST come before /:id route
 router.get('/student/my-enrollments', EnrollmentController.getEnrollmentsByStudentId);
@@ -30,6 +34,9 @@ router.patch('/:id/status', EnrollmentController.updateEnrollmentStatus);
 
 // Update payment status
 router.patch('/:id/payment-status', EnrollmentController.updatePaymentStatus);
+
+// Update expire date
+router.patch('/:id/expire-date', EnrollmentController.updateExpireDate);
 
 // Delete enrollment by ID
 router.delete('/:id', EnrollmentController.deleteEnrollment);

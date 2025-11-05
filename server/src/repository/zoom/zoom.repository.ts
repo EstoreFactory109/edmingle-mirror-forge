@@ -120,6 +120,87 @@ class ZoomRepository {
         
         return new serviceResponse<{ batch: IBatch }>(true, 200, "Meeting recording url added successfully", { batch: savedBatch });
     }
+
+    /**
+     * Clear Zoom meeting links from all batches (for daily cleanup)
+     */
+    async clearZoomMeetingLinksFromAllBatches(): Promise<serviceResponse<{ clearedCount: number; totalBatches: number; batchesWithLinks: number }>> {
+        try {
+            logger.info('Starting to clear Zoom meeting links from all batches...');
+            
+            // First, count total batches and batches with zoom links
+            const totalBatches = await Batch.countDocuments({});
+            const batchesWithLinks = await Batch.countDocuments({
+                $or: [
+                    { zoom_meeting_id: { $exists: true, $ne: null, $ne: "" } },
+                    { zoom_join_url: { $exists: true, $ne: null, $ne: "" } },
+                    { zoom_start_url: { $exists: true, $ne: null, $ne: "" } }
+                ]
+            });
+            
+            logger.info(`Found ${totalBatches} total batches, ${batchesWithLinks} batches have Zoom links`);
+            
+            // Clear zoom links from ALL batches - update all documents regardless of whether they have the fields
+            // This ensures even batches with null/empty values get processed
+            const result = await Batch.updateMany(
+                {}, // Empty filter = all batches
+                {
+                    $unset: {
+                        zoom_meeting_id: "",
+                        zoom_meeting_password: "",
+                        zoom_join_url: "",
+                        zoom_start_url: ""
+                    }
+                },
+                { 
+                    // Set multi: true to ensure all matching documents are updated
+                    // This is the default but being explicit
+                }
+            );
+
+            // Verify the cleanup worked by checking how many still have links
+            const remainingWithLinks = await Batch.countDocuments({
+                $or: [
+                    { zoom_meeting_id: { $exists: true, $ne: null, $ne: "" } },
+                    { zoom_join_url: { $exists: true, $ne: null, $ne: "" } },
+                    { zoom_start_url: { $exists: true, $ne: null, $ne: "" } }
+                ]
+            });
+
+            logger.info(`Cleanup completed: Matched ${result.matchedCount} batches, modified ${result.modifiedCount} batches`);
+            logger.info(`After cleanup: ${remainingWithLinks} batches still have Zoom links (should be 0)`);
+            
+            if (remainingWithLinks > 0) {
+                logger.warn(`WARNING: ${remainingWithLinks} batches still have Zoom links after cleanup. This may indicate a problem.`);
+                // Log which batches still have links for debugging
+                const batchesStillWithLinks = await Batch.find({
+                    $or: [
+                        { zoom_meeting_id: { $exists: true, $ne: null, $ne: "" } },
+                        { zoom_join_url: { $exists: true, $ne: null, $ne: "" } },
+                        { zoom_start_url: { $exists: true, $ne: null, $ne: "" } }
+                    ]
+                }).select('_id title zoom_meeting_id zoom_join_url').limit(10);
+                
+                if (batchesStillWithLinks.length > 0) {
+                    logger.warn(`Sample batches still with links: ${batchesStillWithLinks.map(b => `${b._id}: ${b.title}`).join(', ')}`);
+                }
+            }
+
+            return new serviceResponse<{ clearedCount: number; totalBatches: number; batchesWithLinks: number }>(
+                true,
+                200,
+                `Cleared Zoom meeting links from ${result.modifiedCount} batches`,
+                { 
+                    clearedCount: result.modifiedCount,
+                    totalBatches,
+                    batchesWithLinks: batchesWithLinks // before cleanup
+                }
+            );
+        } catch (error) {
+            logger.error(`Error clearing Zoom meeting links: ${error}`);
+            return new serviceResponse<null>(false, 500, `Error clearing Zoom meeting links: ${error}`, null);
+        }
+    }
 }
 
 export default new ZoomRepository();

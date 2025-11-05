@@ -46,6 +46,17 @@ class EnrollmentService {
         return await this.repository.updatePaymentStatus(enrollmentId, paymentStatus);
     }
 
+    // Update expire date
+    updateExpireDate = async (enrollmentId: string, expireDate: string) => {
+        // Validate date format
+        const date = new Date(expireDate);
+        if (isNaN(date.getTime())) {
+            return new serviceResponse(false, 400, "Invalid date format", null);
+        }
+
+        return await this.repository.updateExpireDate(enrollmentId, expireDate);
+    }
+
     // Get enrollments by student ID
     getEnrollmentsByStudentId = async (studentId: string) => {
         return await this.repository.getEnrollmentsByStudentId(studentId);

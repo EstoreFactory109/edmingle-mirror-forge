@@ -580,16 +580,17 @@ var _ZoomService = class _ZoomService {
         logger_default.warn(`No recordings found for meeting ${meeting_id}`);
         return new serviceResponse_default(false, 404, "No recordings found for this meeting", null);
       }
-      const recordingFile = response.data.recording_files[0];
-      if (!recordingFile.share_url) {
+      const shareUrl = response.data.share_url;
+      const password = response.data.password || response.data.recording_play_passcode;
+      if (!shareUrl) {
         logger_default.error(`Recording file found but no share_url for meeting ${meeting_id}`);
         return new serviceResponse_default(false, 400, "Recording file found but no share URL available", null);
       }
-      logger_default.info(`Found recording URL for meeting ${meeting_id}: ${recordingFile.share_url}`);
+      logger_default.info(`Found recording URL for meeting ${meeting_id}: ${shareUrl}`);
       const addRecordingUrlToBatch = await zoom_repository_default.addMeetingRecordingUrl(
         batch_id,
-        recordingFile.share_url,
-        recordingFile.password
+        shareUrl,
+        password
       );
       if (!addRecordingUrlToBatch?.success) {
         logger_default.error("Failed to add recording url to batch");
@@ -789,9 +790,9 @@ var ZoomAutomationService = class _ZoomAutomationService {
           logger_default.info(`Batch ${batch._id} has no Zoom meeting ID, skipping recording fetch`);
           continue;
         }
+        // If batch already has recording URL, we'll replace it with the new one
         if (batch.zoom_meeting_recording_url) {
-          logger_default.info(`Batch ${batch._id} already has recording URL, skipping`);
-          continue;
+          logger_default.info(`Batch ${batch._id} already has recording URL, will replace with new one`);
         }
         const batchStartDate = new Date(batch.start_date);
         const batchEndDate = new Date(batch.end_date);

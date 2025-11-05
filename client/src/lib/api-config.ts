@@ -122,9 +122,13 @@ export const API_ENDPOINTS = {
     create: '/enrollment/create',
     updateStatus: '/enrollment',
     updatePaymentStatus: '/enrollment',
+    update: '/enrollment',
     delete: '/enrollment',
     deleteBulk: '/enrollment/bulk/delete',
     getDeletionSummary: '/enrollment',
+    admin: {
+      create: '/enrollment/admin/create'
+    }
   },
   dashboard: {
     getStats: '/dashboard/stats',

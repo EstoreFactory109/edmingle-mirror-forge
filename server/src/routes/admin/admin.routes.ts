@@ -1,5 +1,6 @@
 import express from "express";
 import adminController from "@/controller/admin.controller";
+import AdminEnrollmentController from "@/controller/adminEnrollment.controller";
 import authenticate from "@/middleware/auth/auth.middleware";
 
 
@@ -18,5 +19,8 @@ router.put("/profile", authenticate, adminController.updateAdminProfile);
 // Admin password routes
 router.post("/verify-current-password", authenticate, adminController.verifyCurrentPassword);
 router.post("/change-password", authenticate, adminController.changePassword);
+
+// Admin user management routes
+router.patch("/users/:userId/add-course", authenticate, AdminEnrollmentController.addCourseToUser);
 
 export default router ;

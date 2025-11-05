@@ -93,6 +93,25 @@ class EnrollmentController {
         return res.status(updateService.status).json(new asyncResponse(updateService.status, updateService.message, updateService.data));
     });
 
+    // Update expire date
+    updateExpireDate = asyncHandler(async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const { expire_date } = req.body;
+
+        if (!id) {
+            logger.error("Missing enrollment ID");
+            return res.status(400).json(new asyncError(400, "Enrollment ID is required", []));
+        }
+
+        if (!expire_date) {
+            logger.error("Missing expire date");
+            return res.status(400).json(new asyncError(400, "Expire date is required", []));
+        }
+
+        const updateService = await this.service.updateExpireDate(id, expire_date);
+        return res.status(updateService.status).json(new asyncResponse(updateService.status, updateService.message, updateService.data));
+    });
+
     // Get enrollments by student ID
     getEnrollmentsByStudentId = asyncHandler(async (req: Request, res: Response) => {
         console.log('=== ENROLLMENT CONTROLLER DEBUG START ===');

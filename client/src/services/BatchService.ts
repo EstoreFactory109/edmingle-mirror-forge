@@ -456,6 +456,77 @@ class BatchService {
     if (now > end) return 'completed';
     return 'ongoing';
   }
+
+  // Get finished and ongoing meetings without recordings
+  static async getFinishedMeetingsWithoutRecordings(): Promise<ApiResponse<{
+    meetings: Array<{
+      batchId: string;
+      batchTitle: string;
+      courseName: string;
+      trainerName: string;
+      scheduleId: string;
+      dayOfWeek: number;
+      dayName: string;
+      startTime: string;
+      endTime: string;
+      meetingEndDate: string;
+      hoursSinceEnd: number;
+      zoomMeetingId: string;
+      status: 'ongoing' | 'finished';
+      canFetch: boolean;
+    }>;
+    totalCount: number;
+  }>> {
+    try {
+      const response = await fetchWithCredentials(`${API_BASE_URL}/batch/finished-meetings`, {
+        method: 'GET',
+        headers: this.getAuthHeaders(),
+      });
+
+      const result = await response.json();
+      return {
+        success: response.ok,
+        status: response.status,
+        message: result.message || (response.ok ? 'Finished meetings retrieved successfully' : 'Failed to retrieve finished meetings'),
+        data: result.data,
+      };
+    } catch (error) {
+      console.error('Error fetching finished meetings:', error);
+      return {
+        success: false,
+        status: 500,
+        message: 'Network error occurred while fetching finished meetings',
+      };
+    }
+  }
+
+  // Manually fetch recording for a batch
+  static async manuallyFetchRecording(batchId: string): Promise<ApiResponse<{
+    message: string;
+    recordingUrl?: string;
+  }>> {
+    try {
+      const response = await fetchWithCredentials(`${API_BASE_URL}/batch/fetch-recording/${batchId}`, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+      });
+
+      const result = await response.json();
+      return {
+        success: response.ok,
+        status: response.status,
+        message: result.message || (response.ok ? 'Recording fetched successfully' : 'Failed to fetch recording'),
+        data: result.data,
+      };
+    } catch (error) {
+      console.error('Error fetching recording:', error);
+      return {
+        success: false,
+        status: 500,
+        message: 'Network error occurred while fetching recording',
+      };
+    }
+  }
 }
 
 export default BatchService;

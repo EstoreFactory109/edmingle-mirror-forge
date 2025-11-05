@@ -160,20 +160,21 @@ export class ZoomService {
         return new serviceResponse<null>(false, 404, "No recordings found for this meeting", null);
       }
 
-      // Get the first recording file (usually the main recording)
-      const recordingFile = response.data.recording_files[0];
+      // Use the top-level share_url from the response (not from individual recording files)
+      const shareUrl = response.data.share_url;
+      const password = response.data.password || response.data.recording_play_passcode;
       
-      if (!recordingFile.share_url) {
+      if (!shareUrl) {
         logger.error(`Recording file found but no share_url for meeting ${meeting_id}`);
         return new serviceResponse<null>(false, 400, "Recording file found but no share URL available", null);
       }
 
-      logger.info(`Found recording URL for meeting ${meeting_id}: ${recordingFile.share_url}`);
+      logger.info(`Found recording URL for meeting ${meeting_id}: ${shareUrl}`);
 
       const addRecordingUrlToBatch = await ZoomRepository.addMeetingRecordingUrl(
         batch_id, 
-        recordingFile.share_url, 
-        recordingFile.password
+        shareUrl, 
+        password
       );
       
       if (!addRecordingUrlToBatch?.success) {

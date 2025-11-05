@@ -1,6 +1,61 @@
 import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
+import PricingPlan from '@/models/Payments/pricing_plans.model';
+import Course from '@/models/Courses/course.model';
 import serviceResponse from '@/utils/serviceResponse';
 import logger from '@/utils/logger';
+
+// Utility function to calculate expire_date based on course pricing
+export const calculateExpireDateFromPricing = (pricing: any, purchaseDate: Date = new Date()): Date | undefined => {
+    try {
+        if (!pricing || !pricing.duration || !pricing.durationType) {
+            console.log('Missing pricing fields:', {
+                hasPricing: !!pricing,
+                duration: pricing?.duration,
+                durationType: pricing?.durationType
+            });
+            return undefined;
+        }
+
+        const duration = typeof pricing.duration === 'string' 
+            ? parseInt(pricing.duration, 10) 
+            : pricing.duration;
+            
+        if (isNaN(duration) || duration <= 0) {
+            console.log('Invalid duration:', duration);
+            return undefined;
+        }
+
+        const expireDate = new Date(purchaseDate);
+        const durationType = String(pricing.durationType).toLowerCase().trim();
+
+        console.log('Calculating expire_date:', { duration, durationType, purchaseDate });
+
+        switch (durationType) {
+            case 'daily':
+                expireDate.setDate(expireDate.getDate() + duration);
+                break;
+            case 'weekly':
+                expireDate.setDate(expireDate.getDate() + (duration * 7));
+                break;
+            case 'monthly':
+                expireDate.setMonth(expireDate.getMonth() + duration);
+                break;
+            default:
+                console.log('Unknown duration type:', durationType);
+                return undefined;
+        }
+
+        console.log('Calculated expire_date result:', expireDate);
+        return expireDate;
+    } catch (error) {
+        console.error('Error in calculateExpireDateFromPricing:', error);
+        logger.error("Error calculating expire_date: " + error);
+        return undefined;
+    }
+};
+
+// Legacy function for pricing plans (if they exist)
+export const calculateExpireDate = calculateExpireDateFromPricing;
 
 class EnrollmentRepository {
     // Get all enrollments with pagination and filtering
@@ -32,7 +87,7 @@ class EnrollmentRepository {
             const enrollments = await Enrollment.find(query)
                 .populate('student_id', 'first_name last_name email contact_number')
                 .populate('course_id', 'title description')
-                .populate('pricing_plan_id', 'name price')
+                .populate('pricing_plan_id', 'name price expiry_duration expiry_unit')
                 .sort({ createdAt: -1 })
                 .skip(skip)
                 .limit(limit);
@@ -204,6 +259,25 @@ class EnrollmentRepository {
         }
     }
 
+    // Update expire date
+    updateExpireDate = async (enrollmentId: string, expireDate: string) => {
+        try {
+            const enrollment = await Enrollment.findById(enrollmentId);
+            
+            if (!enrollment) {
+                return new serviceResponse(false, 404, "Enrollment not found", null);
+            }
+
+            enrollment.expire_date = new Date(expireDate);
+            await enrollment.save();
+
+            return new serviceResponse(true, 200, "Expire date updated successfully", enrollment);
+        } catch (error) {
+            logger.error("Error updating expire date: " + error);
+            return new serviceResponse(false, 500, "Failed to update expire date", null);
+        }
+    }
+
     // Get enrollments by student ID
     getEnrollmentsByStudentId = async (studentId: string) => {
         try {
@@ -211,7 +285,7 @@ class EnrollmentRepository {
             
             const enrollments = await Enrollment.find({ student_id: studentId })
                 .populate('course_id', 'title description')
-                .populate('pricing_plan_id', 'name price')
+                .populate('pricing_plan_id', 'name price expiry_duration expiry_unit')
                 .sort({ createdAt: -1 });
 
             const totalCount = enrollments.length;
@@ -253,12 +327,57 @@ class EnrollmentRepository {
                 payment_status: 'paid' // For free courses, mark as paid
             };
 
-            // Add pricing plan if provided
-            if (pricingPlanId) {
-                enrollmentData.pricing_plan_id = pricingPlanId;
+            // Calculate expire_date from pricing plan or course pricing
+            try {
+                let expireDate: Date | undefined;
+                
+                // First try pricing plan if provided
+                if (pricingPlanId) {
+                    enrollmentData.pricing_plan_id = pricingPlanId;
+                    
+                    const pricingPlan = await PricingPlan.findById(pricingPlanId);
+                    if (pricingPlan) {
+                        console.log('Pricing plan found:', {
+                            id: pricingPlan._id,
+                            expiry_duration: pricingPlan.expiry_duration,
+                            expiry_unit: pricingPlan.expiry_unit,
+                            plan: pricingPlan.toObject ? pricingPlan.toObject() : pricingPlan
+                        });
+                        
+                        // Use pricing plan expiry if available
+                        if (pricingPlan.expiry_duration && pricingPlan.expiry_unit) {
+                            expireDate = calculateExpireDate(pricingPlan, new Date());
+                        }
+                    } else {
+                        console.log('Pricing plan not found for ID:', pricingPlanId);
+                    }
+                }
+                
+                // If no expire_date from pricing plan, try course pricing
+                if (!expireDate && courseId) {
+                    const course = await Course.findById(courseId);
+                    if (course && course.price && course.price.length > 0) {
+                        console.log('Course pricing found:', course.price);
+                        
+                        // Use the first pricing option or find a specific one based on payment amount
+                        const pricing = course.price[0]; // You may need to match this with actual payment amount
+                        expireDate = calculateExpireDateFromPricing(pricing, new Date());
+                    }
+                }
+                
+                if (expireDate) {
+                    enrollmentData.expire_date = expireDate;
+                    console.log('Calculated expire_date:', expireDate);
+                } else {
+                    console.log('Failed to calculate expire_date - no pricing information available');
+                }
+            } catch (error) {
+                console.error('Error calculating expire_date:', error);
+                logger.error("Error calculating expire_date: " + error);
             }
 
             console.log('Creating enrollment with data:', enrollmentData);
+            console.log('Expire date in enrollmentData:', enrollmentData.expire_date);
             
             const enrollment = await Enrollment.create(enrollmentData);
             
@@ -268,12 +387,23 @@ class EnrollmentRepository {
             }
 
             console.log('Successfully created enrollment:', enrollment._id);
+            console.log('Enrollment expire_date after creation:', enrollment.expire_date);
+            
+            // Verify expire_date was saved
+            const savedEnrollment = await Enrollment.findById(enrollment._id);
+            if (savedEnrollment) {
+                console.log('Verified expire_date in database:', savedEnrollment.expire_date);
+                if (enrollmentData.expire_date && !savedEnrollment.expire_date) {
+                    console.error('WARNING: expire_date was not saved to database!');
+                    logger.error(`expire_date was not saved for enrollment ${enrollment._id}`);
+                }
+            }
             
             // Populate the created enrollment
             const populatedEnrollment = await Enrollment.findById(enrollment._id)
                 .populate('student_id', 'first_name last_name email contact_number')
                 .populate('course_id', 'title description')
-                .populate('pricing_plan_id', 'name price');
+                .populate('pricing_plan_id', 'name price expiry_duration expiry_unit');
 
             return new serviceResponse(true, 201, "Enrollment created successfully", populatedEnrollment);
         } catch (error) {

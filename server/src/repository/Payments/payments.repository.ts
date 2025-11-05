@@ -2,6 +2,9 @@ import serviceResponse from "@/utils/serviceResponse";
 import Payment from "@/models/Payments/payments.model";
 import PaymentTransaction from "@/models/Payments/payment_transactions.model";
 import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
+import PricingPlan from "@/models/Payments/pricing_plans.model";
+import Course from "@/models/Courses/course.model";
+import { calculateExpireDate, calculateExpireDateFromPricing } from "@/repository/Enrollment/enrollment.repository";
 import logger from "@/utils/logger";
 import { razorpayConfig } from "@/config/configurations";
 import razorpay from "razorpay";
@@ -97,9 +100,57 @@ class PaymentsRepository{
                 existingEnrollment.payment_id = razorpay_payment_id;
                 existingEnrollment.payment_intent_id = razorpay_order_id;
                 
+                // Calculate expire_date from pricing plan or course pricing
+                let expireDate: Date | undefined;
+                
                 // Only update pricing_plan_id if it exists and is a valid ObjectId
                 if (notes.pricing_plan_id && typeof notes.pricing_plan_id === 'string' && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
                   existingEnrollment.pricing_plan_id = notes.pricing_plan_id as any;
+                  
+                  // Calculate and update expire_date based on pricing plan
+                  try {
+                    const pricingPlan = await PricingPlan.findById(notes.pricing_plan_id);
+                    if (pricingPlan) {
+                      logger.info(`Pricing plan found for existing enrollment: ${JSON.stringify({
+                        id: pricingPlan._id,
+                        expiry_duration: pricingPlan.expiry_duration,
+                        expiry_unit: pricingPlan.expiry_unit
+                      })}`);
+                      
+                      if (pricingPlan.expiry_duration && pricingPlan.expiry_unit) {
+                        expireDate = calculateExpireDate(pricingPlan, new Date());
+                        if (expireDate) {
+                          existingEnrollment.expire_date = expireDate;
+                          logger.info(`Calculated expire_date from pricing plan for existing enrollment: ${expireDate}`);
+                        }
+                      }
+                    } else {
+                      logger.warn(`Pricing plan not found for ID: ${notes.pricing_plan_id}`);
+                    }
+                  } catch (error) {
+                    logger.error(`Error calculating expire_date from pricing plan: ${error}`);
+                  }
+                }
+                
+                // If no expire_date from pricing plan, try course pricing
+                if (!expireDate && notes.course_id) {
+                  try {
+                    const course = await Course.findById(notes.course_id);
+                    if (course && course.price && course.price.length > 0) {
+                      logger.info(`Course pricing found for existing enrollment: ${JSON.stringify(course.price)}`);
+                      
+                      // Use the first pricing option
+                      const pricing = course.price[0];
+                      expireDate = calculateExpireDateFromPricing(pricing, new Date());
+                      
+                      if (expireDate) {
+                        existingEnrollment.expire_date = expireDate;
+                        logger.info(`Calculated expire_date from course pricing for existing enrollment: ${expireDate}`);
+                      }
+                    }
+                  } catch (error) {
+                    logger.error(`Error calculating expire_date from course pricing: ${error}`);
+                  }
                 }
                 
                 await existingEnrollment.save();
@@ -117,9 +168,65 @@ class PaymentsRepository{
                   payment_intent_id: razorpay_order_id
                 };
 
+                // Calculate expire_date from pricing plan or course pricing
+                let expireDate: Date | undefined;
+                
                 // Only add pricing_plan_id if it exists and is a valid ObjectId
                 if (notes.pricing_plan_id && typeof notes.pricing_plan_id === 'string' && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
                   enrollmentData.pricing_plan_id = notes.pricing_plan_id as any;
+                  
+                  // Calculate expire_date based on pricing plan
+                  try {
+                    const pricingPlan = await PricingPlan.findById(notes.pricing_plan_id);
+                    if (pricingPlan) {
+                      logger.info(`Pricing plan found for enrollment: ${JSON.stringify({
+                        id: pricingPlan._id,
+                        expiry_duration: pricingPlan.expiry_duration,
+                        expiry_unit: pricingPlan.expiry_unit
+                      })}`);
+                      
+                      if (pricingPlan.expiry_duration && pricingPlan.expiry_unit) {
+                        expireDate = calculateExpireDate(pricingPlan, new Date());
+                        if (expireDate) {
+                          enrollmentData.expire_date = expireDate;
+                          logger.info(`Calculated expire_date from pricing plan for new enrollment: ${expireDate}`);
+                        } else {
+                          logger.warn(`Failed to calculate expire_date for pricing plan ${notes.pricing_plan_id}`);
+                        }
+                      }
+                    } else {
+                      logger.warn(`Pricing plan not found for ID: ${notes.pricing_plan_id}`);
+                    }
+                  } catch (error) {
+                    logger.error(`Error calculating expire_date from pricing plan: ${error}`);
+                  }
+                }
+                
+                // If no expire_date from pricing plan, try course pricing
+                if (!expireDate && notes.course_id) {
+                  try {
+                    const course = await Course.findById(notes.course_id);
+                    if (course && course.price && course.price.length > 0) {
+                      logger.info(`Course pricing found: ${JSON.stringify(course.price)}`);
+                      
+                      // Use the first pricing option or find matching one based on payment amount
+                      const pricing = course.price[0]; // You may need to match this with actual payment amount
+                      expireDate = calculateExpireDateFromPricing(pricing, new Date());
+                      
+                      if (expireDate) {
+                        enrollmentData.expire_date = expireDate;
+                        logger.info(`Calculated expire_date from course pricing for new enrollment: ${expireDate}`);
+                      }
+                    } else {
+                      logger.warn(`No course pricing found for course ID: ${notes.course_id}`);
+                    }
+                  } catch (error) {
+                    logger.error(`Error calculating expire_date from course pricing: ${error}`);
+                  }
+                }
+                
+                if (!enrollmentData.expire_date) {
+                  logger.warn(`Could not calculate expire_date for enrollment - no pricing information available`);
                 }
 
                 logger.info(`Attempting to create enrollment with data: ${JSON.stringify(enrollmentData, null, 2)}`);

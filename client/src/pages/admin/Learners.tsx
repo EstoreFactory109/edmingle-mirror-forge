@@ -1,7 +1,7 @@
 
 import * as React from 'react';
 import { useState, useEffect } from 'react';
-import { ChevronDown, Search, Download, Filter, MoreVertical, Trash2 } from 'lucide-react';
+import { ChevronDown, Search, Download, Filter, MoreVertical, Trash2, UserPlus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -366,6 +366,13 @@ const Learners: React.FC = () => {
         </div>
         
         <div className="flex flex-wrap items-center gap-2 ml-auto">
+          <Button 
+            onClick={() => navigate('/admin/learners/add')}
+            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white"
+          >
+            <UserPlus className="h-4 w-4" />
+            Add User
+          </Button>
           <div className="relative">
             <span className="absolute left-3 top-2.5 text-gray-400"><Search className="h-4 w-4" /></span>
             <input

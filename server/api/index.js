@@ -654,6 +654,10 @@ var BatchService = class {
     this.getTodaySchedules = async () => {
       return await this.repository.getTodaySchedules();
     };
+    // Get finished meetings without recordings
+    this.getFinishedMeetingsWithoutRecordings = async () => {
+      return await this.repository.getFinishedMeetingsWithoutRecordings();
+    };
     this.repository = repository;
   }
 };
@@ -661,6 +665,60 @@ var batch_service_default = BatchService;
 
 // src/models/EnrollmentAndStudentManagement/enrollments.model.ts
 import mongoose, { Schema as Schema2 } from "mongoose";
+
+// Utility function to calculate expire_date based on course pricing
+var calculateExpireDateFromPricing = (pricing, purchaseDate = new Date()) => {
+  try {
+    if (!pricing || !pricing.duration || !pricing.durationType) {
+      console.log("Missing pricing fields:", {
+        hasPricing: !!pricing,
+        duration: pricing?.duration,
+        durationType: pricing?.durationType
+      });
+      return undefined;
+    }
+
+    const duration = typeof pricing.duration === "string" 
+      ? parseInt(pricing.duration, 10) 
+      : pricing.duration;
+      
+    if (isNaN(duration) || duration <= 0) {
+      console.log("Invalid duration:", duration);
+      return undefined;
+    }
+
+    const expireDate = new Date(purchaseDate);
+    const durationType = String(pricing.durationType).toLowerCase().trim();
+
+    console.log("Calculating expire_date:", { duration, durationType, purchaseDate });
+
+    switch (durationType) {
+      case "daily":
+        expireDate.setDate(expireDate.getDate() + duration);
+        break;
+      case "weekly":
+        expireDate.setDate(expireDate.getDate() + (duration * 7));
+        break;
+      case "monthly":
+        expireDate.setMonth(expireDate.getMonth() + duration);
+        break;
+      default:
+        console.log("Unknown duration type:", durationType);
+        return undefined;
+    }
+
+    console.log("Calculated expire_date result:", expireDate);
+    return expireDate;
+  } catch (error) {
+    console.error("Error in calculateExpireDateFromPricing:", error);
+    logger_default.error("Error calculating expire_date: " + error);
+    return undefined;
+  }
+};
+
+// Legacy function for pricing plans (if they exist)
+var calculateExpireDate2 = calculateExpireDateFromPricing;
+
 var enrollmentSchema = new Schema2({
   student_id: {
     type: Schema2.Types.ObjectId,
@@ -695,6 +753,10 @@ var enrollmentSchema = new Schema2({
   },
   payment_id: {
     type: String,
+    required: false
+  },
+  expire_date: {
+    type: Date,
     required: false
   }
 }, {
@@ -1340,6 +1402,81 @@ var BatchRepository = class {
     const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     return days[dayOfWeek] || "Unknown";
   }
+  // Get finished and ongoing meetings without recordings for manual fetch
+  async getFinishedMeetingsWithoutRecordings() {
+    try {
+      const now = /* @__PURE__ */ new Date();
+      const currentDayOfWeek = now.getDay();
+      const currentTime = now.toTimeString().slice(0, 5);
+      const allSchedules = await batch_schedules_default.find({
+        day_of_week: currentDayOfWeek
+      }).populate({
+        path: "batch_id",
+        populate: [
+          { path: "course_id", select: "title" },
+          { path: "trainer_id", select: "first_name last_name" }
+        ]
+      });
+      const meetings = [];
+      for (const schedule of allSchedules) {
+        const batch = schedule.batch_id;
+        if (!batch || !batch.zoom_meeting_id) {
+          continue;
+        }
+        // Don't skip if batch already has recording - allow replacing it
+        const scheduleStartTime = schedule.start_time;
+        const scheduleEndTime = schedule.end_time;
+        let meetingStatus = null;
+        let meetingEndDate = null;
+        let hoursSinceEnd = 0;
+        if (scheduleStartTime <= currentTime && scheduleEndTime > currentTime) {
+          meetingStatus = "ongoing";
+          meetingEndDate = new Date(now);
+          const [endHours, endMinutes] = scheduleEndTime.split(":").map(Number);
+          meetingEndDate.setHours(endHours, endMinutes, 0, 0);
+        } else if (scheduleEndTime <= currentTime) {
+          meetingStatus = "finished";
+          meetingEndDate = new Date(now);
+          const [endHours, endMinutes] = scheduleEndTime.split(":").map(Number);
+          meetingEndDate.setHours(endHours, endMinutes, 0, 0);
+          hoursSinceEnd = (now.getTime() - meetingEndDate.getTime()) / (1000 * 60 * 60);
+        } else {
+          continue;
+        }
+        if (meetingStatus && meetingEndDate) {
+          meetings.push({
+            batchId: batch._id.toString(),
+            batchTitle: batch.title,
+            courseName: batch.course_id?.title || "N/A",
+            trainerName: batch.trainer_id ? `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : "N/A",
+            scheduleId: schedule._id.toString(),
+            dayOfWeek: schedule.day_of_week,
+            dayName: this.getDayName(schedule.day_of_week),
+            startTime: schedule.start_time,
+            endTime: schedule.end_time,
+            meetingEndDate: meetingEndDate.toISOString(),
+            hoursSinceEnd,
+            zoomMeetingId: batch.zoom_meeting_id,
+            status: meetingStatus,
+            canFetch: meetingStatus === "ongoing" || (meetingStatus === "finished" && hoursSinceEnd >= 1)
+          });
+        }
+      }
+      meetings.sort((a, b) => {
+        if (a.status !== b.status) {
+          return a.status === "ongoing" ? -1 : 1;
+        }
+        return new Date(b.meetingEndDate).getTime() - new Date(a.meetingEndDate).getTime();
+      });
+      return new serviceResponse_default(true, 200, "Meetings fetched successfully", {
+        meetings,
+        totalCount: meetings.length
+      });
+    } catch (error) {
+      logger_default.error("Error fetching meetings: " + (error instanceof Error ? error.message : String(error)));
+      return new serviceResponse_default(false, 500, "Error fetching meetings", null);
+    }
+  }
 };
 var batch_repository_default = new BatchRepository();
 
@@ -1719,6 +1856,98 @@ var BatchController = class {
         return res.status(500).json(new asyncError_default(500, "Failed to trigger automation", []));
       }
     });
+    this.getFinishedMeetingsWithoutRecordings = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      if (!req.User) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      const user = await profile_model_default.findById(userId);
+      if (!user || user.role !== "admin") {
+        logger_default.error("User is not an admin");
+        return res.status(403).json(new asyncError_default(403, "Admin access required", []));
+      }
+      const response = await this.service.getFinishedMeetingsWithoutRecordings();
+      if (!response?.success) {
+        logger_default.error("Finished meetings could not be retrieved");
+        return res.status(response.status).json(new asyncError_default(response.status, response.message, []));
+      }
+      return res.status(response.status).json(new asyncResponse_default(response.status, response.message, response.data));
+    });
+    this.manuallyFetchRecording = asynchandler_default(async (req, res) => {
+      const userId = req.User?.userId;
+      const { batchId } = req.params;
+      if (!req.User) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      if (!userId) {
+        logger_default.error("User not authenticated");
+        return res.status(401).json(new asyncError_default(401, "User not authenticated", []));
+      }
+      if (!batchId) {
+        logger_default.error("Batch ID is required");
+        return res.status(400).json(new asyncError_default(400, "Batch ID is required", []));
+      }
+      const user = await profile_model_default.findById(userId);
+      if (!user || user.role !== "admin") {
+        logger_default.error("User is not an admin");
+        return res.status(403).json(new asyncError_default(403, "Admin access required", []));
+      }
+      try {
+        const batchResponse = await this.service.getBatchById(batchId);
+        if (!batchResponse?.success || !batchResponse.data) {
+          logger_default.error("Batch not found");
+          return res.status(404).json(new asyncError_default(404, "Batch not found", []));
+        }
+        const batch = batchResponse.data?.batch || batchResponse.data;
+        if (!batch) {
+          logger_default.error("Batch data is null or undefined");
+          return res.status(404).json(new asyncError_default(404, "Batch data not found", []));
+        }
+        logger_default.info(`Fetching recording for batch ${batchId}, zoom_meeting_id: ${batch.zoom_meeting_id || "NOT SET"}`);
+        if (!batch.zoom_meeting_id) {
+          logger_default.error(`Batch ${batchId} does not have a Zoom meeting ID`);
+          return res.status(400).json(new asyncError_default(400, "Batch does not have a Zoom meeting ID", []));
+        }
+        if (batch.zoom_meeting_recording_url) {
+          logger_default.info(`Batch ${batchId} already has recording URL (${batch.zoom_meeting_recording_url}), will replace with new one`);
+        }
+        const { default: ZoomService } = await import("./zoom.service-JSPHOFW5.js").catch(() => {
+          // Fallback if the chunk name is different
+          return import("@/services/zoom/zoom.service");
+        });
+        const tokenResponse = await ZoomService.getAccessToken();
+        if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
+          logger_default.error("Failed to get Zoom access token");
+          return res.status(500).json(new asyncError_default(500, "Failed to get Zoom access token", []));
+        }
+        const recordingResponse = await ZoomService.getZoomMeetingRecordingLink(
+          batch.zoom_meeting_id,
+          tokenResponse.data.access_token,
+          batchId
+        );
+        if (recordingResponse?.success) {
+          logger_default.info(`Successfully fetched recording for batch ${batchId}`);
+          return res.status(200).json(new asyncResponse_default(200, "Recording fetched successfully", {
+            message: "Recording has been fetched and saved",
+            recordingUrl: recordingResponse.data
+          }));
+        } else {
+          logger_default.error(`Failed to fetch recording: ${recordingResponse?.message}`);
+          return res.status(recordingResponse?.status || 500).json(
+            new asyncError_default(recordingResponse?.status || 500, recordingResponse?.message || "Failed to fetch recording", [])
+          );
+        }
+      } catch (error) {
+        logger_default.error(`Error manually fetching recording: ${error}`);
+        return res.status(500).json(new asyncError_default(500, "Failed to fetch recording", []));
+      }
+    });
   }
 };
 var batch_controller_default = new BatchController();
@@ -1742,6 +1971,8 @@ router2.get("/student/schedules", auth_middleware_default, batch_controller_defa
 router2.get("/student/upcoming-meetings", auth_middleware_default, batch_controller_default.getUpcomingMeetingsForStudent);
 router2.get("/today-schedules", batch_controller_default.getTodaySchedules);
 router2.post("/trigger-automation", auth_middleware_default, batch_controller_default.triggerAutomation);
+router2.get("/finished-meetings", auth_middleware_default, batch_controller_default.getFinishedMeetingsWithoutRecordings);
+router2.post("/fetch-recording/:batchId", auth_middleware_default, batch_controller_default.manuallyFetchRecording);
 var batch_routes_default = router2;
 
 // src/routes/category/category.routes.ts
@@ -2141,6 +2372,58 @@ courseSchema.index({ is_published: 1 });
 courseSchema.index({ types: 1 });
 var Course = model3("Course", courseSchema);
 var course_model_default = Course;
+
+// src/models/Payments/pricing_plans.model.ts
+var pricingPlanSchema = new Schema2({
+  course_id: {
+    type: Schema2.Types.ObjectId,
+    ref: "Course",
+    required: true
+  },
+  name: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  price: {
+    type: Number,
+    required: true,
+    min: 0
+  },
+  currency: {
+    type: String,
+    required: true,
+    default: "INR",
+    uppercase: true
+  },
+  is_active: {
+    type: Boolean,
+    default: true
+  },
+  expiry_duration: {
+    type: String,
+    required: false
+  },
+  expiry_unit: {
+    type: String,
+    required: false,
+    enum: ["days", "weeks", "months", "years"]
+  },
+  type: {
+    type: String,
+    required: false,
+    enum: ["one-time", "subscription", "installment"]
+  }
+}, {
+  timestamps: true,
+  collection: "pricing_plans"
+});
+
+pricingPlanSchema.index({ course_id: 1 });
+pricingPlanSchema.index({ is_active: 1 });
+
+var PricingPlan = mongoose.model("PricingPlan", pricingPlanSchema);
+var pricing_plans_model_default = PricingPlan;
 
 // src/models/Curriculum/curriculum.model.ts
 import { model as model4, Schema as Schema5 } from "mongoose";
@@ -8008,9 +8291,58 @@ var PaymentsRepository = class {
             existingEnrollment.payment_status = "paid";
             existingEnrollment.payment_id = razorpay_payment_id;
             existingEnrollment.payment_intent_id = razorpay_order_id;
-            if (notes.pricing_plan_id && typeof notes.pricing_plan_id === "string" && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
-              existingEnrollment.pricing_plan_id = notes.pricing_plan_id;
-            }
+              // Calculate expire_date from pricing plan or course pricing
+              let expireDate;
+              
+              // Only update pricing_plan_id if it exists and is a valid ObjectId
+              if (notes.pricing_plan_id && typeof notes.pricing_plan_id === "string" && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
+                existingEnrollment.pricing_plan_id = notes.pricing_plan_id;
+                
+                // Calculate and update expire_date based on pricing plan
+                try {
+                  const pricingPlan = await pricing_plans_model_default.findById(notes.pricing_plan_id);
+                  if (pricingPlan) {
+                    logger_default.info(`Pricing plan found for existing enrollment: ${JSON.stringify({
+                      id: pricingPlan._id,
+                      expiry_duration: pricingPlan.expiry_duration,
+                      expiry_unit: pricingPlan.expiry_unit
+                    })}`);
+                    
+                    if (pricingPlan.expiry_duration && pricingPlan.expiry_unit) {
+                      expireDate = calculateExpireDate2(pricingPlan, new Date());
+                      if (expireDate) {
+                        existingEnrollment.expire_date = expireDate;
+                        logger_default.info(`Calculated expire_date from pricing plan for existing enrollment: ${expireDate}`);
+                      }
+                    }
+                  } else {
+                    logger_default.warn(`Pricing plan not found for ID: ${notes.pricing_plan_id}`);
+                  }
+                } catch (error) {
+                  logger_default.error(`Error calculating expire_date from pricing plan: ${error}`);
+                }
+              }
+              
+              // If no expire_date from pricing plan, try course pricing
+              if (!expireDate && notes.course_id) {
+                try {
+                  const course = await course_model_default.findById(notes.course_id);
+                  if (course && course.price && course.price.length > 0) {
+                    logger_default.info(`Course pricing found for existing enrollment: ${JSON.stringify(course.price)}`);
+                    
+                    // Use the first pricing option
+                    const pricing = course.price[0];
+                    expireDate = calculateExpireDateFromPricing(pricing, new Date());
+                    
+                    if (expireDate) {
+                      existingEnrollment.expire_date = expireDate;
+                      logger_default.info(`Calculated expire_date from course pricing for existing enrollment: ${expireDate}`);
+                    }
+                  }
+                } catch (error) {
+                  logger_default.error(`Error calculating expire_date from course pricing: ${error}`);
+                }
+              }
             await existingEnrollment.save();
             enrollmentId = existingEnrollment._id;
             logger_default.info(`Successfully updated existing enrollment record ${enrollmentId} for payment ${payment._id}`);
@@ -8024,9 +8356,66 @@ var PaymentsRepository = class {
               payment_id: razorpay_payment_id,
               payment_intent_id: razorpay_order_id
             };
-            if (notes.pricing_plan_id && typeof notes.pricing_plan_id === "string" && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
-              enrollmentData.pricing_plan_id = notes.pricing_plan_id;
-            }
+              // Calculate expire_date from pricing plan or course pricing
+              let expireDate;
+              
+              // Only add pricing_plan_id if it exists and is a valid ObjectId
+              if (notes.pricing_plan_id && typeof notes.pricing_plan_id === "string" && notes.pricing_plan_id.match(/^[0-9a-fA-F]{24}$/)) {
+                enrollmentData.pricing_plan_id = notes.pricing_plan_id;
+                
+                // Calculate expire_date based on pricing plan
+                try {
+                  const pricingPlan = await pricing_plans_model_default.findById(notes.pricing_plan_id);
+                  if (pricingPlan) {
+                    logger_default.info(`Pricing plan found for enrollment: ${JSON.stringify({
+                      id: pricingPlan._id,
+                      expiry_duration: pricingPlan.expiry_duration,
+                      expiry_unit: pricingPlan.expiry_unit
+                    })}`);
+                    
+                    if (pricingPlan.expiry_duration && pricingPlan.expiry_unit) {
+                      expireDate = calculateExpireDate2(pricingPlan, new Date());
+                      if (expireDate) {
+                        enrollmentData.expire_date = expireDate;
+                        logger_default.info(`Calculated expire_date from pricing plan for new enrollment: ${expireDate}`);
+                      } else {
+                        logger_default.warn(`Failed to calculate expire_date for pricing plan ${notes.pricing_plan_id}`);
+                      }
+                    }
+                  } else {
+                    logger_default.warn(`Pricing plan not found for ID: ${notes.pricing_plan_id}`);
+                  }
+                } catch (error) {
+                  logger_default.error(`Error calculating expire_date from pricing plan: ${error}`);
+                }
+              }
+              
+              // If no expire_date from pricing plan, try course pricing
+              if (!expireDate && notes.course_id) {
+                try {
+                  const course = await course_model_default.findById(notes.course_id);
+                  if (course && course.price && course.price.length > 0) {
+                    logger_default.info(`Course pricing found: ${JSON.stringify(course.price)}`);
+                    
+                    // Use the first pricing option or find matching one based on payment amount
+                    const pricing = course.price[0]; // You may need to match this with actual payment amount
+                    expireDate = calculateExpireDateFromPricing(pricing, new Date());
+                    
+                    if (expireDate) {
+                      enrollmentData.expire_date = expireDate;
+                      logger_default.info(`Calculated expire_date from course pricing for new enrollment: ${expireDate}`);
+                    }
+                  } else {
+                    logger_default.warn(`No course pricing found for course ID: ${notes.course_id}`);
+                  }
+                } catch (error) {
+                  logger_default.error(`Error calculating expire_date from course pricing: ${error}`);
+                }
+              }
+              
+              if (!enrollmentData.expire_date) {
+                logger_default.warn(`Could not calculate expire_date for enrollment - no pricing information available`);
+              }
             logger_default.info(`Attempting to create enrollment with data: ${JSON.stringify(enrollmentData, null, 2)}`);
             const enrollment = await enrollments_model_default.create(enrollmentData);
             if (enrollment) {
@@ -8623,8 +9012,53 @@ var EnrollmentRepository = class {
           payment_status: "paid"
           // For free courses, mark as paid
         };
-        if (pricingPlanId) {
-          enrollmentData.pricing_plan_id = pricingPlanId;
+        // Calculate expire_date from pricing plan or course pricing
+        try {
+          let expireDate;
+          
+          // First try pricing plan if provided
+          if (pricingPlanId) {
+            enrollmentData.pricing_plan_id = pricingPlanId;
+            
+            const pricingPlan = await pricing_plans_model_default.findById(pricingPlanId);
+            if (pricingPlan) {
+              console.log("Pricing plan found:", {
+                id: pricingPlan._id,
+                expiry_duration: pricingPlan.expiry_duration,
+                expiry_unit: pricingPlan.expiry_unit,
+                plan: pricingPlan.toObject ? pricingPlan.toObject() : pricingPlan
+              });
+              
+              // Use pricing plan expiry if available
+              if (pricingPlan.expiry_duration && pricingPlan.expiry_unit) {
+                expireDate = calculateExpireDate2(pricingPlan, new Date());
+              }
+            } else {
+              console.log("Pricing plan not found for ID:", pricingPlanId);
+            }
+          }
+          
+          // If no expire_date from pricing plan, try course pricing
+          if (!expireDate && courseId) {
+            const course = await course_model_default.findById(courseId);
+            if (course && course.price && course.price.length > 0) {
+              console.log("Course pricing found:", course.price);
+              
+              // Use the first pricing option or find a specific one based on payment amount
+              const pricing = course.price[0]; // You may need to match this with actual payment amount
+              expireDate = calculateExpireDateFromPricing(pricing, new Date());
+            }
+          }
+          
+          if (expireDate) {
+            enrollmentData.expire_date = expireDate;
+            console.log("Calculated expire_date:", expireDate);
+          } else {
+            console.log("Failed to calculate expire_date - no pricing information available");
+          }
+        } catch (error) {
+          console.error("Error calculating expire_date:", error);
+          logger_default.error("Error calculating expire_date: " + error);
         }
         console.log("Creating enrollment with data:", enrollmentData);
         const enrollment = await enrollments_model_default.create(enrollmentData);

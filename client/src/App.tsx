@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from '@/components/ui/toaster';
+import { Toaster } from '@/components/ui/sonner';
 import Index from '@/pages/Index';
 import Courses from '@/pages/Courses';
 import CourseDetail from '@/pages/CourseDetail';
@@ -45,13 +45,16 @@ import Sections from '@/pages/admin/Sections';
 import Materials from '@/pages/admin/Materials';
 import Submissions from '@/pages/admin/Submissions';
 import AdminRecordings from '@/pages/admin/Recordings';
+import ManualRecordingFetch from '@/pages/admin/ManualRecordingFetch';
 import TodayClasses from '@/pages/admin/TodayClasses';
 import Integrations from '@/pages/admin/Integrations';
 import Learners from '@/pages/admin/Learners';
 import LearnerDetails from '@/pages/admin/LearnerDetails';
+import AddUser from '@/pages/admin/AddUser';
 import AdminsInstructors from '@/pages/admin/AdminsInstructors';
 import TrainerDetails from '@/pages/admin/TrainerDetails';
 import NewEnrollment from '@/pages/admin/NewEnrollment';
+import ManualEnrollment from '@/pages/admin/ManualEnrollment';
 import Categories from '@/pages/admin/Categories';
 import CategoriesPage from '@/pages/admin/CategoriesPage';
 import Payments from '@/pages/admin/Payments';
@@ -182,15 +185,18 @@ function App() {
           <Route path="materials/:sectionId" element={<AdminLayout><Materials /></AdminLayout>} />
           <Route path="submissions" element={<AdminLayout><Submissions /></AdminLayout>} />
           <Route path="recordings" element={<AdminLayout><AdminRecordings /></AdminLayout>} />
+          <Route path="manual-recording-fetch" element={<AdminLayout><ManualRecordingFetch /></AdminLayout>} />
           <Route path="integrations" element={<AdminLayout><Integrations /></AdminLayout>} />
 
           {/* Users section routes - Fixed to match sidebar paths */}
           <Route path="users" element={<AdminLayout><Users /></AdminLayout>} />
           <Route path="learners" element={<AdminLayout><Learners /></AdminLayout>} />
+          <Route path="learners/add" element={<AdminLayout><AddUser /></AdminLayout>} />
           <Route path="learners/:id" element={<AdminLayout><LearnerDetails /></AdminLayout>} />
           <Route path="admins-instructors" element={<AdminLayout><AdminsInstructors /></AdminLayout>} />
 
           <Route path="new-enrollment" element={<AdminLayout><NewEnrollment /></AdminLayout>} />
+          <Route path="manual-enrollment" element={<AdminLayout><ManualEnrollment /></AdminLayout>} />
 
 
           <Route path="admins-instructors/:id" element={<AdminLayout><TrainerDetails /></AdminLayout>} />

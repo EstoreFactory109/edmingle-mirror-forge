@@ -84,6 +84,11 @@ class BatchService {
     getTodaySchedules = async () => {
         return await this.repository.getTodaySchedules();
     }
+
+    // Get finished meetings without recordings
+    getFinishedMeetingsWithoutRecordings = async () => {
+        return await this.repository.getFinishedMeetingsWithoutRecordings();
+    }
 }
 
 export default BatchService;

@@ -762,6 +762,103 @@ class BatchRepository {
         return days[dayOfWeek] || 'Unknown';
     }
 
+    // Get finished and ongoing meetings without recordings for manual fetch (only current day)
+    async getFinishedMeetingsWithoutRecordings() {
+        try {
+            const now = new Date();
+            const currentDayOfWeek = now.getDay();
+            const currentTime = now.toTimeString().slice(0, 5); // HH:MM format
+
+            // Find only today's batch schedules (current day of week)
+            const allSchedules = await BatchSchedule.find({
+                day_of_week: currentDayOfWeek
+            })
+                .populate({
+                    path: 'batch_id',
+                    populate: [
+                        { path: 'course_id', select: 'title' },
+                        { path: 'trainer_id', select: 'first_name last_name' }
+                    ]
+                });
+
+            const meetings: any[] = [];
+
+            for (const schedule of allSchedules) {
+                const batch = schedule.batch_id as any;
+                
+                // Skip if batch doesn't have zoom_meeting_id
+                if (!batch || !batch.zoom_meeting_id) {
+                    continue;
+                }
+
+                // Don't skip if batch already has recording - allow replacing it
+
+                const scheduleStartTime = schedule.start_time;
+                const scheduleEndTime = schedule.end_time;
+                let meetingStatus: 'ongoing' | 'finished' | null = null;
+                let meetingEndDate: Date | null = null;
+                let hoursSinceEnd: number = 0;
+
+                // Since we're only getting today's schedules, check if meeting is ongoing or finished
+                if (scheduleStartTime <= currentTime && scheduleEndTime > currentTime) {
+                    // Meeting is ongoing
+                    meetingStatus = 'ongoing';
+                    // Meeting will end today
+                    meetingEndDate = new Date(now);
+                    const [endHours, endMinutes] = scheduleEndTime.split(':').map(Number);
+                    meetingEndDate.setHours(endHours, endMinutes, 0, 0);
+                } else if (scheduleEndTime <= currentTime) {
+                    // Meeting has ended today
+                    meetingStatus = 'finished';
+                    meetingEndDate = new Date(now);
+                    const [endHours, endMinutes] = scheduleEndTime.split(':').map(Number);
+                    meetingEndDate.setHours(endHours, endMinutes, 0, 0);
+                    hoursSinceEnd = (now.getTime() - meetingEndDate.getTime()) / (1000 * 60 * 60);
+                } else {
+                    // Meeting hasn't started yet - skip it
+                    continue;
+                }
+
+                if (meetingStatus && meetingEndDate) {
+                    meetings.push({
+                        batchId: batch._id.toString(),
+                        batchTitle: batch.title,
+                        courseName: batch.course_id?.title || 'N/A',
+                        trainerName: batch.trainer_id 
+                            ? `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` 
+                            : 'N/A',
+                        scheduleId: schedule._id.toString(),
+                        dayOfWeek: schedule.day_of_week,
+                        dayName: this.getDayName(schedule.day_of_week),
+                        startTime: schedule.start_time,
+                        endTime: schedule.end_time,
+                        meetingEndDate: meetingEndDate.toISOString(),
+                        hoursSinceEnd: hoursSinceEnd,
+                        zoomMeetingId: batch.zoom_meeting_id,
+                        status: meetingStatus,
+                        canFetch: meetingStatus === 'ongoing' || (meetingStatus === 'finished' && hoursSinceEnd >= 1) // Allow fetch for ongoing meetings and finished meetings after 1 hour
+                    });
+                }
+            }
+
+            // Sort by meeting end date (most recent first), then by status (ongoing first)
+            meetings.sort((a, b) => {
+                if (a.status !== b.status) {
+                    return a.status === 'ongoing' ? -1 : 1;
+                }
+                return new Date(b.meetingEndDate).getTime() - new Date(a.meetingEndDate).getTime();
+            });
+
+            return new serviceResponse(true, 200, "Meetings fetched successfully", {
+                meetings: meetings,
+                totalCount: meetings.length
+            });
+        } catch (error) {
+            logger.error("Error fetching meetings: " + (error instanceof Error ? error.message : String(error)));
+            return new serviceResponse<null>(false, 500, "Error fetching meetings", null);
+        }
+    }
+
 }
 
 export default new BatchRepository();

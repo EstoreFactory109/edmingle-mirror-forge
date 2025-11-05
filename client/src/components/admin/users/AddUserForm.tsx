@@ -10,9 +10,10 @@ import { markDataAsStale } from '@/store/slices/usersSlice';
 
 interface AddUserFormProps {
   onUserAdded: () => void;
+  lockRoleToStudent?: boolean;
 }
 
-export const AddUserForm = ({ onUserAdded }: AddUserFormProps) => {
+export const AddUserForm = ({ onUserAdded, lockRoleToStudent = false }: AddUserFormProps) => {
   const dispatch = useAppDispatch();
   const user = useAppSelector(state => state.user.user);
   const [isLoading, setIsLoading] = useState(false);
@@ -48,6 +49,21 @@ export const AddUserForm = ({ onUserAdded }: AddUserFormProps) => {
           return;
       }
 
+      // Prepare request body
+      const requestBody: any = {
+        first_name: newUser.first_name,
+        last_name: newUser.last_name,
+        email: newUser.email,
+        phone: newUser.phone,
+        role: newUser.role,
+        password: newUser.password
+      };
+
+      // Add pregnancy_stage for student role (required by backend)
+      if (newUser.role === 'student') {
+        requestBody.pregnancy_stage = 'none'; // Default value for admin-created students
+      }
+
       const response = await fetch(`${API_BASE_URL}${endpoint}`, {
         method: 'POST',
         headers: {
@@ -55,14 +71,7 @@ export const AddUserForm = ({ onUserAdded }: AddUserFormProps) => {
           'Authorization': `Bearer ${user?.accessToken}`
         },
         credentials: 'include',
-        body: JSON.stringify({
-          first_name: newUser.first_name,
-          last_name: newUser.last_name,
-          email: newUser.email,
-          phone: newUser.phone,
-          role: newUser.role,
-          password: newUser.password
-        })
+        body: JSON.stringify(requestBody)
       });
 
       const data = await response.json();
@@ -150,21 +159,23 @@ export const AddUserForm = ({ onUserAdded }: AddUserFormProps) => {
             minLength={6}
           />
         </div>
-        <div className="space-y-2">
-          <label htmlFor="role" className="text-sm font-medium">Role</label>
-          <select
-            id="role"
-            value={newUser.role}
-            onChange={e => setNewUser({ ...newUser, role: e.target.value as 'student' | 'trainer' | 'admin' })}
-            className="w-full p-2 border border-gray-300 rounded"
-            required
-          >
-            <option value="student">Student</option>
-            <option value="trainer">Trainer</option>
-            <option value="admin">Admin</option>
-          </select>
-        </div>
-        <Button type="submit" className="bg-pregnancy101-primary" disabled={isLoading}>
+        {!lockRoleToStudent && (
+          <div className="space-y-2">
+            <label htmlFor="role" className="text-sm font-medium">Role</label>
+            <select
+              id="role"
+              value={newUser.role}
+              onChange={e => setNewUser({ ...newUser, role: e.target.value as 'student' | 'trainer' | 'admin' })}
+              className="w-full p-2 border border-gray-300 rounded"
+              required
+            >
+              <option value="student">Student</option>
+              <option value="trainer">Trainer</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+        )}
+        <Button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white" disabled={isLoading}>
           {isLoading ? 'Creating...' : 'Create User'}
         </Button>
       </form>

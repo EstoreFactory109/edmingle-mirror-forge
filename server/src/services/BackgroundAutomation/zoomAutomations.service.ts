@@ -55,6 +55,13 @@ export class ZoomAutomationService {
             logger.info('Recording fetch automation disabled in settings');
         }
 
+        // Run daily at 11 PM to clear Zoom meeting links
+        cron.schedule('0 23 * * *', async () => {
+            logger.info('Running daily Zoom meeting links cleanup...');
+            await this.clearZoomMeetingLinks();
+        });
+        logger.info('Daily Zoom links cleanup enabled - runs every day at 11 PM');
+
         this.isRunning = true;
         logger.info('Zoom automation service started successfully');
     }
@@ -97,30 +104,67 @@ export class ZoomAutomationService {
             
             // Find batch schedules for today that start within the next 30 minutes
             // OR schedules that should have been created but don't have Zoom meetings yet
-            const upcomingSchedules = await BatchSchedule.find({
+            // Use aggregation to properly join with Batch collection and filter
+            const twoHoursAgoTime = new Date(now.getTime() - 2 * 60 * 60 * 1000).toTimeString().slice(0, 5);
+            const thirtyMinutesFromNowTime = thirtyMinutesFromNow.toTimeString().slice(0, 5);
+            
+            // First, get all schedules that match our time criteria
+            const allMatchingSchedules = await BatchSchedule.find({
                 day_of_week: currentDayOfWeek,
                 $or: [
-                    // Schedules starting within next 30 minutes (normal case)
+                    // Schedules starting within next 30 minutes (normal case - always create to refresh links)
                     {
                         start_time: {
                             $gte: currentTime,
-                            $lte: thirtyMinutesFromNow.toTimeString().slice(0, 5)
+                            $lte: thirtyMinutesFromNowTime
                         }
                     },
-                    // Schedules that should have been created but don't have Zoom meetings
-                    // This catches schedules that were missed due to timing issues
-                    // Look for schedules that started in the last 2 hours but don't have Zoom meetings
+                    // Schedules that started in the last 2 hours (catch-up case - only if no meeting exists)
                     {
                         start_time: {
-                            $gte: new Date(now.getTime() - 2 * 60 * 60 * 1000).toTimeString().slice(0, 5), // 2 hours ago
-                            $lte: currentTime // Up to current time
-                        },
-                        'batch_id.zoom_meeting_id': { $exists: false }
+                            $gte: twoHoursAgoTime,
+                            $lte: currentTime
+                        }
                     }
                 ]
             }).populate('batch_id');
 
-            logger.info(`Found ${upcomingSchedules.length} upcoming batch schedules`);
+            // Filter schedules based on whether they need meetings
+            const upcomingSchedules = [];
+            logger.info(`Checking ${allMatchingSchedules.length} matching schedules for today (day ${currentDayOfWeek}, current time: ${currentTime})`);
+            
+            for (const schedule of allMatchingSchedules) {
+                const batch = schedule.batch_id as any;
+                const scheduleStartTime = schedule.start_time;
+                
+                // Parse schedule start time to compare
+                const [scheduleHour, scheduleMin] = scheduleStartTime.split(':').map(Number);
+                const scheduleStartMinutes = scheduleHour * 60 + scheduleMin;
+                const [currentHour, currentMin] = currentTime.split(':').map(Number);
+                const currentMinutes = currentHour * 60 + currentMin;
+                const thirtyMinutesFromNowMinutes = currentMinutes + 30;
+                
+                logger.info(`Schedule for batch ${batch?._id || 'unknown'} starts at ${scheduleStartTime}, has zoom_meeting_id: ${!!batch?.zoom_meeting_id}`);
+                
+                // If schedule starts within next 30 minutes, always include it (to refresh links)
+                if (scheduleStartMinutes >= currentMinutes && scheduleStartMinutes <= thirtyMinutesFromNowMinutes) {
+                    logger.info(`Schedule ${scheduleStartTime} is within next 30 minutes - will create/refresh meeting`);
+                    upcomingSchedules.push(schedule);
+                }
+                // If schedule started in the last 2 hours and doesn't have a meeting, include it
+                else if (scheduleStartMinutes < currentMinutes && scheduleStartMinutes >= currentMinutes - 120) {
+                    if (!batch.zoom_meeting_id) {
+                        logger.info(`Schedule ${scheduleStartTime} started in last 2 hours and has no meeting - will create meeting`);
+                        upcomingSchedules.push(schedule);
+                    } else {
+                        logger.info(`Schedule ${scheduleStartTime} started in last 2 hours but already has meeting - skipping`);
+                    }
+                } else {
+                    logger.info(`Schedule ${scheduleStartTime} doesn't match criteria for meeting creation`);
+                }
+            }
+
+            logger.info(`Found ${upcomingSchedules.length} upcoming batch schedules that need meetings`);
 
             if (upcomingSchedules.length === 0) {
                 logger.info('No upcoming schedules found - automation will not create any meetings');
@@ -154,9 +198,21 @@ export class ZoomAutomationService {
                     continue;
                 }
 
-                // Always create a new meeting (previous links may have expired)
+                // Check if meeting already exists and is still valid (not ended yet)
                 if (batch.zoom_meeting_id) {
-                    logger.info(`Batch ${batch._id} already has a Zoom meeting (${batch.zoom_meeting_id}), but creating a new one as previous may have expired...`);
+                    // Check if the meeting has already ended
+                    const scheduleEndTime = schedule.end_time;
+                    const [endHour, endMin] = scheduleEndTime.split(':').map(Number);
+                    const currentMinutes = parseInt(currentTime.split(':')[0]) * 60 + parseInt(currentTime.split(':')[1]);
+                    const endMinutes = endHour * 60 + endMin;
+                    
+                    // If meeting hasn't ended yet, skip creating a new one
+                    if (currentMinutes < endMinutes) {
+                        logger.info(`Batch ${batch._id} already has a Zoom meeting (${batch.zoom_meeting_id}) and meeting hasn't ended yet (ends at ${scheduleEndTime}), skipping creation to avoid duplicate meetings`);
+                        continue;
+                    } else {
+                        logger.info(`Batch ${batch._id} has a Zoom meeting but it has ended (ended at ${scheduleEndTime}), will create new meeting for next occurrence...`);
+                    }
                 } else {
                     logger.info(`Creating new Zoom meeting for batch ${batch._id}...`);
                 }
@@ -216,9 +272,9 @@ export class ZoomAutomationService {
                     continue;
                 }
 
+                // If batch already has recording URL, we'll replace it with the new one
                 if (batch.zoom_meeting_recording_url) {
-                    logger.info(`Batch ${batch._id} already has recording URL, skipping`);
-                    continue;
+                    logger.info(`Batch ${batch._id} already has recording URL, will replace with new one`);
                 }
 
                 // Check if batch is within its active period
@@ -366,6 +422,33 @@ export class ZoomAutomationService {
     }
 
     /**
+     * Clear Zoom meeting links from all batches (daily cleanup at 11 PM)
+     */
+    private async clearZoomMeetingLinks(): Promise<void> {
+        try {
+            logger.info('Starting daily cleanup of Zoom meeting links...');
+            
+            const result = await ZoomRepository.clearZoomMeetingLinksFromAllBatches();
+            
+            if (result?.success) {
+                logger.info(`Daily cleanup completed: Cleared Zoom meeting links from ${result.data?.clearedCount || 0} batches`);
+            } else {
+                logger.error(`Daily cleanup failed: ${result?.message || 'Unknown error'}`);
+            }
+        } catch (error) {
+            logger.error(`Error in daily Zoom links cleanup: ${error}`);
+        }
+    }
+
+    /**
+     * Manual trigger for clearing Zoom meeting links
+     */
+    public async manualTriggerClearZoomLinks(): Promise<void> {
+        logger.info('Manual trigger: Clearing Zoom meeting links...');
+        await this.clearZoomMeetingLinks();
+    }
+
+    /**
      * Get the current status of the automation service
      */
     public getStatus(): { 
@@ -373,7 +456,8 @@ export class ZoomAutomationService {
         settings: AutomationSettings;
         cronJobs: { 
             meetingCreation: { schedule: string; timeWindow: string; enabled: boolean }; 
-            recordingFetch: { schedule: string; timeWindow: string; enabled: boolean } 
+            recordingFetch: { schedule: string; timeWindow: string; enabled: boolean };
+            dailyCleanup: { schedule: string; timeWindow: string; enabled: boolean };
         } 
     } {
         return {
@@ -389,6 +473,11 @@ export class ZoomAutomationService {
                     schedule: "*/30 * * * *", // Every 30 minutes
                     timeWindow: "10AM to 1AM",
                     enabled: automationSettings.enableRecordingFetch
+                },
+                dailyCleanup: {
+                    schedule: "0 23 * * *", // Every day at 11 PM
+                    timeWindow: "11 PM daily",
+                    enabled: true
                 }
             }
         };
