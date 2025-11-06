@@ -7,6 +7,8 @@ import logger from "@/utils/logger";
 import { IAttendance } from "@/Types/Models.Types";
 import { IAttendanceParent } from "@/Types/Models.Types";
 import { ObjectId } from "mongoose";
+import SendReminderService from "@/services/Whatsapp/sendReminder.service";
+import Profile from "@/models/Profile/profile.model";
 
 
 
@@ -53,6 +55,53 @@ class ZoomRepository {
         logger.info(`  batch.zoom_start_url = ${batch.zoom_start_url}`);
         
         await batch.save();
+        
+        // Send WhatsApp reminders to all students in the batch
+        try {
+            logger.info(`Fetching students for batch ${batchId} to send WhatsApp reminders`);
+            
+            // Populate the students to get their phone numbers
+            const populatedBatch = await Batch.findById(batchId).populate('students');
+            
+            if (populatedBatch && populatedBatch.students && populatedBatch.students.length > 0) {
+                const studentPhones: string[] = [];
+                
+                // Extract phone numbers from student profiles
+                for (const student of populatedBatch.students) {
+                    if (typeof student === 'object' && 'phone' in student) {
+                        const profile = student as any; // Type assertion since we know it's populated
+                        if (profile.phone) {
+                            studentPhones.push(profile.phone);
+                        }
+                    }
+                }
+                
+                if (studentPhones.length > 0) {
+                    logger.info(`Sending WhatsApp reminders to ${studentPhones.length} students`);
+                    
+                    // Send bulk reminders asynchronously (don't wait for completion)
+                    SendReminderService.sendBulkReminders(studentPhones, joinUrl)
+                        .then(result => {
+                            if (result.success) {
+                                logger.info(`WhatsApp reminders sent successfully: ${result.message}`);
+                            } else {
+                                logger.error(`Some WhatsApp reminders failed: ${result.message}`);
+                            }
+                        })
+                        .catch(error => {
+                            logger.error(`Error sending WhatsApp reminders: ${error}`);
+                        });
+                } else {
+                    logger.info(`No student phone numbers found for batch ${batchId}`);
+                }
+            } else {
+                logger.info(`No students enrolled in batch ${batchId} yet`);
+            }
+        } catch (error) {
+            // Don't fail the zoom meeting creation if reminder sending fails
+            logger.error(`Error processing WhatsApp reminders for batch ${batchId}: ${error}`);
+        }
+        
         return new serviceResponse<{ zoomMeeting: IZoomMeeting }>(true, 200, "Zoom meeting created successfully", { zoomMeeting: newZoomMeeting });
     }
 

@@ -39,7 +39,7 @@ export class ZoomAutomationService {
                 logger.info('Running scheduled meeting creation check...');
                 await this.checkAndCreateUpcomingMeetings();
             });
-            logger.info('Meeting creation automation enabled - runs every 15 minutes from 6AM to 11PM');
+            logger.info('Meeting creation automation enabled - runs every 15 minutes from 5:45AM to 11PM');
         } else {
             logger.info('Meeting creation automation disabled in settings');
         }
@@ -88,9 +88,10 @@ export class ZoomAutomationService {
             const now = new Date();
             const currentHour = now.getHours();
             
-            // Check if we're within the allowed time window (6AM to 11PM)
-            if (currentHour < 6 || currentHour >= 23) {
-                logger.info('Meeting creation check skipped - outside allowed time window (6AM to 11PM)');
+            // Check if we're within the allowed time window (5:45AM to 11PM)
+            // Start at 5:45 AM to catch 6:15 AM classes (30 minutes before)
+            if ((currentHour < 5 || (currentHour === 5 && now.getMinutes() < 45)) || currentHour >= 23) {
+                logger.info('Meeting creation check skipped - outside allowed time window (5:45AM to 11PM)');
                 return;
             }
             
@@ -466,7 +467,7 @@ export class ZoomAutomationService {
             cronJobs: {
                 meetingCreation: { 
                     schedule: "*/15 * * * *", // Every 15 minutes
-                    timeWindow: "6AM to 11PM",
+                    timeWindow: "5:45AM to 11PM",
                     enabled: automationSettings.enableMeetingCreation
                 },
                 recordingFetch: { 

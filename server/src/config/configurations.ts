@@ -20,7 +20,8 @@ export const env = {
     whatsappApiMessageBaseUri: process.env.WHATSAPP_MESSAGE_BASE_URI,
     whatsappApiMessageToken: process.env.WHATSAPP_MESSAGE_TOKEN,
     whatsappApiMessagePhoneNumberId: process.env.WHATSAPP_MESSAGE_PHONE_NUMBER_ID,
-    whatsappApiMessageOtpTemplateId: process.env.WHATSAPP_MESSAGE_OTP_TEMPLATE_ID
+    whatsappApiMessageOtpTemplateId: process.env.WHATSAPP_MESSAGE_OTP_TEMPLATE_ID,
+    whatsappApiMessageRemainderTemplateId: process.env.WHATSAPP_MESSAGE_REMAINDER_TEMPLATE_ID
 }
 
 export const razorpayConfig = {
