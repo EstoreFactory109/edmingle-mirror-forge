@@ -253,11 +253,17 @@ const CourseContent = () => {
     let videoUrl = material.url;
     let videoType = material.type.toLowerCase();
 
-    // Handle YouTube URLs
-    if (isYoutubeUrl(material.url)) {
+    // Always check if it's a YouTube URL, regardless of the material type
+    // This handles cases where 'video' type is used with a YouTube URL
+    if (isYoutubeUrl(material.url) || 
+        material.url.includes('youtube.com') || 
+        material.url.includes('youtu.be')) {
       videoUrl = getYoutubeEmbedUrl(material.url) || material.url;
       videoType = 'youtube';
+      console.log('Detected YouTube URL, forcing type to youtube');
     }
+
+    console.log('Opening video modal with:', { url: videoUrl, type: videoType, originalType: material.type });
 
     setSelectedVideo({
       url: videoUrl,

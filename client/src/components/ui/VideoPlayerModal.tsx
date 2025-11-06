@@ -35,147 +35,171 @@ const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     console.log('Initializing video player with:', { videoUrl, type });
 
-    // Clear previous content
-    if (videoRef.current) {
-      videoRef.current.innerHTML = '';
-    }
-
     // Reset states
     setIsLoading(true);
     setHasError(false);
     setIsPlaying(false);
 
-    // For YouTube videos, use iframe with watermark minimization
-    if (type === 'youtube') {
-      console.log('Using iframe for YouTube video');
-      const iframe = document.createElement('iframe');
-      
-      // Add parameters to minimize YouTube branding
-      const url = new URL(videoUrl);
-      url.searchParams.set('modestbranding', '1'); // Reduces YouTube branding
-      url.searchParams.set('rel', '0'); // Don't show related videos
-      url.searchParams.set('showinfo', '0'); // Hide video info
-      url.searchParams.set('iv_load_policy', '3'); // Hide annotations
-      url.searchParams.set('cc_load_policy', '0'); // Hide closed captions by default
-      url.searchParams.set('fs', '1'); // Allow fullscreen
-      url.searchParams.set('autoplay', '0'); // Don't autoplay
-      url.searchParams.set('controls', '1'); // Show controls
-      
-      iframe.src = url.toString();
-      iframe.width = '100%';
-      iframe.height = '100%';
-      iframe.frameBorder = '0';
-      iframe.allowFullscreen = true;
-      iframe.style.border = 'none';
-      iframe.style.overflow = 'hidden'; // Hide any overflow
-      iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture');
-      
-      // Add CSS to further minimize watermark visibility
-      iframe.style.transform = 'scale(1.02)'; // Slight scale to crop watermark area
-      iframe.style.transformOrigin = 'top left';
-      
-      videoRef.current?.appendChild(iframe);
-      setIsLoading(false);
-      return;
-    }
-
-    // For Vimeo videos, use iframe
-    if (videoUrl.includes('vimeo.com')) {
-      console.log('Using iframe for Vimeo video');
-      const iframe = document.createElement('iframe');
-      
-      // Convert Vimeo URL to embed format
-      let embedUrl = videoUrl;
-      if (videoUrl.includes('/vimeo.com/')) {
-        const videoId = videoUrl.split('/').pop();
-        embedUrl = `https://player.vimeo.com/video/${videoId}?autoplay=0&controls=1&loop=0&muted=0`;
+    // Wait for ref to be available
+    const maxRetries = 20; // Maximum 1 second of retries (20 * 50ms)
+    
+    const initializeVideo = (currentRetry = 0) => {
+      if (!videoRef.current) {
+        if (currentRetry >= maxRetries) {
+          console.error('Video ref not available after maximum retries');
+          setHasError(true);
+          setIsLoading(false);
+          return;
+        }
+        // Retry after a short delay if ref is not available
+        setTimeout(() => initializeVideo(currentRetry + 1), 50);
+        return;
       }
-      
-      iframe.src = embedUrl;
-      iframe.width = '100%';
-      iframe.height = '100%';
-      iframe.frameBorder = '0';
-      iframe.allowFullscreen = true;
-      iframe.style.border = 'none';
-      iframe.style.overflow = 'hidden';
-      iframe.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture');
-      
-      videoRef.current?.appendChild(iframe);
-      setIsLoading(false);
-      return;
-    }
 
-    // For other videos, use simple HTML5 video element
-    if (!videoRef.current) {
-      console.error('Video ref not available');
-      setHasError(true);
-      setIsLoading(false);
-      return;
-    }
-    
-    const videoElement = document.createElement('video');
-    videoElement.src = videoUrl;
-    videoElement.controls = true;
-    videoElement.preload = 'metadata';
-    videoElement.style.width = '100%';
-    videoElement.style.height = '100%';
-    videoElement.style.objectFit = 'contain';
-    
-    console.log('Creating HTML5 video element with URL:', videoUrl);
-    console.log('Video element created:', videoElement);
-    
-    // Add event listeners
-    videoElement.addEventListener('loadstart', () => {
-      console.log('Video load started');
-      setIsLoading(true);
-    });
-    
-    videoElement.addEventListener('loadedmetadata', () => {
-      console.log('Video metadata loaded, duration:', videoElement.duration);
-      setDuration(videoElement.duration);
-      setIsLoading(false);
-    });
-    
-    videoElement.addEventListener('canplay', () => {
-      console.log('Video can play');
-      setIsLoading(false);
-    });
-    
-    videoElement.addEventListener('play', () => {
-      console.log('Video started playing');
-      setIsPlaying(true);
-    });
-    
-    videoElement.addEventListener('pause', () => {
-      console.log('Video paused');
-      setIsPlaying(false);
-    });
-    
-    videoElement.addEventListener('timeupdate', () => {
-      setCurrentTime(videoElement.currentTime);
-    });
-    
-    videoElement.addEventListener('volumechange', () => {
-      setVolume(videoElement.volume);
-      setIsMuted(videoElement.muted);
-    });
-    
-    videoElement.addEventListener('error', (error) => {
-      console.error('Video error:', error);
-      console.error('Video error details:', {
-        error: error,
-        src: videoElement.src,
-        networkState: videoElement.networkState,
-        readyState: videoElement.readyState,
-        errorCode: videoElement.error?.code,
-        errorMessage: videoElement.error?.message
+      // Clear previous content
+      videoRef.current.innerHTML = '';
+
+      // For YouTube videos, use iframe with watermark minimization
+      console.log('Video initialization - type:', type, 'videoUrl:', videoUrl);
+      
+      // Check if it's a YouTube URL even if type is not 'youtube'
+      const isYouTubeEmbed = videoUrl.includes('youtube.com/embed/') || 
+                            videoUrl.includes('youtu.be/') || 
+                            videoUrl.includes('youtube.com/watch');
+      
+      if (type === 'youtube' || isYouTubeEmbed) {
+        console.log('Using iframe for YouTube video (type:', type, ', isYouTubeEmbed:', isYouTubeEmbed, ')');
+        const iframe = document.createElement('iframe');
+        
+        // Add parameters to minimize YouTube branding
+        try {
+          const url = new URL(videoUrl);
+          url.searchParams.set('modestbranding', '1'); // Reduces YouTube branding
+          url.searchParams.set('rel', '0'); // Don't show related videos
+          url.searchParams.set('showinfo', '0'); // Hide video info
+          url.searchParams.set('iv_load_policy', '3'); // Hide annotations
+          url.searchParams.set('cc_load_policy', '0'); // Hide closed captions by default
+          url.searchParams.set('fs', '1'); // Allow fullscreen
+          url.searchParams.set('autoplay', '0'); // Don't autoplay
+          url.searchParams.set('controls', '1'); // Show controls
+          iframe.src = url.toString();
+        } catch (error) {
+          // If URL parsing fails, use the videoUrl as-is
+          console.warn('Failed to parse YouTube URL, using as-is:', error);
+          iframe.src = videoUrl;
+        }
+        
+        iframe.width = '100%';
+        iframe.height = '100%';
+        iframe.frameBorder = '0';
+        iframe.allowFullscreen = true;
+        iframe.style.border = 'none';
+        iframe.style.position = 'absolute';
+        iframe.style.top = '0';
+        iframe.style.left = '0';
+        iframe.style.width = '100%';
+        iframe.style.height = '100%';
+        iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture');
+        
+        videoRef.current.appendChild(iframe);
+        setIsLoading(false);
+        return;
+      }
+
+      // For Vimeo videos, use iframe
+      if (videoUrl.includes('vimeo.com')) {
+        console.log('Using iframe for Vimeo video');
+        const iframe = document.createElement('iframe');
+        
+        // Convert Vimeo URL to embed format
+        let embedUrl = videoUrl;
+        if (videoUrl.includes('/vimeo.com/')) {
+          const videoId = videoUrl.split('/').pop();
+          embedUrl = `https://player.vimeo.com/video/${videoId}?autoplay=0&controls=1&loop=0&muted=0`;
+        }
+        
+        iframe.src = embedUrl;
+        iframe.width = '100%';
+        iframe.height = '100%';
+        iframe.frameBorder = '0';
+        iframe.allowFullscreen = true;
+        iframe.style.border = 'none';
+        iframe.style.overflow = 'hidden';
+        iframe.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture');
+        
+        videoRef.current.appendChild(iframe);
+        setIsLoading(false);
+        return;
+      }
+
+      // For other videos, use simple HTML5 video element
+      const videoElement = document.createElement('video');
+      videoElement.src = videoUrl;
+      videoElement.controls = true;
+      videoElement.preload = 'metadata';
+      videoElement.style.width = '100%';
+      videoElement.style.height = '100%';
+      videoElement.style.objectFit = 'contain';
+      
+      console.log('Creating HTML5 video element with URL:', videoUrl);
+      console.log('Video element created:', videoElement);
+      
+      // Add event listeners
+      videoElement.addEventListener('loadstart', () => {
+        console.log('Video load started');
+        setIsLoading(true);
       });
-      setHasError(true);
-      setIsLoading(false);
-    });
-    
-    videoRef.current.appendChild(videoElement);
-    console.log('Simple HTML5 video element created and appended to DOM');
+      
+      videoElement.addEventListener('loadedmetadata', () => {
+        console.log('Video metadata loaded, duration:', videoElement.duration);
+        setDuration(videoElement.duration);
+        setIsLoading(false);
+      });
+      
+      videoElement.addEventListener('canplay', () => {
+        console.log('Video can play');
+        setIsLoading(false);
+      });
+      
+      videoElement.addEventListener('play', () => {
+        console.log('Video started playing');
+        setIsPlaying(true);
+      });
+      
+      videoElement.addEventListener('pause', () => {
+        console.log('Video paused');
+        setIsPlaying(false);
+      });
+      
+      videoElement.addEventListener('timeupdate', () => {
+        setCurrentTime(videoElement.currentTime);
+      });
+      
+      videoElement.addEventListener('volumechange', () => {
+        setVolume(videoElement.volume);
+        setIsMuted(videoElement.muted);
+      });
+      
+      videoElement.addEventListener('error', (error) => {
+        console.error('Video error:', error);
+        console.error('Video error details:', {
+          error: error,
+          src: videoElement.src,
+          networkState: videoElement.networkState,
+          readyState: videoElement.readyState,
+          errorCode: videoElement.error?.code,
+          errorMessage: videoElement.error?.message
+        });
+        setHasError(true);
+        setIsLoading(false);
+      });
+      
+      videoRef.current.appendChild(videoElement);
+      console.log('Simple HTML5 video element created and appended to DOM');
+    };
+
+    // Start initialization
+    initializeVideo();
 
     return () => {
       if (videoRef.current) {
@@ -242,25 +266,15 @@ const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         <div className="relative">
           {/* Video Player */}
           <div className="relative bg-black">
-            {type === 'youtube' ? (
-              <iframe
-                src={videoUrl}
-                title={title}
-                className="w-full h-96"
-                frameBorder="0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            ) : (
-              <div 
-                ref={videoRef} 
-                className={`w-full relative overflow-hidden ${type === 'youtube' ? 'youtube-iframe-container' : ''}`}
-                style={{
-                  height: '500px',
-                  background: '#000'
-                }}
-              />
-            )}
+            <div 
+              ref={videoRef} 
+              className={`w-full relative overflow-hidden ${type === 'youtube' ? 'youtube-iframe-container' : ''}`}
+              style={{
+                height: '500px',
+                background: '#000',
+                position: 'relative'
+              }}
+            />
             
             {/* Loading State */}
             {isLoading && (
