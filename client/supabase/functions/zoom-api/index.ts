@@ -668,6 +668,13 @@ serve(async (req) => {
             try {
               meetingData = JSON.parse(responseText);
               console.log("Meeting created successfully:", meetingData);
+              
+              // Validate that we have different URLs
+              if (meetingData.join_url === meetingData.start_url) {
+                console.warn(`Warning: Zoom API returned same URL for join_url and start_url: ${meetingData.join_url}`);
+              }
+              
+              console.log(`Zoom URLs - Join: ${meetingData.join_url}, Start: ${meetingData.start_url}`);
             } catch (e) {
               console.error("Error parsing meeting response:", e);
               return new Response(

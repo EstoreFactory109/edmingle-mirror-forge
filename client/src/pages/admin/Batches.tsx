@@ -84,6 +84,7 @@ interface Course {
 }
 
 interface Batch {
+  _id?: string; // MongoDB ObjectId
   id: string;
   title: string;
   courseName: string;
@@ -241,7 +242,7 @@ const Batches = () => {
           id: batch._id || batch.id, // Use _id as the primary id
           title: batch.title,
           courseName,
-          courseId: typeof batch.course_id === 'object' ? batch.course_id._id : batch.course_id,
+          courseId: batch.course_id && typeof batch.course_id === 'object' ? batch.course_id._id : batch.course_id,
           startDate: batch.start_date,
           endDate: batch.end_date,
           schedule,
@@ -374,7 +375,7 @@ const Batches = () => {
       setLoading(true);
       
       // Use _id if available, otherwise fall back to id
-      const batchId = selectedBatch._id || selectedBatch.id;
+      const batchId = selectedBatch?._id || selectedBatch?.id || '';
       const success = await deleteBatch(batchId);
       
       if (success) {
@@ -425,7 +426,7 @@ const Batches = () => {
         }
       } else if (openModal === "edit" && selectedBatch) {
         // Use _id if available, otherwise fall back to id
-        const batchId = selectedBatch._id || selectedBatch.id;
+        const batchId = selectedBatch?._id || selectedBatch?.id || '';
         console.log("Updating batch with ID:", batchId);
         result = await updateBatch(batchId, batchData as UpdateBatchRequest);
         if (result) {
@@ -504,11 +505,11 @@ const Batches = () => {
                   </TableCell>
                 </TableRow>
               ) : paginatedBatches.length > 0 ? (
-                paginatedBatches.map((batch) => {
+                paginatedBatches.map((batch, index) => {
                   const status = getBatchStatus(batch.startDate, batch.endDate);
                   
                   return (
-                    <TableRow key={batch._id || batch.id}>
+                    <TableRow key={batch._id || batch.id || `batch-${index}`}>
                       <TableCell className="font-medium">
                         <div className="flex items-center gap-2">
                           <Calendar className="h-4 w-4 text-gray-500" />
@@ -939,7 +940,7 @@ const Batches = () => {
               
               <TabsContent value="students" className="py-4">
                 <BatchStudentManager 
-                  batchId={selectedBatch._id || selectedBatch.id}
+                  batchId={selectedBatch?._id || selectedBatch?.id || ''}
                   batchTitle={selectedBatch.title}
                   maxStudents={selectedBatch.maxStudents}
                   currentStudentCount={selectedBatch.enrolledStudents}

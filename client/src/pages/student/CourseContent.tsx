@@ -63,12 +63,14 @@ const CourseContent = () => {
         console.log(`Batch ${index + 1}:`, {
           id: batch.id,
           title: batch.title,
-          start_date: batch.start_date,
-          end_date: batch.end_date,
-          max_students: batch.max_students,
+          startDate: batch.startDate,
+          endDate: batch.endDate,
+          maxStudents: batch.maxStudents,
           schedule: batch.schedule,
-          trainer: batch.trainer,
-          course: batch.courses
+          trainerName: batch.trainerName,
+          trainerId: batch.trainerId,
+          courseName: batch.courseName,
+          courseId: batch.courseId
         });
       });
       
@@ -76,7 +78,7 @@ const CourseContent = () => {
       // Look for batches that have students enrolled (this indicates the user is in one of them)
       // Since we don't have direct user enrollment data, we'll use the first batch with students
       const enrolledBatch = batches.find(batch => 
-        batch.students && Array.isArray(batch.students) && batch.students.length > 0
+        batch.enrolledStudents && batch.enrolledStudents > 0
       ) || batches[0]; // Fallback to first batch if no enrolled batch found
       
       setBatchId(enrolledBatch.id || enrolledBatch._id);

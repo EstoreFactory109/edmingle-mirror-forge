@@ -22,10 +22,36 @@ class ZoomRepository {
             logger.error("Batch not found");
             return new serviceResponse<null>(false, 404, "Batch not found", null);
         }
+        // Log incoming data
+        logger.info(`ZoomRepository.createZoomMeeting - Incoming meeting data:`);
+        logger.info(`  newZoomMeeting.meeting_url (join): ${newZoomMeeting.meeting_url}`);
+        logger.info(`  newZoomMeeting.meeting_start_url: ${newZoomMeeting.meeting_start_url}`);
+        
+        
+        // Final validation before assignment
+        const joinUrl = newZoomMeeting.meeting_url;
+        const startUrl = newZoomMeeting.meeting_start_url;
+        
+        if (!joinUrl || !startUrl) {
+            logger.error(`CRITICAL: Missing URL values - joinUrl: ${joinUrl}, startUrl: ${startUrl}`);
+            throw new Error('Missing URL values in zoom meeting data');
+        }
+        
+        if (joinUrl === startUrl) {
+            logger.error(`CRITICAL: Attempting to save identical URLs!`);
+            logger.error(`Both URLs are: ${joinUrl}`);
+            // Don't throw error, but log it prominently
+        }
+        
         batch.zoom_meeting_id = newZoomMeeting.meeting_id;
         batch.zoom_meeting_password = newZoomMeeting.meeting_password;
-        batch.zoom_join_url = newZoomMeeting.meeting_url;
-        batch.zoom_start_url = newZoomMeeting.meeting_start_url;
+        batch.zoom_join_url = joinUrl;
+        batch.zoom_start_url = startUrl;
+        
+        logger.info(`Batch assignment complete:`);
+        logger.info(`  batch.zoom_join_url = ${batch.zoom_join_url}`);
+        logger.info(`  batch.zoom_start_url = ${batch.zoom_start_url}`);
+        
         await batch.save();
         return new serviceResponse<{ zoomMeeting: IZoomMeeting }>(true, 200, "Zoom meeting created successfully", { zoomMeeting: newZoomMeeting });
     }
@@ -77,10 +103,20 @@ class ZoomRepository {
             logger.error("Batch not found");
             return new serviceResponse<null>(false, 404, "Batch not found", null);
         }
+        // Validate URLs before saving
+        if (updatedZoomMeeting.meeting_url === updatedZoomMeeting.meeting_start_url) {
+            logger.warn(`Warning: Same URL being stored for join and start URLs in batch ${batchId} during update`);
+            logger.warn(`meeting_url: ${updatedZoomMeeting.meeting_url}`);
+            logger.warn(`meeting_start_url: ${updatedZoomMeeting.meeting_start_url}`);
+        }
+        
         batch.zoom_meeting_id = updatedZoomMeeting.meeting_id;
         batch.zoom_meeting_password = updatedZoomMeeting.meeting_password;
         batch.zoom_join_url = updatedZoomMeeting.meeting_url;
         batch.zoom_start_url = updatedZoomMeeting.meeting_start_url;
+        
+        logger.info(`Updating Zoom URLs for batch ${batchId} - Join: ${batch.zoom_join_url}, Start: ${batch.zoom_start_url}`);
+        
         await batch.save();
         return new serviceResponse<{ zoomMeeting: IZoomMeeting }>(true, 200, "Zoom meeting updated successfully", { zoomMeeting: updatedZoomMeeting });
     }
@@ -132,9 +168,9 @@ class ZoomRepository {
             const totalBatches = await Batch.countDocuments({});
             const batchesWithLinks = await Batch.countDocuments({
                 $or: [
-                    { zoom_meeting_id: { $exists: true, $ne: null, $ne: "" } },
-                    { zoom_join_url: { $exists: true, $ne: null, $ne: "" } },
-                    { zoom_start_url: { $exists: true, $ne: null, $ne: "" } }
+                    { zoom_meeting_id: { $exists: true, $nin: [null, ""] } },
+                    { zoom_join_url: { $exists: true, $nin: [null, ""] } },
+                    { zoom_start_url: { $exists: true, $nin: [null, ""] } }
                 ]
             });
             
@@ -161,9 +197,9 @@ class ZoomRepository {
             // Verify the cleanup worked by checking how many still have links
             const remainingWithLinks = await Batch.countDocuments({
                 $or: [
-                    { zoom_meeting_id: { $exists: true, $ne: null, $ne: "" } },
-                    { zoom_join_url: { $exists: true, $ne: null, $ne: "" } },
-                    { zoom_start_url: { $exists: true, $ne: null, $ne: "" } }
+                    { zoom_meeting_id: { $exists: true, $nin: [null, ""] } },
+                    { zoom_join_url: { $exists: true, $nin: [null, ""] } },
+                    { zoom_start_url: { $exists: true, $nin: [null, ""] } }
                 ]
             });
 
@@ -175,9 +211,9 @@ class ZoomRepository {
                 // Log which batches still have links for debugging
                 const batchesStillWithLinks = await Batch.find({
                     $or: [
-                        { zoom_meeting_id: { $exists: true, $ne: null, $ne: "" } },
-                        { zoom_join_url: { $exists: true, $ne: null, $ne: "" } },
-                        { zoom_start_url: { $exists: true, $ne: null, $ne: "" } }
+                        { zoom_meeting_id: { $exists: true, $nin: [null, ""] } },
+                        { zoom_join_url: { $exists: true, $nin: [null, ""] } },
+                        { zoom_start_url: { $exists: true, $nin: [null, ""] } }
                     ]
                 }).select('_id title zoom_meeting_id zoom_join_url').limit(10);
                 
@@ -198,7 +234,12 @@ class ZoomRepository {
             );
         } catch (error) {
             logger.error(`Error clearing Zoom meeting links: ${error}`);
-            return new serviceResponse<null>(false, 500, `Error clearing Zoom meeting links: ${error}`, null);
+            return new serviceResponse<{ clearedCount: number; totalBatches: number; batchesWithLinks: number }>(
+                false, 
+                500, 
+                `Error clearing Zoom meeting links: ${error}`, 
+                { clearedCount: 0, totalBatches: 0, batchesWithLinks: 0 }
+            );
         }
     }
 }

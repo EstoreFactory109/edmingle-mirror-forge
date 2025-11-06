@@ -21,6 +21,7 @@ export interface Batch {
     start_time: string;
     end_time: string;
   }>; // Populated schedule data
+  students?: string[] | any[]; // Array of student IDs or populated student objects
 }
 
 export interface BatchSchedule {

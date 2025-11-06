@@ -72,6 +72,15 @@ export class ZoomService {
         }
       )
 
+      // Log the Zoom API response for debugging
+      logger.info(`Zoom API Response - Join URL: ${response.data.join_url}, Start URL: ${response.data.start_url}`);
+      
+      // Validate that we have different URLs
+      if (response.data.join_url === response.data.start_url) {
+        logger.warn(`Warning: Zoom API returned same URL for join_url and start_url: ${response.data.join_url}`);
+      }
+      
+      // Create meeting data with proper logging
       const meetingData: Partial<IZoomMeeting> = {
         uuid: response.data.uuid,
         batch_id: batch_id, // references batches.id
@@ -83,6 +92,12 @@ export class ZoomService {
         meeting_url: response.data.join_url,
         meeting_start_url: response.data.start_url,
       }
+      
+      // Log the exact mapping
+      logger.info(`Meeting data mapping:`);
+      logger.info(`  response.data.join_url -> meetingData.meeting_url: ${response.data.join_url}`);
+      logger.info(`  response.data.start_url -> meetingData.meeting_start_url: ${response.data.start_url}`);
+      logger.info(`  meetingData object: ${JSON.stringify(meetingData, null, 2)}`)
 
       const zoomMeeting = await ZoomRepository.createZoomMeeting(batch_id, meetingData);
 
