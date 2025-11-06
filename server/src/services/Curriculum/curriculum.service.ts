@@ -108,17 +108,17 @@ class CurriculumService {
                 return new serviceResponse<null>(false, 400, "Curriculum ID is required", null);
             }
 
-            // First, get the curriculum to find all sections
+            // First, get the curriculum to verify it exists
             const curriculumResponse = await this.curriculumRepository.getCurriculumById(id);
             if (!curriculumResponse?.success) {
                 return curriculumResponse;
             }
 
-            const curriculum = curriculumResponse.data;
-            
-            // Delete all sections and their materials
-            if (curriculum.sections && curriculum.sections.length > 0) {
-                for (const section of curriculum.sections) {
+            // Get all sections for this curriculum by querying directly (more reliable than relying on populated array)
+            const sectionsResponse = await this.sectionRepository.getSectionsByCurriculumId(id);
+            if (sectionsResponse?.success && sectionsResponse.data && sectionsResponse.data.length > 0) {
+                // Delete all sections and their materials
+                for (const section of sectionsResponse.data) {
                     await this.deleteSectionService(section._id);
                 }
             }

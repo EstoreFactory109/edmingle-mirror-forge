@@ -10,6 +10,12 @@ class CurriculumRepository implements ICurriculumRepository {
 
     createCurriculum = async (course_id: string, name: string, created_from?: string, display: string = 'all') => {
         try {
+            // Validate course_id format
+            if (!Types.ObjectId.isValid(course_id)) {
+                logger.error("Invalid course ID format");
+                return new serviceResponse<null>(false, 400, "Invalid course ID format", null);
+            }
+
             const getUser = await User.findById(created_from).select("role");
             if(!getUser){
                 logger.error("User not found");
@@ -18,6 +24,13 @@ class CurriculumRepository implements ICurriculumRepository {
             if(getUser.role !== "admin"){
                 logger.error("User is not an admin");
                 return new serviceResponse<null>(false, 403, "User is not an admin", null);
+            }
+
+            // Verify that the course exists before creating the curriculum
+            const course = await Course.findById(course_id);
+            if (!course) {
+                logger.error(`Course not found with ID: ${course_id}`);
+                return new serviceResponse<null>(false, 404, "Course not found", null);
             }
 
             const curriculum = await Curriculum.create({
@@ -34,10 +47,25 @@ class CurriculumRepository implements ICurriculumRepository {
                 return new serviceResponse<null>(false, 400, "Curriculum could not be created", null);
             }
 
-            const updateCourse = await Course.findByIdAndUpdate(course_id, { $addToSet: { curriculums: curriculum._id } }, { new: true });
-            if(!updateCourse){
-                logger.error("Course could not be updated");
-                return new serviceResponse<null>(false, 500, "Course could not be updated", null);
+            // Update the course to add the curriculum ID
+            try {
+                const updateCourse = await Course.findByIdAndUpdate(
+                    course_id, 
+                    { $addToSet: { curriculums: curriculum._id } }, 
+                    { new: true }
+                );
+                
+                if(!updateCourse){
+                    // If course update fails, delete the curriculum we just created to maintain consistency
+                    await Curriculum.findByIdAndDelete(curriculum._id);
+                    logger.error(`Course could not be updated. Rolled back curriculum creation for ID: ${curriculum._id}`);
+                    return new serviceResponse<null>(false, 500, "Course could not be updated. The course may have been deleted.", null);
+                }
+            } catch (updateError: any) {
+                // If course update fails, delete the curriculum we just created to maintain consistency
+                await Curriculum.findByIdAndDelete(curriculum._id);
+                logger.error(`Error updating course: ${updateError.message}. Rolled back curriculum creation for ID: ${curriculum._id}`);
+                return new serviceResponse<null>(false, 500, `Course could not be updated: ${updateError.message}`, null);
             }
 
             logger.info(`Curriculum created successfully with ID: ${curriculum._id}`);
@@ -174,12 +202,26 @@ class CurriculumRepository implements ICurriculumRepository {
                 return new serviceResponse<null>(false, 400, "Invalid curriculum ID format", null);
             }
 
-            const curriculum = await Curriculum.findByIdAndDelete(id);
+            // First, find the curriculum to get the course_id before deleting
+            const curriculum = await Curriculum.findById(id);
 
             if (!curriculum) {
                 logger.error(`Curriculum not found with ID: ${id}`);
                 return new serviceResponse<null>(false, 404, "Curriculum not found", null);
             }
+
+            // Remove the curriculum from the Course's curriculums array
+            if (curriculum.course_id) {
+                await Course.findByIdAndUpdate(
+                    curriculum.course_id,
+                    { $pull: { curriculums: new Types.ObjectId(id) } },
+                    { new: true }
+                );
+                logger.info(`Removed curriculum ${id} from course ${curriculum.course_id}`);
+            }
+
+            // Now delete the curriculum
+            await Curriculum.findByIdAndDelete(id);
 
             logger.info(`Curriculum deleted successfully with ID: ${id}`);
             return new serviceResponse<null>(true, 200, "Curriculum deleted successfully", null);
