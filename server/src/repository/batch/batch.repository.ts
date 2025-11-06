@@ -765,11 +765,35 @@ class BatchRepository {
     // Get finished and ongoing meetings without recordings for manual fetch (only current day)
     async getFinishedMeetingsWithoutRecordings() {
         try {
+            // Get current time in IST (Asia/Kolkata) timezone to match schedule times
             const now = new Date();
-            const currentDayOfWeek = now.getDay();
-            const currentTime = now.toTimeString().slice(0, 5); // HH:MM format
+            
+            // Get time in IST (HH:MM format)
+            const istTimeString = now.toLocaleString('en-US', {
+                timeZone: 'Asia/Kolkata',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
+            });
+            const currentTime = istTimeString; // HH:MM format in IST
+            
+            // Get day of week in IST timezone
+            // Create a date formatter for IST timezone
+            const istDateFormatter = new Intl.DateTimeFormat('en-US', {
+                timeZone: 'Asia/Kolkata',
+                weekday: 'long'
+            });
+            const weekdayName = istDateFormatter.format(now);
+            // Convert weekday name to day of week number (0 = Sunday, 1 = Monday, etc.)
+            const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+            const currentDayOfWeek = weekdays.indexOf(weekdayName);
+            
+            if (currentDayOfWeek === -1) {
+                logger.error(`Invalid weekday name: ${weekdayName}`);
+                throw new Error(`Invalid weekday name: ${weekdayName}`);
+            }
 
-            // Find only today's batch schedules (current day of week)
+            // Find only today's batch schedules (current day of week in IST)
             const allSchedules = await BatchSchedule.find({
                 day_of_week: currentDayOfWeek
             })
@@ -799,20 +823,33 @@ class BatchRepository {
                 let meetingEndDate: Date | null = null;
                 let hoursSinceEnd: number = 0;
 
+                // Helper function to create a Date object representing a specific IST time today
+                const createISTDate = (hours: number, minutes: number): Date => {
+                    // Get current date components in IST
+                    const istYear = parseInt(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric' }));
+                    const istMonth = parseInt(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', month: 'numeric' })) - 1; // Month is 0-indexed
+                    const istDay = parseInt(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', day: 'numeric' }));
+                    
+                    // Create date string in IST format and parse it
+                    // IST is UTC+5:30, so we need to create a date that represents the IST time
+                    // We'll create an ISO string with IST offset
+                    const istDateString = `${istYear}-${String(istMonth + 1).padStart(2, '0')}-${String(istDay).padStart(2, '0')}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00+05:30`;
+                    return new Date(istDateString);
+                };
+
                 // Since we're only getting today's schedules, check if meeting is ongoing or finished
                 if (scheduleStartTime <= currentTime && scheduleEndTime > currentTime) {
                     // Meeting is ongoing
                     meetingStatus = 'ongoing';
-                    // Meeting will end today
-                    meetingEndDate = new Date(now);
+                    // Meeting will end today - create end date in IST
                     const [endHours, endMinutes] = scheduleEndTime.split(':').map(Number);
-                    meetingEndDate.setHours(endHours, endMinutes, 0, 0);
+                    meetingEndDate = createISTDate(endHours, endMinutes);
                 } else if (scheduleEndTime <= currentTime) {
-                    // Meeting has ended today
+                    // Meeting has ended today - create end date in IST
                     meetingStatus = 'finished';
-                    meetingEndDate = new Date(now);
                     const [endHours, endMinutes] = scheduleEndTime.split(':').map(Number);
-                    meetingEndDate.setHours(endHours, endMinutes, 0, 0);
+                    meetingEndDate = createISTDate(endHours, endMinutes);
+                    // Calculate hours since end (now is in UTC milliseconds, meetingEndDate is also in UTC milliseconds)
                     hoursSinceEnd = (now.getTime() - meetingEndDate.getTime()) / (1000 * 60 * 60);
                 } else {
                     // Meeting hasn't started yet - skip it
