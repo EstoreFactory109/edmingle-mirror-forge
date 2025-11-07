@@ -60,6 +60,10 @@
     FROM node:22.17.1-alpine AS production
     WORKDIR /app
     
+    # Set timezone to Asia/Kolkata
+    RUN apk add --no-cache tzdata
+    ENV TZ=Asia/Kolkata
+    
     # Install pnpm
     RUN npm install -g pnpm@9.12.3
     

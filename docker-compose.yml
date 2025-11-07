@@ -6,5 +6,7 @@ services:
     restart: always
     ports:
       - "3000:3000"
+    environment:
+      - TZ=Asia/Kolkata
     env_file:
       - server/.env
