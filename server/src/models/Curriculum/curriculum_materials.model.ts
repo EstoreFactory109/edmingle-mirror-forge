@@ -6,7 +6,7 @@ const userDisplayDateSchema = new Schema({
     user_id: {
         type: Schema.Types.ObjectId,
         required: true,
-        ref: "User"
+        ref: "Profile"
     },
     display_date: {
         type: Date,

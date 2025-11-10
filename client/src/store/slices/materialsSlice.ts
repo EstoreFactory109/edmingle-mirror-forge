@@ -19,6 +19,10 @@ export interface Material {
   automate?: boolean;
   schedule_date?: string;
   display?: 'all' | 'trainer' | 'none';
+  user_display_dates?: Array<{
+    user_id: string | {_id: string, first_name?: string, last_name?: string, email?: string};
+    display_date: string | Date;
+  }>;
 }
 
 interface MaterialsState {

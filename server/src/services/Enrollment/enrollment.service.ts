@@ -10,8 +10,8 @@ class EnrollmentService {
     }
 
     // Get all enrollments for admin dashboard
-    getAllEnrollments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string, studentId?: string) => {
-        return await this.repository.getAllEnrollments(page, limit, startDate, endDate, studentId);
+    getAllEnrollments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string, studentId?: string, courseId?: string) => {
+        return await this.repository.getAllEnrollments(page, limit, startDate, endDate, studentId, courseId);
     }
 
     // Get enrollment statistics for admin dashboard

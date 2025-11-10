@@ -24,6 +24,7 @@ import {
   MaterialType,
 } from '@/store/slices/materialsSlice';
 import { fetchSectionById } from '@/store/slices/sectionsSlice';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -75,10 +76,18 @@ const MaterialsPage: React.FC = () => {
   const [materialVisibilityDate, setMaterialVisibilityDate] = useState<Date | undefined>(undefined);
   const [editMaterialVisibilityDate, setEditMaterialVisibilityDate] = useState<Date | undefined>(undefined);
   const [editingMaterialHasAutomation, setEditingMaterialHasAutomation] = useState(false);
+  const [selectedStudentId, setSelectedStudentId] = useState<string>('');
+  const [studentDisplayDate, setStudentDisplayDate] = useState<Date | undefined>(undefined);
+  const [enrolledStudents, setEnrolledStudents] = useState<Array<{_id: string, first_name: string, last_name: string, email: string, display_date: Date}>>([]);
+  const user = useAppSelector(state => state.user.user);
   
   // Check if section has video schedules automation enabled
   const hasVideoSchedulesAutomation = currentSection?.automation === true && 
     currentSection?.automation_type === 'video_schedules_for_trainers';
+  
+  // Check if section has monthly_schedule automation enabled
+  const hasMonthlyScheduleAutomation = currentSection?.automation === true && 
+    currentSection?.automation_type === 'monthly_schedule';
   
   const form = useForm<MaterialFormData>({
     defaultValues: {
@@ -103,6 +112,7 @@ const MaterialsPage: React.FC = () => {
       dispatch(clearMaterials());
     };
   }, [dispatch, sectionId]);
+
 
   const handleAddMaterial = async (data: MaterialFormData) => {
     if (!sectionId) return;
@@ -153,6 +163,17 @@ const MaterialsPage: React.FC = () => {
   const handleEditMaterial = async (data: MaterialFormData) => {
     if (!selectedMaterial) return;
     
+    // Check if section has monthly_schedule automation
+    const isMonthlySchedule = hasMonthlyScheduleAutomation;
+
+    // Validate for monthly_schedule: student and date must be selected
+    if (isMonthlySchedule) {
+      if (!selectedStudentId || !studentDisplayDate) {
+        toast.error('Please select a student and display date for monthly schedule');
+        return;
+      }
+    }
+    
     // Validate material visibility date if material has automation or section has video schedules automation
     if ((editingMaterialHasAutomation || hasVideoSchedulesAutomation) && !editMaterialVisibilityDate) {
       toast.error('Please select a material visibility date');
@@ -172,6 +193,35 @@ const MaterialsPage: React.FC = () => {
         display: data.display,
       };
 
+      // If monthly_schedule, update user_display_dates
+      if (isMonthlySchedule && selectedStudentId && studentDisplayDate) {
+        // Get current material to access user_display_dates
+        const currentMaterial = materials.find(m => m._id === selectedMaterial.id) as any;
+        const currentUserDisplayDates = currentMaterial?.user_display_dates || [];
+        
+        // Find if user already has an entry
+        const existingIndex = currentUserDisplayDates.findIndex(
+          (entry: any) => String(entry.user_id) === selectedStudentId
+        );
+        
+        const newUserDisplayEntry = {
+          user_id: selectedStudentId,
+          display_date: studentDisplayDate.toISOString()
+        };
+        
+        let updatedUserDisplayDates;
+        if (existingIndex >= 0) {
+          // Update existing entry
+          updatedUserDisplayDates = [...currentUserDisplayDates];
+          updatedUserDisplayDates[existingIndex] = newUserDisplayEntry;
+        } else {
+          // Add new entry
+          updatedUserDisplayDates = [...currentUserDisplayDates, newUserDisplayEntry];
+        }
+        
+        updateData.user_display_dates = updatedUserDisplayDates;
+      }
+
       // If material has automation or section has video schedules automation, include automate and schedule_date
       if (editingMaterialHasAutomation || (hasVideoSchedulesAutomation && editMaterialVisibilityDate)) {
         updateData.automate = true;
@@ -189,6 +239,8 @@ const MaterialsPage: React.FC = () => {
       setSelectedMaterial(null);
       setEditMaterialVisibilityDate(undefined);
       setEditingMaterialHasAutomation(false);
+      setSelectedStudentId('');
+      setStudentDisplayDate(undefined);
       form.reset();
     } catch (error: any) {
       toast.error(error || 'Failed to update material');
@@ -323,6 +375,37 @@ const MaterialsPage: React.FC = () => {
                         const hasAutomation = currentMaterial.automate === true;
                         setEditingMaterialHasAutomation(hasAutomation);
                         setEditMaterialVisibilityDate(currentMaterial.schedule_date ? new Date(currentMaterial.schedule_date) : undefined);
+                        
+                        // Check if section has monthly_schedule automation
+                        if (hasMonthlyScheduleAutomation) {
+                          // Extract students from user_display_dates
+                          const studentsFromDisplayDates: Array<{_id: string, first_name: string, last_name: string, email: string, display_date: Date}> = [];
+                          if (currentMaterial.user_display_dates && Array.isArray(currentMaterial.user_display_dates)) {
+                            currentMaterial.user_display_dates.forEach((entry: any) => {
+                              if (entry.user_id) {
+                                const userId = typeof entry.user_id === 'object' ? (entry.user_id._id || entry.user_id.id) : entry.user_id;
+                                const userData = typeof entry.user_id === 'object' ? entry.user_id : null;
+                                if (userId && userData) {
+                                  studentsFromDisplayDates.push({
+                                    _id: userId,
+                                    first_name: userData.first_name || '',
+                                    last_name: userData.last_name || '',
+                                    email: userData.email || '',
+                                    display_date: entry.display_date ? new Date(entry.display_date) : new Date()
+                                  });
+                                }
+                              }
+                            });
+                          }
+                          setEnrolledStudents(studentsFromDisplayDates);
+                        } else {
+                          setEnrolledStudents([]);
+                        }
+                        
+                        // Reset student selection fields
+                        setSelectedStudentId('');
+                        setStudentDisplayDate(undefined);
+                        
                         setEditMaterialDialog(true);
                       }
                     }}
@@ -728,6 +811,70 @@ const MaterialsPage: React.FC = () => {
                   </FormDescription>
                 </FormItem>
               )}
+              {hasMonthlyScheduleAutomation && (
+                <>
+                  <FormItem className="mt-4">
+                    <FormLabel>Student Name <span className="text-red-500">*</span></FormLabel>
+                    <FormControl>
+                      <Select 
+                        value={selectedStudentId} 
+                        onValueChange={(value) => {
+                          setSelectedStudentId(value);
+                          // Set the current display date when student is selected
+                          const selectedStudent = enrolledStudents.find(s => s._id === value);
+                          if (selectedStudent) {
+                            setStudentDisplayDate(selectedStudent.display_date);
+                          }
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder={enrolledStudents.length === 0 ? "No students with display dates" : "Select a student"} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {enrolledStudents.map((student) => (
+                            <SelectItem key={student._id} value={student._id}>
+                              {student.first_name} {student.last_name} ({student.email}) - Current: {format(student.display_date, "PPP")}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FormControl>
+                    <FormDescription>
+                      Select the student whose display date you want to change. Current display date is shown.
+                    </FormDescription>
+                  </FormItem>
+                  <FormItem className="mt-4">
+                    <FormLabel>New Display Date <span className="text-red-500">*</span></FormLabel>
+                    <FormControl>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={cn(
+                              "w-full justify-start text-left font-normal",
+                              !studentDisplayDate && "text-muted-foreground"
+                            )}
+                          >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {studentDisplayDate ? format(studentDisplayDate, "PPP") : "Pick a new display date"}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <Calendar
+                            mode="single"
+                            selected={studentDisplayDate}
+                            onSelect={setStudentDisplayDate}
+                            initialFocus
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </FormControl>
+                    <FormDescription>
+                      Select the new date when this material should be displayed for the selected student. Subsequent materials will be automatically adjusted.
+                    </FormDescription>
+                  </FormItem>
+                </>
+              )}
               <DialogFooter className="mt-6">
                 <Button
                   type="button"
@@ -737,6 +884,8 @@ const MaterialsPage: React.FC = () => {
                     setSelectedMaterial(null);
                     setEditMaterialVisibilityDate(undefined);
                     setEditingMaterialHasAutomation(false);
+                    setSelectedStudentId('');
+                    setStudentDisplayDate(undefined);
                     form.reset();
                   }}
                 >

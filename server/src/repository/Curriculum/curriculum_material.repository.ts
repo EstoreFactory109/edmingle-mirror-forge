@@ -103,7 +103,8 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
             }
 
             const material = await CurriculumMaterial.findById(id)
-                .populate('section_id', 'name curriculum_id');
+                .populate('section_id', 'name curriculum_id')
+                .populate('user_display_dates.user_id', 'first_name last_name email');
 
             if (!material) {
                 logger.error(`Curriculum material not found with ID: ${id}`);
@@ -125,6 +126,7 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
             }
 
             const materials = await CurriculumMaterial.find({ section_id: new Types.ObjectId(section_id) })
+                .populate('user_display_dates.user_id', 'first_name last_name email')
                 .sort({ material_order: 1 });
 
             return new serviceResponse<any>(true, 200, "Curriculum materials retrieved successfully", materials);

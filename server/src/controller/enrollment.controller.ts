@@ -16,14 +16,15 @@ class EnrollmentController {
         console.log('getAllEnrollments controller called');
         console.log('User:', req.User);
         
-        const { page = 1, limit = 50, startDate, endDate, studentId } = req.query;
+        const { page = 1, limit = 50, startDate, endDate, studentId, course_id } = req.query;
 
         const enrollmentsService = await this.service.getAllEnrollments(
             Number(page), 
             Number(limit), 
             startDate as string, 
             endDate as string,
-            studentId as string
+            studentId as string,
+            course_id as string
         );
 
         console.log('Enrollments service result:', enrollmentsService);

@@ -60,9 +60,9 @@ export const calculateExpireDate = calculateExpireDateFromPricing;
 
 class EnrollmentRepository {
     // Get all enrollments with pagination and filtering
-    getAllEnrollments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string, studentId?: string) => {
+    getAllEnrollments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string, studentId?: string, courseId?: string) => {
         try {
-            console.log('getAllEnrollments repository called with:', { page, limit, startDate, endDate, studentId });
+            console.log('getAllEnrollments repository called with:', { page, limit, startDate, endDate, studentId, courseId });
             const skip = (page - 1) * limit;
             let query: any = {};
 
@@ -72,6 +72,12 @@ class EnrollmentRepository {
                 console.log('Student filter applied:', { studentId });
             }
 
+            // Add course filtering if provided
+            if (courseId) {
+                query.course_id = courseId;
+                console.log('Course filter applied:', { courseId });
+            }
+
             // Add date filtering if provided
             if (startDate && endDate) {
                 query.createdAt = {
@@ -79,7 +85,7 @@ class EnrollmentRepository {
                     $lte: new Date(endDate)
                 };
                 console.log('Date filter applied:', { startDate, endDate });
-            } else if (!studentId) {
+            } else if (!studentId && !courseId) {
                 console.log('No date filter applied - showing all enrollments');
             }
             
