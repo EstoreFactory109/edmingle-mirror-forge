@@ -27,7 +27,7 @@ class EnrollmentService {
     // Update enrollment status
     updateEnrollmentStatus = async (enrollmentId: string, status: string) => {
         // Validate status
-        const validStatuses = ['pending', 'active', 'completed', 'cancelled', 'suspended'];
+        const validStatuses = ['pending', 'active', 'completed', 'cancelled', 'suspended', 'inactive'];
         if (!validStatuses.includes(status)) {
             return new serviceResponse(false, 400, "Invalid status. Must be one of: " + validStatuses.join(', '), null);
         }
@@ -38,7 +38,7 @@ class EnrollmentService {
     // Update payment status
     updatePaymentStatus = async (enrollmentId: string, paymentStatus: string) => {
         // Validate payment status
-        const validPaymentStatuses = ['pending', 'paid', 'failed', 'refunded'];
+        const validPaymentStatuses = ['pending', 'paid', 'failed', 'refunded', 'unpaid'];
         if (!validPaymentStatuses.includes(paymentStatus)) {
             return new serviceResponse(false, 400, "Invalid payment status. Must be one of: " + validPaymentStatuses.join(', '), null);
         }
@@ -55,6 +55,21 @@ class EnrollmentService {
         }
 
         return await this.repository.updateExpireDate(enrollmentId, expireDate);
+    }
+
+    // Manually expire enrollment
+    expireEnrollment = async (enrollmentId: string) => {
+        // Validate enrollment ID
+        if (!enrollmentId) {
+            return new serviceResponse(false, 400, "Enrollment ID is required", null);
+        }
+
+        return await this.repository.expireEnrollment(enrollmentId);
+    }
+
+    // Get enrollment by student ID and course ID
+    getEnrollmentByStudentAndCourse = async (studentId: string, courseId: string) => {
+        return await this.repository.getEnrollmentByStudentAndCourse(studentId, courseId);
     }
 
     // Get enrollments by student ID

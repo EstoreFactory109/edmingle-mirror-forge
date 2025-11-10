@@ -364,6 +364,10 @@ class StudentRepository implements IStudentRepository {
 
             console.log('Found enrollments for student:', enrollments.length);
 
+            // Check and update expired enrollments
+            const { checkAndUpdateExpiredEnrollments } = await import('@/utils/enrollmentExpiration');
+            await checkAndUpdateExpiredEnrollments(enrollments);
+
             // For each enrollment, find the batch where the student is assigned
             const enrollmentsWithBatches = await Promise.all(
                 enrollments.map(async (enrollment) => {

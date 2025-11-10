@@ -93,6 +93,30 @@ class EnrollmentController {
         return res.status(updateService.status).json(new asyncResponse(updateService.status, updateService.message, updateService.data));
     });
 
+    // Manually expire enrollment
+    expireEnrollment = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        if(!userId){
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+
+        const { id } = req.params;
+        
+        if (!id) {
+            logger.error("Enrollment ID is required");
+            return res.status(400).json(new asyncError(400, "Enrollment ID is required", []));
+        }
+
+        const expireResponse = await this.service.expireEnrollment(id);
+        if (!expireResponse?.success) {
+            logger.error("Enrollment could not be expired");
+            return res.status(expireResponse.status).json(new asyncError(expireResponse.status, expireResponse.message, []));
+        }
+
+        return res.status(expireResponse.status).json(new asyncResponse(expireResponse.status, expireResponse.message, expireResponse.data));
+    });
+
     // Update expire date
     updateExpireDate = asyncHandler(async (req: Request, res: Response) => {
         const { id } = req.params;
@@ -110,6 +134,25 @@ class EnrollmentController {
 
         const updateService = await this.service.updateExpireDate(id, expire_date);
         return res.status(updateService.status).json(new asyncResponse(updateService.status, updateService.message, updateService.data));
+    });
+
+    // Get enrollment by student ID and course ID
+    getEnrollmentByStudentAndCourse = asyncHandler(async (req: Request, res: Response) => {
+        const userDetails = req.User;
+        
+        if (!userDetails) {
+            logger.error("Student not authenticated");
+            return res.status(401).json(new asyncError(401, "Student not authenticated", []));
+        }
+
+        const { courseId } = req.params;
+        
+        if (!courseId) {
+            return res.status(400).json(new asyncError(400, "Course ID is required", []));
+        }
+
+        const enrollmentService = await this.service.getEnrollmentByStudentAndCourse(userDetails.userId, courseId);
+        return res.status(enrollmentService.status).json(new asyncResponse(enrollmentService.status, enrollmentService.message, enrollmentService.data));
     });
 
     // Get enrollments by student ID

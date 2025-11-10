@@ -17,7 +17,7 @@ export interface Material {
   createdAt?: string;
   updatedAt?: string;
   automate?: boolean;
-  schedule_day?: string;
+  schedule_date?: string;
   display?: 'all' | 'trainer' | 'none';
 }
 
@@ -152,7 +152,7 @@ export const updateMaterial = createAsyncThunk<
     material_order?: number;
     display?: 'all' | 'trainer' | 'none';
     automate?: boolean;
-    schedule_day?: string;
+    schedule_date?: string;
   },
   { state: RootState }
 >(

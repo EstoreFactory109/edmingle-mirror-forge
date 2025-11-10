@@ -1,4 +1,9 @@
 
+export interface UserDisplayDate {
+  user_id: string;
+  display_date: string | Date;
+}
+
 export interface Material {
   id: string;
   title: string;
@@ -13,7 +18,8 @@ export interface Material {
   section_id: string;
   display: 'all' | 'trainer' | 'none';
   automate: boolean;
-  schedule_day?: string;
+  schedule_date?: string;
+  user_display_dates?: UserDisplayDate[];
   // Format for frontend usage
   order?: number;
   isRequired?: boolean;
@@ -54,7 +60,7 @@ export interface Section {
   automation_end_day?: string;
   automation_start_date?: string | Date;
   automation_end_date?: string | Date;
-  automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers';
+  automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule';
   materialSelected?: string[];
 }
 

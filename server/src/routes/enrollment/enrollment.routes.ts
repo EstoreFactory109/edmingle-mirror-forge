@@ -19,6 +19,7 @@ router.post('/admin/create', AdminEnrollmentController.createEnrollmentWithUserU
 
 // Get enrollments by student ID (for logged-in student) - MUST come before /:id route
 router.get('/student/my-enrollments', EnrollmentController.getEnrollmentsByStudentId);
+router.get('/student/course/:courseId', EnrollmentController.getEnrollmentByStudentAndCourse);
 
 // Create new enrollment (for free courses)
 router.post('/create', EnrollmentController.createEnrollment);
@@ -34,6 +35,9 @@ router.patch('/:id/status', EnrollmentController.updateEnrollmentStatus);
 
 // Update payment status
 router.patch('/:id/payment-status', EnrollmentController.updatePaymentStatus);
+
+// Manually expire enrollment
+router.patch('/:id/expire', EnrollmentController.expireEnrollment);
 
 // Update expire date
 router.patch('/:id/expire-date', EnrollmentController.updateExpireDate);

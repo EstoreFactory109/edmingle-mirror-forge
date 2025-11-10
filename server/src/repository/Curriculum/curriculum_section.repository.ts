@@ -177,6 +177,11 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                 return await this.enableVideoSchedulesAutomation(id, userId);
             }
 
+            // Log if monthly_schedule automation type is being set
+            if (automationData.automation_type === 'monthly_schedule') {
+                logger.info("Monthly schedule automation type detected, proceeding with normal update flow");
+            }
+
             // Define allowed automation fields
             const allowedFields = [
                 'automation',
@@ -269,6 +274,11 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                     updateOperation.$set = {};
                 }
                 Object.assign(updateOperation.$set, filteredData);
+                
+                // Log automation_type if it's being set
+                if (filteredData.automation_type) {
+                    logger.info(`Setting automation_type to: ${filteredData.automation_type}`);
+                }
             }
             
             // If no operations, create empty object to ensure update happens
@@ -287,6 +297,34 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             if (!section) {
                 logger.error(`Curriculum section not found with ID: ${id}`);
                 return new serviceResponse<null>(false, 404, "Curriculum section not found", null);
+            }
+
+            // If automation_type is set to 'monthly_schedule', set automate: true for all materials in this section
+            if (filteredData.automation_type === 'monthly_schedule') {
+                try {
+                    const CurriculumMaterial = await import('@/models/Curriculum/curriculum_materials.model');
+                    
+                    // For monthly_schedule, we need to set schedule_date as well (required when automate is true)
+                    // Set to a far future date as placeholder since actual scheduling uses user_display_dates
+                    const placeholderDate = new Date();
+                    placeholderDate.setFullYear(placeholderDate.getFullYear() + 10);
+                    
+                    // Query materials directly by section_id to ensure we get all materials
+                    const updateResult = await CurriculumMaterial.default.updateMany(
+                        { section_id: new Types.ObjectId(id) },
+                        { 
+                            $set: { 
+                                automate: true,
+                                schedule_date: placeholderDate
+                            } 
+                        }
+                    );
+                    
+                    logger.info(`[Monthly Schedule] Set automate: true for ${updateResult.modifiedCount} material(s) in section ${id}`);
+                } catch (error: any) {
+                    logger.error(`[Monthly Schedule] Error setting automate for materials: ${error.message}`);
+                    // Don't fail the section update if material update fails
+                }
             }
 
             logger.info(`Curriculum section automation updated successfully with ID: ${id}`);

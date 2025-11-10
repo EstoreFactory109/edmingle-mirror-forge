@@ -118,10 +118,12 @@ export const API_ENDPOINTS = {
   enrollment: {
     getAll: '/enrollment/admin/all',
     getStats: '/enrollment/admin/stats',
-    getById: '/enrollment',
+    getById: '/enrollment/:id',
+    getByStudentAndCourse: '/enrollment/student/course/:courseId',
     create: '/enrollment/create',
     updateStatus: '/enrollment',
     updatePaymentStatus: '/enrollment',
+    expire: '/enrollment',
     update: '/enrollment',
     delete: '/enrollment',
     deleteBulk: '/enrollment/bulk/delete',

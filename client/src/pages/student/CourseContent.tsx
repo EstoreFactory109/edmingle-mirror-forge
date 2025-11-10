@@ -19,12 +19,18 @@ import VideoPlayerModal from '@/components/ui/VideoPlayerModal';
 import { isYoutubeUrl, getYoutubeEmbedUrl } from '@/utils/videoUtils';
 import { isAutomationActive, isMaterialSelected } from '@/utils/automationUtils';
 import { MaterialSelectionDialog } from '@/components/student/MaterialSelectionDialog';
+import { useAuth } from '@/contexts/AuthContext';
+import { API_ENDPOINTS } from '@/lib/api-config';
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [course, setCourse] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [enrollment, setEnrollment] = useState<any>(null);
+  const [enrollmentLoading, setEnrollmentLoading] = useState(true);
+  const [isExpired, setIsExpired] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [activeTab, setActiveTab] = useState('details');
   const [curriculums, setCurriculums] = useState<any[]>([]);
@@ -47,8 +53,79 @@ const CourseContent = () => {
   useEffect(() => {
     if (id) {
       fetchCourseDetails(id);
+      fetchEnrollment(id);
     }
-  }, [id]);
+  }, [id, user]);
+
+  // Fetch enrollment for this course
+  const fetchEnrollment = async (courseId: string) => {
+    if (!user?.accessToken) {
+      setEnrollmentLoading(false);
+      return;
+    }
+
+    try {
+      setEnrollmentLoading(true);
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.getByStudentAndCourse.replace(':courseId', courseId)}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.accessToken}`
+        },
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        if (result.status === 200 && result.data) {
+          const enrollmentData = result.data;
+          setEnrollment(enrollmentData);
+          
+          // Check if expired
+          if (enrollmentData.status === 'inactive' || enrollmentData.payment_status === 'unpaid') {
+            setIsExpired(true);
+          } else if (enrollmentData.expire_date) {
+            const expireDate = new Date(enrollmentData.expire_date);
+            const today = new Date();
+            const expireDateOnly = new Date(expireDate.getFullYear(), expireDate.getMonth(), expireDate.getDate());
+            const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            setIsExpired(expireDateOnly < todayOnly);
+          } else {
+            setIsExpired(false);
+          }
+        }
+      } else if (response.status === 404) {
+        // Enrollment not found - treat as expired/not accessible
+        setIsExpired(true);
+        setEnrollmentLoading(false);
+        toast.error('Enrollment not found. Please renew your package.');
+        return;
+      } else {
+        // Other errors - also treat as not accessible
+        setIsExpired(true);
+        setEnrollmentLoading(false);
+        toast.error('Unable to verify enrollment. Please contact support.');
+        return;
+      }
+    } catch (error) {
+      console.error('Error fetching enrollment:', error);
+      // On error, block access to be safe
+      setIsExpired(true);
+      setEnrollmentLoading(false);
+      toast.error('Error loading enrollment. Please try again or contact support.');
+    } finally {
+      if (!isExpired) {
+        setEnrollmentLoading(false);
+      }
+    }
+  };
+
+  // Handle renewal
+  const handleRenewal = () => {
+    if (id) {
+      navigate(`/checkout?courseId=${id}&renew=true`);
+    }
+  };
 
   // Console log batch data when it's fetched and set the first batch as active
   useEffect(() => {
@@ -291,7 +368,42 @@ const CourseContent = () => {
   };
 
 
-  if (loading || sectionsLoading) {
+  // Show expiration message immediately if expired
+  if (isExpired) {
+    return (
+      <div className="container max-w-7xl p-6">
+        <Card className="border-red-200 bg-red-50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-red-800">
+              <AlertCircle className="h-5 w-5" />
+              Your Course Access Has Expired
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-gray-700">
+              Your enrollment for <strong>{course?.title || 'this course'}</strong> has expired. 
+              Please renew your package to continue accessing the course content and joining live classes.
+            </p>
+            {enrollment?.expire_date && (
+              <p className="text-sm text-gray-600">
+                Expired on: {new Date(enrollment.expire_date).toLocaleDateString()}
+              </p>
+            )}
+            <Button
+              onClick={handleRenewal}
+              className="bg-edmingle-primary hover:bg-edmingle-dark text-white"
+              size="lg"
+            >
+              <CreditCard className="h-4 w-4 mr-2" />
+              Renew Package
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (loading || sectionsLoading || enrollmentLoading) {
     return (
       <div className="container max-w-7xl p-6">
         <div className="flex flex-col space-y-4">
@@ -325,6 +437,7 @@ const CourseContent = () => {
       </div>
     );
   }
+
 
   // Find active curriculum name
   const activeCurriculumName = curriculums.find(c => (c._id || c.id) === activeCurriculumId)?.name || 'Curriculum';
@@ -413,19 +526,37 @@ const CourseContent = () => {
                       <div>
                         <label className="text-sm font-medium text-gray-500">Enrollment Status</label>
                         <div className="mt-1">
-                        <Badge className="bg-blue-100 text-blue-800">
-                          Active
-                          </Badge>
+                        <Badge className={
+                          enrollment?.status === 'inactive' 
+                            ? 'bg-red-100 text-red-800'
+                            : enrollment?.status === 'active'
+                            ? 'bg-blue-100 text-blue-800'
+                            : 'bg-gray-100 text-gray-800'
+                        }>
+                          {enrollment?.status || 'Unknown'}
+                        </Badge>
                         </div>
                       </div>
                       <div>
                         <label className="text-sm font-medium text-gray-500">Payment Status</label>
                         <div className="mt-1">
-                        <Badge className="bg-green-100 text-green-800">
-                          Paid
-                          </Badge>
+                        <Badge className={
+                          enrollment?.payment_status === 'unpaid'
+                            ? 'bg-red-100 text-red-800'
+                            : enrollment?.payment_status === 'paid'
+                            ? 'bg-green-100 text-green-800'
+                            : 'bg-gray-100 text-gray-800'
+                        }>
+                          {enrollment?.payment_status || 'Unknown'}
+                        </Badge>
                         </div>
                       </div>
+                      {enrollment?.expire_date && (
+                        <div>
+                          <label className="text-sm font-medium text-gray-500">Expiry Date</label>
+                          <p className="text-lg">{new Date(enrollment.expire_date).toLocaleDateString()}</p>
+                        </div>
+                      )}
                       <div>
                         <label className="text-sm font-medium text-gray-500">Enrolled Date</label>
                         <p className="text-lg">{course?.createdAt ? formatDate(course.createdAt) : 'Not available'}</p>
@@ -494,7 +625,7 @@ const CourseContent = () => {
                                   </>
                                 )}
                             </div>
-                            {schedule.zoom_join_url && (
+                            {schedule.zoom_join_url && !isExpired && (
                               <Button 
                                 size="sm"
                                 onClick={() => window.open(schedule.zoom_join_url, '_blank')}
@@ -502,6 +633,17 @@ const CourseContent = () => {
                               >
                                 <ExternalLink className="h-3 w-3 mr-1" />
                                 Join
+                              </Button>
+                            )}
+                            {isExpired && (
+                              <Button 
+                                size="sm"
+                                disabled
+                                className="bg-gray-400 text-white cursor-not-allowed"
+                                title="Please renew your package to join classes"
+                              >
+                                <AlertCircle className="h-3 w-3 mr-1" />
+                                Expired
                               </Button>
                             )}
                           </div>
@@ -595,6 +737,9 @@ const CourseContent = () => {
                                 // Check if automation is enabled and type is automatic_suggestions
                                 const hasAutomation = section.automation && section.automation_type === 'automatic_suggestions';
                                 
+                                // Check if automation is monthly_schedule
+                                const isMonthlySchedule = section.automation && section.automation_type === 'monthly_schedule';
+                                
                                 // Check if automation is currently active (within date/day range)
                                 const automationActive = isAutomationActive(
                                   section.automation,
@@ -681,7 +826,80 @@ const CourseContent = () => {
                                   }
                                 }
 
-                                // Normal display - show all materials (automation disabled or not automatic_suggestions)
+                                // If monthly_schedule automation, filter materials based on user_display_dates
+                                if (isMonthlySchedule && section.materials && section.materials.length > 0) {
+                                  const currentDate = new Date();
+                                  currentDate.setHours(0, 0, 0, 0); // Reset time to start of day for comparison
+                                  
+                                  const visibleMaterials = section.materials.filter((material) => {
+                                    // If material has user_display_dates, check if current user has a valid display date
+                                    if (material.user_display_dates && material.user_display_dates.length > 0 && user?.id) {
+                                      const userId = String(user.id);
+                                      const userDisplayEntry = material.user_display_dates.find(
+                                        (entry) => String(entry.user_id) === userId
+                                      );
+                                      
+                                      if (userDisplayEntry) {
+                                        const displayDate = new Date(userDisplayEntry.display_date);
+                                        displayDate.setHours(0, 0, 0, 0);
+                                        
+                                        // Show material if display_date is less than or equal to current date
+                                        return displayDate.getTime() <= currentDate.getTime();
+                                      }
+                                      
+                                      // If user doesn't have a display date entry, hide the material
+                                      return false;
+                                    }
+                                    
+                                    // If no user_display_dates, hide the material (shouldn't happen for monthly_schedule)
+                                    return false;
+                                  });
+
+                                  if (visibleMaterials.length === 0) {
+                                    return (
+                                      <div className="text-center py-4 text-gray-500 text-sm">
+                                        No materials are available at this time. They will be accessible according to your monthly schedule.
+                                      </div>
+                                    );
+                                  }
+
+                                  return visibleMaterials.map((material) => (
+                                    <div
+                                      key={material.id}
+                                      className={`flex items-center gap-3 p-3 bg-white border rounded-lg transition-colors ${
+                                        material.url 
+                                          ? 'hover:bg-gray-50 cursor-pointer' 
+                                          : 'opacity-60 cursor-not-allowed'
+                                      }`}
+                                      onClick={() => material.url && handleMaterialClick(material)}
+                                    >
+                                      <div className="flex-shrink-0">
+                                        {getMaterialIcon(material.type)}
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-2">
+                                          <h5 className="font-medium text-sm truncate">{material.title}</h5>
+                                          {material.isRequired && (
+                                            <Badge variant="secondary" className="text-xs">Required</Badge>
+                                          )}
+                                        </div>
+                                        <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
+                                        {material.url && (
+                                          <div className="text-xs text-blue-600 hover:text-blue-800 truncate">
+                                            {material.type.toLowerCase() === 'video' ? 'Click to play video' : 'Click to open'}
+                                          </div>
+                                        )}
+                                      </div>
+                                      <div className="flex-shrink-0">
+                                        <Badge variant="outline" className="text-xs">
+                                          {material.type}
+                                        </Badge>
+                                      </div>
+                                    </div>
+                                  ));
+                                }
+
+                                // Normal display - show all materials (automation disabled or not automatic_suggestions or monthly_schedule)
                                 if (section.materials && section.materials.length > 0) {
                                   return section.materials.map((material) => (
                                     <div

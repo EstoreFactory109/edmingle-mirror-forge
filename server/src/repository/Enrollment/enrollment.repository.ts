@@ -3,6 +3,7 @@ import PricingPlan from '@/models/Payments/pricing_plans.model';
 import Course from '@/models/Courses/course.model';
 import serviceResponse from '@/utils/serviceResponse';
 import logger from '@/utils/logger';
+import { checkAndUpdateExpiredEnrollments, isEnrollmentExpired } from '@/utils/enrollmentExpiration';
 
 // Utility function to calculate expire_date based on course pricing
 export const calculateExpireDateFromPricing = (pricing: any, purchaseDate: Date = new Date()): Date | undefined => {
@@ -207,7 +208,7 @@ class EnrollmentRepository {
         try {
             const enrollment = await Enrollment.findById(enrollmentId)
                 .populate('student_id', 'first_name last_name email contact_number')
-                .populate('course_id', 'title description')
+                .populate('course_id', 'title description price')
                 .populate('pricing_plan_id', 'name price');
 
             if (!enrollment) {
@@ -278,6 +279,69 @@ class EnrollmentRepository {
         }
     }
 
+    // Manually expire enrollment
+    expireEnrollment = async (enrollmentId: string) => {
+        try {
+            const enrollment = await Enrollment.findById(enrollmentId);
+            
+            if (!enrollment) {
+                return new serviceResponse(false, 404, "Enrollment not found", null);
+            }
+
+            // Set status to inactive and payment_status to unpaid
+            enrollment.status = 'inactive';
+            enrollment.payment_status = 'unpaid';
+            // Set expire_date to today if not already expired
+            if (!enrollment.expire_date || new Date(enrollment.expire_date) > new Date()) {
+                enrollment.expire_date = new Date();
+            }
+            
+            await enrollment.save();
+
+            logger.info(`Enrollment ${enrollmentId} manually expired by admin`);
+            return new serviceResponse(true, 200, "Enrollment expired successfully", enrollment);
+        } catch (error) {
+            logger.error("Error expiring enrollment: " + error);
+            return new serviceResponse(false, 500, "Failed to expire enrollment", null);
+        }
+    }
+
+    // Get enrollment by student ID and course ID
+    getEnrollmentByStudentAndCourse = async (studentId: string, courseId: string) => {
+        try {
+            console.log('getEnrollmentByStudentAndCourse repository called with:', { studentId, courseId });
+            
+            const enrollment = await Enrollment.findOne({ 
+                student_id: studentId,
+                course_id: courseId 
+            })
+            .populate('course_id', 'title description')
+            .populate('pricing_plan_id', 'name price expiry_duration expiry_unit')
+            .sort({ createdAt: -1 });
+
+            if (!enrollment) {
+                return new serviceResponse(false, 404, "Enrollment not found", null);
+            }
+
+            // Check and update if expired
+            await checkAndUpdateExpiredEnrollments([enrollment]);
+
+            // Re-fetch to get updated status
+            const updatedEnrollment = await Enrollment.findOne({ 
+                student_id: studentId,
+                course_id: courseId 
+            })
+            .populate('course_id', 'title description')
+            .populate('pricing_plan_id', 'name price expiry_duration expiry_unit')
+            .sort({ createdAt: -1 });
+
+            return new serviceResponse(true, 200, "Enrollment fetched successfully", updatedEnrollment);
+        } catch (error) {
+            logger.error("Error fetching enrollment by student and course: " + error);
+            return new serviceResponse(false, 500, "Failed to fetch enrollment", null);
+        }
+    }
+
     // Get enrollments by student ID
     getEnrollmentsByStudentId = async (studentId: string) => {
         try {
@@ -288,13 +352,22 @@ class EnrollmentRepository {
                 .populate('pricing_plan_id', 'name price expiry_duration expiry_unit')
                 .sort({ createdAt: -1 });
 
-            const totalCount = enrollments.length;
+            // Check and update expired enrollments
+            await checkAndUpdateExpiredEnrollments(enrollments);
+
+            // Re-fetch to get updated status
+            const updatedEnrollments = await Enrollment.find({ student_id: studentId })
+                .populate('course_id', 'title description')
+                .populate('pricing_plan_id', 'name price expiry_duration expiry_unit')
+                .sort({ createdAt: -1 });
+
+            const totalCount = updatedEnrollments.length;
             
             console.log('Found enrollments for student:', totalCount);
-            console.log('Sample enrollment:', enrollments[0]);
+            console.log('Sample enrollment:', updatedEnrollments[0]);
 
             return new serviceResponse(true, 200, "Student enrollments fetched successfully", {
-                enrollments,
+                enrollments: updatedEnrollments,
                 totalCount
             });
         } catch (error) {
@@ -404,6 +477,17 @@ class EnrollmentRepository {
                 .populate('student_id', 'first_name last_name email contact_number')
                 .populate('course_id', 'title description')
                 .populate('pricing_plan_id', 'name price expiry_duration expiry_unit');
+
+            // Schedule materials for monthly_schedule sections (non-blocking)
+            try {
+                const { scheduleMonthlyMaterials } = await import('@/services/Enrollment/monthlyScheduleAutomation.service');
+                const enrollmentDate = enrollment.createdAt || new Date();
+                scheduleMonthlyMaterials(courseId, studentId, enrollmentDate).catch((error) => {
+                    logger.error(`Failed to schedule monthly materials for enrollment ${enrollment._id}: ${error.message}`);
+                });
+            } catch (error: any) {
+                logger.error(`Error importing monthly schedule service: ${error.message}`);
+            }
 
             return new serviceResponse(true, 201, "Enrollment created successfully", populatedEnrollment);
         } catch (error) {

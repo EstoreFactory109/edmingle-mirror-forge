@@ -8,7 +8,7 @@ import User from "@/models/Profile/profile.model";
 
 class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
 
-    createMaterial = async (userId: string,section_id: string, title: string, type: string = 'other', description?: string, url?: string, content?: string, is_required: boolean = false, material_order: number = 0, display: string = 'all', automate?: boolean, schedule_day?: string) => {
+    createMaterial = async (userId: string,section_id: string, title: string, type: string = 'other', description?: string, url?: string, content?: string, is_required: boolean = false, material_order: number = 0, display: string = 'all', automate?: boolean, schedule_date?: Date) => {
         try {
             const getUser = await User.findById(userId).select("role");
             if(!getUser){
@@ -45,6 +45,23 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 material_order = lastMaterial ? lastMaterial.material_order + 1 : 1;
             }
 
+            // If section has monthly_schedule automation, set automate to true
+            let shouldAutomate = automate !== undefined ? automate : false;
+            let materialScheduleDate = schedule_date || undefined;
+            
+            if (section.automation && section.automation_type === 'monthly_schedule') {
+                shouldAutomate = true;
+                // For monthly_schedule, we don't need schedule_date (we use user_display_dates instead)
+                // But the model requires it when automate is true, so set a default far future date
+                if (!materialScheduleDate) {
+                    // Set to a far future date (e.g., 10 years from now) as a placeholder
+                    // The actual scheduling is done via user_display_dates
+                    materialScheduleDate = new Date();
+                    materialScheduleDate.setFullYear(materialScheduleDate.getFullYear() + 10);
+                }
+                logger.info(`[Monthly Schedule] Setting automate: true for new material in section ${section_id} with monthly_schedule`);
+            }
+
             const material = await CurriculumMaterial.create({
                 section_id: new Types.ObjectId(section_id),
                 title,
@@ -55,8 +72,8 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 is_required,
                 material_order,
                 display,
-                automate: automate !== undefined ? automate : false,
-                schedule_day: schedule_day || undefined
+                automate: shouldAutomate,
+                schedule_date: materialScheduleDate
             });
 
             if (!material) {
@@ -142,6 +159,10 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 }
             }
 
+            // Get the material before update to compare user_display_dates
+            const oldMaterial = await CurriculumMaterial.findById(id);
+            const oldUserDisplayDates = oldMaterial?.user_display_dates || [];
+
             const material = await CurriculumMaterial.findByIdAndUpdate(
                 id,
                 updateData,
@@ -151,6 +172,46 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
             if (!material) {
                 logger.error(`Curriculum material not found with ID: ${id}`);
                 return new serviceResponse<null>(false, 404, "Curriculum material not found", null);
+            }
+
+            // Check if user_display_dates was updated and find which user's date changed
+            if (updateData.user_display_dates && Array.isArray(updateData.user_display_dates)) {
+                const newUserDisplayDates = material.user_display_dates || [];
+                
+                // Compare old and new to find which user's date changed
+                for (const newEntry of newUserDisplayDates) {
+                    if (!newEntry.user_id || !newEntry.display_date) continue;
+                    
+                    const userId = typeof newEntry.user_id === 'string' 
+                        ? newEntry.user_id 
+                        : newEntry.user_id.toString();
+                    
+                    const newDate = newEntry.display_date instanceof Date 
+                        ? newEntry.display_date 
+                        : new Date(newEntry.display_date);
+                    
+                    // Find the old entry for this user
+                    const oldEntry = oldUserDisplayDates.find((entry: any) => 
+                        entry.user_id && entry.user_id.toString() === userId
+                    );
+                    
+                    // Check if date changed (or if it's a new entry)
+                    const dateChanged = !oldEntry || 
+                        (oldEntry.display_date && 
+                         new Date(oldEntry.display_date).getTime() !== newDate.getTime());
+                    
+                    if (dateChanged) {
+                        // Adjust subsequent materials for this user (non-blocking)
+                        try {
+                            const { adjustSubsequentMaterials } = await import('@/services/Enrollment/monthlyScheduleAutomation.service');
+                            adjustSubsequentMaterials(id, userId, newDate).catch((error) => {
+                                logger.error(`Failed to adjust subsequent materials for material ${id}, user ${userId}: ${error.message}`);
+                            });
+                        } catch (error: any) {
+                            logger.error(`Error importing monthly schedule adjustment service: ${error.message}`);
+                        }
+                    }
+                }
             }
 
             logger.info(`Curriculum material updated successfully with ID: ${id}`);

@@ -249,7 +249,22 @@ const Dashboard = () => {
           
           // Process in-progress courses data
           const activeCourses = enrollments
-            .filter((enrollment: any) => enrollment.course_id)
+            .filter((enrollment: any) => {
+              // Filter out expired enrollments from active courses
+              if (enrollment.status === 'inactive' || enrollment.payment_status === 'unpaid') {
+                return false;
+              }
+              if (enrollment.expire_date) {
+                const expireDate = new Date(enrollment.expire_date);
+                const today = new Date();
+                const expireDateOnly = new Date(expireDate.getFullYear(), expireDate.getMonth(), expireDate.getDate());
+                const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+                if (expireDateOnly < todayOnly) {
+                  return false;
+                }
+              }
+              return enrollment.course_id && enrollment.status === 'active' && enrollment.payment_status === 'paid';
+            })
             .map((enrollment: any) => {
               const course = enrollment.course_id;
               return {

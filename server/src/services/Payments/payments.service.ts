@@ -70,7 +70,14 @@ class PaymentsService {
             return new serviceResponse(false, 500, "Failed to verify payment", { verified: false });
         }
 
-        return new serviceResponse(true, 200, "Payment verified successfully", { verified: true });
+        // Get the payment ID from the response
+        const paymentId = checkValidAndUpdate.data?.paymentId || checkValidAndUpdate.data?.enrollmentId || null;
+        
+        return new serviceResponse(true, 200, "Payment verified successfully", { 
+            verified: true,
+            paymentId: paymentId || razorpay_payment_id,
+            enrollmentId: checkValidAndUpdate.data?.enrollmentId || null
+        });
     }
 
     // Get all payments for admin dashboard

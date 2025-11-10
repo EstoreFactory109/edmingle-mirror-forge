@@ -103,7 +103,13 @@ export interface ICurriculum extends Document{
 }
 
 // Automation type enum
-export type AutomationType = 'automatic_suggestions' | 'video_schedules_for_trainers';
+export type AutomationType = 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule';
+
+// User display date sub-document interface
+export interface IUserDisplayDate {
+    user_id: ObjectId; // references profiles.id
+    display_date: Date; // Date when material should be displayed for this user
+}
 
 // Curriculum Sections interface
 export interface ICurriculumSection extends Document{
@@ -142,7 +148,9 @@ export interface ICurriculumMaterial extends Document{
     material_order:number;
     display:'all' | 'trainer' | 'none';
     automate:boolean; // Whether automation is enabled for this material
-    schedule_day?:string; // Schedule day (required when automate is true)
+    schedule_date?:Date; // Schedule date (required when automate is true)
+    automation_type?:AutomationType; // Type of automation
+    user_display_dates?:IUserDisplayDate[]; // Array of user-specific display dates
     createdAt?:Date;
     updatedAt?:Date;
 }
@@ -168,10 +176,11 @@ export interface IEnrollment extends Document{
     student_id:ObjectId; // references profiles.id
     course_id:ObjectId; // references courses.id
     pricing_plan_id?:ObjectId; // references pricing_plans.id (optional)
-    status:string; // 'pending', 'active', 'completed', 'cancelled', 'suspended'
-    payment_status:string; // 'pending', 'paid', 'failed', 'refunded'
+    status:string; // 'pending', 'active', 'completed', 'cancelled', 'suspended', 'inactive'
+    payment_status:string; // 'pending', 'paid', 'failed', 'refunded', 'unpaid'
     payment_intent_id?:string;
     payment_id?:string;
+    expire_date?:Date; // Date when enrollment expires
     createdAt?:Date;
     updatedAt?:Date;
 }

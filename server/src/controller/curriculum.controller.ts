@@ -304,14 +304,14 @@ class CurriculumController {
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
 
-        const { section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_day } = req.body;
+        const { section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_date } = req.body;
         
         if (!section_id || !title) {
             logger.error("Section ID and title are required");
             return res.status(400).json(new asyncError(400, "Section ID and title are required", []));
         }
 
-        const createMaterialResponse = await this.service.createMaterialService(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_day);
+        const createMaterialResponse = await this.service.createMaterialService(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_date ? new Date(schedule_date) : undefined);
         if (!createMaterialResponse?.success) {
             logger.error("Material could not be created");
             return res.status(createMaterialResponse.status).json(new asyncError(createMaterialResponse.status, createMaterialResponse.message, []));
@@ -375,6 +375,11 @@ class CurriculumController {
         if (!id) {
             logger.error("Material ID is required");
             return res.status(400).json(new asyncError(400, "Material ID is required", []));
+        }
+
+        // Convert schedule_date string to Date if provided
+        if (updateData.schedule_date && typeof updateData.schedule_date === 'string') {
+            updateData.schedule_date = new Date(updateData.schedule_date);
         }
 
         const updateMaterialResponse = await this.service.updateMaterialService(id, userId, updateData);

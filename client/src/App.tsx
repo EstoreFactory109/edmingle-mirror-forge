@@ -8,6 +8,7 @@ import Signup from '@/pages/auth/Signup';
 import OTPVerification from '@/pages/auth/OTPVerification';
 import NotFound from '@/pages/NotFound';
 import CheckoutPage from '@/pages/checkout';
+import RenewalPayment from '@/pages/RenewalPayment';
 import PaymentSuccess from '@/pages/PaymentSuccess';
 import PaymentFailure from '@/pages/PaymentFailure';
 import BatchSelection from '@/pages/BatchSelection';
@@ -116,6 +117,7 @@ function App() {
 
         <Route path="/course/:id" element={<CourseDetail />} /> 
         <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/renew" element={<RenewalPayment />} />
         <Route path="/payment/success" element={<PaymentSuccess />} />
         <Route path="/payment/failure" element={<PaymentFailure />} />
         <Route path="/batch-selection" element={<BatchSelection />} />

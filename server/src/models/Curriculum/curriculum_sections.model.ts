@@ -84,7 +84,7 @@ const curriculumSectionSchema: Schema<ICurriculumSection> = new Schema({
     automation_type: {
         type: String,
         required: false,
-        enum: ['automatic_suggestions', 'video_schedules_for_trainers'],
+        enum: ['automatic_suggestions', 'video_schedules_for_trainers', 'monthly_schedule'],
         default: undefined
     },
     materialSelected: {

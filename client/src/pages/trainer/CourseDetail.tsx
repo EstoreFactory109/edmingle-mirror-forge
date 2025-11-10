@@ -198,16 +198,12 @@ const TrainerCourseDetail = () => {
     console.log('Sections data:', sections);
   }, [curriculumId, sections, sectionsLoading]);
 
-  // Helper function to get current day name
-  const getCurrentDayName = () => {
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const today = new Date();
-    return days[today.getDay()];
-  };
-
   // Filter sections and materials for trainer visibility
   // Show sections with display === 'trainer' or display === 'all'
-  const currentDay = getCurrentDayName();
+  const currentDate = new Date();
+  // Set time to midnight for date comparison
+  const today = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
+  
   const filteredSections = sections
     .filter(section => {
       const isVisible = section.display === 'trainer' || section.display === 'all';
@@ -226,15 +222,25 @@ const TrainerCourseDetail = () => {
             return false;
           }
 
-          // If material has automation enabled, check if it matches today's day
+          // If material has automation enabled, check if it matches today's date
           if (material.automate === true) {
-            if (material.schedule_day && material.schedule_day === currentDay) {
-              // Material is automated and today matches the schedule day - show it
-              console.log('Material shown (automation match):', material.title, 'schedule_day:', material.schedule_day, 'current day:', currentDay);
-              return true;
+            if (material.schedule_date) {
+              const scheduleDate = new Date(material.schedule_date);
+              const scheduleDateOnly = new Date(scheduleDate.getFullYear(), scheduleDate.getMonth(), scheduleDate.getDate());
+              
+              // Compare dates (ignoring time)
+              if (scheduleDateOnly.getTime() === today.getTime()) {
+                // Material is automated and today matches the schedule date - show it
+                console.log('Material shown (automation match):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
+                return true;
+              } else {
+                // Material is automated but today doesn't match - hide it
+                console.log('Material filtered out (automation):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
+                return false;
+              }
             } else {
-              // Material is automated but today doesn't match - hide it
-              console.log('Material filtered out (automation):', material.title, 'schedule_day:', material.schedule_day, 'current day:', currentDay);
+              // Material has automation but no schedule_date - hide it
+              console.log('Material filtered out (automation without date):', material.title);
               return false;
             }
           }

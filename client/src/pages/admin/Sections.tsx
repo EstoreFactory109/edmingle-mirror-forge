@@ -709,12 +709,13 @@ const SectionsPage: React.FC = () => {
                 <SelectContent>
                   <SelectItem value="automatic_suggestions">Automatic Suggestions</SelectItem>
                   <SelectItem value="video_schedules_for_trainers">Video Schedules for Trainers</SelectItem>
+                  <SelectItem value="monthly_schedule">Monthly Schedule</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
-            {/* Only show Period, Start Day, End Day fields if NOT Video Schedules for Trainers */}
-            {automationType !== 'video_schedules_for_trainers' && (
+            {/* Only show Period, Start Day, End Day fields if NOT Video Schedules for Trainers or Monthly Schedule */}
+            {automationType !== 'video_schedules_for_trainers' && automationType !== 'monthly_schedule' && (
               <>
                 {/* Period Dropdown */}
                 <div className="space-y-2">

@@ -22,13 +22,13 @@ const enrollmentSchema = new Schema<IEnrollment>({
         type: String,
         required: true,
         default: 'pending',
-        enum: ['pending', 'active', 'completed', 'cancelled', 'suspended']
+        enum: ['pending', 'active', 'completed', 'cancelled', 'suspended', 'inactive']
     },
     payment_status: {
         type: String,
         required: true,
         default: 'pending',
-        enum: ['pending', 'paid', 'failed', 'refunded']
+        enum: ['pending', 'paid', 'failed', 'refunded', 'unpaid']
     },
     payment_intent_id: {
         type: String,

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
-import { FileText, ChevronLeft, ChevronRight, Trash2, AlertTriangle, Edit, Plus } from 'lucide-react';
+import { FileText, ChevronLeft, ChevronRight, Trash2, AlertTriangle, Edit, Plus, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
@@ -53,6 +53,11 @@ const EnrollmentReport = () => {
     payment_status: '',
     expire_date: ''
   });
+
+  // Expire state
+  const [expireDialogOpen, setExpireDialogOpen] = useState(false);
+  const [enrollmentToExpire, setEnrollmentToExpire] = useState<any>(null);
+  const [isExpiring, setIsExpiring] = useState(false);
   
   // Get user from Redux store
   const user = useAppSelector(state => state.user.user);
@@ -98,6 +103,47 @@ const EnrollmentReport = () => {
   const handleDeleteEnrollment = (enrollment: any) => {
     setEnrollmentToDelete(enrollment);
     setDeleteDialogOpen(true);
+  };
+
+  // Handle enrollment expiration
+  const handleExpireEnrollment = (enrollment: any) => {
+    setEnrollmentToExpire(enrollment);
+    setExpireDialogOpen(true);
+  };
+
+  // Confirm enrollment expiration
+  const confirmExpireEnrollment = async () => {
+    if (!enrollmentToExpire || !user?.accessToken) return;
+
+    setIsExpiring(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.expire}/${enrollmentToExpire._id}/expire`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.accessToken}`
+        },
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        toast.error(data.message || 'Failed to expire enrollment');
+        setIsExpiring(false);
+        return;
+      }
+
+      toast.success('Enrollment expired successfully');
+      setExpireDialogOpen(false);
+      setEnrollmentToExpire(null);
+      // Refresh the data
+      window.location.reload();
+    } catch (error) {
+      console.error('Error expiring enrollment:', error);
+      toast.error('Failed to expire enrollment');
+    } finally {
+      setIsExpiring(false);
+    }
   };
 
   // Handle edit enrollment
@@ -504,6 +550,7 @@ const EnrollmentReport = () => {
                           enrollment.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
                           enrollment.status === 'cancelled' ? 'bg-red-100 text-red-800' :
                           enrollment.status === 'suspended' ? 'bg-gray-100 text-gray-800' :
+                          enrollment.status === 'inactive' ? 'bg-red-100 text-red-800' :
                           'bg-gray-100 text-gray-800'
                         }`}>
                           {enrollment.status}
@@ -515,6 +562,7 @@ const EnrollmentReport = () => {
                           enrollment.payment_status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
                           enrollment.payment_status === 'failed' ? 'bg-red-100 text-red-800' :
                           enrollment.payment_status === 'refunded' ? 'bg-purple-100 text-purple-800' :
+                          enrollment.payment_status === 'unpaid' ? 'bg-red-100 text-red-800' :
                           'bg-gray-100 text-gray-800'
                         }`}>
                           {enrollment.payment_status}
@@ -536,6 +584,17 @@ const EnrollmentReport = () => {
                           >
                             <Edit className="h-4 w-4" />
                           </Button>
+                          {enrollment.status !== 'inactive' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleExpireEnrollment(enrollment)}
+                              className="h-8 w-8 p-0 text-orange-600 hover:text-orange-700 hover:bg-orange-50"
+                              title="Expire enrollment"
+                            >
+                              <Clock className="h-4 w-4" />
+                            </Button>
+                          )}
                           <Button
                             variant="destructive"
                             size="sm"
@@ -735,6 +794,7 @@ const EnrollmentReport = () => {
                 <option value="completed">Completed</option>
                 <option value="cancelled">Cancelled</option>
                 <option value="suspended">Suspended</option>
+                <option value="inactive">Inactive</option>
               </select>
             </div>
             <div className="space-y-2">
@@ -753,6 +813,7 @@ const EnrollmentReport = () => {
                 <option value="paid">Paid</option>
                 <option value="failed">Failed</option>
                 <option value="refunded">Refunded</option>
+                <option value="unpaid">Unpaid</option>
               </select>
             </div>
             <div className="space-y-2">
@@ -783,6 +844,58 @@ const EnrollmentReport = () => {
               disabled={isEditing}
             >
               {isEditing ? 'Updating...' : 'Update Enrollment'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Expire Enrollment Confirmation Dialog */}
+      <Dialog open={expireDialogOpen} onOpenChange={setExpireDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Clock className="h-5 w-5 text-orange-500" />
+              Expire Enrollment
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to expire this enrollment? This will:
+              <br />
+              <br />
+              • Set status to <strong>Inactive</strong>
+              <br />
+              • Set payment status to <strong>Unpaid</strong>
+              <br />
+              • Set expire date to today
+              <br />
+              • Block student access to course content
+              <br />
+              • Block joining links for live classes
+              <br />
+              <br />
+              <strong>Student:</strong> {enrollmentToExpire?.student_id ? `${enrollmentToExpire.student_id.first_name} ${enrollmentToExpire.student_id.last_name}` : 'N/A'}
+              <br />
+              <strong>Course:</strong> {enrollmentToExpire?.course_id?.title || 'N/A'}
+              <br />
+              <strong>Current Status:</strong> {enrollmentToExpire?.status || 'N/A'}
+              <br />
+              <strong>Current Payment Status:</strong> {enrollmentToExpire?.payment_status || 'N/A'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setExpireDialogOpen(false)}
+              disabled={isExpiring}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="default"
+              onClick={confirmExpireEnrollment}
+              disabled={isExpiring}
+              className="bg-orange-600 hover:bg-orange-700 text-white"
+            >
+              {isExpiring ? 'Expiring...' : 'Expire Enrollment'}
             </Button>
           </DialogFooter>
         </DialogContent>

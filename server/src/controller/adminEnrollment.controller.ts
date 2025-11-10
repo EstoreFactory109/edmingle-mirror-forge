@@ -117,6 +117,17 @@ class AdminEnrollmentController {
                 .populate('course_id', 'title description')
                 .populate('pricing_plan_id', 'name price duration durationType');
 
+            // Schedule materials for monthly_schedule sections (non-blocking)
+            try {
+                const { scheduleMonthlyMaterials } = await import('@/services/Enrollment/monthlyScheduleAutomation.service');
+                const enrollmentDate = enrollment.createdAt || new Date();
+                scheduleMonthlyMaterials(courseId, studentId, enrollmentDate).catch((error) => {
+                    logger.error(`Failed to schedule monthly materials for enrollment ${enrollment._id}: ${error.message}`);
+                });
+            } catch (error: any) {
+                logger.error(`Error importing monthly schedule service: ${error.message}`);
+            }
+
             return res.status(201).json(
                 new asyncResponse(201, "Enrollment created successfully", {
                     enrollment: populatedEnrollment,

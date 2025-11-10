@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { Plus, ArrowLeft, FileText, Edit, Trash2, GripVertical, Video, FileIcon, BookOpen, ClipboardList, PenTool, Activity, MoreHorizontal } from 'lucide-react';
+import { Plus, ArrowLeft, FileText, Edit, Trash2, GripVertical, Video, FileIcon, BookOpen, ClipboardList, PenTool, Activity, MoreHorizontal, CalendarIcon } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -68,11 +72,9 @@ const MaterialsPage: React.FC = () => {
   const [editMaterialDialog, setEditMaterialDialog] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedMaterial, setSelectedMaterial] = useState<{ id: string; title: string } | null>(null);
-  const [materialVisibilityDay, setMaterialVisibilityDay] = useState<string>('');
-  const [editMaterialVisibilityDay, setEditMaterialVisibilityDay] = useState<string>('');
+  const [materialVisibilityDate, setMaterialVisibilityDate] = useState<Date | undefined>(undefined);
+  const [editMaterialVisibilityDate, setEditMaterialVisibilityDate] = useState<Date | undefined>(undefined);
   const [editingMaterialHasAutomation, setEditingMaterialHasAutomation] = useState(false);
-  
-  const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   
   // Check if section has video schedules automation enabled
   const hasVideoSchedulesAutomation = currentSection?.automation === true && 
@@ -107,8 +109,8 @@ const MaterialsPage: React.FC = () => {
     
     // Validate material visibility day only if video schedules automation is enabled AND field is visible
     if (hasVideoSchedulesAutomation) {
-      if (!materialVisibilityDay) {
-        toast.error('Please select a material visibility day');
+      if (!materialVisibilityDate) {
+        toast.error('Please select a material visibility date');
         return;
       }
     }
@@ -131,17 +133,17 @@ const MaterialsPage: React.FC = () => {
         display: data.display,
       };
 
-      // If section has video schedules automation, include automate and schedule_day
-      if (hasVideoSchedulesAutomation && materialVisibilityDay) {
+      // If section has video schedules automation, include automate and schedule_date
+      if (hasVideoSchedulesAutomation && materialVisibilityDate) {
         materialData.automate = true;
-        materialData.schedule_day = materialVisibilityDay;
+        materialData.schedule_date = materialVisibilityDate.toISOString();
       }
 
       await dispatch(createMaterial(materialData)).unwrap();
       
       toast.success('Material created successfully');
       setAddMaterialDialog(false);
-      setMaterialVisibilityDay('');
+      setMaterialVisibilityDate(undefined);
       form.reset();
     } catch (error: any) {
       toast.error(error || 'Failed to create material');
@@ -151,9 +153,9 @@ const MaterialsPage: React.FC = () => {
   const handleEditMaterial = async (data: MaterialFormData) => {
     if (!selectedMaterial) return;
     
-    // Validate material visibility day if material has automation or section has video schedules automation
-    if ((editingMaterialHasAutomation || hasVideoSchedulesAutomation) && !editMaterialVisibilityDay) {
-      toast.error('Please select a material visibility day');
+    // Validate material visibility date if material has automation or section has video schedules automation
+    if ((editingMaterialHasAutomation || hasVideoSchedulesAutomation) && !editMaterialVisibilityDate) {
+      toast.error('Please select a material visibility date');
       return;
     }
     
@@ -170,14 +172,14 @@ const MaterialsPage: React.FC = () => {
         display: data.display,
       };
 
-      // If material has automation or section has video schedules automation, include automate and schedule_day
-      if (editingMaterialHasAutomation || (hasVideoSchedulesAutomation && editMaterialVisibilityDay)) {
+      // If material has automation or section has video schedules automation, include automate and schedule_date
+      if (editingMaterialHasAutomation || (hasVideoSchedulesAutomation && editMaterialVisibilityDate)) {
         updateData.automate = true;
-        updateData.schedule_day = editMaterialVisibilityDay;
-      } else if (editingMaterialHasAutomation && !editMaterialVisibilityDay) {
-        // If editing a material that had automation but user removes the day, disable automation
+        updateData.schedule_date = editMaterialVisibilityDate.toISOString();
+      } else if (editingMaterialHasAutomation && !editMaterialVisibilityDate) {
+        // If editing a material that had automation but user removes the date, disable automation
         updateData.automate = false;
-        updateData.schedule_day = undefined;
+        updateData.schedule_date = undefined;
       }
 
       await dispatch(updateMaterial(updateData)).unwrap();
@@ -185,7 +187,7 @@ const MaterialsPage: React.FC = () => {
       toast.success('Material updated successfully');
       setEditMaterialDialog(false);
       setSelectedMaterial(null);
-      setEditMaterialVisibilityDay('');
+      setEditMaterialVisibilityDate(undefined);
       setEditingMaterialHasAutomation(false);
       form.reset();
     } catch (error: any) {
@@ -320,7 +322,7 @@ const MaterialsPage: React.FC = () => {
                         // Set automation fields if material has automation
                         const hasAutomation = currentMaterial.automate === true;
                         setEditingMaterialHasAutomation(hasAutomation);
-                        setEditMaterialVisibilityDay(currentMaterial.schedule_day || '');
+                        setEditMaterialVisibilityDate(currentMaterial.schedule_date ? new Date(currentMaterial.schedule_date) : undefined);
                         setEditMaterialDialog(true);
                       }
                     }}
@@ -488,23 +490,33 @@ const MaterialsPage: React.FC = () => {
               />
               {hasVideoSchedulesAutomation && (
                 <FormItem className="mt-4">
-                  <FormLabel>Material Visibility Day <span className="text-red-500">*</span></FormLabel>
-                  <Select value={materialVisibilityDay} onValueChange={setMaterialVisibilityDay}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select visibility day" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {daysOfWeek.map((day) => (
-                        <SelectItem key={day} value={day}>
-                          {day}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormLabel>Material Visibility Date <span className="text-red-500">*</span></FormLabel>
+                  <FormControl>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          className={cn(
+                            "w-full justify-start text-left font-normal",
+                            !materialVisibilityDate && "text-muted-foreground"
+                          )}
+                        >
+                          <CalendarIcon className="mr-2 h-4 w-4" />
+                          {materialVisibilityDate ? format(materialVisibilityDate, "PPP") : "Pick a date"}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={materialVisibilityDate}
+                          onSelect={setMaterialVisibilityDate}
+                          initialFocus
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </FormControl>
                   <FormDescription>
-                    Select the day when this material should be visible
+                    Select the date when this material should be visible
                   </FormDescription>
                 </FormItem>
               )}
@@ -514,7 +526,7 @@ const MaterialsPage: React.FC = () => {
                   variant="outline"
                   onClick={() => {
                     setAddMaterialDialog(false);
-                    setMaterialVisibilityDay('');
+                    setMaterialVisibilityDate(undefined);
                     form.reset();
                   }}
                 >
@@ -686,23 +698,33 @@ const MaterialsPage: React.FC = () => {
               />
               {(editingMaterialHasAutomation || hasVideoSchedulesAutomation) && (
                 <FormItem className="mt-4">
-                  <FormLabel>Material Visibility Day <span className="text-red-500">*</span></FormLabel>
-                  <Select value={editMaterialVisibilityDay} onValueChange={setEditMaterialVisibilityDay}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select visibility day" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {daysOfWeek.map((day) => (
-                        <SelectItem key={day} value={day}>
-                          {day}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormLabel>Material Visibility Date <span className="text-red-500">*</span></FormLabel>
+                  <FormControl>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          className={cn(
+                            "w-full justify-start text-left font-normal",
+                            !editMaterialVisibilityDate && "text-muted-foreground"
+                          )}
+                        >
+                          <CalendarIcon className="mr-2 h-4 w-4" />
+                          {editMaterialVisibilityDate ? format(editMaterialVisibilityDate, "PPP") : "Pick a date"}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={editMaterialVisibilityDate}
+                          onSelect={setEditMaterialVisibilityDate}
+                          initialFocus
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </FormControl>
                   <FormDescription>
-                    Select the day when this material should be visible
+                    Select the date when this material should be visible
                   </FormDescription>
                 </FormItem>
               )}
@@ -713,7 +735,7 @@ const MaterialsPage: React.FC = () => {
                   onClick={() => {
                     setEditMaterialDialog(false);
                     setSelectedMaterial(null);
-                    setEditMaterialVisibilityDay('');
+                    setEditMaterialVisibilityDate(undefined);
                     setEditingMaterialHasAutomation(false);
                     form.reset();
                   }}

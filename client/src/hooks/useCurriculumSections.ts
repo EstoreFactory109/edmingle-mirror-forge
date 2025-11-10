@@ -104,7 +104,8 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
                   created_at: material.createdAt,
                   section_id: material.section_id,
                   automate: material.automate || false,
-                  schedule_day: material.schedule_day || undefined
+                  schedule_date: material.schedule_date || undefined,
+                  user_display_dates: material.user_display_dates || []
                 } as Material));
               }
             }

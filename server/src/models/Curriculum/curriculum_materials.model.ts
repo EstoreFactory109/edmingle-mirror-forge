@@ -1,6 +1,21 @@
 import {Model, model, Schema} from "mongoose"
 import {ICurriculumMaterial} from "@/Types/Models.Types"
 
+// Sub-schema for user display dates
+const userDisplayDateSchema = new Schema({
+    user_id: {
+        type: Schema.Types.ObjectId,
+        required: true,
+        ref: "User"
+    },
+    display_date: {
+        type: Date,
+        required: true
+    }
+}, {
+    _id: false // Don't create _id for sub-documents
+})
+
 const curriculumMaterialSchema: Schema<ICurriculumMaterial> = new Schema({
     section_id: {
         type: Schema.Types.ObjectId,
@@ -65,22 +80,27 @@ const curriculumMaterialSchema: Schema<ICurriculumMaterial> = new Schema({
         required: true,
         default: false
     },
-    schedule_day: {
-        type: String,
+    schedule_date: {
+        type: Date,
         required: function(this: any) {
             return this.automate === true;
         },
         default: undefined,
         validate: {
-            validator: function(this: any, value: string) {
-                // If automate is true, schedule_day must be provided
+            validator: function(this: any, value: Date) {
+                // If automate is true, schedule_date must be provided
                 if (this.automate && !value) {
                     return false;
                 }
                 return true;
             },
-            message: 'schedule_day is required when automate is true'
+            message: 'schedule_date is required when automate is true'
         }
+    },
+    user_display_dates: {
+        type: [userDisplayDateSchema],
+        required: false,
+        default: []
     }
 }, {
     timestamps: true
@@ -91,6 +111,8 @@ curriculumMaterialSchema.index({ section_id: 1 })
 curriculumMaterialSchema.index({ type: 1 })
 curriculumMaterialSchema.index({ material_order: 1 })
 curriculumMaterialSchema.index({ section_id: 1, material_order: 1 }, { unique: true })
+curriculumMaterialSchema.index({ 'user_display_dates.user_id': 1 })
+curriculumMaterialSchema.index({ 'user_display_dates.display_date': 1 })
 
 const CurriculumMaterial: Model<ICurriculumMaterial> = model<ICurriculumMaterial>("CurriculumMaterial", curriculumMaterialSchema)
 

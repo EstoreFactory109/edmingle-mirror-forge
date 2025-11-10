@@ -3,6 +3,7 @@ import logger from "@/utils/logger"
 import {env} from "@/config/configurations"
 import ZoomAutomationService from "@/services/BackgroundAutomation/zoomAutomations.service"
 import { MaterialAutomationCleanupService } from "@/services/BackgroundAutomation/materialAutomationCleanup.service"
+import { EnrollmentExpirationAutomationService } from "@/services/BackgroundAutomation/enrollmentExpirationAutomation.service"
 
 const port = env.port || 4000;
 
@@ -24,6 +25,15 @@ app.listen(port,()=>{
         logger.info('Material automation cleanup service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize material automation cleanup service: ${error}`);
+    }
+    
+    // Start the enrollment expiration automation service
+    try {
+        const enrollmentExpirationService = EnrollmentExpirationAutomationService.getInstance();
+        enrollmentExpirationService.startAutomation();
+        logger.info('Enrollment expiration automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize enrollment expiration automation service: ${error}`);
     }
 })
 

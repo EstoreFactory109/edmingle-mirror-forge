@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '@/lib/api-config';
+import { AlertCircle, CreditCard } from 'lucide-react';
 
 interface EnrolledCourse {
   _id: string;
@@ -39,6 +40,8 @@ interface EnrolledCourse {
   };
   payment_status: string;
   status: string;
+  expire_date?: string;
+  isExpired?: boolean;
   createdAt: string;
   completed: number;
   total: number;
@@ -84,6 +87,18 @@ const EnrolledCourses = () => {
           
           // Format courses data to match the interface
           const formattedCourses = enrollments.map((enrollment: any) => {
+            // Check if enrollment is expired
+            let isExpired = false;
+            if (enrollment.status === 'inactive' || enrollment.payment_status === 'unpaid') {
+              isExpired = true;
+            } else if (enrollment.expire_date) {
+              const expireDate = new Date(enrollment.expire_date);
+              const today = new Date();
+              const expireDateOnly = new Date(expireDate.getFullYear(), expireDate.getMonth(), expireDate.getDate());
+              const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+              isExpired = expireDateOnly < todayOnly;
+            }
+
             return {
               _id: enrollment._id,
               course_id: enrollment.course_id,
@@ -91,6 +106,8 @@ const EnrolledCourses = () => {
               pricing_plan_id: enrollment.pricing_plan_id,
               payment_status: enrollment.payment_status,
               status: enrollment.status,
+              expire_date: enrollment.expire_date,
+              isExpired: isExpired,
               createdAt: enrollment.createdAt,
               completed: 0, // We'll implement progress tracking later
               total: enrollment.course_id?.duration_hours || 1,
@@ -117,13 +134,17 @@ const EnrolledCourses = () => {
     }
   };
   
-  const enrolledCourses = courses.filter(c => c.payment_status === 'pending' || c.payment_status === 'paid');
-  const activeCourses = courses.filter(c => c.payment_status === 'paid' && c.status === 'active');
+  const enrolledCourses = courses.filter(c => c.payment_status === 'pending' || c.payment_status === 'paid' || c.payment_status === 'unpaid');
+  const activeCourses = courses.filter(c => c.payment_status === 'paid' && c.status === 'active' && !c.isExpired);
   const completedCourses = courses.filter(c => c.status === 'completed');
   
   const handleStartLearning = (courseId: string) => {
     console.log('Navigating to course content:', courseId);
     navigate(`/student/courses/${courseId}`);
+  };
+
+  const handleRenew = (courseId: string) => {
+    navigate(`/checkout?courseId=${courseId}&renew=true`);
   };
   
   // Render course card
@@ -181,6 +202,14 @@ const EnrolledCourses = () => {
             </div>
           )}
           
+          {/* Expired Status */}
+          {course.isExpired && (
+            <div className="my-2 px-3 py-1 bg-red-50 border border-red-200 text-red-600 rounded-md text-sm inline-block flex items-center gap-1">
+              <AlertCircle className="h-4 w-4" />
+              Package Expired
+            </div>
+          )}
+          
           {/* Course Description */}
           <p className="text-gray-600 text-sm mt-2 mb-3">
             {course.course_id?.description || 'No description available'}
@@ -200,13 +229,23 @@ const EnrolledCourses = () => {
           <Progress value={course.progress} className="h-1 mb-4" />
           
           <div className="flex justify-center">
-            <Button 
-              disabled={course.payment_status === 'pending'}
-              className="bg-edmingle-primary hover:bg-red-600 w-full md:w-56"
-              onClick={() => course.payment_status !== 'pending' && handleStartLearning(course.course_id._id)}
-            >
-              {course.payment_status === 'pending' ? 'Complete Payment' : 'Start Learning'}
-            </Button>
+            {course.isExpired ? (
+              <Button 
+                className="bg-orange-600 hover:bg-orange-700 text-white w-full md:w-56"
+                onClick={() => handleRenew(course.course_id._id)}
+              >
+                <CreditCard className="h-4 w-4 mr-2" />
+                Renew Package
+              </Button>
+            ) : (
+              <Button 
+                disabled={course.payment_status === 'pending'}
+                className="bg-edmingle-primary hover:bg-red-600 w-full md:w-56 disabled:bg-gray-300 disabled:cursor-not-allowed"
+                onClick={() => course.payment_status !== 'pending' && !course.isExpired && handleStartLearning(course.course_id._id)}
+              >
+                {course.payment_status === 'pending' ? 'Complete Payment' : 'Start Learning'}
+              </Button>
+            )}
           </div>
         </div>
       </div>
