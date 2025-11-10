@@ -51,16 +51,34 @@ export const fetchUsersPage = createAsyncThunk<
       const nextToken = state.nextToken.users;
       
       // Build URL with query params
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.common.getAllUsers}`);
-      if (reset) {
-        url.searchParams.append('reset', 'true');
-      } else if (nextToken) {
-        url.searchParams.append('nextToken', nextToken);
+      // Handle both relative and absolute URLs
+      const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.common.getAllUsers}`;
+      let url: string;
+      
+      if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+        // Absolute URL - use URL constructor
+        const urlObj = new URL(baseUrl);
+        if (reset) {
+          urlObj.searchParams.append('reset', 'true');
+        } else if (nextToken) {
+          urlObj.searchParams.append('nextToken', nextToken);
+        }
+        url = urlObj.toString();
+      } else {
+        // Relative URL - use string concatenation
+        const params = new URLSearchParams();
+        if (reset) {
+          params.append('reset', 'true');
+        } else if (nextToken) {
+          params.append('nextToken', nextToken);
+        }
+        const queryString = params.toString();
+        url = queryString ? `${baseUrl}?${queryString}` : baseUrl;
       }
         
-      console.log('fetchUsersPage - URL:', url.toString());
+      console.log('fetchUsersPage - URL:', url);
         
-      const response = await fetch(url.toString(), {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json'

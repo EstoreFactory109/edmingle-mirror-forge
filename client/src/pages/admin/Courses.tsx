@@ -292,17 +292,19 @@ const Courses = () => {
       console.log("Starting to fetch courses...");
       
       // Build URL with query params
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.course.getAll}`);
+      let urlString = `${API_BASE_URL}${API_ENDPOINTS.course.getAll}`;
       console.log("fetchCourses - nextTokenCourses:", nextTokenCourses, "reset:", reset);
       if (nextTokenCourses && !reset) {
-        url.searchParams.append('nextToken', nextTokenCourses);
+        // Add query parameter to URL
+        const separator = urlString.includes('?') ? '&' : '?';
+        urlString += `${separator}nextToken=${encodeURIComponent(nextTokenCourses)}`;
         console.log("fetchCourses - Using nextToken:", nextTokenCourses);
       } else {
         console.log("fetchCourses - Starting from beginning (no nextToken)");
       }
       
       // Make API call to get all courses
-      const response = await fetch(url.toString(), {
+      const response = await fetch(urlString, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',

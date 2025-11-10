@@ -8,17 +8,33 @@ export const useEnrollmentsData = (startDate: Date, endDate: Date, page: number 
     queryKey: ['enrollments', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd'), page, limit],
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.enrollment.getAll}`);
-      url.searchParams.append('startDate', format(startDate, 'yyyy-MM-dd'));
-      url.searchParams.append('endDate', format(endDate, 'yyyy-MM-dd'));
-      url.searchParams.append('page', page.toString());
-      url.searchParams.append('limit', limit.toString());
+      // Handle both relative and absolute URLs
+      const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.enrollment.getAll}`;
+      let url: string;
+      
+      if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+        // Absolute URL - use URL constructor
+        const urlObj = new URL(baseUrl);
+        urlObj.searchParams.append('startDate', format(startDate, 'yyyy-MM-dd'));
+        urlObj.searchParams.append('endDate', format(endDate, 'yyyy-MM-dd'));
+        urlObj.searchParams.append('page', page.toString());
+        urlObj.searchParams.append('limit', limit.toString());
+        url = urlObj.toString();
+      } else {
+        // Relative URL - use string concatenation
+        const params = new URLSearchParams();
+        params.append('startDate', format(startDate, 'yyyy-MM-dd'));
+        params.append('endDate', format(endDate, 'yyyy-MM-dd'));
+        params.append('page', page.toString());
+        params.append('limit', limit.toString());
+        url = `${baseUrl}?${params.toString()}`;
+      }
 
-      console.log('Fetching enrollments data from:', url.toString());
+      console.log('Fetching enrollments data from:', url);
       console.log('Auth token available:', !!token);
       console.log('Date range being used:', { startDate: format(startDate, 'yyyy-MM-dd'), endDate: format(endDate, 'yyyy-MM-dd'), page, limit });
 
-      const response = await fetch(url.toString(), {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -49,13 +65,27 @@ export const useEnrollmentStats = (startDate: Date, endDate: Date) => {
     queryKey: ['enrollmentStats', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd')],
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.enrollment.getStats}`);
-      url.searchParams.append('startDate', format(startDate, 'yyyy-MM-dd'));
-      url.searchParams.append('endDate', format(endDate, 'yyyy-MM-dd'));
+      // Handle both relative and absolute URLs
+      const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.enrollment.getStats}`;
+      let url: string;
+      
+      if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+        // Absolute URL - use URL constructor
+        const urlObj = new URL(baseUrl);
+        urlObj.searchParams.append('startDate', format(startDate, 'yyyy-MM-dd'));
+        urlObj.searchParams.append('endDate', format(endDate, 'yyyy-MM-dd'));
+        url = urlObj.toString();
+      } else {
+        // Relative URL - use string concatenation
+        const params = new URLSearchParams();
+        params.append('startDate', format(startDate, 'yyyy-MM-dd'));
+        params.append('endDate', format(endDate, 'yyyy-MM-dd'));
+        url = `${baseUrl}?${params.toString()}`;
+      }
 
-      console.log('Fetching enrollment stats from:', url.toString());
+      console.log('Fetching enrollment stats from:', url);
 
-      const response = await fetch(url.toString(), {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',

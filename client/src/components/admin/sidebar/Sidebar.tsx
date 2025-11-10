@@ -107,8 +107,6 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
        children: [
          { name: 'Your Profile', path: '/admin/settings/your-profile', icon: <User className="h-4 w-4" /> },
          { name: 'Change Password', path: '/admin/settings/change-password', icon: <Lock className="h-4 w-4" /> },
-         { name: 'Email Notification', path: '/admin/settings/email-notification', icon: <Mail className="h-4 w-4" /> },
-         { name: 'SMS Notification', path: '/admin/settings/sms-notification', icon: <MessageSquare className="h-4 w-4" /> },
        ]
      },
   ];

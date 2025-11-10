@@ -163,9 +163,65 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
 
             // Get the material before update to compare user_display_dates
             const oldMaterial = await CurriculumMaterial.findById(id);
-            const oldUserDisplayDates = oldMaterial?.user_display_dates || [];
+            if (!oldMaterial) {
+                logger.error(`Curriculum material not found with ID: ${id}`);
+                return new serviceResponse<null>(false, 404, "Curriculum material not found", null);
+            }
+            
+            const oldUserDisplayDates = oldMaterial.user_display_dates || [];
+            
+            // Handle user_display_dates update separately to properly update array elements
+            let userDisplayDatesToUpdate: any = null;
+            let userIdForAdjustment: string | null = null;
+            let newDisplayDateForAdjustment: Date | null = null;
+            
+            if (updateData.user_display_dates && Array.isArray(updateData.user_display_dates)) {
+                // Extract user_display_dates from updateData
+                userDisplayDatesToUpdate = updateData.user_display_dates;
+                
+                // Remove user_display_dates from updateData to handle it separately
+                const { user_display_dates, ...restUpdateData } = updateData;
+                updateData = restUpdateData;
+                
+                // Find which user's date changed by comparing with old data
+                for (const newEntry of userDisplayDatesToUpdate) {
+                    if (!newEntry.user_id || !newEntry.display_date) continue;
+                    
+                    const userId = typeof newEntry.user_id === 'string' 
+                        ? newEntry.user_id 
+                        : (typeof newEntry.user_id === 'object' && newEntry.user_id._id 
+                            ? newEntry.user_id._id.toString() 
+                            : newEntry.user_id.toString());
+                    
+                    const newDate = newEntry.display_date instanceof Date 
+                        ? newEntry.display_date 
+                        : new Date(newEntry.display_date);
+                    
+                    // Find the old entry for this user
+                    const oldEntry = oldUserDisplayDates.find((entry: any) => {
+                        const entryUserId = typeof entry.user_id === 'string' 
+                            ? entry.user_id 
+                            : (typeof entry.user_id === 'object' && entry.user_id._id 
+                                ? entry.user_id._id.toString() 
+                                : entry.user_id.toString());
+                        return entryUserId === userId;
+                    });
+                    
+                    // Check if date changed (or if it's a new entry)
+                    const dateChanged = !oldEntry || 
+                        (oldEntry.display_date && 
+                         new Date(oldEntry.display_date).getTime() !== newDate.getTime());
+                    
+                    if (dateChanged) {
+                        userIdForAdjustment = userId;
+                        newDisplayDateForAdjustment = newDate;
+                        break; // Only adjust for the first changed user (typically one at a time)
+                    }
+                }
+            }
 
-            const material = await CurriculumMaterial.findByIdAndUpdate(
+            // Update the material (without user_display_dates first)
+            let material = await CurriculumMaterial.findByIdAndUpdate(
                 id,
                 updateData,
                 { new: true, runValidators: true }
@@ -176,43 +232,81 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 return new serviceResponse<null>(false, 404, "Curriculum material not found", null);
             }
 
-            // Check if user_display_dates was updated and find which user's date changed
-            if (updateData.user_display_dates && Array.isArray(updateData.user_display_dates)) {
-                const newUserDisplayDates = material.user_display_dates || [];
+            // Now update user_display_dates properly using array update
+            if (userDisplayDatesToUpdate && Array.isArray(userDisplayDatesToUpdate)) {
+                // Get current user_display_dates
+                const currentUserDisplayDates = material.user_display_dates || [];
                 
-                // Compare old and new to find which user's date changed
-                for (const newEntry of newUserDisplayDates) {
+                // Update or add each entry
+                for (const newEntry of userDisplayDatesToUpdate) {
                     if (!newEntry.user_id || !newEntry.display_date) continue;
                     
                     const userId = typeof newEntry.user_id === 'string' 
                         ? newEntry.user_id 
-                        : newEntry.user_id.toString();
+                        : (typeof newEntry.user_id === 'object' && newEntry.user_id._id 
+                            ? newEntry.user_id._id.toString() 
+                            : newEntry.user_id.toString());
                     
-                    const newDate = newEntry.display_date instanceof Date 
-                        ? newEntry.display_date 
-                        : new Date(newEntry.display_date);
+                    // Find existing index
+                    const existingIndex = currentUserDisplayDates.findIndex((entry: any) => {
+                        const entryUserId = typeof entry.user_id === 'string' 
+                            ? entry.user_id 
+                            : (typeof entry.user_id === 'object' && entry.user_id._id 
+                                ? entry.user_id._id.toString() 
+                                : entry.user_id.toString());
+                        return entryUserId === userId;
+                    });
                     
-                    // Find the old entry for this user
-                    const oldEntry = oldUserDisplayDates.find((entry: any) => 
-                        entry.user_id && entry.user_id.toString() === userId
-                    );
+                    const userDisplayEntry = {
+                        user_id: new Types.ObjectId(userId),
+                        display_date: newEntry.display_date instanceof Date 
+                            ? newEntry.display_date 
+                            : new Date(newEntry.display_date)
+                    };
                     
-                    // Check if date changed (or if it's a new entry)
-                    const dateChanged = !oldEntry || 
-                        (oldEntry.display_date && 
-                         new Date(oldEntry.display_date).getTime() !== newDate.getTime());
-                    
-                    if (dateChanged) {
-                        // Adjust subsequent materials for this user (non-blocking)
-                        try {
-                            const { adjustSubsequentMaterials } = await import('@/services/Enrollment/monthlyScheduleAutomation.service');
-                            adjustSubsequentMaterials(id, userId, newDate).catch((error) => {
-                                logger.error(`Failed to adjust subsequent materials for material ${id}, user ${userId}: ${error.message}`);
-                            });
-                        } catch (error: any) {
-                            logger.error(`Error importing monthly schedule adjustment service: ${error.message}`);
-                        }
+                    if (existingIndex >= 0) {
+                        // Update existing entry using $set with array index
+                        await CurriculumMaterial.findByIdAndUpdate(
+                            id,
+                            {
+                                $set: {
+                                    [`user_display_dates.${existingIndex}.user_id`]: userDisplayEntry.user_id,
+                                    [`user_display_dates.${existingIndex}.display_date`]: userDisplayEntry.display_date
+                                }
+                            },
+                            { new: true }
+                        );
+                        logger.info(`[Monthly Schedule] Updated existing display date for material ${id}, user ${userId}`);
+                    } else {
+                        // Add new entry
+                        await CurriculumMaterial.findByIdAndUpdate(
+                            id,
+                            {
+                                $push: {
+                                    user_display_dates: userDisplayEntry
+                                }
+                            },
+                            { new: true }
+                        );
+                        logger.info(`[Monthly Schedule] Added new display date for material ${id}, user ${userId}`);
                     }
+                }
+                
+                // Re-fetch the material to get updated user_display_dates
+                material = await CurriculumMaterial.findById(id)
+                    .populate('section_id', 'name curriculum_id')
+                    .populate('user_display_dates.user_id', 'first_name last_name email');
+            }
+
+            // Adjust subsequent materials if a date was changed
+            if (userIdForAdjustment && newDisplayDateForAdjustment) {
+                try {
+                    const { adjustSubsequentMaterials } = await import('@/services/Enrollment/monthlyScheduleAutomation.service');
+                    adjustSubsequentMaterials(id, userIdForAdjustment, newDisplayDateForAdjustment).catch((error) => {
+                        logger.error(`Failed to adjust subsequent materials for material ${id}, user ${userIdForAdjustment}: ${error.message}`);
+                    });
+                } catch (error: any) {
+                    logger.error(`Error importing monthly schedule adjustment service: ${error.message}`);
                 }
             }
 

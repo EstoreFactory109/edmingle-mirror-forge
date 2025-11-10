@@ -41,12 +41,25 @@ export const useRecentActivity = (limit: number = 10) => {
     queryKey: ['recentActivity', limit],
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.dashboard.getRecentActivity}`);
-      url.searchParams.append('limit', limit.toString());
+      // Handle both relative and absolute URLs
+      const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.dashboard.getRecentActivity}`;
+      let url: string;
+      
+      if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+        // Absolute URL - use URL constructor
+        const urlObj = new URL(baseUrl);
+        urlObj.searchParams.append('limit', limit.toString());
+        url = urlObj.toString();
+      } else {
+        // Relative URL - use string concatenation
+        const params = new URLSearchParams();
+        params.append('limit', limit.toString());
+        url = `${baseUrl}?${params.toString()}`;
+      }
 
-      console.log('Fetching recent activity from:', url.toString());
+      console.log('Fetching recent activity from:', url);
 
-      const response = await fetch(url.toString(), {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',

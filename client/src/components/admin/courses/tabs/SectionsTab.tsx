@@ -106,7 +106,16 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
             is_prerequisite: section.is_prerequisite || false,
             curriculum_id: section.curriculum_id || curriculumItem._id,
             created_at: section.createdAt || "",
-            materials: section.materials || []
+            materials: section.materials || [],
+            automation: section.automation || false,
+            automation_period: section.automation_period,
+            automation_days: section.automation_days,
+            automation_months: section.automation_months,
+            automation_start_day: section.automation_start_day,
+            automation_end_day: section.automation_end_day,
+            automation_start_date: section.automation_start_date,
+            automation_end_date: section.automation_end_date,
+            automation_type: section.automation_type
           });
         });
       }
@@ -254,6 +263,13 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
     
     // Populate form with existing automation data if automation is enabled
     if (section.automation) {
+      // Set automation type first
+      if (section.automation_type) {
+        setAutomationType(section.automation_type);
+      } else {
+        setAutomationType('automatic_suggestions'); // Default fallback
+      }
+      
       // Set period
       if (section.automation_period) {
         setAutomationPeriod(section.automation_period);
@@ -286,6 +302,7 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
       }
     } else {
       // Reset automation form if automation is not enabled
+      setAutomationType('automatic_suggestions');
       setAutomationPeriod('days');
       setStartDay('');
       setEndDay('');

@@ -170,7 +170,9 @@ const Recordings: React.FC = () => {
             <CardContent className="pt-6">
               <div className="text-red-600 text-center">
                 <p className="font-medium">Error loading recordings</p>
-                <p className="text-sm">{error}</p>
+                <p className="text-sm">
+                  {error instanceof Error ? error.message : String(error)}
+                </p>
               </div>
             </CardContent>
           </Card>

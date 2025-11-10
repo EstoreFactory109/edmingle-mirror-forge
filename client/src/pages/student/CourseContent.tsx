@@ -835,16 +835,42 @@ const CourseContent = () => {
                                     // If material has user_display_dates, check if current user has a valid display date
                                     if (material.user_display_dates && material.user_display_dates.length > 0 && user?.id) {
                                       const userId = String(user.id);
-                                      const userDisplayEntry = material.user_display_dates.find(
-                                        (entry) => String(entry.user_id) === userId
-                                      );
+                                      
+                                      // Find user's display date entry
+                                      // Handle both populated (object) and unpopulated (string/ObjectId) user_id
+                                      const userDisplayEntry = material.user_display_dates.find((entry: any) => {
+                                        if (!entry.user_id) return false;
+                                        
+                                        // If user_id is populated (object), extract _id
+                                        if (typeof entry.user_id === 'object' && entry.user_id._id) {
+                                          return String(entry.user_id._id) === userId;
+                                        }
+                                        
+                                        // If user_id is a string or ObjectId
+                                        return String(entry.user_id) === userId;
+                                      });
                                       
                                       if (userDisplayEntry) {
                                         const displayDate = new Date(userDisplayEntry.display_date);
                                         displayDate.setHours(0, 0, 0, 0);
                                         
                                         // Show material if display_date is less than or equal to current date
-                                        return displayDate.getTime() <= currentDate.getTime();
+                                        // For first material, this should be true on enrollment day
+                                        const isVisible = displayDate.getTime() <= currentDate.getTime();
+                                        
+                                        // Debug logging (can be removed later)
+                                        if (material.material_order === 1) {
+                                          console.log('[Monthly Schedule] First material visibility check:', {
+                                            materialId: material.id,
+                                            materialTitle: material.title,
+                                            displayDate: displayDate.toISOString(),
+                                            currentDate: currentDate.toISOString(),
+                                            isVisible,
+                                            userDisplayEntry
+                                          });
+                                        }
+                                        
+                                        return isVisible;
                                       }
                                       
                                       // If user doesn't have a display date entry, hide the material

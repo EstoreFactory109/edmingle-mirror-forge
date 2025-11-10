@@ -118,7 +118,8 @@ const MaterialsPage: React.FC = () => {
     if (!sectionId) return;
     
     // Validate material visibility day only if video schedules automation is enabled AND field is visible
-    if (hasVideoSchedulesAutomation) {
+    // Skip validation if section has monthly_schedule automation (field is hidden)
+    if (hasVideoSchedulesAutomation && !hasMonthlyScheduleAutomation) {
       if (!materialVisibilityDate) {
         toast.error('Please select a material visibility date');
         return;
@@ -175,7 +176,8 @@ const MaterialsPage: React.FC = () => {
     }
     
     // Validate material visibility date if material has automation or section has video schedules automation
-    if ((editingMaterialHasAutomation || hasVideoSchedulesAutomation) && !editMaterialVisibilityDate) {
+    // But skip validation if section has monthly_schedule automation (field is hidden)
+    if ((editingMaterialHasAutomation || hasVideoSchedulesAutomation) && !hasMonthlyScheduleAutomation && !editMaterialVisibilityDate) {
       toast.error('Please select a material visibility date');
       return;
     }
@@ -571,7 +573,7 @@ const MaterialsPage: React.FC = () => {
                   </FormItem>
                 )}
               />
-              {hasVideoSchedulesAutomation && (
+              {hasVideoSchedulesAutomation && !hasMonthlyScheduleAutomation && (
                 <FormItem className="mt-4">
                   <FormLabel>Material Visibility Date <span className="text-red-500">*</span></FormLabel>
                   <FormControl>
@@ -779,7 +781,7 @@ const MaterialsPage: React.FC = () => {
                   </FormItem>
                 )}
               />
-              {(editingMaterialHasAutomation || hasVideoSchedulesAutomation) && (
+              {(editingMaterialHasAutomation || hasVideoSchedulesAutomation) && !hasMonthlyScheduleAutomation && (
                 <FormItem className="mt-4">
                   <FormLabel>Material Visibility Date <span className="text-red-500">*</span></FormLabel>
                   <FormControl>

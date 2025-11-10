@@ -156,6 +156,13 @@ const SectionsPage: React.FC = () => {
     
     // Populate form with existing automation data if automation is enabled
     if (section.automation) {
+      // Set automation type first
+      if (section.automation_type) {
+        setAutomationType(section.automation_type);
+      } else {
+        setAutomationType('automatic_suggestions'); // Default fallback
+      }
+      
       // Set period
       if (section.automation_period) {
         setAutomationPeriod(section.automation_period);
@@ -188,6 +195,7 @@ const SectionsPage: React.FC = () => {
       }
     } else {
       // Reset automation form if automation is not enabled
+      setAutomationType('automatic_suggestions');
       setAutomationPeriod('days');
       setStartDay('');
       setEndDay('');

@@ -7,13 +7,27 @@ export const useAllRecordings = (page: number = 1, limit: number = 10) => {
     queryKey: ['allRecordings', page, limit],
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.recording.getAll}`);
-      url.searchParams.append('page', page.toString());
-      url.searchParams.append('limit', limit.toString());
+      // Handle both relative and absolute URLs
+      const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.recording.getAll}`;
+      let url: string;
+      
+      if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+        // Absolute URL - use URL constructor
+        const urlObj = new URL(baseUrl);
+        urlObj.searchParams.append('page', page.toString());
+        urlObj.searchParams.append('limit', limit.toString());
+        url = urlObj.toString();
+      } else {
+        // Relative URL - use string concatenation
+        const params = new URLSearchParams();
+        params.append('page', page.toString());
+        params.append('limit', limit.toString());
+        url = `${baseUrl}?${params.toString()}`;
+      }
 
-      console.log('Fetching all recordings from:', url.toString());
+      console.log('Fetching all recordings from:', url);
 
-      const response = await fetch(url.toString(), {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -43,13 +57,27 @@ export const useStudentRecordings = (page: number = 1, limit: number = 10) => {
     queryKey: ['studentRecordings', page, limit],
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.recording.getStudent}`);
-      url.searchParams.append('page', page.toString());
-      url.searchParams.append('limit', limit.toString());
+      // Handle both relative and absolute URLs
+      const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.recording.getStudent}`;
+      let url: string;
+      
+      if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+        // Absolute URL - use URL constructor
+        const urlObj = new URL(baseUrl);
+        urlObj.searchParams.append('page', page.toString());
+        urlObj.searchParams.append('limit', limit.toString());
+        url = urlObj.toString();
+      } else {
+        // Relative URL - use string concatenation
+        const params = new URLSearchParams();
+        params.append('page', page.toString());
+        params.append('limit', limit.toString());
+        url = `${baseUrl}?${params.toString()}`;
+      }
 
-      console.log('Fetching student recordings from:', url.toString());
+      console.log('Fetching student recordings from:', url);
 
-      const response = await fetch(url.toString(), {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -79,13 +107,27 @@ export const useTrainerRecordings = (page: number = 1, limit: number = 10) => {
     queryKey: ['trainerRecordings', page, limit],
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.recording.getTrainer}`);
-      url.searchParams.append('page', page.toString());
-      url.searchParams.append('limit', limit.toString());
+      // Handle both relative and absolute URLs
+      const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.recording.getTrainer}`;
+      let url: string;
+      
+      if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+        // Absolute URL - use URL constructor
+        const urlObj = new URL(baseUrl);
+        urlObj.searchParams.append('page', page.toString());
+        urlObj.searchParams.append('limit', limit.toString());
+        url = urlObj.toString();
+      } else {
+        // Relative URL - use string concatenation
+        const params = new URLSearchParams();
+        params.append('page', page.toString());
+        params.append('limit', limit.toString());
+        url = `${baseUrl}?${params.toString()}`;
+      }
 
-      console.log('Fetching trainer recordings from:', url.toString());
+      console.log('Fetching trainer recordings from:', url);
 
-      const response = await fetch(url.toString(), {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',

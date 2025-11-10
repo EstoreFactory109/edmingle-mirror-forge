@@ -107,17 +107,33 @@ export const usePaymentsData = (startDate: Date, endDate: Date, page: number = 1
     queryKey: ['payments', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd'), page, limit],
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.payments.getAll}`);
-      url.searchParams.append('startDate', format(startDate, 'yyyy-MM-dd'));
-      url.searchParams.append('endDate', format(endDate, 'yyyy-MM-dd'));
-      url.searchParams.append('page', page.toString());
-      url.searchParams.append('limit', limit.toString());
+      // Handle both relative and absolute URLs
+      const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.payments.getAll}`;
+      let url: string;
+      
+      if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+        // Absolute URL - use URL constructor
+        const urlObj = new URL(baseUrl);
+        urlObj.searchParams.append('startDate', format(startDate, 'yyyy-MM-dd'));
+        urlObj.searchParams.append('endDate', format(endDate, 'yyyy-MM-dd'));
+        urlObj.searchParams.append('page', page.toString());
+        urlObj.searchParams.append('limit', limit.toString());
+        url = urlObj.toString();
+      } else {
+        // Relative URL - use string concatenation
+        const params = new URLSearchParams();
+        params.append('startDate', format(startDate, 'yyyy-MM-dd'));
+        params.append('endDate', format(endDate, 'yyyy-MM-dd'));
+        params.append('page', page.toString());
+        params.append('limit', limit.toString());
+        url = `${baseUrl}?${params.toString()}`;
+      }
 
-      console.log('Fetching payments data from:', url.toString());
+      console.log('Fetching payments data from:', url);
       console.log('Auth token available:', !!token);
       console.log('Date range being used:', { startDate: format(startDate, 'yyyy-MM-dd'), endDate: format(endDate, 'yyyy-MM-dd'), page, limit });
 
-      const response = await fetch(url.toString(), {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -148,13 +164,27 @@ export const usePaymentStats = (startDate: Date, endDate: Date) => {
     queryKey: ['paymentStats', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd')],
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.payments.getStats}`);
-      url.searchParams.append('startDate', format(startDate, 'yyyy-MM-dd'));
-      url.searchParams.append('endDate', format(endDate, 'yyyy-MM-dd'));
+      // Handle both relative and absolute URLs
+      const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.payments.getStats}`;
+      let url: string;
+      
+      if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+        // Absolute URL - use URL constructor
+        const urlObj = new URL(baseUrl);
+        urlObj.searchParams.append('startDate', format(startDate, 'yyyy-MM-dd'));
+        urlObj.searchParams.append('endDate', format(endDate, 'yyyy-MM-dd'));
+        url = urlObj.toString();
+      } else {
+        // Relative URL - use string concatenation
+        const params = new URLSearchParams();
+        params.append('startDate', format(startDate, 'yyyy-MM-dd'));
+        params.append('endDate', format(endDate, 'yyyy-MM-dd'));
+        url = `${baseUrl}?${params.toString()}`;
+      }
 
-      console.log('Fetching payment stats from:', url.toString());
+      console.log('Fetching payment stats from:', url);
 
-      const response = await fetch(url.toString(), {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -186,14 +216,29 @@ export const usePaymentChartData = (startDate: Date, endDate: Date, groupBy: str
     queryKey: ['paymentChart', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd'), groupBy],
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.payments.getChart}`);
-      url.searchParams.append('startDate', format(startDate, 'yyyy-MM-dd'));
-      url.searchParams.append('endDate', format(endDate, 'yyyy-MM-dd'));
-      url.searchParams.append('groupBy', groupBy);
+      // Handle both relative and absolute URLs
+      const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.payments.getChart}`;
+      let url: string;
+      
+      if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+        // Absolute URL - use URL constructor
+        const urlObj = new URL(baseUrl);
+        urlObj.searchParams.append('startDate', format(startDate, 'yyyy-MM-dd'));
+        urlObj.searchParams.append('endDate', format(endDate, 'yyyy-MM-dd'));
+        urlObj.searchParams.append('groupBy', groupBy);
+        url = urlObj.toString();
+      } else {
+        // Relative URL - use string concatenation
+        const params = new URLSearchParams();
+        params.append('startDate', format(startDate, 'yyyy-MM-dd'));
+        params.append('endDate', format(endDate, 'yyyy-MM-dd'));
+        params.append('groupBy', groupBy);
+        url = `${baseUrl}?${params.toString()}`;
+      }
 
-      console.log('Fetching payment chart data from:', url.toString());
+      console.log('Fetching payment chart data from:', url);
 
-      const response = await fetch(url.toString(), {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -225,11 +270,13 @@ export const useAllPaymentsTest = () => {
     queryKey: ['allPaymentsTest'],
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
-      const url = new URL(`${API_BASE_URL}${API_ENDPOINTS.payments.getAllNoFilter}`);
+      // Handle both relative and absolute URLs
+      const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.payments.getAllNoFilter}`;
+      const url = baseUrl; // No query params needed
 
-      console.log('Testing all payments from:', url.toString());
+      console.log('Testing all payments from:', url);
 
-      const response = await fetch(url.toString(), {
+      const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
