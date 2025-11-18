@@ -113,11 +113,6 @@ const batchSchema: Schema<IBatch> = new Schema({
         type: String,
         required: false,
         trim: true
-    },
-    emailforTheMeeting: {
-        type: String,
-        required: false,
-        trim: true
     }
 }, {
     timestamps: true

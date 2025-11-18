@@ -591,6 +591,49 @@ class BatchController {
         }
     });
 
+    // TEST: Get conflicting batches (no auth required)
+    getConflictingBatches = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        try {
+            const result = await BatchRepository.getConflictingBatches();
+            
+            if (result.success) {
+                return res.status(200).json(new asyncResponse(200, result.message, result.data));
+            } else {
+                return res.status(500).json(new asyncError(500, result.message || "Failed to get conflicting batches", []));
+            }
+        } catch (error) {
+            logger.error(`Error getting conflicting batches: ${error}`);
+            return res.status(500).json(new asyncError(500, "Failed to get conflicting batches", []));
+        }
+    });
+
+    // TEMPORARY: Update emails for all batches and schedules (no auth required)
+    updateEmailsForBatchesAndSchedules = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        try {
+            // Import ZoomAutomationService dynamically to avoid circular imports
+            const { default: ZoomAutomationService } = await import('@/services/BackgroundAutomation/zoomAutomations.service');
+            
+            logger.info("Email update for batches and schedules triggered");
+            
+            // Trigger email update
+            const result = await ZoomAutomationService.updateEmailsForAllBatchesAndSchedules();
+            
+            logger.info("Email update completed");
+            
+            if (result.success) {
+                return res.status(200).json(new asyncResponse(200, result.message, { 
+                    stats: result.stats,
+                    timestamp: new Date().toISOString()
+                }));
+            } else {
+                return res.status(500).json(new asyncError(500, result.message, []));
+            }
+        } catch (error) {
+            logger.error(`Error updating emails: ${error}`);
+            return res.status(500).json(new asyncError(500, "Failed to update emails", []));
+        }
+    });
+
     // Get automation status (admin only)
     getAutomationStatus = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const userId = req.User?.userId;

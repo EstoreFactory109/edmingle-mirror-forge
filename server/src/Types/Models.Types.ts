@@ -72,7 +72,6 @@ export interface IBatch extends Document{
     zoom_start_url?:string;
     zoom_meeting_recording_url?:string;
     zoom_meeting_recording_password?:string;
-    emailforTheMeeting?:string;
     createdAt?:Date;
     updatedAt?:Date;
 }

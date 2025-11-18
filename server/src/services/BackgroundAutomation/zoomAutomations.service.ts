@@ -4,6 +4,7 @@ import Batch from '@/models/Courses/batches.model';
 import BatchSchedule from '@/models/Courses/batch_schedules';
 import ZoomService from '@/services/zoom/zoom.service';
 import ZoomRepository from '@/repository/zoom/zoom.repository';
+import BatchRepository from '@/repository/batch/batch.repository';
 import logger from '@/utils/logger';
 import { ObjectId } from 'mongoose';
 import automationSettings, { AutomationSettings } from '@/config/automation.settings';
@@ -194,10 +195,8 @@ export class ZoomAutomationService {
                     continue;
                 }
 
-                if (!schedule.emailforTheMeeting) {
-                    logger.error(`Schedule ${schedule._id} has no emailforTheMeeting, skipping...`);
-                    continue;
-                }
+                // Note: emailforTheMeeting will be selected dynamically based on time slot availability
+                // No need to check for it here as we'll find an available email when creating the meeting
 
                 // Check if meeting already exists and is still valid (not ended yet)
                 if (batch.zoom_meeting_id) {
@@ -302,16 +301,39 @@ export class ZoomAutomationService {
         try {
             logger.info(`Creating Zoom meeting for batch ${batch._id} (${batch.title})`);
 
-            // Validate required fields
-            if (!schedule.emailforTheMeeting) {
-                logger.error(`No email for meeting found for batch ${batch._id}, schedule ${schedule._id}`);
-                return;
-            }
-
             if (!batch.course_id) {
                 logger.error(`No course_id found for batch ${batch._id}`);
                 return;
             }
+
+            // Calculate meeting start and end times
+            const today = new Date();
+            const [startHour, startMin] = schedule.start_time.split(':').map(Number);
+            const [endHour, endMin] = schedule.end_time.split(':').map(Number);
+            
+            const meetingStartTime = new Date(today);
+            meetingStartTime.setHours(startHour, startMin, 0, 0);
+            
+            const meetingEndTime = new Date(today);
+            meetingEndTime.setHours(endHour, endMin, 0, 0);
+            
+            const duration = (endHour * 60 + endMin) - (startHour * 60 + startMin);
+
+            // Dynamically check for an available email for this specific time slot
+            // Pass day_of_week to only check conflicts on the same day
+            const availableEmailResponse = await BatchRepository.checkAvailableEmailForTheMeeting(
+                meetingStartTime,
+                meetingEndTime,
+                schedule.day_of_week
+            );
+
+            if (!availableEmailResponse?.success || !availableEmailResponse.data?.availableEmail) {
+                logger.error(`No available email found for batch ${batch._id} at time ${schedule.start_time}-${schedule.end_time}`);
+                return;
+            }
+
+            const emailForMeeting = availableEmailResponse.data.availableEmail;
+            logger.info(`Selected email ${emailForMeeting} for batch ${batch._id} at ${schedule.start_time}-${schedule.end_time}`);
 
             // Get access token
             const tokenResponse = await ZoomService.getAccessToken();
@@ -322,17 +344,7 @@ export class ZoomAutomationService {
 
             logger.info(`Got Zoom access token for batch ${batch._id}`);
 
-            // Calculate meeting start time
-            const today = new Date();
-            const [startHour, startMin] = schedule.start_time.split(':').map(Number);
-            const [endHour, endMin] = schedule.end_time.split(':').map(Number);
-            
-            const meetingStartTime = new Date(today);
-            meetingStartTime.setHours(startHour, startMin, 0, 0);
-            
-            const duration = (endHour * 60 + endMin) - (startHour * 60 + startMin);
-
-            logger.info(`Meeting details for batch ${batch._id}: Start=${meetingStartTime.toISOString()}, Duration=${duration}min, Email=${schedule.emailforTheMeeting}`);
+            logger.info(`Meeting details for batch ${batch._id}: Start=${meetingStartTime.toISOString()}, Duration=${duration}min, Email=${emailForMeeting}`);
 
             // Create the meeting
             const meetingResponse = await ZoomService.createZoomMeeting(
@@ -342,11 +354,11 @@ export class ZoomAutomationService {
                 `${batch.title} - ${today.toDateString()}`,
                 batch._id,
                 batch.course_id,
-                schedule.emailforTheMeeting
+                emailForMeeting
             );
 
             if (meetingResponse?.success) {
-                logger.info(`Successfully created Zoom meeting for batch ${batch._id}`);
+                logger.info(`Successfully created Zoom meeting for batch ${batch._id} using email ${emailForMeeting}`);
             } else {
                 logger.error(`Failed to create Zoom meeting for batch ${batch._id}: ${meetingResponse?.message || 'Unknown error'}`);
             }
@@ -388,7 +400,7 @@ export class ZoomAutomationService {
                 logger.info(`Successfully fetched and stored recording for batch ${batch._id}`);
             } else {
                 const errorMessage = recordingResponse?.message || 'Unknown error';
-                const errorCode = recordingResponse?.statusCode || 'Unknown';
+                const errorCode = recordingResponse?.status || 'Unknown';
                 
                 // Log different error types with appropriate severity
                 if (errorCode === 404) {
@@ -482,6 +494,129 @@ export class ZoomAutomationService {
                 }
             }
         };
+    }
+
+    /**
+     * TEMPORARY FUNCTION: Update emails for all batches and schedules
+     * This function redistributes emails across the three available emails
+     * based on time conflicts to ensure proper load balancing
+     */
+    public async updateEmailsForAllBatchesAndSchedules(): Promise<{ 
+        success: boolean; 
+        message: string; 
+        stats: { 
+            schedulesUpdated: number; 
+            errors: number;
+        } 
+    }> {
+        try {
+            logger.info('Starting email update for all batches and schedules...');
+            
+            const availableEmails = [
+                "vidhi@pregnancy101.in",
+                "rita@pregnancy101.in", 
+                "info@pregnancy101.in"
+            ];
+
+            // Get all batch schedules
+            const allSchedules = await BatchSchedule.find({}).populate('batch_id');
+            logger.info(`Found ${allSchedules.length} schedules to process`);
+
+            let schedulesUpdated = 0;
+            let errors = 0;
+
+            // Process each schedule
+            for (const schedule of allSchedules) {
+                try {
+                    // Calculate meeting times for this schedule (using today as reference)
+                    const today = new Date();
+                    const [startHour, startMin] = schedule.start_time.split(':').map(Number);
+                    const [endHour, endMin] = schedule.end_time.split(':').map(Number);
+                    
+                    const meetingStartTime = new Date(today);
+                    meetingStartTime.setHours(startHour, startMin, 0, 0);
+                    
+                    const meetingEndTime = new Date(today);
+                    meetingEndTime.setHours(endHour, endMin, 0, 0);
+
+                    // Find conflicting schedules (same day and overlapping time)
+                    const conflictingSchedules = await BatchSchedule.find({
+                        day_of_week: schedule.day_of_week,
+                        _id: { $ne: schedule._id }, // Exclude current schedule
+                        $or: [
+                            // Meeting starts within existing meeting time
+                            {
+                                start_time: { $lte: schedule.start_time },
+                                end_time: { $gt: schedule.start_time }
+                            },
+                            // Meeting ends within existing meeting time  
+                            {
+                                start_time: { $lt: schedule.end_time },
+                                end_time: { $gte: schedule.end_time }
+                            },
+                            // Meeting completely encompasses existing meeting
+                            {
+                                start_time: { $gte: schedule.start_time },
+                                end_time: { $lte: schedule.end_time }
+                            },
+                            // Existing meeting completely encompasses requested meeting
+                            {
+                                start_time: { $lte: schedule.start_time },
+                                end_time: { $gte: schedule.end_time }
+                            }
+                        ]
+                    });
+
+                    // Get emails already assigned to conflicting schedules
+                    const usedEmails = new Set(
+                        conflictingSchedules
+                            .map(s => s.emailforTheMeeting)
+                            .filter(email => email && availableEmails.includes(email))
+                    );
+
+                    // Find first available email
+                    const availableEmail = availableEmails.find(email => !usedEmails.has(email)) || availableEmails[0];
+
+                    // Update schedule email
+                    const oldScheduleEmail = schedule.emailforTheMeeting;
+                    if (oldScheduleEmail !== availableEmail) {
+                        schedule.emailforTheMeeting = availableEmail;
+                        await schedule.save();
+                        schedulesUpdated++;
+                        logger.info(`Updated schedule ${schedule._id}: ${oldScheduleEmail || 'none'} -> ${availableEmail}`);
+                    }
+
+                    // Note: Batch no longer stores emailforTheMeeting as emails are now selected dynamically per schedule
+
+                } catch (error) {
+                    errors++;
+                    logger.error(`Error updating schedule ${schedule._id}: ${error}`);
+                }
+            }
+
+            const result = {
+                success: true,
+                message: `Email update completed: ${schedulesUpdated} schedules updated`,
+                stats: {
+                    schedulesUpdated,
+                    errors
+                }
+            };
+
+            logger.info(`Email update completed: ${JSON.stringify(result.stats)}`);
+            return result;
+
+        } catch (error) {
+            logger.error(`Error in updateEmailsForAllBatchesAndSchedules: ${error}`);
+            return {
+                success: false,
+                message: `Error updating emails: ${error}`,
+                stats: {
+                    schedulesUpdated: 0,
+                    errors: 1
+                }
+            };
+        }
     }
 }
 

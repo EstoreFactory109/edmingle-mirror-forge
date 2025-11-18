@@ -35,6 +35,12 @@ router.post("/trigger-automation", authenticate, batchController.triggerAutomati
 // Manual Zoom links cleanup trigger (admin only)
 router.post("/trigger-clear-zoom-links", authenticate, batchController.triggerClearZoomLinks);
 
+// TEST: Get conflicting batches (no auth required)
+router.get("/conflicting-batches", batchController.getConflictingBatches);
+
+// TEMPORARY: Update emails for all batches and schedules (no auth required)
+router.post("/update-emails", batchController.updateEmailsForBatchesAndSchedules);
+
 // Get automation status (admin only)
 router.get("/automation-status", authenticate, batchController.getAutomationStatus);
 

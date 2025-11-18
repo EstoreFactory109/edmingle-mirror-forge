@@ -12,7 +12,7 @@ import mongoose from "mongoose";
 
 class BatchRepository {
 
-    async checkAvailableEmailForTheMeeting(startTime:Date,endTime:Date) {
+    async checkAvailableEmailForTheMeeting(startTime:Date,endTime:Date, dayOfWeek?: number) {
         try {
             // Available email options
             const availableEmails = [
@@ -30,8 +30,8 @@ class BatchRepository {
             const requestedStartTime = startTime.toTimeString().slice(0, 5);
             const requestedEndTime = endTime.toTimeString().slice(0, 5);
 
-            // Find all batch schedules that have time conflicts with the requested time
-            const conflictingSchedules = await BatchSchedule.find({
+            // Build query for conflicting schedules
+            const conflictQuery: any = {
                 $or: [
                     // Meeting starts within existing meeting time
                     {
@@ -54,7 +54,15 @@ class BatchRepository {
                         end_time: { $gte: requestedEndTime }
                     }
                 ]
-            });
+            };
+
+            // If dayOfWeek is provided, only check conflicts on the same day
+            if (dayOfWeek !== undefined) {
+                conflictQuery.day_of_week = dayOfWeek;
+            }
+
+            // Find all batch schedules that have time conflicts with the requested time
+            const conflictingSchedules = await BatchSchedule.find(conflictQuery);
 
             // Get all emails that are currently in use during the conflicting time
             const usedEmails = new Set(conflictingSchedules.map(schedule => schedule.emailforTheMeeting));
@@ -92,13 +100,7 @@ class BatchRepository {
             logger.error("Batch could not be created");
             return new serviceResponse<null>(false, 400, "Batch could not be created", null);
         }
-        const availableEmail = await this.checkAvailableEmailForTheMeeting(new Date(batch.start_date), new Date(batch.end_date));
-        if(!availableEmail.success){
-            logger.error("No available email found for the requested time slot");
-            return new serviceResponse<null>(false, 409, "No available email found for the requested time slot", null);
-        }
-        newBatch.emailforTheMeeting = availableEmail.data!.availableEmail;
-        await newBatch.save();
+        // Note: Email selection now happens dynamically when creating schedules/meetings
         return new serviceResponse<{ batch: IBatch }>(true, 200, "Batch created successfully", { batch: newBatch });
     }
 
@@ -126,30 +128,39 @@ class BatchRepository {
         }
 
         console.log("DEBUG: Repository - Looking for batch with ID:", batchSchedule.batch_id);
+        const batch = await Batch.findById(batchSchedule.batch_id);
         
-
-        console.log("DEBUG: Repository - Looking for batch with ID:", batchSchedule.batch_id);
-        const getBatchEmail = await Batch.findById(batchSchedule.batch_id)
-        const allBatches = await Batch.find({}, '_id title');
-        console.log("DEBUG: Repository - Sample existing batches:", allBatches);
-
-        console.log("DEBUG: Repository - Found batch:", getBatchEmail);
-        console.log("DEBUG: Repository - Batch email field:", getBatchEmail?.emailforTheMeeting);
-
-        
-        if(!getBatchEmail){
-            logger.error("Batch email not found");
-            return new serviceResponse<null>(false, 404, "Batch email not found", null);
+        if(!batch){
+            logger.error("Batch not found");
+            return new serviceResponse<null>(false, 404, "Batch not found", null);
         }
 
-        // Handle missing emailforTheMeeting field
-        if(!getBatchEmail.emailforTheMeeting){
-            console.log("DEBUG: Repository - Batch exists but emailforTheMeeting field is missing, using default");
-            // Use a default email or generate one
-            batchSchedule.emailforTheMeeting = `batch-${batchSchedule.batch_id}@edmingle.com`;
-        } else {
-            batchSchedule.emailforTheMeeting = getBatchEmail.emailforTheMeeting;
+        // Dynamically select email based on time conflicts
+        // Calculate meeting start and end times for the schedule
+        const today = new Date();
+        const [startHour, startMin] = batchSchedule.start_time.split(':').map(Number);
+        const [endHour, endMin] = batchSchedule.end_time.split(':').map(Number);
+        
+        const meetingStartTime = new Date(today);
+        meetingStartTime.setHours(startHour, startMin, 0, 0);
+        
+        const meetingEndTime = new Date(today);
+        meetingEndTime.setHours(endHour, endMin, 0, 0);
+
+        // Get available email for this time slot and day
+        const availableEmailResponse = await this.checkAvailableEmailForTheMeeting(
+            meetingStartTime,
+            meetingEndTime,
+            batchSchedule.day_of_week
+        );
+
+        if (!availableEmailResponse?.success || !availableEmailResponse.data?.availableEmail) {
+            logger.error(`No available email found for schedule at ${batchSchedule.start_time}-${batchSchedule.end_time} on day ${batchSchedule.day_of_week}`);
+            return new serviceResponse<null>(false, 409, "No available email found for this time slot", null);
         }
+
+        batchSchedule.emailforTheMeeting = availableEmailResponse.data.availableEmail;
+        console.log(`DEBUG: Repository - Selected email ${batchSchedule.emailforTheMeeting} for schedule ${batchSchedule.start_time}-${batchSchedule.end_time}`)
         
         let newBatchSchedule;
         try {
@@ -168,16 +179,16 @@ class BatchRepository {
             logger.error(`Error creating batch schedule:${error.message}`);
             return new serviceResponse<null>(false, 400, `Error creating batch schedule: ${error.message}`, null);
         }
-        const batch = await Batch.findById(batchSchedule.batch_id);
-        if(!batch){
+        const batchToUpdate = await Batch.findById(batchSchedule.batch_id);
+        if(!batchToUpdate){
             logger.error("Batch not found");
             return new serviceResponse<null>(false, 404, "Batch not found", null);
         }
-        if (!batch.schedule) {
-            batch.schedule = [];
+        if (!batchToUpdate.schedule) {
+            batchToUpdate.schedule = [];
         }
-        batch.schedule.push(newBatchSchedule._id as any);
-        await batch.save();
+        batchToUpdate.schedule.push(newBatchSchedule._id as any);
+        await batchToUpdate.save();
         return new serviceResponse<{ batchSchedule: IBatchSchedule }>(true, 200, "Batch schedule created successfully", { batchSchedule: newBatchSchedule });
     }
 
@@ -491,8 +502,8 @@ class BatchRepository {
             
             // Get course IDs from enrollments - filter out null course_id
             const courseIds = enrollments
-                .filter(enrollment => enrollment.course_id && enrollment.course_id._id)
-                .map(enrollment => enrollment.course_id._id);
+                .filter(enrollment => enrollment.course_id)
+                .map(enrollment => enrollment.course_id);
             console.log('Course IDs from enrollments:', courseIds);
             
             if (courseIds.length === 0) {
@@ -580,7 +591,7 @@ class BatchRepository {
             }
             
             // Get course IDs from enrollments
-            const courseIds = enrollments.map(enrollment => enrollment.course_id._id);
+            const courseIds = enrollments.map(enrollment => enrollment.course_id);
             
             // Get live batches for these courses
             const liveBatches = await Batch.find({
@@ -722,7 +733,7 @@ class BatchRepository {
                 
                 return {
                     _id: schedule._id,
-                    batch_id: schedule.batch_id._id,
+                    batch_id: batch?._id || schedule.batch_id,
                     batch_title: batch?.title || 'Unknown Batch',
                     course_title: course?.title || 'Unknown Course',
                     course_description: course?.description || '',
@@ -734,7 +745,7 @@ class BatchRepository {
                     zoom_start_url: batch?.zoom_start_url || null,
                     zoom_meeting_id: batch?.zoom_meeting_id || null,
                     zoom_meeting_password: batch?.zoom_meeting_password || null,
-                    emailforTheMeeting: batch?.emailforTheMeeting || schedule.emailforTheMeeting || null,
+                    emailforTheMeeting: schedule.emailforTheMeeting || null,
                     batch_start_date: batch?.start_date,
                     batch_end_date: batch?.end_date
                 };
@@ -894,6 +905,219 @@ class BatchRepository {
             logger.error("Error fetching meetings: " + (error instanceof Error ? error.message : String(error)));
             return new serviceResponse<null>(false, 500, "Error fetching meetings", null);
         }
+    }
+
+    /**
+     * Get all conflicting batches with their schedules and emails
+     * Returns batches that have overlapping times on the same day
+     */
+    async getConflictingBatches(): Promise<serviceResponse<{
+        conflicts: Array<{
+            dayOfWeek: number;
+            dayName: string;
+            timeSlot: string;
+            conflictingSchedules: Array<{
+                scheduleId: string;
+                batchId: string;
+                batchTitle: string;
+                startTime: string;
+                endTime: string;
+                email: string;
+                courseId: string;
+                courseTitle: string;
+            }>;
+            emailDistribution: {
+                vidhi: number;
+                rita: number;
+                info: number;
+            };
+            hasEmailConflict: boolean;
+        }>;
+        summary: {
+            totalConflicts: number;
+            totalSchedulesWithConflicts: number;
+            emailConflicts: number;
+        };
+    }>> {
+        try {
+            // Get all schedules with populated batch and course info
+            const allSchedules = await BatchSchedule.find({})
+                .populate({
+                    path: 'batch_id',
+                    populate: {
+                        path: 'course_id',
+                        select: 'title'
+                    }
+                });
+
+            const conflictsMap = new Map<string, any[]>();
+
+            // Check each schedule against all others for conflicts
+            for (let i = 0; i < allSchedules.length; i++) {
+                const schedule1 = allSchedules[i] as any;
+                const batch1 = schedule1.batch_id;
+                const course1 = batch1?.course_id;
+
+                if (!batch1) continue;
+
+                for (let j = i + 1; j < allSchedules.length; j++) {
+                    const schedule2 = allSchedules[j] as any;
+                    const batch2 = schedule2.batch_id;
+                    const course2 = batch2?.course_id;
+
+                    if (!batch2) continue;
+
+                    // Only check conflicts on the same day
+                    if (schedule1.day_of_week !== schedule2.day_of_week) continue;
+
+                    // Check if times overlap
+                    const hasConflict = this.checkTimeOverlap(
+                        schedule1.start_time,
+                        schedule1.end_time,
+                        schedule2.start_time,
+                        schedule2.end_time
+                    );
+
+                    if (hasConflict) {
+                        const conflictKey = `${schedule1.day_of_week}-${this.getConflictTimeSlot(
+                            schedule1.start_time,
+                            schedule1.end_time,
+                            schedule2.start_time,
+                            schedule2.end_time
+                        )}`;
+
+                        if (!conflictsMap.has(conflictKey)) {
+                            conflictsMap.set(conflictKey, []);
+                        }
+
+                        const conflictGroup = conflictsMap.get(conflictKey)!;
+
+                        // Add schedule1 if not already in group
+                        if (!conflictGroup.find(s => s.scheduleId === schedule1._id.toString())) {
+                            conflictGroup.push({
+                                scheduleId: schedule1._id.toString(),
+                                batchId: batch1._id.toString(),
+                                batchTitle: batch1.title || 'Unknown',
+                                startTime: schedule1.start_time,
+                                endTime: schedule1.end_time,
+                                email: schedule1.emailforTheMeeting || 'Not assigned',
+                                courseId: course1?._id?.toString() || 'Unknown',
+                                courseTitle: course1?.title || 'Unknown'
+                            });
+                        }
+
+                        // Add schedule2 if not already in group
+                        if (!conflictGroup.find(s => s.scheduleId === schedule2._id.toString())) {
+                            conflictGroup.push({
+                                scheduleId: schedule2._id.toString(),
+                                batchId: batch2._id.toString(),
+                                batchTitle: batch2.title || 'Unknown',
+                                startTime: schedule2.start_time,
+                                endTime: schedule2.end_time,
+                                email: schedule2.emailforTheMeeting || 'Not assigned',
+                                courseId: course2?._id?.toString() || 'Unknown',
+                                courseTitle: course2?.title || 'Unknown'
+                            });
+                        }
+                    }
+                }
+            }
+
+            // Format conflicts
+            const conflicts = Array.from(conflictsMap.entries()).map(([key, schedules]) => {
+                const [dayOfWeek, timeSlot] = key.split('-');
+                const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+                
+                // Count email distribution
+                const emails = schedules.map(s => s.email);
+                const emailDistribution = {
+                    vidhi: emails.filter(e => e === 'vidhi@pregnancy101.in').length,
+                    rita: emails.filter(e => e === 'rita@pregnancy101.in').length,
+                    info: emails.filter(e => e === 'info@pregnancy101.in').length
+                };
+
+                // Check if there are email conflicts (same email used by multiple schedules)
+                const uniqueEmails = new Set(emails.filter(e => e && e !== 'Not assigned'));
+                const hasEmailConflict = uniqueEmails.size < schedules.length && schedules.length > 1;
+
+                return {
+                    dayOfWeek: parseInt(dayOfWeek),
+                    dayName: dayNames[parseInt(dayOfWeek)],
+                    timeSlot,
+                    conflictingSchedules: schedules,
+                    emailDistribution,
+                    hasEmailConflict
+                };
+            });
+
+            // Calculate summary
+            const allConflictingScheduleIds = new Set<string>();
+            conflicts.forEach(conflict => {
+                conflict.conflictingSchedules.forEach(schedule => {
+                    allConflictingScheduleIds.add(schedule.scheduleId);
+                });
+            });
+
+            const summary = {
+                totalConflicts: conflicts.length,
+                totalSchedulesWithConflicts: allConflictingScheduleIds.size,
+                emailConflicts: conflicts.filter(c => c.hasEmailConflict).length
+            };
+
+            return new serviceResponse(true, 200, "Conflicting batches retrieved successfully", {
+                conflicts,
+                summary
+            });
+
+        } catch (error) {
+            logger.error(`Error getting conflicting batches: ${error}`);
+            return new serviceResponse(false, 500, "Error getting conflicting batches", {
+                conflicts: [],
+                summary: {
+                    totalConflicts: 0,
+                    totalSchedulesWithConflicts: 0,
+                    emailConflicts: 0
+                }
+            });
+        }
+    }
+
+    /**
+     * Helper function to check if two time slots overlap
+     */
+    private checkTimeOverlap(
+        start1: string,
+        end1: string,
+        start2: string,
+        end2: string
+    ): boolean {
+        // Case 1: Meeting 1 starts within meeting 2
+        if (start1 >= start2 && start1 < end2) return true;
+        
+        // Case 2: Meeting 1 ends within meeting 2
+        if (end1 > start2 && end1 <= end2) return true;
+        
+        // Case 3: Meeting 1 completely encompasses meeting 2
+        if (start1 <= start2 && end1 >= end2) return true;
+        
+        // Case 4: Meeting 2 completely encompasses meeting 1
+        if (start2 <= start1 && end2 >= end1) return true;
+        
+        return false;
+    }
+
+    /**
+     * Helper function to get conflict time slot string
+     */
+    private getConflictTimeSlot(
+        start1: string,
+        end1: string,
+        start2: string,
+        end2: string
+    ): string {
+        const starts = [start1, start2].sort();
+        const ends = [end1, end2].sort();
+        return `${starts[0]}-${ends[ends.length - 1]}`;
     }
 
 }
