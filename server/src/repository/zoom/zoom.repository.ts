@@ -171,10 +171,70 @@ class ZoomRepository {
     }
 
     async createAttendance(batch_id: string, attendance: IAttendance[]) {
+        // Filter out attendance records that already exist
+        const filteredAttendance: IAttendance[] = [];
+        
+        for (const attendanceRecord of attendance) {
+            let isDuplicate = false;
+            
+            // Check for duplicates by schedule_id if it exists
+            if (attendanceRecord.schedule_id) {
+                const existingBySchedule = await Attendance.findOne({
+                    attendance: {
+                        $elemMatch: {
+                            schedule_id: attendanceRecord.schedule_id
+                        }
+                    }
+                });
+                
+                if (existingBySchedule) {
+                    logger.info(`Attendance record with schedule_id ${attendanceRecord.schedule_id} already exists. Skipping creation.`);
+                    isDuplicate = true;
+                }
+            }
+            
+            // Also check for duplicates by user_id + batch_id + same date (if schedule_id check didn't find a duplicate)
+            if (!isDuplicate) {
+                const attendanceDate = attendanceRecord.date ? new Date(attendanceRecord.date) : new Date();
+                attendanceDate.setHours(0, 0, 0, 0);
+                const nextDay = new Date(attendanceDate);
+                nextDay.setDate(nextDay.getDate() + 1);
+                
+                const existingByUserAndDate = await Attendance.findOne({
+                    batch_id: batch_id,
+                    attendance_date: {
+                        $gte: attendanceDate,
+                        $lt: nextDay
+                    },
+                    attendance: {
+                        $elemMatch: {
+                            user_id: attendanceRecord.user_id
+                        }
+                    }
+                });
+                
+                if (existingByUserAndDate) {
+                    logger.info(`Attendance record for user ${attendanceRecord.user_id} in batch ${batch_id} on ${attendanceDate.toISOString()} already exists. Skipping creation.`);
+                    isDuplicate = true;
+                }
+            }
+            
+            // Only add if not a duplicate
+            if (!isDuplicate) {
+                filteredAttendance.push(attendanceRecord);
+            }
+        }
+        
+        // If all attendance records were duplicates, return early
+        if (filteredAttendance.length === 0) {
+            logger.info("All attendance records already exist. No new records to create.");
+            return new serviceResponse<null>(true, 200, "All attendance records already exist", null);
+        }
+        
         const newAttendance = {
             batch_id: batch_id,
             attendance_date: new Date(),
-            attendance: attendance
+            attendance: filteredAttendance
         }
         const createdAttendance = await Attendance.create(newAttendance);
         if (!createdAttendance) {

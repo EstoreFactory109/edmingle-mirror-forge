@@ -98,6 +98,7 @@ export const API_ENDPOINTS = {
     getAll: '/batch/all-batches',
     getByCourseId: '/batch/batches-by-courseid',
     getTodaySchedules: '/batch/today-schedules',
+    createAttendance: '/batch/create-attendance',
   },
   batchSchedule: {
     create: '/batch/create-batchschedule',

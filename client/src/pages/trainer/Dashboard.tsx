@@ -7,6 +7,7 @@ import { Calendar, Users, BookOpen, Clock, BarChart3, ClipboardList, ExternalLin
 import { useNavigate } from 'react-router-dom';
 import { useTrainerDashboardStats, useTrainerUpcomingClasses, useTrainerStudentProgress } from '@/hooks/useTrainerDashboard';
 import { format } from 'date-fns';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 const TrainerDashboard = () => {
   const { user } = useAuth();
@@ -20,7 +21,32 @@ const TrainerDashboard = () => {
   const loading = statsLoading || upcomingLoading || progressLoading;
   const error = statsError || upcomingError || progressError;
 
-  const handleStartClass = (classData: any) => {
+  const handleStartClass = async (classData: any) => {
+    try {
+      // Create attendance record
+      const token = localStorage.getItem('authToken');
+      const batchId = classData.batchId || classData._id;
+      
+      if (batchId) {
+        const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.batch.createAttendance}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token && { 'Authorization': `Bearer ${token}` }),
+          },
+          credentials: 'include',
+          body: JSON.stringify({ batch_id: batchId }),
+        });
+        
+        if (!response.ok) {
+          console.error('Failed to create attendance');
+        }
+      }
+    } catch (error) {
+      console.error('Error creating attendance:', error);
+    }
+    
+    // Open Zoom link
     if (classData.zoomStartUrl) {
       window.open(classData.zoomStartUrl, '_blank');
     } else if (classData.zoomJoinUrl) {

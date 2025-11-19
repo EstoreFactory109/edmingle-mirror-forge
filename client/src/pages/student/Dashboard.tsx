@@ -8,7 +8,7 @@ import { BookOpen, Award, Trophy, Calendar, Clock, Search, Users, ExternalLink, 
 // Removed supabase import - using server API instead
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { API_BASE_URL } from '@/lib/api-config';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 const Dashboard = () => {
   const { user, loading: authLoading } = useAuth();
@@ -602,7 +602,33 @@ const Dashboard = () => {
                       <Button 
                         size="sm" 
                         className="w-full text-xs font-medium bg-edmingle-primary hover:bg-edmingle-primary/90 text-white"
-                        onClick={() => window.open(nextClass.batch_id.zoom_join_url, '_blank')}
+                        onClick={async () => {
+                          try {
+                            // Create attendance record
+                            const token = localStorage.getItem('authToken');
+                            const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.batch.createAttendance}`, {
+                              method: 'POST',
+                              headers: {
+                                'Content-Type': 'application/json',
+                                ...(token && { 'Authorization': `Bearer ${token}` }),
+                              },
+                              credentials: 'include',
+                              body: JSON.stringify({ batch_id: nextClass.batch_id._id }),
+                            });
+                            
+                            if (response.ok) {
+                              // Open Zoom link after attendance is recorded
+                              window.open(nextClass.batch_id.zoom_join_url, '_blank');
+                            } else {
+                              // Still open the link even if attendance fails
+                              window.open(nextClass.batch_id.zoom_join_url, '_blank');
+                            }
+                          } catch (error) {
+                            console.error('Error creating attendance:', error);
+                            // Still open the link even if attendance fails
+                            window.open(nextClass.batch_id.zoom_join_url, '_blank');
+                          }
+                        }}
                       >
                         <Play className="h-3 w-3 mr-1" />
                         Join Now

@@ -8,6 +8,7 @@ import asyncError from "@/utils/asyncError";
 import asyncResponse from "@/utils/asyncResponse";
 import { IBatch, IBatchSchedule } from "@/Types/Models.Types";
 import Profile from "@/models/Profile/profile.model";
+import ZoomService from "@/services/zoom/zoom.service";
 
 class BatchController {
     private repository = BatchRepository;
@@ -743,6 +744,69 @@ class BatchController {
         } catch (error) {
             logger.error(`Error manually fetching recording: ${error}`);
             return res.status(500).json(new asyncError(500, "Failed to fetch recording", []));
+        }
+    });
+
+    createAttendance = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        const { batch_id } = req.body;
+
+        if (!req.User) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!userId) {
+            logger.error("User ID not found");
+            return res.status(401).json(new asyncError(401, "User ID not found", []));
+        }
+
+        if (!batch_id) {
+            logger.error("Batch ID is required");
+            return res.status(400).json(new asyncError(400, "Batch ID is required", []));
+        }
+
+        try {
+            // Get user profile to get name and email
+            const userProfile = await Profile.findById(userId);
+            if (!userProfile) {
+                logger.error("User profile not found");
+                return res.status(404).json(new asyncError(404, "User profile not found", []));
+            }
+
+            // Determine user type based on role
+            let user_type: 'student' | 'trainer' | 'admin' = 'student';
+            if (userProfile.role === 'trainer') {
+                user_type = 'trainer';
+            } else if (userProfile.role === 'admin') {
+                user_type = 'admin';
+            }
+
+            const name = `${userProfile.first_name} ${userProfile.last_name}`.trim();
+            const user_email = userProfile.email;
+
+            // Create attendance record
+            const attendanceResponse = await ZoomService.getAttendanceData(
+                batch_id,
+                userId,
+                name,
+                user_email,
+                user_type
+            );
+
+            if (!attendanceResponse?.success) {
+                logger.error("Failed to create attendance");
+                return res.status(attendanceResponse?.status || 400).json(
+                    new asyncError(attendanceResponse?.status || 400, attendanceResponse?.message || "Failed to create attendance", [])
+                );
+            }
+
+            return res.status(200).json(
+                new asyncResponse(200, "Attendance created successfully", attendanceResponse.data)
+            );
+        } catch (error) {
+            logger.error(`Error creating attendance: ${error}`);
+            return res.status(500).json(new asyncError(500, "Failed to create attendance", []));
         }
     });
 }

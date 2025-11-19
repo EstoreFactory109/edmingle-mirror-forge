@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import BatchService, { TodaySchedule } from '@/services/BatchService';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 const UpcomingClassCard: React.FC = () => {
   const [schedules, setSchedules] = useState<TodaySchedule[]>([]);
@@ -274,7 +275,34 @@ const UpcomingClassCard: React.FC = () => {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => window.open(nextClass.zoom_start_url!, '_blank')}
+                    onClick={async () => {
+                      try {
+                        // Create attendance record
+                        const token = localStorage.getItem('authToken');
+                        const batchId = nextClass.batch_id;
+                        
+                        if (batchId) {
+                          const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.batch.createAttendance}`, {
+                            method: 'POST',
+                            headers: {
+                              'Content-Type': 'application/json',
+                              ...(token && { 'Authorization': `Bearer ${token}` }),
+                            },
+                            credentials: 'include',
+                            body: JSON.stringify({ batch_id: batchId }),
+                          });
+                          
+                          if (!response.ok) {
+                            console.error('Failed to create attendance');
+                          }
+                        }
+                      } catch (error) {
+                        console.error('Error creating attendance:', error);
+                      }
+                      
+                      // Open Zoom link
+                      window.open(nextClass.zoom_start_url!, '_blank');
+                    }}
                     className="flex items-center gap-2 flex-1"
                   >
                     <Video className="h-4 w-4" />

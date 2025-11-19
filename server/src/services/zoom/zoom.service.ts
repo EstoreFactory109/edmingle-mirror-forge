@@ -113,46 +113,26 @@ export class ZoomService {
     }
   }
 
-  async getAttendanceData(uuid: string, batch_id: string) {
-    
-    const BASE_URI = `${env.zoomBaseUri}/v2/meetings/${uuid}/participants`;
-    let next_page_token = "";
-    let allParticipantsAttendance: IAttendance[] = [];
-    let page_number = 1;
-    const LIMIT_PER_PAGE = 100;
+  async getAttendanceData(batch_id: string, user_id: string, name: string, user_email: string, user_type: 'student' | 'trainer' | 'admin') {
     try {
-      do {
-        const uri = next_page_token ? `${BASE_URI}?page_size=${LIMIT_PER_PAGE}&next_page_token=${next_page_token}` : `${BASE_URI}?page_size=${LIMIT_PER_PAGE}`;
-        const response = await axios.get(uri);
-        if (!response.data) {
-          logger.error("Failed to fetch attendance data");
-          return new serviceResponse<null>(false, 400, "Failed to fetch attendance data", null);
-        }
-        allParticipantsAttendance.push(...response.data.participants.map((participant: any) => ({
-          user_id: participant.user_id,
-          name: participant.name,
-          user_email: participant.email,
-          join_time: participant.join_time,
-          leave_time: participant.leave_time,
-          duration: participant.duration,
-          failover: participant.failover,
-          status: participant.status,
-        })));
-        page_number++;
-        next_page_token = response.data.next_page_token;
+      const attendanceRecord: IAttendance = {
+        user_id: user_id,
+        name: name,
+        user_email: user_email,
+        date: new Date(),
+        user_type: user_type,
+      } as IAttendance;
 
-        const attendance = await ZoomRepository.createAttendance(batch_id, allParticipantsAttendance);
-        if (!attendance?.success) {
-          logger.error("Failed to create attendance");
-          return new serviceResponse<null>(false, 400, "Failed to create attendance", null);
-        }
-        return attendance;
-
-      } while (next_page_token)
+      const attendance = await ZoomRepository.createAttendance(batch_id, [attendanceRecord]);
+      if (!attendance?.success) {
+        logger.error("Failed to create attendance");
+        return new serviceResponse<null>(false, 400, "Failed to create attendance", null);
+      }
+      return attendance;
     } catch (error) {
       const err = error as Error;
-      logger.error(`Error fetching attendance data: ${err.message}`);
-      return new serviceResponse<null>(false, 500, "Error fetching attendance data", null);
+      logger.error(`Error creating attendance: ${err.message}`);
+      return new serviceResponse<null>(false, 500, "Error creating attendance", null);
     }
   }
 

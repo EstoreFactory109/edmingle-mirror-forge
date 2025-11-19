@@ -247,11 +247,9 @@ export interface IAttendance extends Document {
     user_id:string;
     name:string;
     user_email:string;
-    join_time:Date;
-    leave_time:Date;
-    duration:number;
-    failover:boolean;
-    status:string;
+    date:Date;
+    user_type:'student' | 'trainer' | 'admin';
+    schedule_id?:ObjectId;
     createdAt?:Date;
     updatedAt?:Date;
 }

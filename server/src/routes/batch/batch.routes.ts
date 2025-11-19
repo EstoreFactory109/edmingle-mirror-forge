@@ -42,4 +42,7 @@ router.get("/automation-status", authenticate, batchController.getAutomationStat
 router.get("/finished-meetings", authenticate, batchController.getFinishedMeetingsWithoutRecordings);
 router.post("/fetch-recording/:batchId", authenticate, batchController.manuallyFetchRecording);
 
+// Attendance endpoint
+router.post("/create-attendance", authenticate, batchController.createAttendance);
+
 export default router;

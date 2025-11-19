@@ -14,25 +14,18 @@ const attendanceSchema: Schema<IAttendance> = new Schema({
         type: String,
         required: true,
     },
-    join_time:{
+    date:{
         type: Date,
         required: true,
     },
-    leave_time:{
-        type: Date,
-        required: true,
-    },
-    duration:{
-        type: Number,
-        required: true,
-    },
-    failover:{
-        type: Boolean,
-        required: true,
-    },
-    status:{
+    user_type:{
         type: String,
+        enum: ['student', 'trainer', 'admin'],
         required: true,
+    },
+    schedule_id:{
+        type: Schema.Types.ObjectId,
+        required: false,
     },
 });
 
