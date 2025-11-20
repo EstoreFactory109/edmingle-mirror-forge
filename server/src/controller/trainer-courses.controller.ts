@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import logger from "@/utils/logger";
 import TrainerCoursesService from "@/services/trainer/trainer-courses.service";
+import { filterCurriculumHierarchy } from "@/utils/displayFilter";
 
 class TrainerCoursesController {
     private trainerCoursesService: TrainerCoursesService;
@@ -80,6 +81,20 @@ class TrainerCoursesController {
             }
 
             const result = await this.trainerCoursesService.getTrainerCourseByIdService(trainerId, courseId);
+
+            // Apply display filtering to curriculum data based on trainer role
+            if (result.success && result.data && result.data.curriculums) {
+                const userRole = 'trainer'; // This endpoint is specifically for trainers
+                console.log("Applying display filtering to curriculums for trainer role");
+                const filteredCurriculums = result.data.curriculums
+                    .map((curriculum: any) => filterCurriculumHierarchy(curriculum, userRole))
+                    .filter((curriculum: any) => curriculum !== null); // Remove null results (hidden curriculums)
+                
+                console.log("Original curriculums count:", result.data.curriculums.length);
+                console.log("Filtered curriculums count:", filteredCurriculums.length);
+                
+                result.data.curriculums = filteredCurriculums;
+            }
 
             console.log('Controller result:', result.success ? 'Success' : 'Failed');
             console.log('Response status:', result.status);

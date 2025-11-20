@@ -72,7 +72,7 @@ const curriculumMaterialSchema: Schema<ICurriculumMaterial> = new Schema({
     display: {
         type: String,
         required: true,
-        enum: ['all', 'trainer', 'none'],
+        enum: ['all', 'trainer', 'student', 'none'],
         default: 'all'
     },
     automate: {

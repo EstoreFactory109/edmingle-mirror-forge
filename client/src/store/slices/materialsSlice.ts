@@ -18,7 +18,7 @@ export interface Material {
   updatedAt?: string;
   automate?: boolean;
   schedule_date?: string;
-  display?: 'all' | 'trainer' | 'none';
+  display?: 'all' | 'trainer' | 'student' | 'none';
   user_display_dates?: Array<{
     user_id: string | {_id: string, first_name?: string, last_name?: string, email?: string};
     display_date: string | Date;
@@ -154,7 +154,7 @@ export const updateMaterial = createAsyncThunk<
     content?: string;
     is_required?: boolean;
     material_order?: number;
-    display?: 'all' | 'trainer' | 'none';
+    display?: 'all' | 'trainer' | 'student' | 'none';
     automate?: boolean;
     schedule_date?: string;
   },

@@ -45,7 +45,7 @@ const CurriculumPage: React.FC = () => {
   const [selectedCurriculum, setSelectedCurriculum] = useState<{ id: string; name: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   
-  const form = useForm<{ name: string; courseId: string; courseName: string; display: 'all' | 'trainer' | 'none' }>({
+  const form = useForm<{ name: string; courseId: string; courseName: string; display: 'all' | 'trainer' | 'student' | 'none' }>({
     defaultValues: {
       name: "",
       courseId: "",
@@ -77,7 +77,7 @@ const CurriculumPage: React.FC = () => {
     }
   }, [curricula, courses.length, coursesLoading, dispatch]);
   
-  const handleAddCurriculum = async (data: { name: string; courseId: string; courseName: string; display: 'all' | 'trainer' | 'none' }) => {
+  const handleAddCurriculum = async (data: { name: string; courseId: string; courseName: string; display: 'all' | 'trainer' | 'student' | 'none' }) => {
     if (!data.courseId) {
       toast.error("Please select a course");
       return;
@@ -97,7 +97,7 @@ const CurriculumPage: React.FC = () => {
     }
   };
 
-  const handleEditCurriculum = async (data: { name: string; courseId: string; courseName: string; display: 'all' | 'trainer' | 'none' }) => {
+  const handleEditCurriculum = async (data: { name: string; courseId: string; courseName: string; display: 'all' | 'trainer' | 'student' | 'none' }) => {
     if (!selectedCurriculum) return;
     
     if (!data.courseId) {
@@ -427,6 +427,7 @@ const CurriculumPage: React.FC = () => {
                       <SelectContent>
                         <SelectItem value="all">All (Students & Trainers)</SelectItem>
                         <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="student">Students Only</SelectItem>
                         <SelectItem value="none">Hidden</SelectItem>
                       </SelectContent>
                     </Select>
@@ -505,6 +506,7 @@ const CurriculumPage: React.FC = () => {
                       <SelectContent>
                         <SelectItem value="all">All (Students & Trainers)</SelectItem>
                         <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="student">Students Only</SelectItem>
                         <SelectItem value="none">Hidden</SelectItem>
                       </SelectContent>
                     </Select>

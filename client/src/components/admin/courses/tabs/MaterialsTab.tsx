@@ -29,7 +29,7 @@ interface Material {
   material_order: number;
   is_required: boolean;
   section_id: string;
-  display: 'all' | 'trainer' | 'none';
+  display: 'all' | 'trainer' | 'student' | 'none';
   created_at: string;
   automate?: boolean;
   schedule_date?: string;
@@ -80,7 +80,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
     material_order: number;
     is_required: boolean;
     section_id: string;
-    display: 'all' | 'trainer' | 'none';
+    display: 'all' | 'trainer' | 'student' | 'none';
   }>({
     defaultValues: {
       title: "",
@@ -666,6 +666,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
                         <SelectContent>
                           <SelectItem value="all">All (Students & Trainers)</SelectItem>
                           <SelectItem value="trainer">Trainers Only</SelectItem>
+                          <SelectItem value="student">Students Only</SelectItem>
                           <SelectItem value="none">Hidden</SelectItem>
                         </SelectContent>
                       </Select>
@@ -850,6 +851,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
                         <SelectContent>
                           <SelectItem value="all">All (Students & Trainers)</SelectItem>
                           <SelectItem value="trainer">Trainers Only</SelectItem>
+                          <SelectItem value="student">Students Only</SelectItem>
                           <SelectItem value="none">Hidden</SelectItem>
                         </SelectContent>
                       </Select>

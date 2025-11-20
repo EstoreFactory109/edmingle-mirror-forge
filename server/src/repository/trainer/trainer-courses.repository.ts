@@ -86,7 +86,7 @@ class TrainerCoursesRepository {
             })
             .populate({
                 path: 'curriculums',
-                select: 'title description order'
+                select: 'name display sections_count course_id created_from'
             });
 
             if (!course) {

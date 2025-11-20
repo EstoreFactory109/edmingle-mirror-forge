@@ -37,7 +37,7 @@ const curriculumSectionSchema: Schema<ICurriculumSection> = new Schema({
     display: {
         type: String,
         required: true,
-        enum: ['all', 'trainer', 'none'],
+        enum: ['all', 'trainer', 'student', 'none'],
         default: 'all'
     },
     automation: {

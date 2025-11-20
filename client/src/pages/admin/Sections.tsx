@@ -41,7 +41,7 @@ interface SectionFormData {
   description: string;
   is_prerequisite: boolean;
   section_order: number;
-  display: 'all' | 'trainer' | 'none';
+  display: 'all' | 'trainer' | 'student' | 'none';
 }
 
 const SectionsPage: React.FC = () => {
@@ -507,6 +507,7 @@ const SectionsPage: React.FC = () => {
                       <SelectContent>
                         <SelectItem value="all">All (Students & Trainers)</SelectItem>
                         <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="student">Students Only</SelectItem>
                         <SelectItem value="none">Hidden</SelectItem>
                       </SelectContent>
                     </Select>
@@ -629,6 +630,7 @@ const SectionsPage: React.FC = () => {
                       <SelectContent>
                         <SelectItem value="all">All (Students & Trainers)</SelectItem>
                         <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="student">Students Only</SelectItem>
                         <SelectItem value="none">Hidden</SelectItem>
                       </SelectContent>
                     </Select>

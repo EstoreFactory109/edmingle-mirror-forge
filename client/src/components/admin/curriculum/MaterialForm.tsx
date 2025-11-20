@@ -21,7 +21,7 @@ interface MaterialFormData {
   description?: string;
   url?: string;
   file?: File;
-  display: 'all' | 'trainer' | 'none';
+  display: 'all' | 'trainer' | 'student' | 'none';
 }
 
 export const MaterialForm = ({ sectionId, materialType, onSave, onCancel }: MaterialFormProps) => {
@@ -187,6 +187,7 @@ export const MaterialForm = ({ sectionId, materialType, onSave, onCancel }: Mate
                   <SelectContent>
                     <SelectItem value="all">All (Students & Trainers)</SelectItem>
                     <SelectItem value="trainer">Trainers Only</SelectItem>
+                    <SelectItem value="student">Students Only</SelectItem>
                     <SelectItem value="none">Hidden</SelectItem>
                   </SelectContent>
                 </Select>

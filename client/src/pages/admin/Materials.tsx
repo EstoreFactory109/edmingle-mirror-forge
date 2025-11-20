@@ -44,7 +44,7 @@ interface MaterialFormData {
   content: string;
   is_required: boolean;
   material_order: number;
-  display: 'all' | 'trainer' | 'none';
+  display: 'all' | 'trainer' | 'student' | 'none';
 }
 
 const materialTypeIcons: Record<MaterialType, React.ReactNode> = {
@@ -542,6 +542,7 @@ const MaterialsPage: React.FC = () => {
                       <SelectContent>
                         <SelectItem value="all">All (Students & Trainers)</SelectItem>
                         <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="student">Students Only</SelectItem>
                         <SelectItem value="none">Hidden</SelectItem>
                       </SelectContent>
                     </Select>
@@ -755,6 +756,7 @@ const MaterialsPage: React.FC = () => {
                       <SelectContent>
                         <SelectItem value="all">All (Students & Trainers)</SelectItem>
                         <SelectItem value="trainer">Trainers Only</SelectItem>
+                        <SelectItem value="student">Students Only</SelectItem>
                         <SelectItem value="none">Hidden</SelectItem>
                       </SelectContent>
                     </Select>

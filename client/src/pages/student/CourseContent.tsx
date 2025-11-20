@@ -46,6 +46,62 @@ const CourseContent = () => {
   // Use the improved curriculum sections hook
   const { sections, isLoading: sectionsLoading, fetchSections } = useCurriculumSections(activeCurriculumId || undefined);
   
+  // Filter sections and materials for student visibility
+  // Show sections with display === 'student' or display === 'all'
+  const currentDate = new Date();
+  // Set time to midnight for date comparison
+  const today = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
+  
+  const filteredSections = sections
+    .filter(section => {
+      const isVisible = section.display === 'student' || section.display === 'all';
+      if (!isVisible) {
+        console.log('Section filtered out (display):', section.name, 'display:', section.display);
+      }
+      return isVisible;
+    })
+    .map(section => {
+      const filteredMaterials = section.materials.filter(
+        (material: Material) => {
+          // First check display visibility
+          const isDisplayVisible = material.display === 'student' || material.display === 'all';
+          if (!isDisplayVisible) {
+            console.log('Material filtered out (display):', material.title, 'display:', material.display);
+            return false;
+          }
+
+          // If material has automation enabled, check if it matches today's date
+          if (material.automate === true) {
+            if (material.schedule_date) {
+              const scheduleDate = new Date(material.schedule_date);
+              const scheduleDateOnly = new Date(scheduleDate.getFullYear(), scheduleDate.getMonth(), scheduleDate.getDate());
+              
+              // Compare dates (ignoring time)
+              if (scheduleDateOnly.getTime() === today.getTime()) {
+                // Material is automated and today matches the schedule date - show it
+                console.log('Material shown (automation match):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
+                return true;
+              } else {
+                // Material is automated but today doesn't match - hide it
+                console.log('Material filtered out (automation):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
+                return false;
+              }
+            } else {
+              // Material has automation but no schedule_date - hide it
+              console.log('Material filtered out (automation without date):', material.title);
+              return false;
+            }
+          }
+
+          // Material doesn't have automation (automate is false or undefined) - show based on display settings
+          return true;
+        }
+      );
+      return {
+        ...section,
+        materials: filteredMaterials
+      };
+    });
 
   // Fetch batch data for this course
   const { batches, loading: batchesLoading } = useBatchesData(id, true);
@@ -688,20 +744,20 @@ const CourseContent = () => {
                         <div className="flex items-center gap-2 mt-1">
                           <Badge variant="secondary" className="text-xs">
                             <Users className="h-3 w-3 mr-1" />
-                            {sections.length} sections
+                            {filteredSections.length} sections
                           </Badge>
                           <Badge variant="outline" className="text-xs">
                             <Clock className="h-3 w-3 mr-1" />
-                            {sections.reduce((total, section) => total + section.materials.length, 0)} materials
+                            {filteredSections.reduce((total, section) => total + section.materials.length, 0)} materials
                           </Badge>
                         </div>
                       </div>
                     </div>
 
                     {/* Sections with Materials */}
-                    {sections.length > 0 ? (
+                    {filteredSections.length > 0 ? (
                       <div className="space-y-3">
-                        {sections.map((section) => (
+                        {filteredSections.map((section) => (
                         <Collapsible
                           key={section.id}
                           open={expandedSections[section.id]}

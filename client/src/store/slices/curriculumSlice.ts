@@ -10,7 +10,7 @@ export interface Curriculum {
   created_from?: string;
   sections: string[];
   sections_count: number;
-  display?: 'all' | 'trainer' | 'none';
+  display?: 'all' | 'trainer' | 'student' | 'none';
   createdAt?: string;
   updatedAt?: string;
 }

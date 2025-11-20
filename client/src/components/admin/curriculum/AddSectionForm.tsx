@@ -14,7 +14,7 @@ interface SectionFormData {
   name: string;
   description: string;
   is_prerequisite: boolean;
-  display: 'all' | 'trainer' | 'none';
+  display: 'all' | 'trainer' | 'student' | 'none';
 }
 
 interface AddSectionFormProps {
@@ -139,6 +139,7 @@ export const AddSectionForm = ({
                   <SelectContent>
                     <SelectItem value="all">All (Students & Trainers)</SelectItem>
                     <SelectItem value="trainer">Trainers Only</SelectItem>
+                    <SelectItem value="student">Students Only</SelectItem>
                     <SelectItem value="none">Hidden</SelectItem>
                   </SelectContent>
                 </Select>

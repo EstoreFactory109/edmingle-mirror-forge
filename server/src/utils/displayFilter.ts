@@ -26,6 +26,11 @@ export function filterByDisplay<T extends ICurriculum | ICurriculumSection | ICu
             return userRole === 'trainer';
         }
         
+        // If display is 'student', only students can see it
+        if (item.display === 'student') {
+            return userRole === 'student';
+        }
+        
         // If display is 'none', no one can see it (except admin, already handled above)
         if (item.display === 'none') {
             return false;
@@ -59,6 +64,11 @@ export function shouldShowItem<T extends ICurriculum | ICurriculumSection | ICur
     // If display is 'trainer', only trainers can see it
     if (item.display === 'trainer') {
         return userRole === 'trainer';
+    }
+    
+    // If display is 'student', only students can see it
+    if (item.display === 'student') {
+        return userRole === 'student';
     }
     
     // If display is 'none', no one can see it (except admin, already handled above)

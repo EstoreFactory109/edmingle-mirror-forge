@@ -10,7 +10,7 @@ export interface Section {
   is_prerequisite: boolean;
   section_order: number;
   materials: string[];
-  display?: 'all' | 'trainer' | 'none';
+  display?: 'all' | 'trainer' | 'student' | 'none';
   automation?: boolean;
   automation_period?: 'days' | 'months';
   automation_days?: string[];
@@ -136,7 +136,7 @@ export const createSection = createAsyncThunk<
 
 export const updateSection = createAsyncThunk<
   Section,
-  { id: string; name?: string; description?: string; is_prerequisite?: boolean; section_order?: number; display?: 'all' | 'trainer' | 'none' },
+  { id: string; name?: string; description?: string; is_prerequisite?: boolean; section_order?: number; display?: 'all' | 'trainer' | 'student' | 'none' },
   { state: RootState }
 >(
   'sections/update',

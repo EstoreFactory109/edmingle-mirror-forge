@@ -16,7 +16,7 @@ export interface Material {
   created_at: string;
   updated_at?: string;
   section_id: string;
-  display: 'all' | 'trainer' | 'none';
+  display: 'all' | 'trainer' | 'student' | 'none';
   automate: boolean;
   schedule_date?: string;
   user_display_dates?: UserDisplayDate[];
@@ -32,7 +32,7 @@ export interface CurriculumSection {
   is_prerequisite: boolean | null;
   section_order: number;
   curriculum_id: string;
-  display: 'all' | 'trainer' | 'none';
+  display: 'all' | 'trainer' | 'student' | 'none';
   created_at: string;
   updated_at?: string;
 }
@@ -45,7 +45,7 @@ export interface Section {
   order: number;
   isPrerequisite: boolean;
   materials: Material[];
-  display: 'all' | 'trainer' | 'none';
+  display: 'all' | 'trainer' | 'student' | 'none';
   // Add properties to maintain compatibility with CurriculumSection
   section_order: number;
   curriculum_id: string;
@@ -71,7 +71,7 @@ export interface Curriculum {
   sections_count: number;
   course_id?: string;
   created_from?: string | null;
-  display: 'all' | 'trainer' | 'none';
+  display: 'all' | 'trainer' | 'student' | 'none';
   created_at?: string;
   updated_at?: string;
   sections?: Section[]; // Populated sections with materials
