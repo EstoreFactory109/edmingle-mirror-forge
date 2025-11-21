@@ -1,5 +1,4 @@
 import Batch from '@/models/Courses/batches.model';
-import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
 import serviceResponse from '@/utils/serviceResponse';
 import logger from '@/utils/logger';
 
@@ -60,26 +59,10 @@ class RecordingRepository {
             console.log('getStudentRecordings repository called with:', { studentId, page, limit });
             const skip = (page - 1) * limit;
 
-            // First, get all enrollments for this student
-            const enrollments = await Enrollment.find({ 
-                student_id: studentId,
-                status: { $in: ['active', 'completed'] }
-            }).populate('course_id', '_id');
-
-            if (enrollments.length === 0) {
-                return new serviceResponse(true, 200, "No enrollments found", {
-                    recordings: [],
-                    totalCount: 0,
-                    currentPage: page,
-                    totalPages: 0
-                });
-            }
-
-            const courseIds = enrollments.map(enrollment => enrollment.course_id._id);
-
-            // Get recordings for batches of enrolled courses
+            // Get recordings for batches where the student is in the students array
+            // This ensures students only see recordings from batches they're actually enrolled in
             const recordings = await Batch.find({
-                course_id: { $in: courseIds },
+                students: studentId,
                 zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
             })
                 .populate('course_id', 'title')
@@ -90,7 +73,7 @@ class RecordingRepository {
                 .limit(limit);
 
             const totalCount = await Batch.countDocuments({
-                course_id: { $in: courseIds },
+                students: studentId,
                 zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
             });
 
