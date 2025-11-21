@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
@@ -50,12 +50,12 @@ import {
   Pencil, 
   Trash2, 
   Video,
-  Users,
   Calendar,
   X,
   ChevronDown,
   Upload,
-  Image as ImageIcon
+  Image as ImageIcon,
+  MoreVertical
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
@@ -71,6 +71,12 @@ import {
   PopoverContent,
   PopoverTrigger
 } from "@/components/ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import Sessions from './Sessions';
 import MDEditor from '@uiw/react-md-editor';
 
@@ -166,6 +172,7 @@ const Courses = () => {
   const [categories, setCategories] = useState<{_id: string, name: string}[]>([]);
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [batchCounts, setBatchCounts] = useState<Record<string, number>>({});
   const user = useAppSelector(state => state.user.user);
   const dispatch = useAppDispatch();
   const nextTokenCourses = useAppSelector(state => state.nextToken.courses);
@@ -251,6 +258,54 @@ const Courses = () => {
       console.log("No user access token available yet");
     }
   }, [user?.accessToken]);
+
+  // Fetch batch counts for courses
+  const fetchBatchCounts = useCallback(async (courseIds: string[]) => {
+    if (!user?.accessToken || courseIds.length === 0) {
+      return;
+    }
+
+    try {
+      // Fetch all batches
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.batch.getAll}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.accessToken}`
+        },
+        credentials: 'include'
+      });
+
+      if (!response.ok) {
+        console.error("Failed to fetch batches for counting");
+        return;
+      }
+
+      const data = await response.json();
+      const batches = data.data || [];
+
+      // Count batches per course
+      const counts: Record<string, number> = {};
+      batches.forEach((batch: any) => {
+        const courseId = batch.course_id?._id?.toString() || batch.course_id?.toString();
+        if (courseId) {
+          counts[courseId] = (counts[courseId] || 0) + 1;
+        }
+      });
+
+      setBatchCounts(counts);
+      console.log("Batch counts:", counts);
+    } catch (error) {
+      console.error("Error fetching batch counts:", error);
+    }
+  }, [user?.accessToken]);
+
+  // Refetch batch counts when courses change
+  useEffect(() => {
+    if (courses.length > 0 && user?.accessToken) {
+      fetchBatchCounts(courses.map(c => c._id));
+    }
+  }, [courses.length, user?.accessToken, fetchBatchCounts]);
 
   // Helper functions
   const getSelectedCourse = () => {
@@ -425,8 +480,8 @@ const Courses = () => {
           status: courseStatus,
           topics: defaultCurriculum, // TODO: Fetch from curriculum API
           trainers: course.trainers || [], // Use actual trainers from server
-          enrollments: 0, // Will be updated with actual data
-          batches: 0, // Will be updated with actual data
+          enrollments: 0, // Not used anymore but kept for interface compatibility
+          batches: 0, // Will be updated with actual batch count
           last_updated: course.updatedAt || course.updated_at,
           image_url: course.image_url,
           created_at: course.createdAt || course.created_at,
@@ -453,8 +508,7 @@ const Courses = () => {
       console.log("Setting courses:", uniqueFormattedCourses.length, "unique courses (", formattedCourses.length - uniqueFormattedCourses.length, "duplicates removed)");
       setCourses(uniqueFormattedCourses);
       
-      // TODO: Fetch enrollment and batch counts from server API
-      // For now, we'll skip this part as it requires separate API calls
+      // Batch counts will be fetched by the useEffect hook
       
     } catch (error) {
       toast.error("Error loading courses");
@@ -1103,7 +1157,6 @@ const Courses = () => {
                 <TableHead>Type</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Trainers</TableHead>
-                <TableHead>Enrollments</TableHead>
                 <TableHead>Batches</TableHead>
                 <TableHead>Last Updated</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -1112,7 +1165,7 @@ const Courses = () => {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="text-center py-8">
+                  <TableCell colSpan={8} className="text-center py-8">
                     Loading courses...
                   </TableCell>
                 </TableRow>
@@ -1176,43 +1229,40 @@ const Courses = () => {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
-                        <Users className="h-3 w-3 text-gray-500" />
-                        {course.enrollments}
+                        <Calendar className="h-3 w-3 text-gray-500" />
+                        {batchCounts[course._id] ?? 0}
                       </div>
                     </TableCell>
-                    <TableCell>{course.batches}</TableCell>
                     <TableCell>{formatDate(course.last_updated)}</TableCell>
                     <TableCell className="text-right">
-                      <div className="flex justify-end space-x-2">
-                        <Button 
-                          variant="ghost" 
-                          size="sm"
-                          onClick={() => handleViewCourse(course._id)}
-                        >
-                          <Eye className="h-4 w-4" />
-                          <span className="sr-only">View</span>
-                        </Button>
-                        <Button 
-                          variant="ghost" 
-                          size="sm"
-                          onClick={() => handleEditCourse(course._id)}
-                        >
-                          <Pencil className="h-4 w-4" />
-                          <span className="sr-only">Edit</span>
-                        </Button>
-                        <Button 
-                          variant="ghost" 
-                          size="sm"
-                          className="text-red-500 hover:text-red-600 hover:bg-red-50"
-                          onClick={() => {
-                            setSelectedCourseId(course._id);
-                            setOpenModal("delete");
-                          }}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          <span className="sr-only">Delete</span>
-                        </Button>
-                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                            <MoreVertical className="h-4 w-4" />
+                            <span className="sr-only">Open menu</span>
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => handleViewCourse(course._id)}>
+                            <Eye className="mr-2 h-4 w-4" />
+                            View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleEditCourse(course._id)}>
+                            <Pencil className="mr-2 h-4 w-4" />
+                            Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem 
+                            onClick={() => {
+                              setSelectedCourseId(course._id);
+                              setOpenModal("delete");
+                            }}
+                            className="text-red-600 focus:text-red-600"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))
@@ -1705,19 +1755,10 @@ const Courses = () => {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="enrollments">Course Enrollments</Label>
-              <Input 
-                id="enrollments" 
-                value={getSelectedCourse()?.enrollments?.toString() || "0"}
-                disabled
-              />
-            </div>
-            
-            <div className="space-y-2">
               <Label htmlFor="batches">Course Batches</Label>
               <Input 
                 id="batches" 
-                value={getSelectedCourse()?.batches?.toString() || "0"}
+                value={batchCounts[getSelectedCourse()?._id || '']?.toString() || "0"}
                 disabled
               />
             </div>

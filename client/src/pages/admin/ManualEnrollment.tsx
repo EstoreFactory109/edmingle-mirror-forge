@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -46,6 +46,7 @@ const ManualEnrollment = () => {
   // Data
   const [users, setUsers] = useState<User[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [allUsers, setAllUsers] = useState<User[]>([]); // Store all users for client-side search
   
   // Loading states
   const [usersLoading, setUsersLoading] = useState(false);
@@ -58,7 +59,57 @@ const ManualEnrollment = () => {
   // Fetch courses on mount
   useEffect(() => {
     fetchCourses();
+    fetchAllUsers();
   }, []);
+
+  // Fetch all users for client-side search
+  const fetchAllUsers = async () => {
+    if (!user?.accessToken) return;
+    
+    setUsersLoading(true);
+    try {
+      let allStudents: User[] = [];
+      let nextToken: string | null = null;
+      let hasMore = true;
+      const maxIterations = 100; // Safety limit
+      let iterations = 0;
+
+      // Fetch all students in batches
+      while (hasMore && iterations < maxIterations) {
+        const url = nextToken 
+          ? `${API_BASE_URL}${API_ENDPOINTS.student.getAll}?nextToken=${nextToken}`
+          : `${API_BASE_URL}${API_ENDPOINTS.student.getAll}?reset=true`;
+        
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${user.accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          credentials: 'include'
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch users');
+        }
+
+        const data = await response.json();
+        const students = data.data?.students || [];
+        allStudents = [...allStudents, ...students];
+        
+        nextToken = data.data?.nextToken || null;
+        hasMore = !!nextToken && students.length > 0;
+        iterations++;
+      }
+
+      setAllUsers(allStudents);
+    } catch (error) {
+      console.error('Error fetching all users:', error);
+      // Don't show error toast, just log it - search will still work with empty array
+    } finally {
+      setUsersLoading(false);
+    }
+  };
 
   const fetchCourses = async () => {
     if (!user?.accessToken) return;
@@ -89,36 +140,87 @@ const ManualEnrollment = () => {
   };
 
 
-  const searchUsers = async () => {
-    if (!searchQuery.trim() || !user?.accessToken) return;
+  // Intelligent search function with exact match prioritization
+  const searchUsers = useCallback(() => {
+    const query = searchQuery.trim().toLowerCase();
     
-    setUsersLoading(true);
-    try {
-      // Search for users - this endpoint might need to be adjusted based on your API
-      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.student.getAll}?search=${searchQuery}`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${user.accessToken}`,
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include'
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to search users');
-      }
-
-      const data = await response.json();
-      const students = data.data?.students || [];
-      setSearchResults(students);
-      setShowSearchResults(true);
-    } catch (error) {
-      console.error('Error searching users:', error);
-      toast.error('Failed to search users');
-    } finally {
-      setUsersLoading(false);
+    if (!query) {
+      setSearchResults([]);
+      setShowSearchResults(false);
+      return;
     }
-  };
+
+    // Filter and score users
+    const scoredUsers = allUsers.map(user => {
+      const fullName = `${user.first_name} ${user.last_name}`.toLowerCase();
+      const email = (user.email || '').toLowerCase();
+      const phone = (user.phone || '').toLowerCase();
+      
+      let score = 0;
+      let matchType: 'exact' | 'starts' | 'contains' | 'none' = 'none';
+      
+      // Exact match checks (highest priority)
+      if (email === query || fullName === query || phone === query) {
+        score = 1000;
+        matchType = 'exact';
+      }
+      // Starts with checks (high priority)
+      else if (email.startsWith(query) || fullName.startsWith(query) || phone.startsWith(query)) {
+        score = 500;
+        matchType = 'starts';
+      }
+      // Contains checks (medium priority)
+      else if (email.includes(query) || fullName.includes(query) || phone.includes(query)) {
+        score = 100;
+        matchType = 'contains';
+      }
+      
+      // Boost score for email matches (emails are more unique)
+      if (email.includes(query)) {
+        score += 50;
+      }
+      
+      // Boost score for exact name matches
+      if (fullName === query) {
+        score += 100;
+      }
+      
+      // Boost score for exact email matches
+      if (email === query) {
+        score += 200;
+      }
+      
+      return { user, score, matchType };
+    })
+    .filter(item => item.score > 0) // Only include matches
+    .sort((a, b) => {
+      // First sort by score (descending)
+      if (b.score !== a.score) {
+        return b.score - a.score;
+      }
+      // If scores are equal, prioritize exact matches
+      if (a.matchType === 'exact' && b.matchType !== 'exact') return -1;
+      if (b.matchType === 'exact' && a.matchType !== 'exact') return 1;
+      // Then by match type priority
+      const typePriority = { exact: 3, starts: 2, contains: 1, none: 0 };
+      return typePriority[b.matchType] - typePriority[a.matchType];
+    })
+    .map(item => item.user);
+
+    setSearchResults(scoredUsers);
+    setShowSearchResults(scoredUsers.length > 0);
+  }, [searchQuery, allUsers]);
+
+  // Debounced search effect
+  useEffect(() => {
+    if (allUsers.length === 0) return;
+    
+    const timeoutId = setTimeout(() => {
+      searchUsers();
+    }, 300); // 300ms debounce
+
+    return () => clearTimeout(timeoutId);
+  }, [searchQuery, allUsers, searchUsers]);
 
   const handleUserSelect = (user: User) => {
     setSelectedUser(user);
@@ -230,35 +332,77 @@ const ManualEnrollment = () => {
                 <Input
                   id="user-search"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyPress={(e) => e.key === 'Enter' && searchUsers()}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    if (e.target.value.trim()) {
+                      setShowSearchResults(true);
+                    } else {
+                      setShowSearchResults(false);
+                      setSearchResults([]);
+                    }
+                  }}
+                  onFocus={() => {
+                    if (searchQuery.trim() && searchResults.length > 0) {
+                      setShowSearchResults(true);
+                    }
+                  }}
+                  onBlur={() => {
+                    // Delay hiding to allow click on results
+                    setTimeout(() => setShowSearchResults(false), 200);
+                  }}
                   placeholder="Search by name, email, or phone"
                   className="flex-1"
                 />
-                <Button
-                  onClick={searchUsers}
-                  disabled={!searchQuery.trim() || usersLoading}
-                  variant="secondary"
-                >
-                  <Search className="h-4 w-4 mr-2" />
-                  Search
-                </Button>
+                {usersLoading && allUsers.length === 0 && (
+                  <Button variant="secondary" disabled>
+                    <Search className="h-4 w-4 mr-2 animate-spin" />
+                    Loading...
+                  </Button>
+                )}
               </div>
               
               {/* Search Results Dropdown */}
-              {showSearchResults && searchResults.length > 0 && (
+              {showSearchResults && (
                 <div className="absolute z-10 w-full mt-2 bg-white border rounded-md shadow-lg max-h-60 overflow-auto">
-                  {searchResults.map((user) => (
-                    <div
-                      key={user._id}
-                      className="p-3 hover:bg-gray-100 cursor-pointer"
-                      onClick={() => handleUserSelect(user)}
-                    >
-                      <div className="font-medium">{user.first_name} {user.last_name}</div>
-                      <div className="text-sm text-gray-600">{user.email}</div>
-                      {user.phone && <div className="text-sm text-gray-500">{user.phone}</div>}
+                  {searchResults.length > 0 ? (
+                    <>
+                      {searchResults.map((user, index) => {
+                        const query = searchQuery.trim().toLowerCase();
+                        const fullName = `${user.first_name} ${user.last_name}`;
+                        const email = user.email || '';
+                        const phone = user.phone || '';
+                        
+                        // Highlight exact matches
+                        const isExactMatch = 
+                          email.toLowerCase() === query || 
+                          fullName.toLowerCase() === query ||
+                          phone.toLowerCase() === query;
+                        
+                        return (
+                          <div
+                            key={user._id}
+                            className={`p-3 hover:bg-gray-100 cursor-pointer border-b ${
+                              isExactMatch ? 'bg-blue-50 border-blue-200' : ''
+                            } ${index === 0 && isExactMatch ? 'ring-2 ring-blue-500' : ''}`}
+                            onClick={() => handleUserSelect(user)}
+                          >
+                            <div className="font-medium flex items-center gap-2">
+                              {fullName}
+                              {isExactMatch && (
+                                <span className="text-xs bg-blue-500 text-white px-2 py-0.5 rounded">Exact Match</span>
+                              )}
+                            </div>
+                            <div className="text-sm text-gray-600">{email}</div>
+                            {phone && <div className="text-sm text-gray-500">{phone}</div>}
+                          </div>
+                        );
+                      })}
+                    </>
+                  ) : searchQuery.trim() ? (
+                    <div className="p-4 text-center text-gray-500 text-sm">
+                      No users found matching "{searchQuery}"
                     </div>
-                  ))}
+                  ) : null}
                 </div>
               )}
             </div>
