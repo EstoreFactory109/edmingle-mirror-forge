@@ -36,23 +36,3 @@ app.listen(port,()=>{
         logger.error(`Failed to initialize enrollment expiration automation service: ${error}`);
     }
 })
-
-
-
-/*
-import app from "@/api/server";
-import logger from "@/utils/logger";
-import ZoomAutomationService from "@/services/BackgroundAutomation/zoomAutomations.service";
-
-// Initialize Zoom automation service once when the module loads
-if (process.env.NODE_ENV === 'production') {
-    try {
-        ZoomAutomationService.startAutomation();
-        logger.info('Zoom automation service initialized successfully');
-    } catch (error) {
-        logger.error(`Failed to initialize Zoom automation service: ${error}`);
-    }
-}
-
-// Export the Express app as the default handler for Vercel
-export default app;*/
