@@ -69,6 +69,54 @@ class CommonController{
             }
         ));
     })
+
+    forgotPassword = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const {email, phone}:{email:string, phone:string} = req.body;
+        if(!email || !phone){
+            logger.error("Email and phone number are required");
+            return res.status(400).json(new asyncError(400,"Email and phone number are required",[]));
+        }
+        
+        const forgotPasswordResponse = await this.service.forgotPasswordService(email, phone);
+        if(!forgotPasswordResponse?.success){
+            logger.error("Failed to send forgot password OTP");
+            return res.status(forgotPasswordResponse.status).json(new asyncError(forgotPasswordResponse.status,forgotPasswordResponse.message,[]));
+        }
+        
+        return res.status(forgotPasswordResponse.status).json(new asyncResponse(forgotPasswordResponse.status,forgotPasswordResponse.message,forgotPasswordResponse.data));
+    })
+
+    verifyForgotPasswordOtp = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const {email, otp}:{email:string, otp:string} = req.body;
+        if(!email || !otp){
+            logger.error("Email and OTP are required");
+            return res.status(400).json(new asyncError(400,"Email and OTP are required",[]));
+        }
+        
+        const verifyOtpResponse = await this.service.verifyForgotPasswordOtpService(email, otp);
+        if(!verifyOtpResponse?.success){
+            logger.error("Failed to verify forgot password OTP");
+            return res.status(verifyOtpResponse.status).json(new asyncError(verifyOtpResponse.status,verifyOtpResponse.message,[]));
+        }
+        
+        return res.status(verifyOtpResponse.status).json(new asyncResponse(verifyOtpResponse.status,verifyOtpResponse.message,verifyOtpResponse.data));
+    })
+
+    resetPassword = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const {email, password}:{email:string, password:string} = req.body;
+        if(!email || !password){
+            logger.error("Email and password are required");
+            return res.status(400).json(new asyncError(400,"Email and password are required",[]));
+        }
+        
+        const resetPasswordResponse = await this.service.resetPasswordService(email, password);
+        if(!resetPasswordResponse?.success){
+            logger.error("Failed to reset password");
+            return res.status(resetPasswordResponse.status).json(new asyncError(resetPasswordResponse.status,resetPasswordResponse.message,[]));
+        }
+        
+        return res.status(resetPasswordResponse.status).json(new asyncResponse(resetPasswordResponse.status,resetPasswordResponse.message,resetPasswordResponse.data));
+    })
 }
 
 export default new CommonController();

@@ -4,6 +4,12 @@ import { usePagination } from "@/hooks/usePagination";
 import { PaginationControls } from "@/components/admin/PaginationControls";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Clock, Calendar, Pencil, Trash2, Plus, Search } from "lucide-react";
+import { Clock, Calendar, Pencil, Trash2, Plus, Search, Mail, MoreVertical } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -329,7 +335,8 @@ const Schedules = () => {
     return (
       batchTitle.toLowerCase().includes(searchLower) ||
       courseName.toLowerCase().includes(searchLower) ||
-      getDayName(schedule.day_of_week).toLowerCase().includes(searchLower)
+      getDayName(schedule.day_of_week).toLowerCase().includes(searchLower) ||
+      (schedule.emailforTheMeeting?.toLowerCase().includes(searchLower) ?? false)
     );
   });
 
@@ -368,7 +375,7 @@ const Schedules = () => {
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
                 <Input
-                  placeholder="Search by batch name, course name, or day..."
+                  placeholder="Search by batch name, course name, day, or email..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="pl-10"
@@ -391,21 +398,16 @@ const Schedules = () => {
                     <TableRow>
                       <TableHead>Course</TableHead>
                       <TableHead>Batch</TableHead>
-                      <TableHead>Batch Schedule</TableHead>
+                      <TableHead>Day</TableHead>
                       <TableHead>Start Time</TableHead>
                       <TableHead>End Time</TableHead>
-                      <TableHead>Duration</TableHead>
+                      <TableHead>Email</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {paginatedSchedules.map((schedule, index) => {
                       const { batchTitle, courseName, scheduleInfo } = getBatchInfo(schedule.batch_id);
-                      const start = schedule.start_time.split(':').map(Number);
-                      const end = schedule.end_time.split(':').map(Number);
-                      const duration = (end[0] * 60 + end[1]) - (start[0] * 60 + start[1]);
-                      const hours = Math.floor(duration / 60);
-                      const minutes = duration % 60;
 
                       // Create a unique key using multiple properties to ensure uniqueness
                       const uniqueKey = schedule.id || schedule._id || `${schedule.batch_id}-${schedule.day_of_week}-${schedule.start_time}-${schedule.end_time}-${index}`;
@@ -415,8 +417,9 @@ const Schedules = () => {
                           <TableCell className="font-medium">{courseName}</TableCell>
                           <TableCell>{batchTitle}</TableCell>
                           <TableCell>
-                            <div className="text-sm text-muted-foreground">
-                              {scheduleInfo}
+                            <div className="flex items-center gap-1">
+                              <Calendar className="h-3 w-3 text-muted-foreground" />
+                              <span className="font-medium">{getDayName(schedule.day_of_week)}</span>
                             </div>
                           </TableCell>
                           <TableCell>
@@ -432,26 +435,36 @@ const Schedules = () => {
                             </div>
                           </TableCell>
                           <TableCell>
-                            {hours > 0 && `${hours}h`} {minutes > 0 && `${minutes}m`}
+                            {schedule.emailforTheMeeting ? (
+                              <div className="flex items-center gap-2">
+                                <Mail className="h-3 w-3 text-muted-foreground" />
+                                <span className="text-sm font-mono">{schedule.emailforTheMeeting}</span>
+                              </div>
+                            ) : (
+                              <span className="text-sm text-muted-foreground">Not assigned</span>
+                            )}
                           </TableCell>
                           <TableCell className="text-right">
-                            <div className="flex justify-end gap-2">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleEditSchedule(schedule)}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-red-500 hover:text-red-600"
-                                onClick={() => handleDeleteConfirm(schedule)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                                  <MoreVertical className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => handleEditSchedule(schedule)}>
+                                  <Pencil className="mr-2 h-4 w-4" />
+                                  Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => handleDeleteConfirm(schedule)}
+                                  className="text-red-600 focus:text-red-600"
+                                >
+                                  <Trash2 className="mr-2 h-4 w-4" />
+                                  Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </TableCell>
                         </TableRow>
                       );
@@ -639,6 +652,12 @@ const Schedules = () => {
                     <p className="text-sm text-muted-foreground">
                       {getDayName(selectedSchedule.day_of_week)} - {formatTime(selectedSchedule.start_time)} to {formatTime(selectedSchedule.end_time)}
                     </p>
+                    {selectedSchedule.emailforTheMeeting && (
+                      <p className="text-sm text-muted-foreground">
+                        <Mail className="inline h-3 w-3 mr-1" />
+                        Email: {selectedSchedule.emailforTheMeeting}
+                      </p>
+                    )}
                   </div>
                 </div>
               )}

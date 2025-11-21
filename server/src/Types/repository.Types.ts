@@ -66,6 +66,12 @@ export interface ICommonLoginRepository {
 export interface ICommonRepository {
     loginUser: (email: string, password: string) => Promise<serviceResponse<any> | undefined>;
     getAllUsers: (afterId: string | undefined) => Promise<serviceResponse<any> | undefined>;
+    updateForgotPasswordOtp: (email: string, otp: string, otpExpiry: Date) => Promise<serviceResponse<any> | undefined>;
+    getUserByEmail: (email: string) => Promise<serviceResponse<any> | undefined>;
+    getForgotPasswordOtp: (email: string) => Promise<serviceResponse<any> | undefined>;
+    clearForgotPasswordOtp: (email: string) => Promise<serviceResponse<any> | undefined>;
+    verifyEmailAndPhone: (email: string, phone: string) => Promise<serviceResponse<any> | undefined>;
+    resetPassword: (email: string, newPassword: string) => Promise<serviceResponse<any> | undefined>;
 }
 
 export interface IMandatoryInfoRepository{

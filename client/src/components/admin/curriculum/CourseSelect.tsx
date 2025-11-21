@@ -2,11 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchCoursesPage, fetchAllCourses, clearCourses } from '@/store/slices/coursesSlice';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { ChevronDown, Loader2, Search } from 'lucide-react';
+import { ChevronDown, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface CourseSelectProps {
@@ -24,24 +23,39 @@ export const CourseSelect: React.FC<CourseSelectProps> = ({
 }) => {
   const dispatch = useAppDispatch();
   const { courses, loading, hasMore, currentPage } = useAppSelector((state) => state.courses);
+  const user = useAppSelector((state) => state.user.user);
+  const isAdmin = user?.role === 'admin';
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCourse, setSelectedCourse] = useState<{ id: string; name: string } | null>(null);
 
   // Filter courses based on search query and remove duplicates
-  const filteredCourses = courses
-    .filter((course, index, self) => 
-      // Remove duplicates by _id
-      index === self.findIndex(c => c._id === course._id)
-    )
-    .filter(course =>
-      course.title.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+  const filteredCourses = React.useMemo(() => {
+    return courses
+      .filter((course, index, self) => 
+        // Remove duplicates by _id
+        index === self.findIndex(c => c._id === course._id)
+      )
+      .filter(course => {
+        if (!searchQuery.trim()) return true;
+        const query = searchQuery.toLowerCase().trim();
+        return course.title.toLowerCase().includes(query) ||
+               (course.description && course.description.toLowerCase().includes(query));
+      });
+  }, [courses, searchQuery]);
 
-  // Load initial courses
+  // Load all courses when dropdown opens (for admins) or on mount
+  useEffect(() => {
+    if (open && isAdmin && courses.length > 0 && courses.length < 20) {
+      // If dropdown is opened and we have few courses, ensure we have all courses
+      dispatch(fetchAllCourses());
+    }
+  }, [open, isAdmin, dispatch, courses.length]);
+
+  // Load initial courses - use fetchAllCourses to get all courses for admins
   useEffect(() => {
     if (courses.length === 0) {
-      dispatch(fetchCoursesPage({ page: 1, reset: true }));
+      dispatch(fetchAllCourses());
     }
   }, [dispatch, courses.length]);
 
@@ -77,9 +91,13 @@ export const CourseSelect: React.FC<CourseSelectProps> = ({
 
   const handleSearchChange = (query: string) => {
     setSearchQuery(query);
-    // If searching and no courses match, try to fetch all courses
-    if (query && filteredCourses.length === 0 && courses.length < 50) {
-      dispatch(fetchAllCourses());
+    // If searching and we're an admin, ensure we have all courses loaded
+    if (query && isAdmin && !loading) {
+      // For admins, make sure we have all courses when searching
+      // This handles the case where courses might not be fully loaded yet
+      if (courses.length < 20) {
+        dispatch(fetchAllCourses());
+      }
     }
   };
 
@@ -106,16 +124,12 @@ export const CourseSelect: React.FC<CourseSelectProps> = ({
         sideOffset={4}
         style={{ zIndex: 9999 }}
       >
-        <Command>
-          <div className="flex items-center border-b px-3 py-2">
-            <Search className="mr-2 h-4 w-4 shrink-0 opacity-50 text-gray-400" />
-            <Input
-              placeholder="Search courses..."
-              value={searchQuery}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              className="flex h-8 w-full rounded-md bg-transparent py-2 text-sm outline-none placeholder:text-gray-400 disabled:cursor-not-allowed disabled:opacity-50 border-0 focus:ring-0"
-            />
-          </div>
+        <Command shouldFilter={false}>
+          <CommandInput
+            placeholder="Search courses..."
+            value={searchQuery}
+            onValueChange={handleSearchChange}
+          />
           <CommandList>
             <CommandEmpty>
               {loading ? (

@@ -1,12 +1,18 @@
 
 import * as React from 'react';
 import { useState, useEffect } from 'react';
-import { Plus, Search, Folder, Trash2, Edit } from 'lucide-react';
+import { Plus, Search, Folder, Trash2, Edit, MoreVertical } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { usePagination } from '@/hooks/usePagination';
 import { PaginationControls } from '@/components/admin/PaginationControls';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormDescription } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -309,47 +315,67 @@ const CurriculumPage: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
-                    <div className="flex space-x-2">
-                      <Button 
-                        variant="outline" 
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleCurriculumClick(String(curriculum._id), String(curriculum.name || ''), String(curriculum.course_id || ''));
-                        }}
-                      >
-                        {curriculum.sections_count === 0 ? 'Add Section' : 'View Sections'}
-                      </Button>
-                      <Button 
-                        variant="ghost" 
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedCurriculum({ id: String(curriculum._id), name: String(curriculum.name || '') });
-                          form.setValue('name', String(curriculum.name || ''));
-                          // Handle course_id - it might be an object or string
-                          const courseId = curriculum.course_id;
-                          const courseIdString = typeof courseId === 'object' ? courseId._id || courseId.id || '' : String(courseId || '');
-                          form.setValue('courseId', courseIdString);
-                          form.setValue('courseName', ''); // Will be populated by CourseSelect
-                          form.setValue('display', curriculum.display || 'all');
-                          setEditCurriculumDialog(true);
-                        }}
-                      >
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button 
-                        variant="ghost" 
-                        size="sm"
-                        className="text-red-500 hover:text-red-600 hover:bg-red-50"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedCurriculum({ id: String(curriculum._id), name: String(curriculum.name || '') });
-                          setDeleteDialogOpen(true);
-                        }}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                    <div className="flex justify-center">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            className="h-8 w-8 p-0"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleCurriculumClick(String(curriculum._id), String(curriculum.name || ''), String(curriculum.course_id || ''));
+                            }}
+                          >
+                            {curriculum.sections_count === 0 ? (
+                              <>
+                                <Plus className="mr-2 h-4 w-4" />
+                                Add Section
+                              </>
+                            ) : (
+                              <>
+                                <Folder className="mr-2 h-4 w-4" />
+                                View Sections
+                              </>
+                            )}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedCurriculum({ id: String(curriculum._id), name: String(curriculum.name || '') });
+                              form.setValue('name', String(curriculum.name || ''));
+                              // Handle course_id - it might be an object or string
+                              const courseId = curriculum.course_id;
+                              const courseIdString = typeof courseId === 'object' ? courseId._id || courseId.id || '' : String(courseId || '');
+                              form.setValue('courseId', courseIdString);
+                              form.setValue('courseName', ''); // Will be populated by CourseSelect
+                              form.setValue('display', curriculum.display || 'all');
+                              setEditCurriculumDialog(true);
+                            }}
+                          >
+                            <Edit className="mr-2 h-4 w-4" />
+                            Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedCurriculum({ id: String(curriculum._id), name: String(curriculum.name || '') });
+                              setDeleteDialogOpen(true);
+                            }}
+                            className="text-red-600 focus:text-red-600"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </td>
                 </tr>

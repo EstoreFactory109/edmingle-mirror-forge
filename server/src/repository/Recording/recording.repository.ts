@@ -16,7 +16,7 @@ class RecordingRepository {
                 .populate('course_id', 'title')
                 .populate('trainer_id', 'first_name last_name')
                 .populate('schedule', 'day_of_week start_time end_time')
-                .sort({ createdAt: -1 })
+                .sort({ updatedAt: -1 })
                 .skip(skip)
                 .limit(limit);
 
@@ -85,7 +85,7 @@ class RecordingRepository {
                 .populate('course_id', 'title')
                 .populate('trainer_id', 'first_name last_name')
                 .populate('schedule', 'day_of_week start_time end_time')
-                .sort({ createdAt: -1 })
+                .sort({ updatedAt: -1 })
                 .skip(skip)
                 .limit(limit);
 
@@ -137,7 +137,7 @@ class RecordingRepository {
                 .populate('course_id', 'title')
                 .populate('trainer_id', 'first_name last_name')
                 .populate('schedule', 'day_of_week start_time end_time')
-                .sort({ createdAt: -1 })
+                .sort({ updatedAt: -1 })
                 .skip(skip)
                 .limit(limit);
 

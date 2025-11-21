@@ -7,6 +7,9 @@ export const API_ENDPOINTS = {
   common: {
     login: '/common/login',
     getAllUsers: '/common/get-all-users',
+    forgotPassword: '/common/forgot-password',
+    verifyForgotPasswordOtp: '/common/verify-forgot-password-otp',
+    resetPassword: '/common/reset-password',
   },
   student: {
     signup: '/student/create-student',

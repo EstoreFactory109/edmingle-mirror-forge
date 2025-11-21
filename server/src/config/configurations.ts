@@ -22,7 +22,8 @@ export const env = {
     whatsappApiMessagePhoneNumberId: process.env.WHATSAPP_MESSAGE_PHONE_NUMBER_ID,
     whatsappApiMessageOtpTemplateId: process.env.WHATSAPP_MESSAGE_OTP_TEMPLATE_ID,
     whatsappApiMessageRemainderTemplateId: process.env.WHATSAPP_MESSAGE_REMAINDER_TEMPLATE_ID,
-    whatsappApiMessageCourseExpireRemainderTemplateId: process.env.WHATSAPP_MESSAGE_COURSE_EXPIRE_REMAINDER_TEMPLATE_ID
+    whatsappApiMessageCourseExpireRemainderTemplateId: process.env.WHATSAPP_MESSAGE_COURSE_EXPIRE_REMAINDER_TEMPLATE_ID,
+    whatsappApiMessageForgotPasswordTemplateId: process.env.FORGOT_PASSWORD_TEMPLATE_ID
 }
 
 export const razorpayConfig = {

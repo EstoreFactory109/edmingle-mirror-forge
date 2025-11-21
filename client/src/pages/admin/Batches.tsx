@@ -492,7 +492,6 @@ const Batches = () => {
                 <TableHead>Trainer</TableHead>
                 <TableHead>Duration</TableHead>
                 <TableHead>Schedule</TableHead>
-                <TableHead>Enrollments</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -500,7 +499,7 @@ const Batches = () => {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8">
+                  <TableCell colSpan={7} className="text-center py-8">
                     Loading batches...
                   </TableCell>
                 </TableRow>
@@ -547,14 +546,6 @@ const Batches = () => {
                           <Clock className="h-3 w-3 mr-1" />
                           View Schedule
                         </Button>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1">
-                          <Users className="h-3 w-3 text-gray-500" />
-                          <span>
-                            {batch.enrolledStudents}/{batch.maxStudents}
-                          </span>
-                        </div>
                       </TableCell>
                       <TableCell>
                         <Badge

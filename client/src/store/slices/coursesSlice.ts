@@ -1,7 +1,8 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
-import { RootState } from '../store';
+import { RootState, AppDispatch } from '../store';
 import { filterCoursesByRole } from '@/utils/courseFilters';
+import { setNextToken } from './nextTokenSlice';
 
 export interface Pricing {
   _id?: string;
@@ -49,23 +50,35 @@ const initialState: CoursesState = {
 export const fetchCoursesPage = createAsyncThunk<
   { courses: Course[]; hasMore: boolean; page: number; totalPages: number },
   { page: number; reset?: boolean },
-  { state: RootState }
+  { state: RootState; dispatch: AppDispatch }
 >(
   'courses/fetchCoursesPage',
-  async ({ page, reset = false }, { rejectWithValue, getState }) => {
+  async ({ page, reset = false }, { rejectWithValue, getState, dispatch }) => {
     try {
       const state = getState();
       const token = state.user.user?.accessToken;
+      const nextToken = state.nextToken.courses;
+      
+      if (!token) {
+        throw new Error('No access token available');
+      }
       
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
       };
       
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
+      // Build URL with nextToken (not page number)
+      let urlString = `${API_BASE_URL}${API_ENDPOINTS.course.getAll}`;
+      if (reset) {
+        // Clear token on reset
+        dispatch(setNextToken({ type: 'courses', token: null }));
+      } else if (nextToken) {
+        const separator = urlString.includes('?') ? '&' : '?';
+        urlString += `${separator}nextToken=${encodeURIComponent(nextToken)}`;
       }
       
-      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.getAll}?page=${page}&limit=10`, {
+      const response = await fetch(urlString, {
         headers,
         credentials: 'include',
       });
@@ -77,7 +90,10 @@ export const fetchCoursesPage = createAsyncThunk<
 
       const data = await response.json();
       const rawCourses = data.data?.courses || data.data || [];
-      const totalPages = data.data?.pagination?.totalPages || 1;
+      const responseNextToken = data.data?.nextToken || null;
+      
+      // Store next token
+      dispatch(setNextToken({ type: 'courses', token: responseNextToken }));
       
       // Apply frontend filtering based on user role
       const userRole = state.user.user?.role;
@@ -85,9 +101,9 @@ export const fetchCoursesPage = createAsyncThunk<
       
       return {
         courses: filteredCourses,
-        hasMore: page < totalPages,
+        hasMore: responseNextToken !== null && rawCourses.length > 0,
         page: page,
-        totalPages: totalPages,
+        totalPages: 1, // Not using page-based pagination anymore
       };
     } catch (error: any) {
       return rejectWithValue(error.message);
@@ -98,38 +114,82 @@ export const fetchCoursesPage = createAsyncThunk<
 export const fetchAllCourses = createAsyncThunk<
   Course[],
   void,
-  { state: RootState }
+  { state: RootState; dispatch: AppDispatch }
 >(
   'courses/fetchAll',
-  async (_, { rejectWithValue, getState }) => {
+  async (_, { rejectWithValue, getState, dispatch }) => {
     try {
       const state = getState();
       const token = state.user.user?.accessToken;
+      const userRole = state.user.user?.role;
+      const isAdmin = userRole === 'admin';
+      
+      if (!token) {
+        throw new Error('No access token available');
+      }
       
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
       };
       
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
+      // For admins, load all courses by fetching all pages
+      // For non-admins, just load the first page
+      let allCourses: any[] = [];
+      let currentToken: string | null = null;
+      let hasMore = true;
+      let pageCount = 0;
+      const maxPages = 100; // Safety limit
       
-      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.getAll}?page=1&limit=100`, {
-        headers,
-        credentials: 'include',
-      });
+      // Clear nextToken to start from beginning
+      dispatch(setNextToken({ type: 'courses', token: null }));
+      
+      // Fetch all pages for admins, or just first page for non-admins
+      while (hasMore && (isAdmin || pageCount === 0) && pageCount < maxPages) {
+        // Build URL with nextToken
+        let urlString = `${API_BASE_URL}${API_ENDPOINTS.course.getAll}`;
+        if (currentToken) {
+          const separator = urlString.includes('?') ? '&' : '?';
+          urlString += `${separator}nextToken=${encodeURIComponent(currentToken)}`;
+        }
+        
+        const response = await fetch(urlString, {
+          headers,
+          credentials: 'include',
+        });
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(`Failed to fetch courses: ${response.status} ${response.statusText}`);
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(`Failed to fetch courses: ${response.status} ${response.statusText}`);
+        }
+
+        const data = await response.json();
+        const coursesData = data.data?.courses || [];
+        const nextToken = data.data?.nextToken || null;
+
+        // Deduplicate by _id
+        const existingIds = new Set(allCourses.map(c => c._id?.toString()));
+        const newCourses = coursesData.filter((c: any) => c._id && !existingIds.has(c._id.toString()));
+        allCourses = [...allCourses, ...newCourses];
+        
+        // Check if there are more pages
+        hasMore = nextToken !== null && coursesData.length > 0 && newCourses.length > 0;
+        currentToken = nextToken;
+        pageCount++;
+        
+        // For non-admins, only load first page
+        if (!isAdmin) {
+          break;
+        }
       }
 
-      const data = await response.json();
-      const rawCourses = data.data?.courses || data.data || [];
+      // Store the last next token
+      if (currentToken) {
+        dispatch(setNextToken({ type: 'courses', token: currentToken }));
+      }
       
       // Apply frontend filtering based on user role
-      const userRole = state.user.user?.role;
-      return filterCoursesByRole(rawCourses, userRole);
+      return filterCoursesByRole(allCourses, userRole);
     } catch (error: any) {
       return rejectWithValue(error.message);
     }

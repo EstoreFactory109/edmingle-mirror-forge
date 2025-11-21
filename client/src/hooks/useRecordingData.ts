@@ -5,6 +5,9 @@ import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 export const useAllRecordings = (page: number = 1, limit: number = 10) => {
   return useQuery({
     queryKey: ['allRecordings', page, limit],
+    staleTime: 0, // Always consider data stale to fetch fresh data
+    gcTime: 0, // Don't cache old data (React Query v5)
+    refetchOnMount: true, // Refetch when component mounts
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
       // Handle both relative and absolute URLs
@@ -55,6 +58,9 @@ export const useAllRecordings = (page: number = 1, limit: number = 10) => {
 export const useStudentRecordings = (page: number = 1, limit: number = 10) => {
   return useQuery({
     queryKey: ['studentRecordings', page, limit],
+    staleTime: 0, // Always consider data stale to fetch fresh data
+    gcTime: 0, // Don't cache old data (React Query v5)
+    refetchOnMount: true, // Refetch when component mounts
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
       // Handle both relative and absolute URLs
@@ -105,6 +111,9 @@ export const useStudentRecordings = (page: number = 1, limit: number = 10) => {
 export const useTrainerRecordings = (page: number = 1, limit: number = 10) => {
   return useQuery({
     queryKey: ['trainerRecordings', page, limit],
+    staleTime: 0, // Always consider data stale to fetch fresh data
+    gcTime: 0, // Don't cache old data (React Query v5)
+    refetchOnMount: true, // Refetch when component mounts
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
       // Handle both relative and absolute URLs

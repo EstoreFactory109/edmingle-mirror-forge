@@ -63,6 +63,142 @@ class CommonRepository implements ICommonRepository {
             hasMore:hasMore
         });
     }
+
+    getUserByEmail = async (email: string) => {
+        const profile = await Profile.findOne({ email: email }).select("_id email phone first_name last_name googleId password");
+        if (!profile) {
+            logger.error("User not found");
+            return new serviceResponse<null>(false, 404, "User not found", null);
+        }
+        return new serviceResponse<{userId: string, email: string, phone: string, first_name: string, last_name: string, googleId: string | null, hasPassword: boolean}>(true, 200, "User found", {
+            userId: profile._id.toString(),
+            email: profile.email,
+            phone: profile.phone,
+            first_name: profile.first_name,
+            last_name: profile.last_name,
+            googleId: profile.googleId || null,
+            hasPassword: !!profile.password
+        });
+    }
+
+    verifyEmailAndPhone = async (email: string, phone: string) => {
+        try {
+            const profile = await Profile.findOne({ email: email, phone: phone }).select("_id email phone googleId password");
+            if (!profile) {
+                logger.error("Email and phone number do not match");
+                return new serviceResponse<null>(false, 400, "Email and phone number do not match", null);
+            }
+            return new serviceResponse<{userId: string, email: string, phone: string, googleId: string | null, hasPassword: boolean}>(true, 200, "Email and phone verified", {
+                userId: profile._id.toString(),
+                email: profile.email,
+                phone: profile.phone,
+                googleId: profile.googleId || null,
+                hasPassword: !!profile.password
+            });
+        } catch (error) {
+            logger.error("Failed to verify email and phone");
+            return new serviceResponse<null>(false, 500, "Failed to verify email and phone", null);
+        }
+    }
+
+    updateForgotPasswordOtp = async (email: string, otp: string, otpExpiry: Date) => {
+        try {
+            const profile = await Profile.findOneAndUpdate(
+                { email: email },
+                { $set: { otp: otp, otp_expiry: otpExpiry } },
+                { new: true }
+            );
+            if (!profile) {
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            return new serviceResponse<any>(true, 200, "Forgot password OTP updated successfully", profile);
+        } catch (error) {
+            logger.error("Failed to update forgot password OTP");
+            return new serviceResponse<null>(false, 500, "Failed to update forgot password OTP", null);
+        }
+    }
+
+    getForgotPasswordOtp = async (email: string) => {
+        try {
+            const profile = await Profile.findOne({ email: email }).select("otp otp_expiry");
+            if (!profile) {
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            return new serviceResponse<any>(true, 200, "OTP fetched successfully", {
+                otp: profile.otp,
+                otp_expiry: profile.otp_expiry
+            });
+        } catch (error) {
+            logger.error("Failed to get forgot password OTP");
+            return new serviceResponse<null>(false, 500, "Failed to get forgot password OTP", null);
+        }
+    }
+
+    clearForgotPasswordOtp = async (email: string) => {
+        try {
+            const profile = await Profile.findOneAndUpdate(
+                { email: email },
+                { $set: { otp: null, otp_expiry: null } },
+                { new: true }
+            );
+            if (!profile) {
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            return new serviceResponse<any>(true, 200, "Forgot password OTP cleared successfully", profile);
+        } catch (error) {
+            logger.error("Failed to clear forgot password OTP");
+            return new serviceResponse<null>(false, 500, "Failed to clear forgot password OTP", null);
+        }
+    }
+
+    resetPassword = async (email: string, newPassword: string) => {
+        try {
+            // Find user by email
+            const profile = await Profile.findOne({ email: email }).select("_id googleId password");
+            if (!profile) {
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+
+            // Check if user logged in with Google
+            if (profile.googleId) {
+                logger.error("User logged in with Google, password reset not allowed");
+                return new serviceResponse<null>(false, 400, "Password reset is not available for accounts that signed in with Google. Please use Google sign-in to access your account.", null);
+            }
+
+            // Hash the new password
+            const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+            // Update the password and clear OTP data
+            const updatedProfile = await Profile.findOneAndUpdate(
+                { email: email },
+                { 
+                    $set: { 
+                        password: hashedPassword,
+                        otp: null,
+                        otp_expiry: null
+                    } 
+                },
+                { new: true, runValidators: true }
+            ).select("-password -otp -otp_expiry");
+
+            if (!updatedProfile) {
+                logger.error("Failed to reset password");
+                return new serviceResponse<null>(false, 500, "Failed to reset password", null);
+            }
+
+            return new serviceResponse<any>(true, 200, "Password reset successfully", {
+                email: email,
+                message: "Your password has been reset successfully"
+            });
+        } catch (error) {
+            logger.error("Failed to reset password: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to reset password", null);
+        }
+    }
 }
 
 export default CommonRepository;

@@ -2788,7 +2788,8 @@ var CourseRepository = class {
       if (!afterId) {
         getCourses = await course_model_default.find(query).populate("trainers", "_id first_name last_name").populate("category", "_id name").sort({ _id: -1 }).limit(10);
       } else {
-        query._id = { $gt: afterId };
+        // For pagination with descending sort (_id: -1), use $lt (less than) to get older items
+        query._id = { $lt: afterId };
         getCourses = await course_model_default.find(query).populate("trainers", "_id first_name last_name").populate("category", "_id name").sort({ _id: -1 }).limit(10);
       }
       if (!getCourses || getCourses.length === 0) {

@@ -6,6 +6,9 @@ import CourseDetail from '@/pages/CourseDetail';
 import Login from '@/pages/auth/Login';
 import Signup from '@/pages/auth/Signup';
 import OTPVerification from '@/pages/auth/OTPVerification';
+import ForgotPassword from '@/pages/auth/ForgotPassword';
+import VerifyForgotPasswordOtp from '@/pages/auth/VerifyForgotPasswordOtp';
+import ResetPassword from '@/pages/auth/ResetPassword';
 import NotFound from '@/pages/NotFound';
 import CheckoutPage from '@/pages/checkout';
 import RenewalPayment from '@/pages/RenewalPayment';
@@ -125,6 +128,9 @@ function App() {
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/signup" element={<Signup />} />
         <Route path="/auth/otp-verification" element={<OTPVerification />} />
+        <Route path="/auth/forgot-password" element={<ForgotPassword />} />
+        <Route path="/auth/verify-forgot-password-otp" element={<VerifyForgotPasswordOtp />} />
+        <Route path="/auth/reset-password" element={<ResetPassword />} />
         <Route path="/auth/mandatory-info" element={<MandatoryInfoPage />} />
 
 

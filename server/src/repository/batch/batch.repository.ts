@@ -27,31 +27,54 @@ class BatchRepository {
                 return hours * 60 + minutes;
             };
 
+            // Helper function to convert minutes back to time string
+            const minutesToTime = (minutes: number): string => {
+                // Handle negative minutes (e.g., for times before midnight)
+                if (minutes < 0) {
+                    minutes += 24 * 60; // Add 24 hours
+                }
+                // Handle minutes exceeding 24 hours
+                if (minutes >= 24 * 60) {
+                    minutes -= 24 * 60; // Subtract 24 hours
+                }
+                const hours = Math.floor(minutes / 60);
+                const mins = minutes % 60;
+                return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+            };
+
             const requestedStartTime = startTime.toTimeString().slice(0, 5);
             const requestedEndTime = endTime.toTimeString().slice(0, 5);
 
-            // Build query for conflicting schedules
+            // Calculate buffer times (1 hour before and after)
+            const requestedStartMinutes = timeToMinutes(requestedStartTime);
+            const requestedEndMinutes = timeToMinutes(requestedEndTime);
+            
+            const bufferStartTime = minutesToTime(requestedStartMinutes - 60); // 1 hour before
+            const bufferEndTime = minutesToTime(requestedEndMinutes + 60); // 1 hour after
+
+            logger.info(`Checking email availability for ${requestedStartTime}-${requestedEndTime} with buffer ${bufferStartTime}-${bufferEndTime}`);
+
+            // Build query for conflicting schedules with buffer
             const conflictQuery: any = {
                 $or: [
-                    // Meeting starts within existing meeting time
+                    // Check if any existing meeting overlaps with our buffer window
+                    // Case 1: Existing meeting starts within our buffer window
                     {
-                        start_time: { $lte: requestedStartTime },
-                        end_time: { $gt: requestedStartTime }
+                        start_time: { $gte: bufferStartTime, $lt: bufferEndTime }
                     },
-                    // Meeting ends within existing meeting time  
+                    // Case 2: Existing meeting ends within our buffer window
                     {
-                        start_time: { $lt: requestedEndTime },
-                        end_time: { $gte: requestedEndTime }
+                        end_time: { $gt: bufferStartTime, $lte: bufferEndTime }
                     },
-                    // Meeting completely encompasses existing meeting
+                    // Case 3: Existing meeting completely encompasses our buffer window
                     {
-                        start_time: { $gte: requestedStartTime },
-                        end_time: { $lte: requestedEndTime }
+                        start_time: { $lte: bufferStartTime },
+                        end_time: { $gte: bufferEndTime }
                     },
-                    // Existing meeting completely encompasses requested meeting
+                    // Case 4: Our buffer window completely encompasses existing meeting
                     {
-                        start_time: { $lte: requestedStartTime },
-                        end_time: { $gte: requestedEndTime }
+                        start_time: { $gte: bufferStartTime },
+                        end_time: { $lte: bufferEndTime }
                     }
                 ]
             };
@@ -61,21 +84,25 @@ class BatchRepository {
                 conflictQuery.day_of_week = dayOfWeek;
             }
 
-            // Find all batch schedules that have time conflicts with the requested time
+            // Find all batch schedules that have time conflicts with the requested time + buffer
             const conflictingSchedules = await BatchSchedule.find(conflictQuery);
 
-            // Get all emails that are currently in use during the conflicting time
+            logger.info(`Found ${conflictingSchedules.length} conflicting schedules within buffer time`);
+
+            // Get all emails that are currently in use during the conflicting time (including buffer)
             const usedEmails = new Set(conflictingSchedules.map(schedule => schedule.emailforTheMeeting));
+
+            logger.info(`Emails in use during buffer window: ${Array.from(usedEmails).join(', ')}`);
 
             // Find the first available email that's not in use
             const availableEmail = availableEmails.find(email => !usedEmails.has(email));
 
             if (!availableEmail) {
-                logger.error("No available email found for the requested time slot");
-                return new serviceResponse(false, 409, "No available email found for the requested time slot", {availableEmail:""});
+                logger.error("No available email found for the requested time slot with 1-hour buffer");
+                return new serviceResponse(false, 409, "No available email found for the requested time slot with 1-hour buffer", {availableEmail:""});
             }
 
-            logger.info(`Available email found: ${availableEmail} for time slot ${startTime} - ${endTime}`);
+            logger.info(`Available email found: ${availableEmail} for time slot ${startTime} - ${endTime} (buffer: ${bufferStartTime} - ${bufferEndTime})`);
             return new serviceResponse<{ availableEmail: string }>(true, 200, "Available email found", { availableEmail });
 
         } catch (error) {

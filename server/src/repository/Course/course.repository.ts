@@ -59,6 +59,7 @@ class CourseRepository{
         }
 
         // Build query - only show published courses for non-admin users
+        // For admins, query is empty {} to return ALL courses (including those with is_published: undefined, null, false, or true)
         let query: any = {};
         if (!isAdmin) {
             query.is_published = true;
@@ -68,8 +69,23 @@ class CourseRepository{
         if(!afterId){
             getCourses = await Course.find(query).populate('trainers', '_id first_name last_name').populate('category', '_id name').sort({_id:-1}).limit(10);
         }else{
-            query._id = {$gt: afterId};
+            // For pagination with descending sort (_id: -1), we need to use $lt (less than) 
+            // because in descending order, "next" means older items with smaller IDs
+            // Example: If current token is 69119a..., next page should have IDs < 69119a... (older courses)
+            if (isAdmin) {
+                // Admin: get all courses with _id < afterId (regardless of is_published)
+                query._id = {$lt: afterId};
+            } else {
+                // Non-admin: get published courses with _id < afterId
+                query._id = {$lt: afterId};
+            }
             getCourses = await Course.find(query).populate('trainers', '_id first_name last_name').populate('category', '_id name').sort({_id:-1}).limit(10);
+        }
+        
+        // Log total count for debugging
+        if (isAdmin && !afterId) {
+            const totalCount = await Course.countDocuments({});
+            console.log("Get All Courses - Total courses in database:", totalCount);
         }
         
         if(!getCourses || getCourses.length === 0){
@@ -80,7 +96,8 @@ class CourseRepository{
         console.log("Get All Courses - Total courses found:", getCourses.length);
         console.log("Get All Courses - User is admin:", isAdmin);
         console.log("Get All Courses - User ID:", userId);
-        console.log("Get All Courses - Query used:", query);
+        console.log("Get All Courses - Query used:", JSON.stringify(query));
+        console.log("Get All Courses - AfterId:", afterId);
         console.log("Get All Courses - Sample course data:", getCourses[0] ? {
             _id: getCourses[0]._id,
             title: getCourses[0].title,

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
-import { FileText, ChevronLeft, ChevronRight, Trash2, AlertTriangle, Edit, Plus, Clock } from 'lucide-react';
+import { FileText, ChevronLeft, ChevronRight, Trash2, AlertTriangle, Edit, Plus, Clock, MoreVertical } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
@@ -14,6 +14,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -574,36 +580,42 @@ const EnrollmentReport = () => {
                           : 'N/A'}
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEditEnrollment(enrollment)}
-                            className="h-8 w-8 p-0"
-                            title="Edit enrollment"
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          {enrollment.status !== 'inactive' && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleExpireEnrollment(enrollment)}
-                              className="h-8 w-8 p-0 text-orange-600 hover:text-orange-700 hover:bg-orange-50"
-                              title="Expire enrollment"
-                            >
-                              <Clock className="h-4 w-4" />
-                            </Button>
-                          )}
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleDeleteEnrollment(enrollment)}
-                            className="h-8 w-8 p-0"
-                            title="Delete enrollment"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                        <div className="flex justify-center">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button 
+                                variant="ghost" 
+                                size="sm" 
+                                className="h-8 w-8 p-0"
+                              >
+                                <MoreVertical className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                onClick={() => handleEditEnrollment(enrollment)}
+                              >
+                                <Edit className="mr-2 h-4 w-4" />
+                                Edit
+                              </DropdownMenuItem>
+                              {enrollment.status !== 'inactive' && (
+                                <DropdownMenuItem
+                                  onClick={() => handleExpireEnrollment(enrollment)}
+                                  className="text-orange-600 focus:text-orange-600"
+                                >
+                                  <Clock className="mr-2 h-4 w-4" />
+                                  Expire
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem
+                                onClick={() => handleDeleteEnrollment(enrollment)}
+                                className="text-red-600 focus:text-red-600"
+                              >
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </TableCell>
                     </TableRow>

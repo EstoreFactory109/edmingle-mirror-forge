@@ -539,30 +539,57 @@ export class ZoomAutomationService {
                     const meetingEndTime = new Date(today);
                     meetingEndTime.setHours(endHour, endMin, 0, 0);
 
-                    // Find conflicting schedules (same day and overlapping time)
+                    // Helper function to convert time to minutes
+                    const timeToMinutes = (timeStr: string): number => {
+                        const [hours, minutes] = timeStr.split(':').map(Number);
+                        return hours * 60 + minutes;
+                    };
+
+                    // Helper function to convert minutes back to time string
+                    const minutesToTime = (minutes: number): string => {
+                        // Handle negative minutes (e.g., for times before midnight)
+                        if (minutes < 0) {
+                            minutes += 24 * 60; // Add 24 hours
+                        }
+                        // Handle minutes exceeding 24 hours
+                        if (minutes >= 24 * 60) {
+                            minutes -= 24 * 60; // Subtract 24 hours
+                        }
+                        const hours = Math.floor(minutes / 60);
+                        const mins = minutes % 60;
+                        return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+                    };
+
+                    // Calculate buffer times (1 hour before and after)
+                    const requestedStartMinutes = timeToMinutes(schedule.start_time);
+                    const requestedEndMinutes = timeToMinutes(schedule.end_time);
+                    
+                    const bufferStartTime = minutesToTime(requestedStartMinutes - 60); // 1 hour before
+                    const bufferEndTime = minutesToTime(requestedEndMinutes + 60); // 1 hour after
+
+                    // Find conflicting schedules (same day and overlapping time including buffer)
                     const conflictingSchedules = await BatchSchedule.find({
                         day_of_week: schedule.day_of_week,
                         _id: { $ne: schedule._id }, // Exclude current schedule
                         $or: [
-                            // Meeting starts within existing meeting time
+                            // Check if any existing meeting overlaps with our buffer window
+                            // Case 1: Existing meeting starts within our buffer window
                             {
-                                start_time: { $lte: schedule.start_time },
-                                end_time: { $gt: schedule.start_time }
+                                start_time: { $gte: bufferStartTime, $lt: bufferEndTime }
                             },
-                            // Meeting ends within existing meeting time  
+                            // Case 2: Existing meeting ends within our buffer window
                             {
-                                start_time: { $lt: schedule.end_time },
-                                end_time: { $gte: schedule.end_time }
+                                end_time: { $gt: bufferStartTime, $lte: bufferEndTime }
                             },
-                            // Meeting completely encompasses existing meeting
+                            // Case 3: Existing meeting completely encompasses our buffer window
                             {
-                                start_time: { $gte: schedule.start_time },
-                                end_time: { $lte: schedule.end_time }
+                                start_time: { $lte: bufferStartTime },
+                                end_time: { $gte: bufferEndTime }
                             },
-                            // Existing meeting completely encompasses requested meeting
+                            // Case 4: Our buffer window completely encompasses existing meeting
                             {
-                                start_time: { $lte: schedule.start_time },
-                                end_time: { $gte: schedule.end_time }
+                                start_time: { $gte: bufferStartTime },
+                                end_time: { $lte: bufferEndTime }
                             }
                         ]
                     });

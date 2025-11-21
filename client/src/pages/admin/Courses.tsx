@@ -291,49 +291,110 @@ const Courses = () => {
       setLoading(true);
       console.log("Starting to fetch courses...");
       
-      // Build URL with query params
-      let urlString = `${API_BASE_URL}${API_ENDPOINTS.course.getAll}`;
-      console.log("fetchCourses - nextTokenCourses:", nextTokenCourses, "reset:", reset);
-      if (nextTokenCourses && !reset) {
-        // Add query parameter to URL
-        const separator = urlString.includes('?') ? '&' : '?';
-        urlString += `${separator}nextToken=${encodeURIComponent(nextTokenCourses)}`;
-        console.log("fetchCourses - Using nextToken:", nextTokenCourses);
+      // For admins, load all courses by fetching all pages (only when reset=true)
+      // For non-admins, just load the first page
+      // When reset=false, only load the next page (for pagination)
+      const isAdmin = user?.role === 'admin';
+      let allCourses: any[] = [];
+      let currentToken: string | null = null;
+      let hasMore = true;
+      let pageCount = 0;
+      const maxPages = 100; // Safety limit to prevent infinite loops
+      
+      // If reset, clear the token and existing courses to start from beginning
+      if (reset) {
+        dispatch(setNextToken({ type: 'courses', token: null }));
+        setCourses([]); // Clear existing courses immediately
+        currentToken = null;
       } else {
-        console.log("fetchCourses - Starting from beginning (no nextToken)");
+        // If not resetting, only fetch the next page (for pagination)
+        currentToken = nextTokenCourses;
+        if (!currentToken) {
+          // No token means we're at the beginning, so this is effectively a reset
+          currentToken = null;
+        }
       }
       
-      // Make API call to get all courses
-      const response = await fetch(urlString, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${user?.accessToken}` // Include auth token
-        },
-        credentials: 'include'
-      });
-
-      const responseData = await response.json();
-      console.log("fetchCourses response:", responseData);
+      // Determine if we should fetch all pages
+      // Only fetch all pages if: reset=true AND user is admin
+      // Otherwise, just fetch one page
+      const shouldFetchAllPages = reset && isAdmin;
       
-      if (!response.ok) {
-        toast.error(responseData.message || "Error loading courses");
-        console.error("fetchCourses error:", responseData);
-        return;
+      // Fetch pages: all pages for admins on reset, or just one page otherwise
+      while (hasMore && (shouldFetchAllPages || pageCount === 0) && pageCount < maxPages) {
+        // Build URL with query params
+        let urlString = `${API_BASE_URL}${API_ENDPOINTS.course.getAll}`;
+        if (currentToken) {
+          const separator = urlString.includes('?') ? '&' : '?';
+          urlString += `${separator}nextToken=${encodeURIComponent(currentToken)}`;
+        }
+        
+        console.log(`Fetching courses page ${pageCount + 1}, token:`, currentToken);
+        
+        // Make API call to get courses
+        const response = await fetch(urlString, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${user?.accessToken}`
+          },
+          credentials: 'include'
+        });
+
+        const responseData = await response.json();
+        console.log(`Page ${pageCount + 1} response:`, responseData);
+        
+        if (!response.ok) {
+          toast.error(responseData.message || "Error loading courses");
+          console.error("fetchCourses error:", responseData);
+          break;
+        }
+
+        // Extract courses and nextToken from response
+        const coursesData = responseData.data?.courses || [];
+        const nextToken = responseData.data?.nextToken || null;
+
+        console.log(`Page ${pageCount + 1} - Received courses:`, coursesData.length, "nextToken:", nextToken);
+
+        // Accumulate courses (deduplicate by _id to prevent duplicates)
+        const existingIds = new Set(allCourses.map(c => c._id?.toString()));
+        const newCourses = coursesData.filter(c => c._id && !existingIds.has(c._id.toString()));
+        allCourses = [...allCourses, ...newCourses];
+        
+        console.log(`Page ${pageCount + 1} - Added ${newCourses.length} new courses (${coursesData.length - newCourses.length} duplicates skipped)`);
+        
+        // Check if there are more pages
+        // Stop if we got no new courses (all were duplicates) or if nextToken is null
+        hasMore = nextToken !== null && coursesData.length > 0 && newCourses.length > 0;
+        currentToken = nextToken;
+        pageCount++;
+        
+        // For non-admins, only load first page
+        if (!isAdmin) {
+          break;
+        }
       }
 
-      // Extract courses and nextToken from response
-      const coursesData = responseData.data?.courses || [];
-      const nextToken = responseData.data?.nextToken || null;
+      console.log(`Total unique courses fetched across ${pageCount} page(s):`, allCourses.length);
 
-      console.log("fetchCourses - Received courses:", coursesData.length, "nextToken:", nextToken);
-
-      // Store the next token in Redux
-      dispatch(setNextToken({ type: 'courses', token: nextToken }));
+      // Store the last next token in Redux (for potential future pagination)
+      if (currentToken) {
+        dispatch(setNextToken({ type: 'courses', token: currentToken }));
+      }
 
       // Apply frontend filtering for safety (admin should see all courses, but this provides extra protection)
       const userRole = user?.role;
-      const filteredCoursesData = filterCoursesByRole(coursesData, userRole);
+      // Additional deduplication pass after filtering
+      const uniqueCoursesMap = new Map<string, any>();
+      allCourses.forEach(course => {
+        if (course._id) {
+          const courseId = course._id.toString();
+          if (!uniqueCoursesMap.has(courseId)) {
+            uniqueCoursesMap.set(courseId, course);
+          }
+        }
+      });
+      const filteredCoursesData = filterCoursesByRole(Array.from(uniqueCoursesMap.values()), userRole);
 
       const formattedCourses = filteredCoursesData.map((course: any) => {
         // Use the types field from server, fallback to duration-based logic for backward compatibility
@@ -377,8 +438,20 @@ const Courses = () => {
         };
       });
 
-      console.log("Setting courses:", formattedCourses);
-      setCourses(formattedCourses);
+      // Final deduplication of formatted courses by _id to ensure no duplicates
+      const finalUniqueCourses = new Map<string, typeof formattedCourses[0]>();
+      formattedCourses.forEach(course => {
+        if (course._id) {
+          const courseId = course._id.toString();
+          if (!finalUniqueCourses.has(courseId)) {
+            finalUniqueCourses.set(courseId, course);
+          }
+        }
+      });
+      const uniqueFormattedCourses = Array.from(finalUniqueCourses.values());
+
+      console.log("Setting courses:", uniqueFormattedCourses.length, "unique courses (", formattedCourses.length - uniqueFormattedCourses.length, "duplicates removed)");
+      setCourses(uniqueFormattedCourses);
       
       // TODO: Fetch enrollment and batch counts from server API
       // For now, we'll skip this part as it requires separate API calls

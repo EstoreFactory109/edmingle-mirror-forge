@@ -12,8 +12,6 @@ import {
   Search, 
   RefreshCw, 
   Play, 
-  Calendar, 
-  Clock, 
   FileVideo,
   Filter,
   ExternalLink,
@@ -235,7 +233,6 @@ const Recordings: React.FC = () => {
                         <TableHead>Batch Name</TableHead>
                         <TableHead>Batch Timing</TableHead>
                         <TableHead>Trainer</TableHead>
-                        <TableHead>Start Date</TableHead>
                         <TableHead>Recording Password</TableHead>
                         <TableHead>Actions</TableHead>
                       </TableRow>
@@ -256,16 +253,6 @@ const Recordings: React.FC = () => {
                           </TableCell>
                           <TableCell>
                             {recording.trainerName}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Calendar className="h-4 w-4 text-gray-400" />
-                              <div>
-                                <p className="text-sm">
-                                  {format(new Date(recording.startDate), 'MMM d, yyyy')}
-                                </p>
-                              </div>
-                            </div>
                           </TableCell>
                           <TableCell>
                             {recording.meetingPassword ? (
