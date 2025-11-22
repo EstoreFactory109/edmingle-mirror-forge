@@ -88,11 +88,28 @@ const curriculumSectionSchema: Schema<ICurriculumSection> = new Schema({
         default: undefined
     },
     materialSelected: {
-        type: [Schema.Types.ObjectId],
+        type: [{
+            userId: {
+                type: Schema.Types.ObjectId,
+                required: true,
+                ref: "Profile"
+            },
+            materialId: {
+                type: Schema.Types.ObjectId,
+                required: true,
+                ref: "CurriculumMaterial"
+            }
+        }],
         required: false,
-        ref: "CurriculumMaterial",
+        default: [],
         validate: {
             validator: function(this: any, value: any) {
+                // For update operations using $push/$pull, we don't have document context
+                // The validation is handled at the application level in the repository
+                if (!this || !this.automation_type) {
+                    return true;
+                }
+                
                 // Only allow data if automation_type is 'automatic_suggestions'
                 if (value && value.length > 0) {
                     return this.automation_type === 'automatic_suggestions';

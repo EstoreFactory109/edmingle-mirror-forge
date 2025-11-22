@@ -82,7 +82,9 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
 
             const section = await CurriculumSection.findById(id)
                 .populate('curriculum_id', 'name course_id')
-                .populate('materials');
+                .populate('materials')
+                .populate('materialSelected.userId', 'name email')
+                .populate('materialSelected.materialId', 'title type');
 
             if (!section) {
                 logger.error(`Curriculum section not found with ID: ${id}`);
@@ -105,6 +107,8 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
 
             const sections = await CurriculumSection.find({ curriculum_id: new Types.ObjectId(curriculum_id) })
                 .populate('materials')
+                .populate('materialSelected.userId', 'name email')
+                .populate('materialSelected.materialId', 'title type')
                 .sort({ section_order: 1 });
 
             return new serviceResponse<any>(true, 200, "Curriculum sections retrieved successfully", sections);
@@ -137,7 +141,16 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                 updateData,
                 { new: true, runValidators: true }
             ).populate('curriculum_id', 'name course_id')
-             .populate('materials');
+             .populate('materials')
+             .populate({
+                path: 'materialSelected.userId',
+                model: 'Profile',
+                select: 'first_name last_name email'
+             })
+             .populate({
+                path: 'materialSelected.materialId',
+                select: 'title type'
+             });
 
             if (!section) {
                 logger.error(`Curriculum section not found with ID: ${id}`);
@@ -238,33 +251,54 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                 );
             }
 
-            // Handle materialSelected separately - use $addToSet to add or $set to replace
+            // Handle materialSelected separately - use user-specific selection
             let updateOperation: any = {};
             const materialSelected = filteredData.materialSelected;
             
-            if (materialSelected !== undefined) {
+            if (materialSelected !== undefined && userId) {
                 delete filteredData.materialSelected; // Remove from $set operation
                 
+                // Check if the section has the correct automation type for material selection
+                const section = await CurriculumSection.findById(id).select('automation_type');
+                if (!section) {
+                    logger.error(`Section not found with ID: ${id}`);
+                    return new serviceResponse<null>(false, 404, "Section not found", null);
+                }
+                
+                // Only allow material selection if automation_type is 'automatic_suggestions'
+                if (section.automation_type !== 'automatic_suggestions') {
+                    logger.error(`Material selection is only allowed when automation_type is 'automatic_suggestions'. Current type: ${section.automation_type}`);
+                    return new serviceResponse<null>(false, 400, "Material selection is only allowed for sections with automatic suggestions automation", null);
+                }
+                
                 if (Array.isArray(materialSelected) && materialSelected.length > 0) {
-                    // Convert to ObjectIds
-                    const materialIds = materialSelected.map((materialId: any) => {
-                        if (typeof materialId === 'string' && Types.ObjectId.isValid(materialId)) {
-                            return new Types.ObjectId(materialId);
-                        }
-                        return materialId;
-                    });
+                    // Get the first material ID (since we're only allowing one selection per user)
+                    const materialId = materialSelected[0];
                     
-                    // Use $addToSet with $each to add materials without duplicates
-                    // This will append to existing materialSelected array
-                    updateOperation.$addToSet = {
-                        materialSelected: { $each: materialIds }
-                    };
-                } else if (Array.isArray(materialSelected) && materialSelected.length === 0) {
-                    // If empty array, clear materialSelected
-                    if (!updateOperation.$set) {
-                        updateOperation.$set = {};
+                    if (typeof materialId === 'string' && Types.ObjectId.isValid(materialId)) {
+                        const materialObjectId = new Types.ObjectId(materialId);
+                        const userObjectId = new Types.ObjectId(userId);
+                        
+                        // First, remove any existing selection for this user
+                        await CurriculumSection.updateOne(
+                            { _id: id },
+                            { $pull: { materialSelected: { userId: userObjectId } } }
+                        );
+                        
+                        // Then add the new selection
+                        updateOperation.$push = {
+                            materialSelected: {
+                                userId: userObjectId,
+                                materialId: materialObjectId
+                            }
+                        };
                     }
-                    updateOperation.$set.materialSelected = [];
+                } else if (Array.isArray(materialSelected) && materialSelected.length === 0) {
+                    // If empty array, clear this user's selection only
+                    const userObjectId = new Types.ObjectId(userId);
+                    updateOperation.$pull = {
+                        materialSelected: { userId: userObjectId }
+                    };
                 }
             }
 
@@ -289,10 +323,18 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             const section = await CurriculumSection.findByIdAndUpdate(
                 id,
                 updateOperation,
-                { new: true, runValidators: true }
+                { new: true, runValidators: false } // Disable validators for atomic operations since we validate at application level
             ).populate('curriculum_id', 'name course_id')
              .populate('materials')
-             .populate('materialSelected');
+             .populate({
+                path: 'materialSelected.userId',
+                model: 'Profile',
+                select: 'first_name last_name email'
+             })
+             .populate({
+                path: 'materialSelected.materialId',
+                select: 'title type'
+             });
 
             if (!section) {
                 logger.error(`Curriculum section not found with ID: ${id}`);
@@ -373,7 +415,7 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                         section.automation_end_date
                     );
 
-                    // If automation is NOT active (outside range), clear materialSelected
+                    // If automation is NOT active (outside range), clear all materialSelected entries
                     if (!isActive && section.materialSelected && section.materialSelected.length > 0) {
                         await CurriculumSection.findByIdAndUpdate(
                             section._id,
@@ -457,6 +499,8 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             // Get updated sections
             const sections = await CurriculumSection.find({ curriculum_id: new Types.ObjectId(curriculum_id) })
                 .populate('materials')
+                .populate('materialSelected.userId', 'name email')
+                .populate('materialSelected.materialId', 'title type')
                 .sort({ section_order: 1 });
 
             logger.info(`Curriculum sections reordered successfully for curriculum: ${curriculum_id}`);
@@ -485,7 +529,10 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             }
 
             // Find the section
-            const section = await CurriculumSection.findById(sectionId).populate('materials');
+            const section = await CurriculumSection.findById(sectionId)
+                .populate('materials')
+                .populate('materialSelected.userId', 'name email')
+                .populate('materialSelected.materialId', 'title type');
             if (!section) {
                 logger.error(`Curriculum section not found with ID: ${sectionId}`);
                 return new serviceResponse<null>(false, 404, "Curriculum section not found", null);
@@ -500,7 +547,7 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             const CurriculumMaterial = (await import('@/models/Curriculum/curriculum_materials.model')).default;
 
             // Update all materials in this section to have automate = true
-            const materialIds = section.materials as Types.ObjectId[];
+            const materialIds = section.materials;
             if (materialIds && materialIds.length > 0) {
                 await CurriculumMaterial.updateMany(
                     { _id: { $in: materialIds } },
@@ -512,7 +559,9 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             // Reload section with updated materials
             const updatedSection = await CurriculumSection.findById(sectionId)
                 .populate('curriculum_id', 'name course_id')
-                .populate('materials');
+                .populate('materials')
+                .populate('materialSelected.userId', 'name email')
+                .populate('materialSelected.materialId', 'title type');
 
             logger.info(`Video schedules automation enabled for section: ${sectionId}`);
             return new serviceResponse<any>(true, 200, "Video schedules automation enabled successfully", updatedSection);

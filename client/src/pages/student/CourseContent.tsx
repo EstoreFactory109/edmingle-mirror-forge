@@ -820,7 +820,7 @@ const CourseContent = () => {
                                 if (hasAutomation && automationActive) {
                                   // Filter materials to show only selected ones
                                   const visibleMaterials = section.materials.filter((material) =>
-                                    isMaterialSelected(material.id, section.materialSelected)
+                                    isMaterialSelected(material.id, section.materialSelected, user?.id)
                                   );
 
                                   // If no materials are selected, show selection button

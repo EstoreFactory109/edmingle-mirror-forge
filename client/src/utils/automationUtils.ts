@@ -88,13 +88,21 @@ export const isAutomationActive = (
 };
 
 /**
- * Check if a material is already selected
+ * Check if a material is already selected by the current user
  * @param materialId - Material ID to check
- * @param materialSelected - Array of selected material IDs
- * @returns true if material is already selected
+ * @param materialSelected - Array of user-material selections
+ * @param userId - Current user's ID
+ * @returns true if material is already selected by the current user
  */
-export const isMaterialSelected = (materialId: string, materialSelected?: string[]): boolean => {
-  if (!materialSelected || materialSelected.length === 0) return false;
-  return materialSelected.includes(materialId) || materialSelected.some(id => String(id) === String(materialId));
+export const isMaterialSelected = (materialId: string, materialSelected?: any[], userId?: string): boolean => {
+  if (!materialSelected || materialSelected.length === 0 || !userId) return false;
+  
+  return materialSelected.some(selection => {
+    // Handle both populated and non-populated data
+    const selectedMaterialId = selection.materialId?._id || selection.materialId;
+    const selectedUserId = selection.userId?._id || selection.userId;
+    
+    return String(selectedMaterialId) === String(materialId) && String(selectedUserId) === String(userId);
+  });
 };
 
