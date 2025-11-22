@@ -8,7 +8,7 @@ import logger from "@/utils/logger";
  */
 
 async function testWhatsAppReminder() {
-    console.log("=== WhatsApp Reminder Integration Test ===\n");
+    console.log("=== WhatsApp Reminder Integration Test ===\n"); 
     
     // Test 1: Verify environment variables are loaded
     console.log("1. Checking environment variables:");
@@ -28,7 +28,7 @@ async function testWhatsAppReminder() {
     const testPhone = "919999999999"; // Example phone number
     const testMeetingLink = "https://zoom.us/j/123456789";
     
-    const expectedUrl = `${env.whatsappApiMessageBaseUri}?apiToken=${env.whatsappApiMessageToken}&phone_number_id=${env.whatsappApiMessagePhoneNumberId}&template_id=${env.whatsappApiMessageRemainderTemplateId}&templateVariable-meetinglink-2=${encodeURIComponent(testMeetingLink)}&phone_number=${testPhone}`;
+    const expectedUrl = `${env.whatsappApiMessageBaseUri}?apiToken=${env.whatsappApiMessageToken}&phone_number_id=${env.whatsappApiMessagePhoneNumberId}&template_id=${env.whatsappApiMessageRemainderTemplateId}&templateVariable-meetinglink-1=${encodeURIComponent(testMeetingLink)}&phone_number=${testPhone}`;
     
     console.log(`   Expected URL format:`);
     console.log(`   ${expectedUrl.substring(0, 100)}...`);

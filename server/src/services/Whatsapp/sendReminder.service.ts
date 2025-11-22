@@ -23,7 +23,7 @@ class SendReminderService {
                 apiToken: env.whatsappApiMessageToken,
                 phone_number_id: env.whatsappApiMessagePhoneNumberId,
                 template_id: env.whatsappApiMessageRemainderTemplateId,
-                "templateVariable-meetinglink-2": this.meetingLink,
+                "templateVariable-meetinglink-1": this.meetingLink,
                 phone_number: this.phoneNumber
             };
 
