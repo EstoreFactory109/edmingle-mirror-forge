@@ -365,7 +365,7 @@ class BatchRepository {
     }
 
     async getAllBatchSchedules() {
-        const batchSchedules = await BatchSchedule.find();
+        const batchSchedules = await BatchSchedule.find().sort({ createdAt: -1 });
         if (!batchSchedules) {
             logger.error("Error fetching batch schedules");
             return new serviceResponse<null>(false, 500, "Error fetching batch schedules", null);

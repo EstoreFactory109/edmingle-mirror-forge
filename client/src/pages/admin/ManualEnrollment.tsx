@@ -47,6 +47,7 @@ const ManualEnrollment = () => {
   const [users, setUsers] = useState<User[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [allUsers, setAllUsers] = useState<User[]>([]); // Store all users for client-side search
+  const [allCourses, setAllCourses] = useState<Course[]>([]); // Store all courses for client-side search
   
   // Loading states
   const [usersLoading, setUsersLoading] = useState(false);
@@ -55,6 +56,11 @@ const ManualEnrollment = () => {
   // Search results
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [showSearchResults, setShowSearchResults] = useState(false);
+  
+  // Course search
+  const [courseSearchQuery, setCourseSearchQuery] = useState('');
+  const [courseSearchResults, setCourseSearchResults] = useState<Course[]>([]);
+  const [showCourseSearchResults, setShowCourseSearchResults] = useState(false);
 
   // Fetch courses on mount
   useEffect(() => {
@@ -116,21 +122,42 @@ const ManualEnrollment = () => {
     
     setCoursesLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.getAll}`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${user.accessToken}`,
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include'
-      });
+      let allCoursesData: Course[] = [];
+      let nextToken: string | null = null;
+      let hasMore = true;
+      const maxIterations = 100; // Safety limit
+      let iterations = 0;
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch courses');
+      // Fetch all courses in batches
+      while (hasMore && iterations < maxIterations) {
+        const url = nextToken 
+          ? `${API_BASE_URL}${API_ENDPOINTS.course.getAll}?nextToken=${nextToken}`
+          : `${API_BASE_URL}${API_ENDPOINTS.course.getAll}`;
+        
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${user.accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          credentials: 'include'
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch courses');
+        }
+
+        const data = await response.json();
+        const coursesData = data.data?.courses || [];
+        allCoursesData = [...allCoursesData, ...coursesData];
+        
+        nextToken = data.data?.nextToken || null;
+        hasMore = !!nextToken && coursesData.length > 0;
+        iterations++;
       }
 
-      const data = await response.json();
-      setCourses(data.data?.courses || []);
+      setAllCourses(allCoursesData);
+      setCourses(allCoursesData);
     } catch (error) {
       console.error('Error fetching courses:', error);
       toast.error('Failed to load courses');
@@ -222,10 +249,65 @@ const ManualEnrollment = () => {
     return () => clearTimeout(timeoutId);
   }, [searchQuery, allUsers, searchUsers]);
 
+  // Course search function
+  const searchCourses = useCallback(() => {
+    const query = courseSearchQuery.trim().toLowerCase();
+    
+    if (!query) {
+      setCourseSearchResults([]);
+      setShowCourseSearchResults(false);
+      return;
+    }
+
+    // Filter courses by title
+    const filteredCourses = allCourses.filter(course => {
+      const title = (course.title || '').toLowerCase();
+      return title.includes(query);
+    });
+
+    // Sort by relevance (exact matches first, then starts with, then contains)
+    const scoredCourses = filteredCourses.map(course => {
+      const title = (course.title || '').toLowerCase();
+      let score = 0;
+      
+      if (title === query) {
+        score = 1000;
+      } else if (title.startsWith(query)) {
+        score = 500;
+      } else if (title.includes(query)) {
+        score = 100;
+      }
+      
+      return { course, score };
+    })
+    .sort((a, b) => b.score - a.score)
+    .map(item => item.course);
+
+    setCourseSearchResults(scoredCourses);
+    setShowCourseSearchResults(scoredCourses.length > 0);
+  }, [courseSearchQuery, allCourses]);
+
+  // Debounced course search effect
+  useEffect(() => {
+    if (allCourses.length === 0) return;
+    
+    const timeoutId = setTimeout(() => {
+      searchCourses();
+    }, 300); // 300ms debounce
+
+    return () => clearTimeout(timeoutId);
+  }, [courseSearchQuery, allCourses, searchCourses]);
+
   const handleUserSelect = (user: User) => {
     setSelectedUser(user);
     setSearchQuery(`${user.first_name} ${user.last_name} (${user.email})`);
     setShowSearchResults(false);
+  };
+
+  const handleCourseSelect = (course: Course) => {
+    setSelectedCourse(course);
+    setCourseSearchQuery(course.title);
+    setShowCourseSearchResults(false);
   };
 
   const handleCreateEnrollment = async () => {
@@ -419,26 +501,90 @@ const ManualEnrollment = () => {
 
           {/* Course Selection */}
           <div className="space-y-2">
-            <Label htmlFor="course">Select Course *</Label>
-            <Select
-              value={selectedCourse?._id || undefined}
-              onValueChange={(value) => {
-                const course = courses.find(c => c._id === value);
-                setSelectedCourse(course || null);
-              }}
-              disabled={coursesLoading}
-            >
-              <SelectTrigger id="course">
-                <SelectValue placeholder="Select a course" />
-              </SelectTrigger>
-              <SelectContent>
-                {courses.map(course => (
-                  <SelectItem key={course._id} value={course._id}>
-                    {course.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="course-search">Search Course *</Label>
+            <div className="relative">
+              <div className="flex gap-2">
+                <Input
+                  id="course-search"
+                  value={courseSearchQuery}
+                  onChange={(e) => {
+                    setCourseSearchQuery(e.target.value);
+                    if (e.target.value.trim()) {
+                      setShowCourseSearchResults(true);
+                    } else {
+                      setShowCourseSearchResults(false);
+                      setCourseSearchResults([]);
+                    }
+                  }}
+                  onFocus={() => {
+                    if (courseSearchQuery.trim() && courseSearchResults.length > 0) {
+                      setShowCourseSearchResults(true);
+                    }
+                  }}
+                  onBlur={() => {
+                    // Delay hiding to allow click on results
+                    setTimeout(() => setShowCourseSearchResults(false), 200);
+                  }}
+                  placeholder="Search by course name"
+                  className="flex-1"
+                />
+                {coursesLoading && allCourses.length === 0 && (
+                  <Button variant="secondary" disabled>
+                    <Search className="h-4 w-4 mr-2 animate-spin" />
+                    Loading...
+                  </Button>
+                )}
+              </div>
+              
+              {/* Course Search Results Dropdown */}
+              {showCourseSearchResults && (
+                <div className="absolute z-10 w-full mt-2 bg-white border rounded-md shadow-lg max-h-60 overflow-auto">
+                  {courseSearchResults.length > 0 ? (
+                    <>
+                      {courseSearchResults.map((course) => {
+                        const query = courseSearchQuery.trim().toLowerCase();
+                        const title = course.title || '';
+                        const isExactMatch = title.toLowerCase() === query;
+                        
+                        return (
+                          <div
+                            key={course._id}
+                            className={`p-3 hover:bg-gray-100 cursor-pointer border-b ${
+                              isExactMatch ? 'bg-blue-50 border-blue-200' : ''
+                            }`}
+                            onClick={() => handleCourseSelect(course)}
+                          >
+                            <div className="font-medium flex items-center gap-2">
+                              {title}
+                              {isExactMatch && (
+                                <span className="text-xs bg-blue-500 text-white px-2 py-0.5 rounded">Exact Match</span>
+                              )}
+                            </div>
+                            {course.description && (
+                              <div className="text-sm text-gray-600 mt-1 line-clamp-2">{course.description}</div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </>
+                  ) : courseSearchQuery.trim() ? (
+                    <div className="p-4 text-center text-gray-500 text-sm">
+                      No courses found matching "{courseSearchQuery}"
+                    </div>
+                  ) : null}
+                </div>
+              )}
+            </div>
+            {selectedCourse && (
+              <div className="mt-2 p-3 bg-blue-50 rounded-md">
+                <div className="text-sm">
+                  <strong>Selected:</strong> {selectedCourse.title}
+                </div>
+                {selectedCourse.description && (
+                  <div className="text-xs text-gray-600 mt-1">{selectedCourse.description}</div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Status Selection */}

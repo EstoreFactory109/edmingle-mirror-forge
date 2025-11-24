@@ -101,9 +101,22 @@ class EnrollmentRepository {
 
             const totalCount = await Enrollment.countDocuments(query);
             
+            // Log enrollments with null student_id for debugging
+            const enrollmentsWithNullStudent = enrollments.filter((e: any) => !e.student_id);
+            if (enrollmentsWithNullStudent.length > 0) {
+                console.log(`Warning: Found ${enrollmentsWithNullStudent.length} enrollments with null student_id`);
+                enrollmentsWithNullStudent.forEach((e: any) => {
+                    console.log(`Enrollment ID: ${e._id}, Raw student_id: ${e.student_id}`);
+                });
+            }
+            
             console.log('Found enrollments:', enrollments.length);
             console.log('Total count:', totalCount);
-            console.log('Sample enrollment:', enrollments[0]);
+            if (enrollments.length > 0) {
+                const sample = enrollments[0];
+                console.log('Sample enrollment student_id:', sample.student_id);
+                console.log('Sample enrollment student_id type:', typeof sample.student_id);
+            }
 
             return new serviceResponse(true, 200, "Enrollments fetched successfully", {
                 enrollments,

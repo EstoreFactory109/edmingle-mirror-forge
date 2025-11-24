@@ -85,20 +85,33 @@ const EnrollmentReport = () => {
   console.log('EnrollmentReport - statsLoading:', statsLoading);
   console.log('EnrollmentReport - enrollmentsError:', enrollmentsError);
   console.log('EnrollmentReport - statsError:', statsError);
+  
+  // Log enrollments with missing student data for debugging
+  if (enrollmentsData?.enrollments) {
+    const enrollmentsWithMissingStudent = enrollmentsData.enrollments.filter((e: any) => !e.student_id || (!e.student_id?.first_name && !e.student_id?.last_name));
+    if (enrollmentsWithMissingStudent.length > 0) {
+      console.warn(`Found ${enrollmentsWithMissingStudent.length} enrollments with missing student data:`, enrollmentsWithMissingStudent);
+    }
+  }
 
   // Handle export click
   const handleExportClick = () => {
     if (enrollmentsData?.enrollments && enrollmentsData.enrollments.length > 0) {
-      const exportData = enrollmentsData.enrollments.map((enrollment: any, index: number) => ({
-        SrNo: index + 1,
-        Date: format(new Date(enrollment.createdAt), 'dd/MM/yyyy'),
-        StudentName: enrollment.student_id ? `${enrollment.student_id.first_name} ${enrollment.student_id.last_name}` : 'N/A',
-        Email: enrollment.student_id?.email || 'N/A',
-        CourseName: enrollment.course_id?.title || 'N/A',
-        Status: enrollment.status,
-        PaymentStatus: enrollment.payment_status,
-        ExpireDate: enrollment.expire_date ? format(new Date(enrollment.expire_date), 'dd/MM/yyyy') : 'N/A',
-      }));
+      const exportData = enrollmentsData.enrollments.map((enrollment: any, index: number) => {
+        const firstName = enrollment.student_id?.first_name || '';
+        const lastName = enrollment.student_id?.last_name || '';
+        const fullName = `${firstName} ${lastName}`.trim() || 'N/A';
+        return {
+          SrNo: index + 1,
+          Date: format(new Date(enrollment.createdAt), 'dd/MM/yyyy'),
+          StudentName: fullName,
+          Email: enrollment.student_id?.email?.trim() || 'N/A',
+          CourseName: enrollment.course_id?.title || 'N/A',
+          Status: enrollment.status,
+          PaymentStatus: enrollment.payment_status,
+          ExpireDate: enrollment.expire_date ? format(new Date(enrollment.expire_date), 'dd/MM/yyyy') : 'N/A',
+        };
+      });
       exportToCSV(exportData, 'enrollments_report');
     } else {
       console.log('No data to export');
@@ -544,10 +557,34 @@ const EnrollmentReport = () => {
                       </TableCell>
                       <TableCell>{index + 1}</TableCell>
                       <TableCell>{format(new Date(enrollment.createdAt), 'dd/MM/yyyy')}</TableCell>
-                      <TableCell>
-                        {enrollment.student_id ? `${enrollment.student_id.first_name} ${enrollment.student_id.last_name}` : 'N/A'}
+                      <TableCell className="text-gray-900">
+                        {(() => {
+                          // Handle various cases: null, undefined, object with missing fields
+                          if (!enrollment.student_id) {
+                            return 'N/A';
+                          }
+                          // Check if student_id is an object (populated) or just an ID string
+                          if (typeof enrollment.student_id === 'object' && enrollment.student_id !== null) {
+                            const firstName = enrollment.student_id.first_name || '';
+                            const lastName = enrollment.student_id.last_name || '';
+                            const fullName = `${firstName} ${lastName}`.trim();
+                            return fullName || 'N/A';
+                          }
+                          // If student_id is just an ID (not populated), show N/A
+                          return 'N/A';
+                        })()}
                       </TableCell>
-                      <TableCell>{enrollment.student_id?.email || 'N/A'}</TableCell>
+                      <TableCell className="text-gray-900">
+                        {(() => {
+                          if (!enrollment.student_id) {
+                            return 'N/A';
+                          }
+                          if (typeof enrollment.student_id === 'object' && enrollment.student_id !== null) {
+                            return enrollment.student_id.email?.trim() || 'N/A';
+                          }
+                          return 'N/A';
+                        })()}
+                      </TableCell>
                       <TableCell>{enrollment.course_id?.title || 'N/A'}</TableCell>
                       <TableCell>
                         <span className={`px-2 py-1 rounded-full text-xs ${
@@ -583,13 +620,13 @@ const EnrollmentReport = () => {
                         <div className="flex justify-center">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button 
+                          <Button
                                 variant="ghost" 
-                                size="sm" 
-                                className="h-8 w-8 p-0"
-                              >
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                          >
                                 <MoreVertical className="h-4 w-4" />
-                              </Button>
+                          </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem
@@ -598,19 +635,19 @@ const EnrollmentReport = () => {
                                 <Edit className="mr-2 h-4 w-4" />
                                 Edit
                               </DropdownMenuItem>
-                              {enrollment.status !== 'inactive' && (
+                          {enrollment.status !== 'inactive' && (
                                 <DropdownMenuItem
-                                  onClick={() => handleExpireEnrollment(enrollment)}
+                              onClick={() => handleExpireEnrollment(enrollment)}
                                   className="text-orange-600 focus:text-orange-600"
-                                >
+                            >
                                   <Clock className="mr-2 h-4 w-4" />
                                   Expire
                                 </DropdownMenuItem>
-                              )}
+                          )}
                               <DropdownMenuItem
-                                onClick={() => handleDeleteEnrollment(enrollment)}
+                            onClick={() => handleDeleteEnrollment(enrollment)}
                                 className="text-red-600 focus:text-red-600"
-                              >
+                          >
                                 <Trash2 className="mr-2 h-4 w-4" />
                                 Delete
                               </DropdownMenuItem>
@@ -709,7 +746,13 @@ const EnrollmentReport = () => {
               Are you sure you want to delete this enrollment? This action cannot be undone.
               <br />
               <br />
-              <strong>Student:</strong> {enrollmentToDelete?.student_id ? `${enrollmentToDelete.student_id.first_name} ${enrollmentToDelete.student_id.last_name}` : 'N/A'}
+              <strong>Student:</strong> {enrollmentToDelete?.student_id 
+                ? (() => {
+                    const firstName = enrollmentToDelete.student_id.first_name || '';
+                    const lastName = enrollmentToDelete.student_id.last_name || '';
+                    return `${firstName} ${lastName}`.trim() || 'N/A';
+                  })()
+                : 'N/A'}
               <br />
               <strong>Course:</strong> {enrollmentToDelete?.course_id?.title || 'N/A'}
               <br />
@@ -783,7 +826,13 @@ const EnrollmentReport = () => {
               Update the enrollment details below.
               <br />
               <br />
-              <strong>Student:</strong> {enrollmentToEdit?.student_id ? `${enrollmentToEdit.student_id.first_name} ${enrollmentToEdit.student_id.last_name}` : 'N/A'}
+              <strong>Student:</strong> {enrollmentToEdit?.student_id 
+                ? (() => {
+                    const firstName = enrollmentToEdit.student_id.first_name || '';
+                    const lastName = enrollmentToEdit.student_id.last_name || '';
+                    return `${firstName} ${lastName}`.trim() || 'N/A';
+                  })()
+                : 'N/A'}
               <br />
               <strong>Course:</strong> {enrollmentToEdit?.course_id?.title || 'N/A'}
             </DialogDescription>
@@ -884,7 +933,13 @@ const EnrollmentReport = () => {
               • Block joining links for live classes
               <br />
               <br />
-              <strong>Student:</strong> {enrollmentToExpire?.student_id ? `${enrollmentToExpire.student_id.first_name} ${enrollmentToExpire.student_id.last_name}` : 'N/A'}
+              <strong>Student:</strong> {enrollmentToExpire?.student_id 
+                ? (() => {
+                    const firstName = enrollmentToExpire.student_id.first_name || '';
+                    const lastName = enrollmentToExpire.student_id.last_name || '';
+                    return `${firstName} ${lastName}`.trim() || 'N/A';
+                  })()
+                : 'N/A'}
               <br />
               <strong>Course:</strong> {enrollmentToExpire?.course_id?.title || 'N/A'}
               <br />
