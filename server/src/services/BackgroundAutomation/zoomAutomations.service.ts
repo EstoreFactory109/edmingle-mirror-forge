@@ -301,6 +301,12 @@ export class ZoomAutomationService {
         try {
             logger.info(`Creating Zoom meeting for batch ${batch._id} (${batch.title})`);
 
+            // Check if schedule has emailforTheMeeting
+            if (!schedule.emailforTheMeeting) {
+                logger.error(`No email for meeting found for batch ${batch._id}, schedule ${schedule._id}`);
+                return;
+            }
+
             if (!batch.course_id) {
                 logger.error(`No course_id found for batch ${batch._id}`);
                 return;
@@ -319,21 +325,9 @@ export class ZoomAutomationService {
             
             const duration = (endHour * 60 + endMin) - (startHour * 60 + startMin);
 
-            // Dynamically check for an available email for this specific time slot
-            // Pass day_of_week to only check conflicts on the same day
-            const availableEmailResponse = await BatchRepository.checkAvailableEmailForTheMeeting(
-                meetingStartTime,
-                meetingEndTime,
-                schedule.day_of_week
-            );
-
-            if (!availableEmailResponse?.success || !availableEmailResponse.data?.availableEmail) {
-                logger.error(`No available email found for batch ${batch._id} at time ${schedule.start_time}-${schedule.end_time}`);
-                return;
-            }
-
-            const emailForMeeting = availableEmailResponse.data.availableEmail;
-            logger.info(`Selected email ${emailForMeeting} for batch ${batch._id} at ${schedule.start_time}-${schedule.end_time}`);
+            // Use the email from the schedule instead of dynamically selecting
+            const emailForMeeting = schedule.emailforTheMeeting;
+            logger.info(`Using schedule's assigned email ${emailForMeeting} for batch ${batch._id} at ${schedule.start_time}-${schedule.end_time}`);
 
             // Get access token
             const tokenResponse = await ZoomService.getAccessToken();

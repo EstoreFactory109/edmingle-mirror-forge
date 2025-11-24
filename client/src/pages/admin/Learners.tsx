@@ -38,6 +38,8 @@ const Learners: React.FC = () => {
   const [pageSize] = useState(10);
   const [hasMore, setHasMore] = useState(false);
   const [fetchedPages, setFetchedPages] = useState<number[]>([]);
+  const [isLoadingAllForSearch, setIsLoadingAllForSearch] = useState(false);
+  const [nextToken, setNextToken] = useState<string | null>(null);
 
   // Fetch learners from the database
   useEffect(() => {
@@ -54,28 +56,74 @@ const Learners: React.FC = () => {
     }
   }, [currentPage, allLearners, searchTerm, pageSize]);
 
+  // Load all pages when user starts searching
+  useEffect(() => {
+    if (searchTerm && hasMore && !isLoadingAllForSearch) {
+      setIsLoadingAllForSearch(true);
+      // Load all remaining pages for search
+      const loadAllPages = async () => {
+        try {
+          let nextPage = fetchedPages.length > 0 ? Math.max(...fetchedPages) + 1 : 2;
+          let shouldContinue = true;
+          const maxPages = 100; // Safety limit
+          
+          // Load pages until we don't have more or hit the limit
+          while (shouldContinue && nextPage <= maxPages) {
+            if (!fetchedPages.includes(nextPage)) {
+              const hasMoreData = await fetchLearnersPage(nextPage);
+              if (!hasMoreData) {
+                shouldContinue = false;
+                break;
+              }
+            }
+            nextPage++;
+          }
+        } catch (error) {
+          console.error('Error loading all pages for search:', error);
+        } finally {
+          setIsLoadingAllForSearch(false);
+        }
+      };
+      loadAllPages();
+    } else if (!searchTerm) {
+      setIsLoadingAllForSearch(false);
+    }
+  }, [searchTerm]);
+
   const fetchInitialData = async () => {
     try {
       setLoading(true);
       setFetchedPages([]); // Reset fetched pages tracking
+      setNextToken(null); // Reset the token
       await fetchLearnersPage(1, true); // Reset pagination
     } finally {
       setLoading(false);
     }
   };
   
-  const fetchLearnersPage = async (page: number, reset: boolean = false) => {
+  const fetchLearnersPage = async (page: number, reset: boolean = false): Promise<boolean> => {
     try {
       setLoading(true);
       
-      // Fetch learners from API
-      const url = reset 
-        ? `${API_BASE_URL}${API_ENDPOINTS.student.getAll}?reset=true`
-        : `${API_BASE_URL}${API_ENDPOINTS.student.getAll}`;
+      // Build URL with proper pagination parameters
+      let url: string;
+      if (reset) {
+        url = `${API_BASE_URL}${API_ENDPOINTS.student.getAll}?reset=true`;
+        setNextToken(null); // Reset the token when resetting
+      } else if (nextToken) {
+        url = `${API_BASE_URL}${API_ENDPOINTS.student.getAll}?nextToken=${nextToken}`;
+      } else if (page > 1 && !nextToken) {
+        // If we're trying to fetch page > 1 but don't have a nextToken, we can't proceed
+        console.log('No nextToken available for page:', page);
+        setLoading(false);
+        return false;
+      } else {
+        // First page without reset - this shouldn't happen in normal flow
+        url = `${API_BASE_URL}${API_ENDPOINTS.student.getAll}?reset=true`;
+      }
         
       console.log('Fetching from URL:', url);
-      console.log('API_BASE_URL:', API_BASE_URL);
-      console.log('API_ENDPOINTS.student.getAll:', API_ENDPOINTS.student.getAll);
+      console.log('Using nextToken:', nextToken);
         
       const response = await fetch(url, {
         method: 'GET',
@@ -93,18 +141,22 @@ const Learners: React.FC = () => {
           toast.error('Authentication required. Please log in again.');
           // Redirect to login or handle authentication
           navigate('/auth/login');
-          return;
+          return false;
         }
         
         toast.error('Could not load learners');
         // Set empty data to show the table structure
         setAllLearners([]);
         setLearners([]);
-        return;
+        return false;
       }
 
       const learnersData = await response.json();
       console.log('API Response:', learnersData);
+      
+      // Extract nextToken from response
+      const responseNextToken = learnersData.data?.nextToken || null;
+      setNextToken(responseNextToken);
       
       // Transform learner data to match expected format
       const learners = (learnersData.data?.students || []).map((student: any) => ({
@@ -125,6 +177,8 @@ const Learners: React.FC = () => {
         regNo: student._id.substring(0, 8),
       }));
       
+      const hasMoreData = !!responseNextToken;
+      
       if (reset) {
         setAllLearners(learners);
         setFetchedPages([1]);
@@ -138,20 +192,28 @@ const Learners: React.FC = () => {
         console.log('No learners found in database');
       }
       
-      setHasMore(learnersData.data?.hasMore || false);
+      setHasMore(hasMoreData);
       
-      // Calculate total pages based on hasMore
-      if (!learnersData.data?.hasMore) {
-        setTotalPages(page);
+      // Update total pages dynamically based on current data
+      const currentTotalItems = reset ? learners.length : allLearners.length + learners.length;
+      const estimatedPages = Math.ceil(currentTotalItems / pageSize);
+      
+      if (!hasMoreData) {
+        // We've reached the end, set exact total pages
+        setTotalPages(Math.max(page, estimatedPages));
       } else {
-        setTotalPages(page + 1);
+        // There's more data, show at least one more page
+        setTotalPages(Math.max(page + 1, estimatedPages + 1));
       }
+      
+      return hasMoreData;
     } catch (error) {
       console.error('Unexpected error:', error);
       toast.error('An unexpected error occurred');
       // Set empty data to show the table structure
       setAllLearners([]);
       setLearners([]);
+      return false;
     } finally {
       setLoading(false);
     }
@@ -179,20 +241,32 @@ const Learners: React.FC = () => {
   }, [selectAll, learners]);
   
   const handlePageChange = async (newPage: number) => {
-    if (newPage < 1 || newPage > totalPages || loading) return;
+    if (newPage < 1 || loading) return;
     
     // For backward navigation, check if we already have the data
-    if (newPage < currentPage && fetchedPages.includes(newPage)) {
-      setCurrentPage(newPage);
-      return;
+    if (newPage < currentPage) {
+      // Calculate if we have enough data for this page
+      const requiredData = newPage * pageSize;
+      if (allLearners.length >= requiredData) {
+        setCurrentPage(newPage);
+        return;
+      }
     }
     
-    // For forward navigation or unfetched pages
+    // For forward navigation
     if (newPage > currentPage) {
-      // Fetch all intermediate pages if needed
-      for (let i = currentPage + 1; i <= newPage; i++) {
-        if (!fetchedPages.includes(i) && hasMore) {
-          await fetchLearnersPage(i);
+      // Check if we need to fetch more data
+      const requiredData = newPage * pageSize;
+      const currentData = allLearners.length;
+      
+      if (requiredData > currentData && hasMore) {
+        // We need to fetch more pages
+        const pagesToFetch = Math.ceil((requiredData - currentData) / pageSize);
+        for (let i = 0; i < pagesToFetch; i++) {
+          if (hasMore) {
+            const hasMoreData = await fetchLearnersPage(fetchedPages.length + 1);
+            if (!hasMoreData) break;
+          }
         }
       }
     }

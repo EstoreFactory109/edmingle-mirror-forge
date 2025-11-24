@@ -35,6 +35,7 @@ export const UsersList = ({}: UsersListProps) => {
   
   const [searchTerm, setSearchTerm] = useState('');
   const [pageSize] = useState(10);
+  const [isLoadingAllForSearch, setIsLoadingAllForSearch] = useState(false);
 
   useEffect(() => {
     // Check if we have data in Redux and if it's not stale
@@ -57,6 +58,48 @@ export const UsersList = ({}: UsersListProps) => {
       dispatch(setUsers(paginatedUsers));
     }
   }, [currentPage, allUsers, searchTerm, pageSize, dispatch]);
+
+  // Load all pages when user starts searching
+  useEffect(() => {
+    if (searchTerm && hasMore && !isLoadingAllForSearch && !loading) {
+      setIsLoadingAllForSearch(true);
+      // Load all remaining pages for search
+      const loadAllPages = async () => {
+        try {
+          let nextPage = fetchedPages.length > 0 ? Math.max(...fetchedPages) + 1 : 2;
+          const maxPages = 100; // Safety limit
+          let lastHasMore: boolean = hasMore;
+          
+          // Load pages until we don't have more or hit the limit
+          while (lastHasMore && nextPage <= maxPages) {
+            if (!fetchedPages.includes(nextPage)) {
+              const result = await dispatch(fetchUsersPage({ page: nextPage, reset: false }));
+              // Wait for state to update
+              await new Promise(resolve => setTimeout(resolve, 400));
+              
+              // Check the result to see if we got more data
+              if (result.type === 'users/fetchUsersPage/fulfilled') {
+                const payload = result.payload as { users: ExtendedUser[]; hasMore: boolean; page: number; reset: boolean; nextToken: string | null };
+                lastHasMore = payload.hasMore;
+              } else {
+                // If rejected, stop loading
+                lastHasMore = false;
+                break;
+              }
+            }
+            nextPage++;
+          }
+        } catch (error) {
+          console.error('Error loading all pages for search:', error);
+        } finally {
+          setIsLoadingAllForSearch(false);
+        }
+      };
+      loadAllPages();
+    } else if (!searchTerm) {
+      setIsLoadingAllForSearch(false);
+    }
+  }, [searchTerm]);
 
   const fetchInitialData = async () => {
     try {

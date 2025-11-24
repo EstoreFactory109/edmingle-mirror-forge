@@ -70,20 +70,29 @@ const CourseContent = () => {
             return false;
           }
 
-          // If material has automation enabled, check if it matches today's date
+          // Skip schedule_date check for monthly_schedule automation - it uses user_display_dates instead
+          // The monthly_schedule logic will handle visibility later in the component
+          const isMonthlySchedule = section.automation && section.automation_type === 'monthly_schedule';
+          if (isMonthlySchedule) {
+            // Let the monthly_schedule logic handle this material (it checks user_display_dates)
+            return true;
+          }
+
+          // If material has automation enabled, check if schedule date has passed
           if (material.automate === true) {
             if (material.schedule_date) {
               const scheduleDate = new Date(material.schedule_date);
               const scheduleDateOnly = new Date(scheduleDate.getFullYear(), scheduleDate.getMonth(), scheduleDate.getDate());
               
-              // Compare dates (ignoring time)
-              if (scheduleDateOnly.getTime() === today.getTime()) {
-                // Material is automated and today matches the schedule date - show it
-                console.log('Material shown (automation match):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
+              // Compare dates: show material if schedule date is today or in the past
+              // This means once the visibility date has passed, it should always be visible
+              if (scheduleDateOnly.getTime() <= today.getTime()) {
+                // Material is automated and schedule date has passed - show it
+                console.log('Material shown (automation):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
                 return true;
               } else {
-                // Material is automated but today doesn't match - hide it
-                console.log('Material filtered out (automation):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
+                // Material is automated but schedule date hasn't arrived yet - hide it
+                console.log('Material filtered out (automation - future date):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
                 return false;
               }
             } else {

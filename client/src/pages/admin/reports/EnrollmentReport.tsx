@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
-import { FileText, ChevronLeft, ChevronRight, Trash2, AlertTriangle, Edit, Plus, Clock, MoreVertical } from 'lucide-react';
+import { FileText, ChevronLeft, ChevronRight, Trash2, AlertTriangle, Edit, Plus, Clock, MoreVertical, Search } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
@@ -42,6 +42,9 @@ const EnrollmentReport = () => {
   const [selectedCourse, setSelectedCourse] = useState('All Courses');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [allEnrollments, setAllEnrollments] = useState<any[]>([]);
+  const [isLoadingAllData, setIsLoadingAllData] = useState(false);
   
   // Deletion state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -94,10 +97,65 @@ const EnrollmentReport = () => {
     }
   }
 
+  // Fetch all enrollments for search
+  const fetchAllEnrollments = async () => {
+    if (!user?.accessToken) return;
+    
+    setIsLoadingAllData(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.getAll}?startDate=2024-01-01&endDate=2025-12-31&limit=1000`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${user.accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch all enrollments');
+      }
+
+      const data = await response.json();
+      setAllEnrollments(data.data?.enrollments || []);
+    } catch (error) {
+      console.error('Error fetching all enrollments:', error);
+      toast.error('Failed to load all enrollments for search');
+    } finally {
+      setIsLoadingAllData(false);
+    }
+  };
+
+  // Load all enrollments when search is initiated
+  useEffect(() => {
+    if (searchTerm && allEnrollments.length === 0 && !isLoadingAllData) {
+      fetchAllEnrollments();
+    }
+  }, [searchTerm]);
+
+  // Filter enrollments based on search term
+  const displayEnrollments = searchTerm 
+    ? allEnrollments.filter((enrollment: any) => {
+        const studentName = `${enrollment.student_id?.first_name || ''} ${enrollment.student_id?.last_name || ''}`.toLowerCase();
+        const email = (enrollment.student_id?.email || '').toLowerCase();
+        const courseName = (enrollment.course_id?.title || '').toLowerCase();
+        const status = (enrollment.status || '').toLowerCase();
+        const paymentStatus = (enrollment.payment_status || '').toLowerCase();
+        const searchLower = searchTerm.toLowerCase();
+        
+        return studentName.includes(searchLower) ||
+               email.includes(searchLower) ||
+               courseName.includes(searchLower) ||
+               status.includes(searchLower) ||
+               paymentStatus.includes(searchLower);
+      })
+    : (enrollmentsData?.enrollments || []);
+
   // Handle export click
   const handleExportClick = () => {
-    if (enrollmentsData?.enrollments && enrollmentsData.enrollments.length > 0) {
-      const exportData = enrollmentsData.enrollments.map((enrollment: any, index: number) => {
+    const dataToExport = searchTerm ? displayEnrollments : (enrollmentsData?.enrollments || []);
+    if (dataToExport && dataToExport.length > 0) {
+      const exportData = dataToExport.map((enrollment: any, index: number) => {
         const firstName = enrollment.student_id?.first_name || '';
         const lastName = enrollment.student_id?.last_name || '';
         const fullName = `${firstName} ${lastName}`.trim() || 'N/A';
@@ -355,10 +413,11 @@ const EnrollmentReport = () => {
 
   // Handle select all
   const handleSelectAll = () => {
-    if (selectedEnrollments.length === enrollmentsData?.enrollments?.length) {
+    const currentData = searchTerm ? displayEnrollments : (enrollmentsData?.enrollments || []);
+    if (selectedEnrollments.length === currentData.length) {
       setSelectedEnrollments([]);
     } else {
-      setSelectedEnrollments(enrollmentsData?.enrollments?.map((e: any) => e._id) || []);
+      setSelectedEnrollments(currentData.map((e: any) => e._id) || []);
     }
   };
 
@@ -458,22 +517,56 @@ const EnrollmentReport = () => {
 
       {/* Enrollments Table */}
       <div className="bg-white rounded-lg border">
-        <div className="p-4 border-b flex items-center justify-between">
-          <h3 className="text-sm font-medium">All Enrollments</h3>
-          <div className="flex items-center space-x-2">
+        <div className="p-4 border-b">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-medium">All Enrollments</h3>
             <div className="flex items-center space-x-2">
-              <span className="text-sm text-gray-600">Show:</span>
-              <select 
-                value={pageSize}
-                onChange={(e) => handlePageSizeChange(Number(e.target.value))}
-                className="border border-gray-300 rounded px-2 py-1 text-sm"
-              >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-              </select>
+              {/* Search Bar */}
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                <input
+                  type="text"
+                  placeholder="Search enrollments..."
+                  value={searchTerm}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    if (e.target.value && currentPage !== 1) {
+                      setCurrentPage(1);
+                    }
+                  }}
+                  className="pl-10 pr-4 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 w-64"
+                />
+                {isLoadingAllData && (
+                  <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-xs text-gray-500">
+                    Loading...
+                  </span>
+                )}
+              </div>
             </div>
+          </div>
+          <div className="flex items-center justify-between">
+            <div className="text-xs text-gray-500">
+              {searchTerm ? (
+                <>Showing {displayEnrollments.length} results {allEnrollments.length > 0 && `from ${allEnrollments.length} total enrollments`}</>
+              ) : (
+                <>Page {currentPage} of {enrollmentsData?.totalPages || 1}</>
+              )}
+            </div>
+            <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2">
+                <span className="text-sm text-gray-600">Show:</span>
+                <select 
+                  value={pageSize}
+                  onChange={(e) => handlePageSizeChange(Number(e.target.value))}
+                  className="border border-gray-300 rounded px-2 py-1 text-sm"
+                  disabled={searchTerm !== ''}
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </select>
+              </div>
             <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
               <span>Columns</span>
             </Button>
@@ -544,8 +637,8 @@ const EnrollmentReport = () => {
                       </div>
                     </TableCell>
                   </TableRow>
-                ) : enrollmentsData?.enrollments && enrollmentsData.enrollments.length > 0 ? (
-                  enrollmentsData.enrollments.map((enrollment: any, index: number) => (
+                ) : displayEnrollments && displayEnrollments.length > 0 ? (
+                  displayEnrollments.map((enrollment: any, index: number) => (
                     <TableRow key={enrollment._id}>
                       <TableCell>
                         <input
@@ -673,9 +766,10 @@ const EnrollmentReport = () => {
             </Table>
           </div>
         </div>
+      </div>
         
-        {/* Pagination Controls */}
-        {totalCount > 0 && (
+        {/* Pagination Controls - Hide when searching */}
+        {totalCount > 0 && !searchTerm && (
           <div className="p-4 border-t flex items-center justify-between">
             <div className="text-sm text-gray-600">
               Showing {startItem} to {endItem} of {totalCount} results
