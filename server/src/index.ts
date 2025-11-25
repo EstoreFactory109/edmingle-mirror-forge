@@ -1,9 +1,10 @@
 import app from "@/api/server"
 import logger from "@/utils/logger"
 import {env} from "@/config/configurations"
-import ZoomAutomationService from "@/services/BackgroundAutomation/zoomAutomations.service"
+import { ZoomAutomationService } from "@/services/BackgroundAutomation/zoomAutomations.service"
 import { MaterialAutomationCleanupService } from "@/services/BackgroundAutomation/materialAutomationCleanup.service"
 import { EnrollmentExpirationAutomationService } from "@/services/BackgroundAutomation/enrollmentExpirationAutomation.service"
+import { SubBatchReminderAutomationService } from "@/services/BackgroundAutomation/subBatchReminderAutomation.service"
 
 const port = env.port || 4000;
 
@@ -12,7 +13,8 @@ app.listen(port,()=>{
     
     // Start the Zoom automation service
     try {
-        ZoomAutomationService.startAutomation();
+        const zoomAutomationService = ZoomAutomationService.getInstance();
+        zoomAutomationService.startAutomation();
         logger.info('Zoom automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize Zoom automation service: ${error}`);
@@ -34,5 +36,14 @@ app.listen(port,()=>{
         logger.info('Enrollment expiration automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize enrollment expiration automation service: ${error}`);
+    }
+
+    // Start the subBatch reminder automation service
+    try {
+        const subBatchReminderService = SubBatchReminderAutomationService.getInstance();
+        subBatchReminderService.startAutomation();
+        logger.info('SubBatch reminder automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize SubBatch reminder automation service: ${error}`);
     }
 })

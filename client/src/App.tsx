@@ -24,6 +24,7 @@ import EnrolledCourses from '@/pages/student/EnrolledCourses';
 import CourseContent from '@/pages/student/CourseContent';
 import ClassSchedules from '@/pages/student/ClassSchedules';
 import UpcomingClasses from '@/pages/student/UpcomingClasses';
+import ExtraClasses from '@/pages/student/ExtraClasses';
 import QuizAttempts from '@/pages/student/QuizAttempts';
 import QuestionAnswer from '@/pages/student/QuestionAnswer';
 import Reviews from '@/pages/student/Reviews';
@@ -42,6 +43,7 @@ import AdminCourses from '@/pages/admin/Courses';
 import { default as AdminCourseDetail } from '@/pages/admin/CourseDetail';
 import CurriculumDetail from '@/pages/admin/CurriculumDetail';
 import Batches from '@/pages/admin/Batches';
+import SubBatchPage from '@/pages/admin/SubBatch';
 import Schedules from '@/pages/admin/Schedules';
 import Sessions from '@/pages/admin/Sessions';
 import Curriculum from '@/pages/admin/Curriculum';
@@ -149,6 +151,7 @@ function App() {
           <Route path="mandatory-info" element={<MandatoryInfoPage />} />
           <Route path="courses" element={<EnrolledCourses />} />
           <Route path="courses/:id" element={<CourseContent />} />
+          <Route path="extra-class" element={<ExtraClasses />} />
           <Route path="schedules" element={<ClassSchedules />} />
           <Route path="upcoming-classes" element={<UpcomingClasses />} />
           <Route path="recordings" element={<Recordings />} />
@@ -185,6 +188,7 @@ function App() {
           <Route path="curriculum/:id" element={<AdminLayout><CurriculumDetail /></AdminLayout>} />
           <Route path="course-detail/:id" element={<AdminLayout><AdminCourseDetail /></AdminLayout>} />
           <Route path="batches" element={<AdminLayout><Batches /></AdminLayout>} />
+          <Route path="subbatch" element={<AdminLayout><SubBatchPage /></AdminLayout>} />
           <Route path="today-classes" element={<AdminLayout><TodayClasses /></AdminLayout>} />
           <Route path="schedules" element={<AdminLayout><Schedules /></AdminLayout>} />
           <Route path="sessions" element={<AdminLayout><Sessions /></AdminLayout>} />

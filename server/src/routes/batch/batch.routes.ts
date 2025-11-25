@@ -1,5 +1,6 @@
 import express from "express";
 import batchController from "@/controller/batch.controller";
+import subBatchController from "@/controller/subBatch.controller";
 import authenticate from "@/middleware/auth/auth.middleware";
 
 const router=express.Router();
@@ -47,5 +48,13 @@ router.get("/automation-status", authenticate, batchController.getAutomationStat
 // Manual recording fetch endpoints (admin only)
 router.get("/finished-meetings", authenticate, batchController.getFinishedMeetingsWithoutRecordings);
 router.post("/fetch-recording/:batchId", authenticate, batchController.manuallyFetchRecording);
+
+// SubBatch CRUD Operations
+router.post("/create-subbatch", authenticate, subBatchController.createSubBatch);
+router.get("/subbatch-by-id/:id", subBatchController.getSubBatchById);
+router.put("/update-subbatch/:id", authenticate, subBatchController.updateSubBatch);
+router.delete("/delete-subbatch/:id", authenticate, subBatchController.deleteSubBatch);
+router.get("/all-subbatches", subBatchController.getAllSubBatches);
+router.get("/subbatches-by-batchid/:batchId", subBatchController.getSubBatchesByBatchId);
 
 export default router;

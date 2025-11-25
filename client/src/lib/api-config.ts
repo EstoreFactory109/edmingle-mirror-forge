@@ -102,6 +102,14 @@ export const API_ENDPOINTS = {
     getByCourseId: '/batch/batches-by-courseid',
     getTodaySchedules: '/batch/today-schedules',
   },
+  subBatch: {
+    create: '/batch/create-subbatch',
+    getById: '/batch/subbatch-by-id',
+    update: '/batch/update-subbatch',
+    delete: '/batch/delete-subbatch',
+    getAll: '/batch/all-subbatches',
+    getByBatchId: '/batch/subbatches-by-batchid',
+  },
   batchSchedule: {
     create: '/batch/create-batchschedule',
     getById: '/batch/batchscheduled-by-id',

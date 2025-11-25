@@ -272,3 +272,15 @@ export interface IPricing extends Document{
     createdAt?:Date;
     updatedAt?:Date;
 }
+
+// SubBatch interface
+export interface ISubBatch extends Document{
+    _id:string;
+    batchId:ObjectId; // references batches.id
+    startDate:Date;
+    endDate:Date;
+    studentId:ObjectId[]; // Array of student ObjectIds, references profiles.id
+    schedule?:ObjectId[]; // Array of schedule ObjectIds, references batch_schedules.id (automatically fetched from batch)
+    createdAt?:Date;
+    updatedAt?:Date;
+}
