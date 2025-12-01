@@ -48,8 +48,9 @@ const clientDistPath = path.join(repoRoot, "client", "dist");
 app.use(express.static(clientDistPath));
 
 app.use(cookieParser() as any);
-app.use(express.json({limit:"16kb"}));
-app.use(express.urlencoded({extended:true,limit:"16kb"}));
+// Increased limits to support file uploads and large form data
+app.use(express.json({limit:"50mb"}));
+app.use(express.urlencoded({extended:true,limit:"50mb"}));
 
 
 // API routes must come before static routes to avoid conflicts
