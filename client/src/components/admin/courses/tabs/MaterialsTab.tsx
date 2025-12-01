@@ -273,7 +273,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
         
         const newUserDisplayEntry = {
           user_id: selectedStudentId,
-          display_date: studentDisplayDate.toISOString()
+          display_date: studentDisplayDate.toISOString()   
         };
         
         let updatedUserDisplayDates;
