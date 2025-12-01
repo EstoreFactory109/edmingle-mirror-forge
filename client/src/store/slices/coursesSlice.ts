@@ -59,14 +59,15 @@ export const fetchCoursesPage = createAsyncThunk<
       const token = state.user.user?.accessToken;
       const nextToken = state.nextToken.courses;
       
-      if (!token) {
-        throw new Error('No access token available');
-      }
-      
+      // Build headers - Authorization is optional since API supports optional auth
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`,
       };
+      
+      // Only add Authorization header if token exists
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
       
       // Build URL with nextToken (not page number)
       let urlString = `${API_BASE_URL}${API_ENDPOINTS.course.getAll}`;
@@ -124,14 +125,15 @@ export const fetchAllCourses = createAsyncThunk<
       const userRole = state.user.user?.role;
       const isAdmin = userRole === 'admin';
       
-      if (!token) {
-        throw new Error('No access token available');
-      }
-      
+      // Build headers - Authorization is optional since API supports optional auth
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`,
       };
+      
+      // Only add Authorization header if token exists
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
       
       // For admins, load all courses by fetching all pages
       // For non-admins, just load the first page
