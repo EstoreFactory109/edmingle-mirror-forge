@@ -57,24 +57,28 @@ class EnrollmentExpirationAutomationService {
      */
     private async checkAndProcessExpiringEnrollments() {
         try {
-            const today = new Date();
-            const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            // Use UTC dates for MongoDB queries to avoid timezone issues
+            const now = new Date();
+            const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
             
-            // Calculate dates for 3 days and 1 day before expiration
-            const threeDaysLater = new Date(todayOnly);
-            threeDaysLater.setDate(threeDaysLater.getDate() + 3);
+            // Calculate dates for 3 days and 1 day before expiration (in UTC)
+            const threeDaysLater = new Date(todayUTC);
+            threeDaysLater.setUTCDate(threeDaysLater.getUTCDate() + 3);
             
-            const oneDayLater = new Date(todayOnly);
-            oneDayLater.setDate(oneDayLater.getDate() + 1);
+            const oneDayLater = new Date(todayUTC);
+            oneDayLater.setUTCDate(oneDayLater.getUTCDate() + 1);
             
             // Get base URL for payment links (from environment or default)
             const baseUrl = process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:8080';
             
-            // Find enrollments expiring in 3 days
+            // Find enrollments expiring in 3 days (using UTC dates)
+            const threeDaysStart = new Date(Date.UTC(threeDaysLater.getUTCFullYear(), threeDaysLater.getUTCMonth(), threeDaysLater.getUTCDate()));
+            const threeDaysEnd = new Date(Date.UTC(threeDaysLater.getUTCFullYear(), threeDaysLater.getUTCMonth(), threeDaysLater.getUTCDate() + 1));
+            
             const enrollmentsExpiringIn3Days = await Enrollment.find({
                 expire_date: {
-                    $gte: new Date(threeDaysLater.getFullYear(), threeDaysLater.getMonth(), threeDaysLater.getDate()),
-                    $lt: new Date(threeDaysLater.getFullYear(), threeDaysLater.getMonth(), threeDaysLater.getDate() + 1)
+                    $gte: threeDaysStart,
+                    $lt: threeDaysEnd
                 },
                 status: { $ne: 'inactive' }, // Only active enrollments
                 payment_status: { $ne: 'unpaid' } // Only paid enrollments
@@ -85,11 +89,14 @@ class EnrollmentExpirationAutomationService {
 
             logger.info(`Found ${enrollmentsExpiringIn3Days.length} enrollments expiring in 3 days`);
 
-            // Find enrollments expiring in 1 day
+            // Find enrollments expiring in 1 day (using UTC dates)
+            const oneDayStart = new Date(Date.UTC(oneDayLater.getUTCFullYear(), oneDayLater.getUTCMonth(), oneDayLater.getUTCDate()));
+            const oneDayEnd = new Date(Date.UTC(oneDayLater.getUTCFullYear(), oneDayLater.getUTCMonth(), oneDayLater.getUTCDate() + 1));
+            
             const enrollmentsExpiringIn1Day = await Enrollment.find({
                 expire_date: {
-                    $gte: new Date(oneDayLater.getFullYear(), oneDayLater.getMonth(), oneDayLater.getDate()),
-                    $lt: new Date(oneDayLater.getFullYear(), oneDayLater.getMonth(), oneDayLater.getDate() + 1)
+                    $gte: oneDayStart,
+                    $lt: oneDayEnd
                 },
                 status: { $ne: 'inactive' },
                 payment_status: { $ne: 'unpaid' }
@@ -100,10 +107,13 @@ class EnrollmentExpirationAutomationService {
 
             logger.info(`Found ${enrollmentsExpiringIn1Day.length} enrollments expiring in 1 day`);
 
-            // Find enrollments that are expired (today or before)
+            // Find enrollments that are expired (today or before) - use end of today in UTC
+            // This ensures we catch all enrollments that expired on or before today
+            const endOfTodayUTC = new Date(Date.UTC(todayUTC.getUTCFullYear(), todayUTC.getUTCMonth(), todayUTC.getUTCDate() + 1));
+            
             const expiredEnrollments = await Enrollment.find({
                 expire_date: {
-                    $lte: todayOnly
+                    $lt: endOfTodayUTC  // Less than start of tomorrow = today or before
                 },
                 status: { $ne: 'inactive' } // Only update if not already inactive
             });
