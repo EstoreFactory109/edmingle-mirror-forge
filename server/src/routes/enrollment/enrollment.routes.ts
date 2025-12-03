@@ -2,11 +2,26 @@ import { Router } from "express";
 import EnrollmentController from "@/controller/enrollment.controller";
 import AdminEnrollmentController from "@/controller/adminEnrollment.controller";
 import authenticate from "@/middleware/auth/auth.middleware";
+import { EnrollmentExpirationAutomationService } from "@/services/BackgroundAutomation/enrollmentExpirationAutomation.service";
+import logger from "@/utils/logger";
 
 const router = Router();
 
 // Apply authentication middleware to all routes
 router.use(authenticate);
+
+// Manual trigger for enrollment expiration check (admin only)
+router.post('/admin/trigger-expiration-check', async (req, res) => {
+    try {
+        logger.info('Manual enrollment expiration check triggered by admin');
+        const expirationService = EnrollmentExpirationAutomationService.getInstance();
+        await expirationService.manualTrigger();
+        res.json({ success: true, message: 'Expiration check triggered. Check server logs for details.' });
+    } catch (error: any) {
+        logger.error(`Error triggering expiration check: ${error.message}`);
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
 
 // Get all enrollments for admin dashboard
 router.get('/admin/all', EnrollmentController.getAllEnrollments);

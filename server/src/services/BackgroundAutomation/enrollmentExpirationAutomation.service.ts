@@ -31,12 +31,12 @@ class EnrollmentExpirationAutomationService {
 
         logger.info('Starting enrollment expiration automation service...');
 
-        // Run daily at 1:26 AM
-        cron.schedule('26 1 * * *', async () => {
+        // Run daily at 2:00 AM
+        cron.schedule('0 2 * * *', async () => {
             logger.info('Running scheduled enrollment expiration check...');
             await this.checkAndProcessExpiringEnrollments();
         });
-        logger.info('Enrollment expiration automation enabled - runs daily at 1:26 AM');
+        logger.info('Enrollment expiration automation enabled - runs daily at 2:00 AM');
 
         this.isRunning = true;
         logger.info('Enrollment expiration automation service started successfully');
@@ -57,23 +57,26 @@ class EnrollmentExpirationAutomationService {
      */
     private async checkAndProcessExpiringEnrollments() {
         try {
-            // Use UTC dates for MongoDB queries to avoid timezone issues
+            // Use local time (IST) for date comparisons since server runs in IST
+            // and business logic is based on IST dates
             const now = new Date();
-            const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
             
-            // Calculate dates for 3 days and 1 day before expiration (in UTC)
-            const threeDaysLater = new Date(todayUTC);
-            threeDaysLater.setUTCDate(threeDaysLater.getUTCDate() + 3);
+            // Get today's date at midnight in local timezone (IST)
+            const todayLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
             
-            const oneDayLater = new Date(todayUTC);
-            oneDayLater.setUTCDate(oneDayLater.getUTCDate() + 1);
+            // Calculate dates for 3 days and 1 day before expiration
+            const threeDaysLater = new Date(todayLocal);
+            threeDaysLater.setDate(threeDaysLater.getDate() + 3);
+            
+            const oneDayLater = new Date(todayLocal);
+            oneDayLater.setDate(oneDayLater.getDate() + 1);
             
             // Get base URL for payment links (from environment or default)
             const baseUrl = process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:8080';
             
-            // Find enrollments expiring in 3 days (using UTC dates)
-            const threeDaysStart = new Date(Date.UTC(threeDaysLater.getUTCFullYear(), threeDaysLater.getUTCMonth(), threeDaysLater.getUTCDate()));
-            const threeDaysEnd = new Date(Date.UTC(threeDaysLater.getUTCFullYear(), threeDaysLater.getUTCMonth(), threeDaysLater.getUTCDate() + 1));
+            // Find enrollments expiring in 3 days (using local dates)
+            const threeDaysStart = new Date(threeDaysLater.getFullYear(), threeDaysLater.getMonth(), threeDaysLater.getDate());
+            const threeDaysEnd = new Date(threeDaysLater.getFullYear(), threeDaysLater.getMonth(), threeDaysLater.getDate() + 1);
             
             const enrollmentsExpiringIn3Days = await Enrollment.find({
                 expire_date: {
@@ -89,9 +92,9 @@ class EnrollmentExpirationAutomationService {
 
             logger.info(`Found ${enrollmentsExpiringIn3Days.length} enrollments expiring in 3 days`);
 
-            // Find enrollments expiring in 1 day (using UTC dates)
-            const oneDayStart = new Date(Date.UTC(oneDayLater.getUTCFullYear(), oneDayLater.getUTCMonth(), oneDayLater.getUTCDate()));
-            const oneDayEnd = new Date(Date.UTC(oneDayLater.getUTCFullYear(), oneDayLater.getUTCMonth(), oneDayLater.getUTCDate() + 1));
+            // Find enrollments expiring in 1 day (using local dates)
+            const oneDayStart = new Date(oneDayLater.getFullYear(), oneDayLater.getMonth(), oneDayLater.getDate());
+            const oneDayEnd = new Date(oneDayLater.getFullYear(), oneDayLater.getMonth(), oneDayLater.getDate() + 1);
             
             const enrollmentsExpiringIn1Day = await Enrollment.find({
                 expire_date: {
@@ -108,10 +111,28 @@ class EnrollmentExpirationAutomationService {
             logger.info(`Found ${enrollmentsExpiringIn1Day.length} enrollments expiring in 1 day`);
 
             // Find enrollments that are expired (expire_date is BEFORE today)
-            // If expire_date = Dec 4th, user can access till end of Dec 4th, expires on Dec 5th
+            // If expire_date = Dec 3rd, user can access till end of Dec 3rd, expires on Dec 4th
+            
+            // Debug: Log the date being used for comparison
+            logger.info(`DEBUG: Today local for comparison: ${todayLocal.toISOString()} (${todayLocal.toString()})`);
+            logger.info(`DEBUG: Current time: ${now.toString()}`);
+            
+            // First, let's find ALL enrollments with expire_date to see what's in the database
+            const allEnrollmentsWithExpireDate = await Enrollment.find({
+                expire_date: { $exists: true, $ne: null },
+                status: { $ne: 'inactive' }
+            }).select('expire_date status payment_status student_id').limit(10);
+            
+            logger.info(`DEBUG: Sample active enrollments with expire_date:`);
+            allEnrollmentsWithExpireDate.forEach((e: any) => {
+                const expDate = new Date(e.expire_date);
+                logger.info(`  - ID: ${e._id}, expire_date: ${expDate.toISOString()}, status: ${e.status}, payment_status: ${e.payment_status}`);
+                logger.info(`    Is expired? ${expDate < todayLocal} (expire_date ${expDate.toISOString()} < todayLocal ${todayLocal.toISOString()})`);
+            });
+            
             const expiredEnrollments = await Enrollment.find({
                 expire_date: {
-                    $lt: todayUTC  // Strictly less than today = expired (yesterday or earlier)
+                    $lt: todayLocal  // Strictly less than today = expired (yesterday or earlier)
                 },
                 status: { $ne: 'inactive' } // Only update if not already inactive
             });
@@ -259,8 +280,8 @@ class EnrollmentExpirationAutomationService {
     } {
         return {
             isRunning: this.isRunning,
-            schedule: "26 1 * * *", // Every day at 1:26 AM
-            timeWindow: "1:26 AM daily"
+            schedule: "0 2 * * *", // Every day at 2:00 AM
+            timeWindow: "2:00 AM daily"
         };
     }
 }
