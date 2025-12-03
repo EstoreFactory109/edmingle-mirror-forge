@@ -31,12 +31,12 @@ class EnrollmentExpirationAutomationService {
 
         logger.info('Starting enrollment expiration automation service...');
 
-        // Run daily at 1:26 PM
-        cron.schedule('26 13 * * *', async () => {
+        // Run daily at 1:26 AM
+        cron.schedule('26 1 * * *', async () => {
             logger.info('Running scheduled enrollment expiration check...');
             await this.checkAndProcessExpiringEnrollments();
         });
-        logger.info('Enrollment expiration automation enabled - runs daily at 1:26 PM');
+        logger.info('Enrollment expiration automation enabled - runs daily at 1:26 AM');
 
         this.isRunning = true;
         logger.info('Enrollment expiration automation service started successfully');
@@ -107,13 +107,11 @@ class EnrollmentExpirationAutomationService {
 
             logger.info(`Found ${enrollmentsExpiringIn1Day.length} enrollments expiring in 1 day`);
 
-            // Find enrollments that are expired (today or before) - use end of today in UTC
-            // This ensures we catch all enrollments that expired on or before today
-            const endOfTodayUTC = new Date(Date.UTC(todayUTC.getUTCFullYear(), todayUTC.getUTCMonth(), todayUTC.getUTCDate() + 1));
-            
+            // Find enrollments that are expired (expire_date is BEFORE today)
+            // If expire_date = Dec 4th, user can access till end of Dec 4th, expires on Dec 5th
             const expiredEnrollments = await Enrollment.find({
                 expire_date: {
-                    $lt: endOfTodayUTC  // Less than start of tomorrow = today or before
+                    $lt: todayUTC  // Strictly less than today = expired (yesterday or earlier)
                 },
                 status: { $ne: 'inactive' } // Only update if not already inactive
             });
@@ -261,8 +259,8 @@ class EnrollmentExpirationAutomationService {
     } {
         return {
             isRunning: this.isRunning,
-            schedule: "26 13 * * *", // Every day at 1:26 PM
-            timeWindow: "1:26 PM daily"
+            schedule: "26 1 * * *", // Every day at 1:26 AM
+            timeWindow: "1:26 AM daily"
         };
     }
 }
