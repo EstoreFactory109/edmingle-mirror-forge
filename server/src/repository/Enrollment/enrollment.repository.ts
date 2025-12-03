@@ -1,6 +1,8 @@
 import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
 import PricingPlan from '@/models/Payments/pricing_plans.model';
 import Course from '@/models/Courses/course.model';
+import Batch from '@/models/Courses/batches.model';
+import BatchSchedule from '@/models/Courses/batch_schedules';
 import serviceResponse from '@/utils/serviceResponse';
 import logger from '@/utils/logger';
 import { checkAndUpdateExpiredEnrollments, isEnrollmentExpired } from '@/utils/enrollmentExpiration';
@@ -354,7 +356,48 @@ class EnrollmentRepository {
             .populate('pricing_plan_id', 'name price expiry_duration expiry_unit')
             .sort({ createdAt: -1 });
 
-            return new serviceResponse(true, 200, "Enrollment fetched successfully", updatedEnrollment);
+            // Find the batch where this student is assigned for this course
+            const studentBatch = await Batch.findOne({
+                course_id: courseId,
+                students: studentId
+            })
+            .populate('trainer_id', 'first_name last_name email')
+            .select('title start_date end_date trainer_id max_students students');
+
+            // Get batch schedules if batch exists
+            let batchSchedules: any[] = [];
+            if (studentBatch) {
+                const schedules = await BatchSchedule.find({ batch_id: studentBatch._id })
+                    .select('day_of_week start_time end_time zoom_join_url zoom_meeting_id');
+                batchSchedules = schedules;
+            }
+
+            // Build response with batch information
+            const enrollmentWithBatch = {
+                ...(updatedEnrollment?.toObject() || {}),
+                batch: studentBatch ? {
+                    _id: studentBatch._id,
+                    title: studentBatch.title,
+                    start_date: studentBatch.start_date,
+                    end_date: studentBatch.end_date,
+                    trainer: studentBatch.trainer_id,
+                    trainerName: studentBatch.trainer_id 
+                        ? `${(studentBatch.trainer_id as any).first_name || ''} ${(studentBatch.trainer_id as any).last_name || ''}`.trim() 
+                        : null,
+                    max_students: studentBatch.max_students,
+                    enrolled_students: studentBatch.students?.length || 0,
+                    schedules: batchSchedules
+                } : null
+            };
+
+            console.log('Enrollment with batch:', {
+                enrollmentId: enrollmentWithBatch._id,
+                batchTitle: enrollmentWithBatch.batch?.title,
+                trainerName: enrollmentWithBatch.batch?.trainerName,
+                schedulesCount: enrollmentWithBatch.batch?.schedules?.length
+            });
+
+            return new serviceResponse(true, 200, "Enrollment fetched successfully", enrollmentWithBatch);
         } catch (error) {
             logger.error("Error fetching enrollment by student and course: " + error);
             return new serviceResponse(false, 500, "Failed to fetch enrollment", null);

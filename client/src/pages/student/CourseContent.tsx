@@ -21,11 +21,13 @@ import { isAutomationActive, isMaterialSelected } from '@/utils/automationUtils'
 import { MaterialSelectionDialog } from '@/components/student/MaterialSelectionDialog';
 import { useAuth } from '@/contexts/AuthContext';
 import { API_ENDPOINTS } from '@/lib/api-config';
+import { useAppSelector } from '@/store/hooks';
 
 const CourseContent = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const reduxUser = useAppSelector(state => state.user.user);
   const [course, setCourse] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [enrollment, setEnrollment] = useState<any>(null);
@@ -112,36 +114,51 @@ const CourseContent = () => {
       };
     });
 
-  // Fetch batch data for this course
-  const { batches, loading: batchesLoading } = useBatchesData(id, true);
+  // Note: We use batch data from enrollment (student-specific) instead of fetching all batches
 
   useEffect(() => {
     if (id) {
       fetchCourseDetails(id);
       fetchEnrollment(id);
     }
-  }, [id, user]);
+  }, [id, reduxUser]);
 
   // Fetch enrollment for this course
   const fetchEnrollment = async (courseId: string) => {
-    if (!user?.accessToken) {
+    console.log('=== FETCH ENROLLMENT DEBUG ===');
+    console.log('User:', user);
+    console.log('Redux User:', reduxUser);
+    console.log('Access Token:', reduxUser?.accessToken ? 'Present' : 'Missing');
+    console.log('Course ID:', courseId);
+    
+    if (!reduxUser?.accessToken) {
+      console.log('No access token - skipping enrollment fetch');
       setEnrollmentLoading(false);
       return;
     }
 
     try {
       setEnrollmentLoading(true);
-      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.getByStudentAndCourse.replace(':courseId', courseId)}`, {
+      const url = `${API_BASE_URL}${API_ENDPOINTS.enrollment.getByStudentAndCourse.replace(':courseId', courseId)}`;
+      console.log('Fetching enrollment from:', url);
+      
+      const response = await fetch(url, {
         method: 'GET',
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${user.accessToken}`
+          'Authorization': `Bearer ${reduxUser.accessToken}`
         },
       });
 
       if (response.ok) {
         const result = await response.json();
+        console.log('=== ENROLLMENT API RESPONSE ===');
+        console.log('Full response:', result);
+        console.log('Enrollment data:', result.data);
+        console.log('Batch data:', result.data?.batch);
+        console.log('=== END ENROLLMENT API RESPONSE ===');
+        
         if (result.status === 200 && result.data) {
           const enrollmentData = result.data;
           setEnrollment(enrollmentData);
@@ -192,66 +209,38 @@ const CourseContent = () => {
     }
   };
 
-  // Console log batch data when it's fetched and set the first batch as active
+  // Use batch data from enrollment (student-specific batch)
   useEffect(() => {
-    if (batches && batches.length > 0) {
-      console.log('=== BATCH DATA FOR COURSE ===');
+    if (enrollment?.batch) {
+      console.log('=== STUDENT BATCH DATA FROM ENROLLMENT ===');
       console.log('Course ID:', id);
-      console.log('Number of batches:', batches.length);
-      console.log('Batch data:', batches);
+      console.log('Student batch:', enrollment.batch);
       
-      // Log each batch individually for better readability
-      batches.forEach((batch, index) => {
-        console.log(`Batch ${index + 1}:`, {
-          id: batch.id,
-          title: batch.title,
-          startDate: batch.startDate,
-          endDate: batch.endDate,
-          maxStudents: batch.maxStudents,
-          schedule: batch.schedule,
-          trainerName: batch.trainerName,
-          trainerId: batch.trainerId,
-          courseName: batch.courseName,
-          courseId: batch.courseId
-        });
+      const studentBatch = enrollment.batch;
+      setBatchId(studentBatch._id);
+      setBatchDetails({
+        id: studentBatch._id,
+        _id: studentBatch._id,
+        title: studentBatch.title,
+        startDate: studentBatch.start_date,
+        endDate: studentBatch.end_date,
+        trainerName: studentBatch.trainerName,
+        trainer: studentBatch.trainer,
+        maxStudents: studentBatch.max_students,
+        enrolledStudents: studentBatch.enrolled_students,
       });
       
-      // Find the batch where the user is enrolled
-      // Look for batches that have students enrolled (this indicates the user is in one of them)
-      // Since we don't have direct user enrollment data, we'll use the first batch with students
-      const enrolledBatch = batches.find(batch => 
-        batch.enrolledStudents && batch.enrolledStudents > 0
-      ) || batches[0]; // Fallback to first batch if no enrolled batch found
+      console.log('Selected student batch:', studentBatch.title, 'Trainer:', studentBatch.trainerName);
       
-      setBatchId(enrolledBatch.id || enrolledBatch._id);
-      setBatchDetails(enrolledBatch);
+      // Set schedules from enrollment batch data
+      if (studentBatch.schedules && studentBatch.schedules.length > 0) {
+        setSchedules(studentBatch.schedules);
+        console.log('Batch schedules:', studentBatch.schedules);
+      }
       
-              console.log('Selected enrolled batch:', enrolledBatch.title, 'ID:', enrolledBatch.id || enrolledBatch._id);
-      
-        // Parse schedule information if available
-        if (enrolledBatch.schedule) {
-          try {
-            // Check if schedule is already a formatted string
-            if (typeof enrolledBatch.schedule === 'string' && !enrolledBatch.schedule.startsWith('[') && !enrolledBatch.schedule.startsWith('{')) {
-              // It's a formatted string like "Friday 3:30PM-4:30PM"
-              setSchedules([{ formatted: enrolledBatch.schedule }]);
-            } else {
-              // Try to parse as JSON for structured data
-              const scheduleData = typeof enrolledBatch.schedule === 'string' 
-                ? JSON.parse(enrolledBatch.schedule) 
-                : enrolledBatch.schedule;
-              setSchedules(Array.isArray(scheduleData) ? scheduleData : []);
-            }
-          } catch (error) {
-            console.error('Error parsing schedule data:', error);
-            // If parsing fails, treat as formatted string
-            setSchedules([{ formatted: enrolledBatch.schedule }]);
-          }
-        }
-      
-      console.log('=== END BATCH DATA ===');
+      console.log('=== END STUDENT BATCH DATA ===');
     }
-  }, [batches, id]);
+  }, [enrollment, id]);
 
   const fetchCourseDetails = async (courseId: string) => {
     try {
@@ -346,6 +335,29 @@ const CourseContent = () => {
       month: 'long',
       day: 'numeric'
     });
+  };
+
+  // Helper function to remove price information from HTML content
+  const removePricesFromHtml = (html: string): string => {
+    if (!html) return html;
+    
+    // Remove price patterns like ₹ 2800, ₹2800, /mo, ~~ ₹ 3500~~, etc.
+    let cleaned = html
+      // Remove currency symbols with numbers (₹ 2800, ₹2800, $100, etc.)
+      .replace(/[₹$€£]\s*\d+[\d,]*/gi, '')
+      // Remove "/mo", "/month", "/week", "/day" patterns
+      .replace(/\/\s*(mo|month|week|day|yr|year)\s*/gi, '')
+      // Remove strikethrough prices (~~ ₹ 3500~~)
+      .replace(/~~\s*[₹$€£]?\s*\d+[\d,]*\s*~~/gi, '')
+      // Remove price ranges (₹ 1000 - ₹ 2000)
+      .replace(/[₹$€£]?\s*\d+[\d,]*\s*-\s*[₹$€£]?\s*\d+[\d,]*/gi, '')
+      // Clean up multiple consecutive <br> tags that might be left
+      .replace(/(<br\s*\/?>){3,}/gi, '<br><br>')
+      // Clean up empty lines
+      .replace(/(<br\s*\/?>\s*){2,}/gi, '<br><br>')
+      .trim();
+    
+    return cleaned;
   };
 
   // Helper function to get status color
@@ -572,7 +584,10 @@ const CourseContent = () => {
                     {course?.description && (
                       <div>
                         <label className="text-sm font-medium text-gray-500">Description</label>
-                        <p className="text-gray-700 mt-1">{course.description}</p>
+                        <div 
+                          className="text-gray-700 mt-1 leading-relaxed" 
+                          dangerouslySetInnerHTML={{ __html: removePricesFromHtml(course.description) }} 
+                        />
                       </div>
                     )}
                   </CardContent>
@@ -624,11 +639,11 @@ const CourseContent = () => {
                       )}
                       <div>
                         <label className="text-sm font-medium text-gray-500">Enrolled Date</label>
-                        <p className="text-lg">{course?.createdAt ? formatDate(course.createdAt) : 'Not available'}</p>
+                        <p className="text-lg">{enrollment?.createdAt ? formatDate(enrollment.createdAt) : 'Not available'}</p>
                       </div>
                       <div>
                         <label className="text-sm font-medium text-gray-500">Enrollment ID</label>
-                        <p className="font-mono text-sm">{course?._id || course?.id}</p>
+                        <p className="font-mono text-sm">{enrollment?._id}</p>
                       </div>
                     </div>
                   </CardContent>
@@ -648,13 +663,7 @@ const CourseContent = () => {
                         <label className="text-sm font-medium text-gray-500">Batch Name</label>
                         <p className="text-lg font-semibold">{batchDetails?.title || 'Not specified'}</p>
                       </div>
-                      <div>
-                          <label className="text-sm font-medium text-gray-500">Trainer</label>
-                          <p className="text-lg">
-                            {batchDetails?.trainerName || 'Not specified'}
-                          </p>
-                        </div>
-                      </div>
+                    </div>
                   </CardContent>
                 </Card>
 
@@ -829,7 +838,7 @@ const CourseContent = () => {
                                 if (hasAutomation && automationActive) {
                                   // Filter materials to show only selected ones
                                   const visibleMaterials = section.materials.filter((material) =>
-                                    isMaterialSelected(material.id, section.materialSelected, user?.id)
+                                    isMaterialSelected(material.id, section.materialSelected, reduxUser?.userId || user?.id)
                                   );
 
                                   // If no materials are selected, show selection button
@@ -898,8 +907,8 @@ const CourseContent = () => {
                                   
                                   const visibleMaterials = section.materials.filter((material) => {
                                     // If material has user_display_dates, check if current user has a valid display date
-                                    if (material.user_display_dates && material.user_display_dates.length > 0 && user?.id) {
-                                      const userId = String(user.id);
+                                    if (material.user_display_dates && material.user_display_dates.length > 0 && (reduxUser?.userId || user?.id)) {
+                                      const userId = String(reduxUser?.userId || user?.id);
                                       
                                       // Find user's display date entry
                                       // Handle both populated (object) and unpopulated (string/ObjectId) user_id
@@ -1082,7 +1091,10 @@ const CourseContent = () => {
                 {/* Course Description */}
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900 mb-4">About This Course</h2>
-                  <p className="text-gray-700 text-lg leading-relaxed">{course.description}</p>
+                  <div 
+                    className="text-gray-700 text-lg leading-relaxed" 
+                    dangerouslySetInnerHTML={{ __html: removePricesFromHtml(course.description) }} 
+                  />
                 </div>
 
                 {/* Course Details Grid */}
@@ -1126,7 +1138,10 @@ const CourseContent = () => {
                 {course.who_is_suitable_for && (
                   <div>
                     <h3 className="text-xl font-bold text-gray-900 mb-4">Who is this course for?</h3>
-                    <p className="text-gray-700 text-lg leading-relaxed">{course.who_is_suitable_for}</p>
+                    <div 
+                      className="text-gray-700 text-lg leading-relaxed" 
+                      dangerouslySetInnerHTML={{ __html: course.who_is_suitable_for }} 
+                    />
                   </div>
                 )}
 
@@ -1134,7 +1149,10 @@ const CourseContent = () => {
                 {course.program_structure && (
                   <div>
                     <h3 className="text-xl font-bold text-gray-900 mb-4">Program Structure</h3>
-                    <p className="text-gray-700 text-lg leading-relaxed">{course.program_structure}</p>
+                    <div 
+                      className="text-gray-700 text-lg leading-relaxed" 
+                      dangerouslySetInnerHTML={{ __html: course.program_structure }} 
+                    />
                   </div>
                 )}
 
@@ -1153,29 +1171,6 @@ const CourseContent = () => {
                   </div>
                 )}
 
-                {/* Trainers */}
-                {course.trainers && course.trainers.length > 0 && (
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-4">Course Trainers</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {course.trainers.map((trainer: any, index: number) => (
-                        <div key={index} className="bg-gray-50 p-4 rounded-lg">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-edmingle-primary rounded-full flex items-center justify-center">
-                              <User className="h-5 w-5 text-white" />
-                            </div>
-                            <div>
-                              <p className="font-semibold text-gray-900">
-                                {trainer.first_name} {trainer.last_name}
-                              </p>
-                              <p className="text-sm text-gray-600">Trainer</p>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             </TabsContent>
 
