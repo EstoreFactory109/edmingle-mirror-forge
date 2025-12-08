@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { Plus, ArrowLeft, FileText, Edit, Trash2, GripVertical, Video, FileIcon, BookOpen, ClipboardList, PenTool, Activity, MoreHorizontal, CalendarIcon } from 'lucide-react';
+import { Plus, ArrowLeft, FileText, Edit, Trash2, GripVertical, Video, FileIcon, BookOpen, ClipboardList, PenTool, Activity, MoreHorizontal, CalendarIcon, Check, ChevronsUpDown } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -79,6 +80,9 @@ const MaterialsPage: React.FC = () => {
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [studentDisplayDate, setStudentDisplayDate] = useState<Date | undefined>(undefined);
   const [enrolledStudents, setEnrolledStudents] = useState<Array<{_id: string, first_name: string, last_name: string, email: string, display_date: Date}>>([]);
+  const [allStudents, setAllStudents] = useState<Array<{_id: string, first_name: string, last_name: string, email: string}>>([]);
+  const [studentSearchQuery, setStudentSearchQuery] = useState<string>('');
+  const [studentComboboxOpen, setStudentComboboxOpen] = useState(false);
   const user = useAppSelector(state => state.user.user);
   
   // Check if section has video schedules automation enabled
@@ -113,6 +117,58 @@ const MaterialsPage: React.FC = () => {
     };
   }, [dispatch, sectionId]);
 
+  // Fetch all registered students
+  const fetchAllStudents = async () => {
+    if (!user?.accessToken) return;
+
+    try {
+      let allStudentsData: Array<{_id: string, first_name: string, last_name: string, email: string}> = [];
+      let nextToken: string | null = null;
+      let hasMore = true;
+      const maxIterations = 100;
+      let iterations = 0;
+
+      while (hasMore && iterations < maxIterations) {
+        const url = nextToken 
+          ? `${API_BASE_URL}${API_ENDPOINTS.student.getAll}?nextToken=${nextToken}`
+          : `${API_BASE_URL}${API_ENDPOINTS.student.getAll}?reset=true`;
+        
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${user.accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          credentials: 'include'
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch students');
+        }
+
+        const data = await response.json();
+        const students = data.data?.students || [];
+        
+        const mappedStudents = students.map((s: any) => ({
+          _id: s._id || s.id,
+          first_name: s.first_name || '',
+          last_name: s.last_name || '',
+          email: s.email || '',
+        }));
+        
+        allStudentsData = [...allStudentsData, ...mappedStudents];
+        
+        nextToken = data.data?.nextToken || null;
+        hasMore = !!nextToken && students.length > 0;
+        iterations++;
+      }
+
+      setAllStudents(allStudentsData);
+    } catch (error) {
+      console.error("Error fetching students:", error);
+      toast.error("Failed to load students");
+    }
+  };
 
   const handleAddMaterial = async (data: MaterialFormData) => {
     if (!sectionId) return;
@@ -122,6 +178,14 @@ const MaterialsPage: React.FC = () => {
     if (hasVideoSchedulesAutomation && !hasMonthlyScheduleAutomation) {
       if (!materialVisibilityDate) {
         toast.error('Please select a material visibility date');
+        return;
+      }
+    }
+
+    // Validate for monthly_schedule: student and date must be selected
+    if (hasMonthlyScheduleAutomation) {
+      if (!selectedStudentId || !studentDisplayDate) {
+        toast.error('Please select a student and display date for monthly schedule');
         return;
       }
     }
@@ -150,11 +214,23 @@ const MaterialsPage: React.FC = () => {
         materialData.schedule_date = materialVisibilityDate.toISOString();
       }
 
+      // If monthly_schedule, include user_display_dates
+      if (hasMonthlyScheduleAutomation && selectedStudentId && studentDisplayDate) {
+        materialData.user_display_dates = [{
+          user_id: selectedStudentId,
+          display_date: studentDisplayDate.toISOString()
+        }];
+      }
+
       await dispatch(createMaterial(materialData)).unwrap();
       
       toast.success('Material created successfully');
       setAddMaterialDialog(false);
       setMaterialVisibilityDate(undefined);
+      setSelectedStudentId('');
+      setStudentDisplayDate(undefined);
+      setStudentSearchQuery('');
+      setAllStudents([]);
       form.reset();
     } catch (error: any) {
       toast.error(error || 'Failed to create material');
@@ -380,7 +456,8 @@ const MaterialsPage: React.FC = () => {
                         
                         // Check if section has monthly_schedule automation
                         if (hasMonthlyScheduleAutomation) {
-                          // Extract students from user_display_dates
+                          fetchAllStudents();
+                          // Extract students from user_display_dates for display dates
                           const studentsFromDisplayDates: Array<{_id: string, first_name: string, last_name: string, email: string, display_date: Date}> = [];
                           if (currentMaterial.user_display_dates && Array.isArray(currentMaterial.user_display_dates)) {
                             currentMaterial.user_display_dates.forEach((entry: any) => {
@@ -402,11 +479,13 @@ const MaterialsPage: React.FC = () => {
                           setEnrolledStudents(studentsFromDisplayDates);
                         } else {
                           setEnrolledStudents([]);
+                          setAllStudents([]);
                         }
                         
                         // Reset student selection fields
                         setSelectedStudentId('');
                         setStudentDisplayDate(undefined);
+                        setStudentSearchQuery('');
                         
                         setEditMaterialDialog(true);
                       }
@@ -606,6 +685,118 @@ const MaterialsPage: React.FC = () => {
                   </FormDescription>
                 </FormItem>
               )}
+              {hasMonthlyScheduleAutomation && (
+                <>
+                  <FormItem className="mt-4">
+                    <FormLabel>Student Name <span className="text-red-500">*</span></FormLabel>
+                    <FormControl>
+                      <Popover open={studentComboboxOpen} onOpenChange={setStudentComboboxOpen}>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            role="combobox"
+                            aria-expanded={studentComboboxOpen}
+                            className="w-full justify-between"
+                            onClick={() => {
+                              if (allStudents.length === 0) {
+                                fetchAllStudents();
+                              }
+                            }}
+                          >
+                            {selectedStudentId && allStudents.find(s => s._id === selectedStudentId)
+                              ? `${allStudents.find(s => s._id === selectedStudentId)?.first_name} ${allStudents.find(s => s._id === selectedStudentId)?.last_name} (${allStudents.find(s => s._id === selectedStudentId)?.email})`
+                              : "Search student by name or email..."}
+                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                          <Command shouldFilter={false}>
+                            <CommandInput
+                              placeholder="Search by name or email..."
+                              value={studentSearchQuery}
+                              onValueChange={setStudentSearchQuery}
+                            />
+                            <CommandList>
+                              <CommandEmpty>No students found.</CommandEmpty>
+                              <CommandGroup>
+                                {allStudents
+                                  .filter((student) => {
+                                    const searchLower = studentSearchQuery.toLowerCase();
+                                    const fullName = `${student.first_name} ${student.last_name}`.toLowerCase();
+                                    const email = student.email.toLowerCase();
+                                    return fullName.includes(searchLower) || email.includes(searchLower);
+                                  })
+                                  .map((student) => {
+                                    const isSelected = selectedStudentId === student._id;
+                                    return (
+                                      <CommandItem
+                                        key={student._id}
+                                        value={student._id}
+                                        onSelect={() => {
+                                          setSelectedStudentId(student._id);
+                                          setStudentComboboxOpen(false);
+                                          setStudentSearchQuery('');
+                                        }}
+                                      >
+                                        <Check
+                                          className={cn(
+                                            "mr-2 h-4 w-4",
+                                            isSelected ? "opacity-100" : "opacity-0"
+                                          )}
+                                        />
+                                        <div className="flex-1">
+                                          <div className="font-medium">
+                                            {student.first_name} {student.last_name}
+                                          </div>
+                                          <div className="text-sm text-gray-500">
+                                            {student.email}
+                                          </div>
+                                        </div>
+                                      </CommandItem>
+                                    );
+                                  })}
+                              </CommandGroup>
+                            </CommandList>
+                          </Command>
+                        </PopoverContent>
+                      </Popover>
+                    </FormControl>
+                    <FormDescription>
+                      Search and select a student by name or email.
+                    </FormDescription>
+                  </FormItem>
+                  <FormItem className="mt-4">
+                    <FormLabel>Display Date <span className="text-red-500">*</span></FormLabel>
+                    <FormControl>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={cn(
+                              "w-full justify-start text-left font-normal",
+                              !studentDisplayDate && "text-muted-foreground"
+                            )}
+                          >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {studentDisplayDate ? format(studentDisplayDate, "PPP") : "Pick a display date"}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <Calendar
+                            mode="single"
+                            selected={studentDisplayDate}
+                            onSelect={setStudentDisplayDate}
+                            initialFocus
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </FormControl>
+                    <FormDescription>
+                      Select the date when this material should be displayed for the selected student.
+                    </FormDescription>
+                  </FormItem>
+                </>
+              )}
               <DialogFooter className="mt-6">
                 <Button
                   type="button"
@@ -613,6 +804,10 @@ const MaterialsPage: React.FC = () => {
                   onClick={() => {
                     setAddMaterialDialog(false);
                     setMaterialVisibilityDate(undefined);
+                    setSelectedStudentId('');
+                    setStudentDisplayDate(undefined);
+                    setStudentSearchQuery('');
+                    setAllStudents([]);
                     form.reset();
                   }}
                 >
@@ -820,31 +1015,82 @@ const MaterialsPage: React.FC = () => {
                   <FormItem className="mt-4">
                     <FormLabel>Student Name <span className="text-red-500">*</span></FormLabel>
                     <FormControl>
-                      <Select 
-                        value={selectedStudentId} 
-                        onValueChange={(value) => {
-                          setSelectedStudentId(value);
-                          // Set the current display date when student is selected
-                          const selectedStudent = enrolledStudents.find(s => s._id === value);
-                          if (selectedStudent) {
-                            setStudentDisplayDate(selectedStudent.display_date);
-                          }
-                        }}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder={enrolledStudents.length === 0 ? "No students with display dates" : "Select a student"} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {enrolledStudents.map((student) => (
-                            <SelectItem key={student._id} value={student._id}>
-                              {student.first_name} {student.last_name} ({student.email}) - Current: {format(student.display_date, "PPP")}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <Popover open={studentComboboxOpen} onOpenChange={setStudentComboboxOpen}>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            role="combobox"
+                            aria-expanded={studentComboboxOpen}
+                            className="w-full justify-between"
+                          >
+                            {selectedStudentId && allStudents.find(s => s._id === selectedStudentId)
+                              ? `${allStudents.find(s => s._id === selectedStudentId)?.first_name} ${allStudents.find(s => s._id === selectedStudentId)?.last_name} (${allStudents.find(s => s._id === selectedStudentId)?.email})`
+                              : "Search student by name or email..."}
+                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                          <Command shouldFilter={false}>
+                            <CommandInput
+                              placeholder="Search by name or email..."
+                              value={studentSearchQuery}
+                              onValueChange={setStudentSearchQuery}
+                            />
+                            <CommandList>
+                              <CommandEmpty>No students found.</CommandEmpty>
+                              <CommandGroup>
+                                {allStudents
+                                  .filter((student) => {
+                                    const searchLower = studentSearchQuery.toLowerCase();
+                                    const fullName = `${student.first_name} ${student.last_name}`.toLowerCase();
+                                    const email = student.email.toLowerCase();
+                                    return fullName.includes(searchLower) || email.includes(searchLower);
+                                  })
+                                  .map((student) => {
+                                    const isSelected = selectedStudentId === student._id;
+                                    const studentDisplayDate = enrolledStudents.find(s => s._id === student._id)?.display_date;
+                                    
+                                    return (
+                                      <CommandItem
+                                        key={student._id}
+                                        value={student._id}
+                                        onSelect={() => {
+                                          setSelectedStudentId(student._id);
+                                          if (studentDisplayDate) {
+                                            setStudentDisplayDate(studentDisplayDate);
+                                          } else {
+                                            setStudentDisplayDate(undefined);
+                                          }
+                                          setStudentComboboxOpen(false);
+                                          setStudentSearchQuery('');
+                                        }}
+                                      >
+                                        <Check
+                                          className={cn(
+                                            "mr-2 h-4 w-4",
+                                            isSelected ? "opacity-100" : "opacity-0"
+                                          )}
+                                        />
+                                        <div className="flex-1">
+                                          <div className="font-medium">
+                                            {student.first_name} {student.last_name}
+                                          </div>
+                                          <div className="text-sm text-gray-500">
+                                            {student.email}
+                                            {studentDisplayDate && ` - Current: ${format(studentDisplayDate, "PPP")}`}
+                                          </div>
+                                        </div>
+                                      </CommandItem>
+                                    );
+                                  })}
+                              </CommandGroup>
+                            </CommandList>
+                          </Command>
+                        </PopoverContent>
+                      </Popover>
                     </FormControl>
                     <FormDescription>
-                      Select the student whose display date you want to change. Current display date is shown.
+                      Search and select a student by name or email. Current display date is shown if available.
                     </FormDescription>
                   </FormItem>
                   <FormItem className="mt-4">
@@ -890,6 +1136,8 @@ const MaterialsPage: React.FC = () => {
                     setEditingMaterialHasAutomation(false);
                     setSelectedStudentId('');
                     setStudentDisplayDate(undefined);
+                    setStudentSearchQuery('');
+                    setAllStudents([]);
                     form.reset();
                   }}
                 >
