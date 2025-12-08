@@ -496,14 +496,23 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
         });
       }
       setEnrolledStudents(studentsFromDisplayDates);
+      
+      // Pre-select the first student if any exist, and set their display date
+      if (studentsFromDisplayDates.length > 0) {
+        const firstStudent = studentsFromDisplayDates[0];
+        setSelectedStudentId(firstStudent._id);
+        setStudentDisplayDate(firstStudent.display_date);
+      } else {
+        setSelectedStudentId('');
+        setStudentDisplayDate(undefined);
+      }
     } else {
       setEnrolledStudents([]);
       setAllStudents([]);
+      setSelectedStudentId('');
+      setStudentDisplayDate(undefined);
     }
     
-    // Reset student selection fields
-    setSelectedStudentId('');
-    setStudentDisplayDate(undefined);
     setStudentSearchQuery('');
     
     setEditMaterialDialog(true);
