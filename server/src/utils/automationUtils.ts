@@ -87,3 +87,115 @@ export const isAutomationActive = (
     return false;
 };
 
+/**
+ * Get the most recent occurrence of a start day (e.g., most recent Monday)
+ * @param startDay - Day name (e.g., 'Monday')
+ * @returns Date of the most recent occurrence of that day
+ */
+const getMostRecentStartDay = (startDay: string): Date => {
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    
+    const currentDayIndex = now.getDay(); // 0 = Sunday, 6 = Saturday
+    const startDayIndex = daysOfWeek.indexOf(startDay);
+    
+    console.log(`[getMostRecentStartDay] now: ${now.toISOString()}, currentDayIndex: ${currentDayIndex}, startDay: ${startDay}, startDayIndex: ${startDayIndex}`);
+    
+    if (startDayIndex === -1) return now;
+    
+    // Calculate days since the most recent start day
+    let daysSinceStart = currentDayIndex - startDayIndex;
+    if (daysSinceStart < 0) {
+        daysSinceStart += 7; // Wrap around to previous week
+    }
+    
+    console.log(`[getMostRecentStartDay] daysSinceStart: ${daysSinceStart}`);
+    
+    const mostRecentStart = new Date(now);
+    mostRecentStart.setDate(now.getDate() - daysSinceStart);
+    mostRecentStart.setHours(0, 0, 0, 0);
+    
+    console.log(`[getMostRecentStartDay] mostRecentStart: ${mostRecentStart.toISOString()}`);
+    
+    return mostRecentStart;
+};
+
+/**
+ * Check if selections are from a previous period and should be cleared
+ * This is used to determine when to clear old material selections for automatic_suggestions
+ * @param automationPeriod - Period type ('days' | 'months')
+ * @param automationStartDay - Start day (if period is 'days')
+ * @param automationStartDate - Start date (if period is 'months')
+ * @param sectionUpdatedAt - When the section was last updated (to detect if selections are from previous period)
+ * @returns true if selections are from a previous period and should be cleared
+ */
+export const isStartOfNewPeriod = (
+    automationPeriod?: 'days' | 'months',
+    automationStartDay?: string,
+    automationStartDate?: Date | string,
+    sectionUpdatedAt?: Date | string
+): boolean => {
+    console.log(`[isStartOfNewPeriod] Called with: period=${automationPeriod}, startDay=${automationStartDay}, updatedAt=${sectionUpdatedAt}`);
+    
+    if (!automationPeriod || !sectionUpdatedAt) {
+        console.log(`[isStartOfNewPeriod] Returning false - missing automationPeriod or sectionUpdatedAt`);
+        return false;
+    }
+
+    const updatedAt = new Date(sectionUpdatedAt);
+    updatedAt.setHours(0, 0, 0, 0);
+    console.log(`[isStartOfNewPeriod] updatedAt (normalized): ${updatedAt.toISOString()}`);
+
+    if (automationPeriod === 'days') {
+        // For weekly automation, check if section was updated before the most recent start day
+        if (!automationStartDay) {
+            console.log(`[isStartOfNewPeriod] Returning false - missing automationStartDay`);
+            return false;
+        }
+        
+        const mostRecentStart = getMostRecentStartDay(automationStartDay);
+        console.log(`[isStartOfNewPeriod] mostRecentStart: ${mostRecentStart.toISOString()}`);
+        console.log(`[isStartOfNewPeriod] updatedAt < mostRecentStart: ${updatedAt < mostRecentStart}`);
+        
+        // If section was updated before the most recent start day, selections are from previous period
+        // Example: Start day is Monday, today is Wednesday, section was updated last Friday
+        // mostRecentStart = this Monday, updatedAt = last Friday
+        // last Friday < this Monday → true → clear selections
+        const result = updatedAt < mostRecentStart;
+        console.log(`[isStartOfNewPeriod] Returning ${result} for 'days' period`);
+        return result;
+    } else if (automationPeriod === 'months') {
+        // For monthly automation, check if section was updated before the current period start
+        if (!automationStartDate) {
+            console.log(`[isStartOfNewPeriod] Returning false - missing automationStartDate`);
+            return false;
+        }
+        
+        const now = new Date();
+        now.setHours(0, 0, 0, 0);
+        
+        const startDate = new Date(automationStartDate);
+        const startDay = startDate.getDate();
+        
+        // Calculate the most recent occurrence of the start day in current or previous month
+        let mostRecentStart = new Date(now.getFullYear(), now.getMonth(), startDay);
+        mostRecentStart.setHours(0, 0, 0, 0);
+        
+        // If the start day hasn't occurred yet this month, use previous month
+        if (mostRecentStart > now) {
+            mostRecentStart = new Date(now.getFullYear(), now.getMonth() - 1, startDay);
+            mostRecentStart.setHours(0, 0, 0, 0);
+        }
+        
+        console.log(`[isStartOfNewPeriod] mostRecentStart: ${mostRecentStart.toISOString()}`);
+        
+        // If section was updated before the most recent start date, selections are from previous period
+        const result = updatedAt < mostRecentStart;
+        console.log(`[isStartOfNewPeriod] Returning ${result} for 'months' period`);
+        return result;
+    }
+    
+    console.log(`[isStartOfNewPeriod] Returning false - unknown period type`);
+    return false;
+};
+

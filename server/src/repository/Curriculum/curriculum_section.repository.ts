@@ -5,7 +5,7 @@ import CurriculumSection from "@/models/Curriculum/curriculum_sections.model";
 import Curriculum from "@/models/Curriculum/curriculum.model";
 import { Types } from "mongoose";
 import User from "@/models/Profile/profile.model";
-import { isAutomationActive } from "@/utils/automationUtils";
+import { isAutomationActive, isStartOfNewPeriod } from "@/utils/automationUtils";
 
 class CurriculumSectionRepository implements ICurriculumSectionRepository {
 
@@ -292,6 +292,12 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                                 materialId: materialObjectId
                             }
                         };
+                        
+                        // Track when materialSelected was updated (for period-based cleanup)
+                        if (!updateOperation.$set) {
+                            updateOperation.$set = {};
+                        }
+                        updateOperation.$set.materialSelectedUpdatedAt = new Date();
                     }
                 } else if (Array.isArray(materialSelected) && materialSelected.length === 0) {
                     // If empty array, clear this user's selection only
@@ -404,6 +410,16 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
 
             for (const section of sections) {
                 try {
+                    // Debug logging
+                    logger.info(`[CLEANUP DEBUG] Section: ${section._id} (${section.name})`);
+                    logger.info(`[CLEANUP DEBUG] - automation: ${section.automation}`);
+                    logger.info(`[CLEANUP DEBUG] - automation_type: ${section.automation_type}`);
+                    logger.info(`[CLEANUP DEBUG] - automation_period: ${section.automation_period}`);
+                    logger.info(`[CLEANUP DEBUG] - automation_start_day: ${section.automation_start_day}`);
+                    logger.info(`[CLEANUP DEBUG] - automation_end_day: ${section.automation_end_day}`);
+                    logger.info(`[CLEANUP DEBUG] - updatedAt: ${section.updatedAt}`);
+                    logger.info(`[CLEANUP DEBUG] - materialSelected count: ${section.materialSelected?.length || 0}`);
+
                     // Check if automation is currently active
                     const isActive = isAutomationActive(
                         section.automation,
@@ -414,17 +430,52 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                         section.automation_start_date,
                         section.automation_end_date
                     );
+                    logger.info(`[CLEANUP DEBUG] - isActive: ${isActive}`);
 
-                    // If automation is NOT active (outside range), clear all materialSelected entries
-                    if (!isActive && section.materialSelected && section.materialSelected.length > 0) {
-                        await CurriculumSection.findByIdAndUpdate(
-                            section._id,
-                            { $set: { materialSelected: [] } },
-                            { new: true }
+                    // Check if we're at the start of a new period (e.g., new week for 'days' period)
+                    // Use materialSelectedUpdatedAt (tracks when selections were made) instead of updatedAt (tracks any section change)
+                    logger.info(`[CLEANUP DEBUG] - materialSelectedUpdatedAt: ${section.materialSelectedUpdatedAt}`);
+                    
+                    let isNewPeriod = false;
+                    
+                    // If materialSelectedUpdatedAt doesn't exist, it means this is old data
+                    // We should clear it to migrate to the new system
+                    if (!section.materialSelectedUpdatedAt && section.materialSelected && section.materialSelected.length > 0) {
+                        logger.info(`[CLEANUP DEBUG] - No materialSelectedUpdatedAt, treating as old data that needs cleanup`);
+                        isNewPeriod = true;
+                    } else if (section.materialSelectedUpdatedAt) {
+                        isNewPeriod = isStartOfNewPeriod(
+                            section.automation_period,
+                            section.automation_start_day,
+                            section.automation_start_date,
+                            section.materialSelectedUpdatedAt
                         );
-                        cleanedCount++;
-                        cleanedSectionIds.push(section._id.toString());
-                        logger.info(`Cleaned up materialSelected for section: ${section._id} (${section.name}) - outside automation range`);
+                    }
+                    logger.info(`[CLEANUP DEBUG] - isNewPeriod: ${isNewPeriod}`);
+
+                    // Clear materialSelected if:
+                    // 1. Automation is NOT active (outside range), OR
+                    // 2. We're at the start of a new period (e.g., new week started)
+                    if (section.materialSelected && section.materialSelected.length > 0) {
+                        logger.info(`[CLEANUP DEBUG] - Has materialSelected, checking if should clear...`);
+                        if (!isActive || isNewPeriod) {
+                            await CurriculumSection.findByIdAndUpdate(
+                                section._id,
+                                { $set: { materialSelected: [] }, $unset: { materialSelectedUpdatedAt: 1 } },
+                                { new: true }
+                            );
+                            cleanedCount++;
+                            cleanedSectionIds.push(section._id.toString());
+                            if (!isActive) {
+                                logger.info(`Cleaned up materialSelected for section: ${section._id} (${section.name}) - outside automation range`);
+                            } else if (isNewPeriod) {
+                                logger.info(`Cleaned up materialSelected for section: ${section._id} (${section.name}) - new period started`);
+                            }
+                        } else {
+                            logger.info(`[CLEANUP DEBUG] - NOT clearing: isActive=${isActive}, isNewPeriod=${isNewPeriod}`);
+                        }
+                    } else {
+                        logger.info(`[CLEANUP DEBUG] - No materialSelected to clear`);
                     }
                 } catch (error: any) {
                     logger.error(`Error cleaning up section ${section._id}: ${error.message}`);

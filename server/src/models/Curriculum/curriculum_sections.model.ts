@@ -119,6 +119,13 @@ const curriculumSectionSchema: Schema<ICurriculumSection> = new Schema({
             },
             message: 'materialSelected can only be set when automation_type is automatic_suggestions'
         }
+    },
+    // Tracks when materialSelected was last updated (separate from section updatedAt)
+    // This is used to determine if selections are from a previous period
+    materialSelectedUpdatedAt: {
+        type: Date,
+        required: false,
+        default: undefined
     }
 }, {
     timestamps: true
