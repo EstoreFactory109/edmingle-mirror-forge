@@ -129,8 +129,7 @@ export interface ICurriculumSection extends Document{
     automation_start_date?:Date; // Start date when period is 'months'
     automation_end_date?:Date; // End date when period is 'months'
     automation_type?:AutomationType; // Type of automation
-    materialSelected?:{userId: ObjectId, materialId: ObjectId}[]; // Array of user-material selections (only when automation_type is automatic_suggestions)
-    materialSelectedUpdatedAt?:Date; // Tracks when materialSelected was last updated (for period-based cleanup)
+    materialSelected?:{userId: ObjectId, materialId: ObjectId, selectedAt: Date}[]; // Array of user-material selections with per-user timestamps
     createdAt?:Date;
     updatedAt?:Date;
 }

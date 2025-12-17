@@ -98,6 +98,12 @@ const curriculumSectionSchema: Schema<ICurriculumSection> = new Schema({
                 type: Schema.Types.ObjectId,
                 required: true,
                 ref: "CurriculumMaterial"
+            },
+            // Tracks when THIS USER made their selection (for per-user period-based cleanup)
+            selectedAt: {
+                type: Date,
+                required: true,
+                default: Date.now
             }
         }],
         required: false,
@@ -119,13 +125,6 @@ const curriculumSectionSchema: Schema<ICurriculumSection> = new Schema({
             },
             message: 'materialSelected can only be set when automation_type is automatic_suggestions'
         }
-    },
-    // Tracks when materialSelected was last updated (separate from section updatedAt)
-    // This is used to determine if selections are from a previous period
-    materialSelectedUpdatedAt: {
-        type: Date,
-        required: false,
-        default: undefined
     }
 }, {
     timestamps: true
