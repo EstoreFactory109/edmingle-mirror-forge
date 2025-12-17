@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Clock, Calendar, Pencil, Trash2, Plus, Search, Mail, MoreVertical } from "lucide-react";
+import { Clock, Calendar, Pencil, Trash2, Plus, Search, Mail, MoreVertical, Filter, X, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -80,6 +80,8 @@ const Schedules = () => {
   const [selectedSchedule, setSelectedSchedule] = useState<BatchSchedule | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [selectedDay, setSelectedDay] = useState<string>("all");
+  const [timeSortOrder, setTimeSortOrder] = useState<"none" | "asc" | "desc">("none");
 
   const {
     loading,
@@ -327,18 +329,83 @@ const Schedules = () => {
     );
   };
 
-  // Filter schedules based on search term
+  // Helper function to convert time to minutes for comparison
+  const timeToMinutes = (time: string): number => {
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours * 60 + minutes;
+  };
+
+  // Filter schedules based on search term and day
   const filteredSchedules = (Array.isArray(schedules) ? schedules : []).filter(schedule => {
     const { batchTitle, courseName } = getBatchInfo(schedule.batch_id);
     const searchLower = searchTerm.toLowerCase();
     
-    return (
+    // Search filter
+    const matchesSearch = (
       batchTitle.toLowerCase().includes(searchLower) ||
       courseName.toLowerCase().includes(searchLower) ||
       getDayName(schedule.day_of_week).toLowerCase().includes(searchLower) ||
       (schedule.emailforTheMeeting?.toLowerCase().includes(searchLower) ?? false)
     );
+    
+    // Day filter
+    const matchesDay = selectedDay === "all" || schedule.day_of_week.toString() === selectedDay;
+    
+    return matchesSearch && matchesDay;
   });
+
+  // Helper function to get creation date for sorting
+  const getCreationDate = (schedule: BatchSchedule): Date => {
+    // Handle both createdAt (Mongoose default) and created_at (API response format)
+    const dateStr = (schedule as any).createdAt || (schedule as any).created_at;
+    if (dateStr) {
+      return new Date(dateStr);
+    }
+    // Fallback to a very old date if no creation date is available
+    return new Date(0);
+  };
+
+  // Sort schedules by time if sort order is selected, otherwise by creation date
+  const sortedSchedules = [...filteredSchedules].sort((a, b) => {
+    if (timeSortOrder === "none") {
+      // Default: sort by creation date descending (newest first)
+      const dateA = getCreationDate(a);
+      const dateB = getCreationDate(b);
+      return dateB.getTime() - dateA.getTime(); // Descending order
+    } else if (timeSortOrder === "asc") {
+      // Sort by start time ascending
+      const timeA = timeToMinutes(a.start_time);
+      const timeB = timeToMinutes(b.start_time);
+      if (timeA !== timeB) {
+        return timeA - timeB;
+      }
+      // If times are equal, sort by creation date descending
+      const dateA = getCreationDate(a);
+      const dateB = getCreationDate(b);
+      return dateB.getTime() - dateA.getTime();
+    } else {
+      // Sort by start time descending
+      const timeA = timeToMinutes(a.start_time);
+      const timeB = timeToMinutes(b.start_time);
+      if (timeA !== timeB) {
+        return timeB - timeA;
+      }
+      // If times are equal, sort by creation date descending
+      const dateA = getCreationDate(a);
+      const dateB = getCreationDate(b);
+      return dateB.getTime() - dateA.getTime();
+    }
+  });
+
+  // Clear all filters
+  const clearFilters = () => {
+    setSearchTerm("");
+    setSelectedDay("all");
+    setTimeSortOrder("none");
+  };
+
+  // Check if any filters are active
+  const hasActiveFilters = searchTerm !== "" || selectedDay !== "all" || timeSortOrder !== "none";
 
   // Pagination
   const {
@@ -351,7 +418,7 @@ const Schedules = () => {
     startIndex,
     endIndex,
     totalItems,
-  } = usePagination({ data: filteredSchedules, itemsPerPage: 10 });
+  } = usePagination({ data: sortedSchedules, itemsPerPage: 10 });
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -370,8 +437,9 @@ const Schedules = () => {
             </div>
           </CardHeader>
           <CardContent>
-            {/* Search Bar */}
-            <div className="mb-6">
+            {/* Search and Filters */}
+            <div className="mb-6 space-y-4">
+              {/* Search Bar */}
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
                 <Input
@@ -381,9 +449,96 @@ const Schedules = () => {
                   className="pl-10"
                 />
               </div>
+
+              {/* Filters */}
+              <div className="flex flex-wrap gap-4 items-end">
+                {/* Day Filter */}
+                <div className="flex-1 min-w-[150px]">
+                  <label className="text-sm font-medium mb-2 block">Filter by Day</label>
+                  <Select value={selectedDay} onValueChange={setSelectedDay}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="All Days" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Days</SelectItem>
+                      {DAYS_OF_WEEK.map((day) => (
+                        <SelectItem key={day.value} value={day.value}>
+                          {day.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Time Sort */}
+                <div className="flex-1 min-w-[180px]">
+                  <label className="text-sm font-medium mb-2 block">Sort by Time</label>
+                  <Select value={timeSortOrder} onValueChange={(value: "none" | "asc" | "desc") => setTimeSortOrder(value)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Default" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">
+                        <div className="flex items-center gap-2">
+                          <ArrowUpDown className="h-4 w-4" />
+                          <span>Default (Newest First)</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="asc">
+                        <div className="flex items-center gap-2">
+                          <ArrowUp className="h-4 w-4" />
+                          <span>Time: Earliest First</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="desc">
+                        <div className="flex items-center gap-2">
+                          <ArrowDown className="h-4 w-4" />
+                          <span>Time: Latest First</span>
+                        </div>
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Clear Filters Button */}
+                {hasActiveFilters && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={clearFilters}
+                    className="mb-0"
+                  >
+                    <X className="mr-2 h-4 w-4" />
+                    Clear Filters
+                  </Button>
+                )}
+              </div>
+
+              {/* Active Filters Badge */}
+              {hasActiveFilters && (
+                <div className="flex flex-wrap gap-2 items-center text-sm">
+                  <Filter className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-muted-foreground">Active filters:</span>
+                  {selectedDay !== "all" && (
+                    <Badge variant="secondary">
+                      Day: {getDayName(parseInt(selectedDay))}
+                    </Badge>
+                  )}
+                  {timeSortOrder !== "none" && (
+                    <Badge variant="secondary">
+                      Sort: {timeSortOrder === "asc" ? "Earliest First" : "Latest First"}
+                    </Badge>
+                  )}
+                  {searchTerm && (
+                    <Badge variant="secondary">
+                      Search: {searchTerm}
+                    </Badge>
+                  )}
+                </div>
+              )}
             </div>
 
-            {filteredSchedules.length === 0 ? (
+            {sortedSchedules.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
                 <Calendar className="mx-auto h-12 w-12 mb-4 opacity-50" />
                 <p>{searchTerm ? "No schedules found matching your search" : "No schedules defined yet"}</p>
@@ -471,7 +626,7 @@ const Schedules = () => {
                     })}
                   </TableBody>
                 </Table>
-                {filteredSchedules.length > 0 && (
+                {sortedSchedules.length > 0 && (
                   <PaginationControls
                     currentPage={currentPage}
                     totalPages={totalPages}

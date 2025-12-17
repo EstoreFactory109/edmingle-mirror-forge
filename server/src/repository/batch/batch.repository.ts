@@ -111,6 +111,74 @@ class BatchRepository {
         }
     }
 
+    // Same as checkAvailableEmailForTheMeeting but excludes a specific schedule (for updates)
+    async checkAvailableEmailForTheMeetingExcludingSchedule(startTime: Date, endTime: Date, dayOfWeek: number, excludeScheduleId: string) {
+        try {
+            const availableEmails = [
+                "vidhi@pregnancy101.in",
+                "rita@pregnancy101.in", 
+                "info@pregnancy101.in"
+            ];
+
+            const timeToMinutes = (timeStr: string): number => {
+                const [hours, minutes] = timeStr.split(':').map(Number);
+                return hours * 60 + minutes;
+            };
+
+            const minutesToTime = (minutes: number): string => {
+                if (minutes < 0) minutes += 24 * 60;
+                if (minutes >= 24 * 60) minutes -= 24 * 60;
+                const hours = Math.floor(minutes / 60);
+                const mins = minutes % 60;
+                return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+            };
+
+            const requestedStartTime = startTime.toTimeString().slice(0, 5);
+            const requestedEndTime = endTime.toTimeString().slice(0, 5);
+
+            const requestedStartMinutes = timeToMinutes(requestedStartTime);
+            const requestedEndMinutes = timeToMinutes(requestedEndTime);
+            
+            const bufferStartTime = minutesToTime(requestedStartMinutes - 60);
+            const bufferEndTime = minutesToTime(requestedEndMinutes + 60);
+
+            logger.info(`Checking email availability (excluding ${excludeScheduleId}) for ${requestedStartTime}-${requestedEndTime} with buffer ${bufferStartTime}-${bufferEndTime}`);
+
+            const conflictQuery: any = {
+                _id: { $ne: excludeScheduleId }, // Exclude the schedule being updated
+                day_of_week: dayOfWeek,
+                $or: [
+                    { start_time: { $gte: bufferStartTime, $lt: bufferEndTime } },
+                    { end_time: { $gt: bufferStartTime, $lte: bufferEndTime } },
+                    { start_time: { $lte: bufferStartTime }, end_time: { $gte: bufferEndTime } },
+                    { start_time: { $gte: bufferStartTime }, end_time: { $lte: bufferEndTime } }
+                ]
+            };
+
+            const conflictingSchedules = await BatchSchedule.find(conflictQuery);
+
+            logger.info(`Found ${conflictingSchedules.length} conflicting schedules (excluding current) within buffer time`);
+
+            const usedEmails = new Set(conflictingSchedules.map(schedule => schedule.emailforTheMeeting));
+
+            logger.info(`Emails in use during buffer window: ${Array.from(usedEmails).join(', ')}`);
+
+            const availableEmail = availableEmails.find(email => !usedEmails.has(email));
+
+            if (!availableEmail) {
+                logger.error("No available email found for the requested time slot with 1-hour buffer");
+                return new serviceResponse(false, 409, "No available email found for the requested time slot with 1-hour buffer", { availableEmail: "" });
+            }
+
+            logger.info(`Available email found: ${availableEmail} for time slot ${startTime} - ${endTime}`);
+            return new serviceResponse<{ availableEmail: string }>(true, 200, "Available email found", { availableEmail });
+
+        } catch (error) {
+            logger.error(`Error checking available email for meeting: ${error}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
     async createBatch(userId:string,batch: IBatch) {
 
         const user = await Profile.findById(userId);
@@ -268,6 +336,53 @@ class BatchRepository {
     }
 
     async updateBatchSchedule(id: string, batchSchedule: IBatchSchedule) {
+        // Get the existing schedule to check if time/day changed
+        const existingSchedule = await BatchSchedule.findById(id);
+        if (!existingSchedule) {
+            logger.error("Batch schedule not found for update");
+            return new serviceResponse<null>(false, 404, "Batch schedule not found", null);
+        }
+
+        // Check if day_of_week, start_time, or end_time changed - if so, re-validate email
+        const dayChanged = batchSchedule.day_of_week !== undefined && batchSchedule.day_of_week !== existingSchedule.day_of_week;
+        const startTimeChanged = batchSchedule.start_time !== undefined && batchSchedule.start_time !== existingSchedule.start_time;
+        const endTimeChanged = batchSchedule.end_time !== undefined && batchSchedule.end_time !== existingSchedule.end_time;
+
+        if (dayChanged || startTimeChanged || endTimeChanged) {
+            // Time or day changed - need to re-check email availability
+            const newDayOfWeek = batchSchedule.day_of_week ?? existingSchedule.day_of_week;
+            const newStartTime = batchSchedule.start_time ?? existingSchedule.start_time;
+            const newEndTime = batchSchedule.end_time ?? existingSchedule.end_time;
+
+            // Calculate meeting times
+            const today = new Date();
+            const [startHour, startMin] = newStartTime.split(':').map(Number);
+            const [endHour, endMin] = newEndTime.split(':').map(Number);
+            
+            const meetingStartTime = new Date(today);
+            meetingStartTime.setHours(startHour, startMin, 0, 0);
+            
+            const meetingEndTime = new Date(today);
+            meetingEndTime.setHours(endHour, endMin, 0, 0);
+
+            // Check for available email, excluding current schedule from conflict check
+            const availableEmailResponse = await this.checkAvailableEmailForTheMeetingExcludingSchedule(
+                meetingStartTime,
+                meetingEndTime,
+                newDayOfWeek,
+                id // Exclude current schedule from conflict check
+            );
+
+            if (!availableEmailResponse?.success || !availableEmailResponse.data?.availableEmail) {
+                logger.error(`No available email found for updated schedule at ${newStartTime}-${newEndTime} on day ${newDayOfWeek}`);
+                return new serviceResponse<null>(false, 409, "No available email found for this time slot", null);
+            }
+
+            // Update the email for the schedule
+            batchSchedule.emailforTheMeeting = availableEmailResponse.data.availableEmail;
+            logger.info(`Updated email for schedule ${id}: ${existingSchedule.emailforTheMeeting} -> ${availableEmailResponse.data.availableEmail}`);
+        }
+
         const updatedBatchSchedule = await BatchSchedule.findByIdAndUpdate(id, batchSchedule, { new: true });
         if (!updatedBatchSchedule) {
             logger.error("Batch schedule could not be updated");
