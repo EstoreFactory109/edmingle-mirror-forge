@@ -123,7 +123,6 @@ export const fetchAllCourses = createAsyncThunk<
       const state = getState();
       const token = state.user.user?.accessToken;
       const userRole = state.user.user?.role;
-      const isAdmin = userRole === 'admin';
       
       // Build headers - Authorization is optional since API supports optional auth
       const headers: Record<string, string> = {
@@ -135,8 +134,7 @@ export const fetchAllCourses = createAsyncThunk<
         headers['Authorization'] = `Bearer ${token}`;
       }
       
-      // For admins, load all courses by fetching all pages
-      // For non-admins, just load the first page
+      // Fetch ALL courses by fetching all pages (for proper pagination on frontend)
       let allCourses: any[] = [];
       let currentToken: string | null = null;
       let hasMore = true;
@@ -146,8 +144,8 @@ export const fetchAllCourses = createAsyncThunk<
       // Clear nextToken to start from beginning
       dispatch(setNextToken({ type: 'courses', token: null }));
       
-      // Fetch all pages for admins, or just first page for non-admins
-      while (hasMore && (isAdmin || pageCount === 0) && pageCount < maxPages) {
+      // Fetch all pages to get complete course list
+      while (hasMore && pageCount < maxPages) {
         // Build URL with nextToken
         let urlString = `${API_BASE_URL}${API_ENDPOINTS.course.getAll}`;
         if (currentToken) {
@@ -178,11 +176,6 @@ export const fetchAllCourses = createAsyncThunk<
         hasMore = nextToken !== null && coursesData.length > 0 && newCourses.length > 0;
         currentToken = nextToken;
         pageCount++;
-        
-        // For non-admins, only load first page
-        if (!isAdmin) {
-          break;
-        }
       }
 
       // Store the last next token
