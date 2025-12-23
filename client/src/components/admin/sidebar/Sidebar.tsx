@@ -74,7 +74,8 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
         { name: 'Today Classes', path: '/admin/today-classes', icon: <Clock className="h-4 w-4" /> },
         { name: 'Schedules', path: '/admin/schedules', icon: <Clock className="h-4 w-4" /> },
         { name: 'Curriculum', path: '/admin/curriculum', icon: <FileText className="h-4 w-4" /> },
-        { name: 'Recordings', path: '/admin/recordings', icon: <FileText className="h-4 w-4" /> },
+        // Recordings temporarily hidden from admin panel
+        // { name: 'Recordings', path: '/admin/recordings', icon: <FileText className="h-4 w-4" /> },
         { name: 'Manual Recording Fetch', path: '/admin/manual-recording-fetch', icon: <Download className="h-4 w-4" /> },
       ]
     },
