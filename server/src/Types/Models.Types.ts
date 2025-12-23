@@ -310,3 +310,30 @@ export interface IUserMaterialSelectionHistory extends Document {
     createdAt?: Date;
     updatedAt?: Date;
 }
+
+// Extra Class Recording interface
+export interface IExtraClassRecording {
+    _id?: string;
+    recording_url: string;
+    recording_password?: string;
+    recorded_at: Date;
+    expires_at: Date;
+}
+
+// Extra Class interface (for supplementary/one-time classes)
+export interface IExtraClass extends Document {
+    _id: string;
+    date: Date; // Specific date for the extra class
+    start_time: string; // HH:MM format (24-hour)
+    end_time: string; // HH:MM format (24-hour)
+    trainer_id: ObjectId; // references profiles.id
+    student_id: ObjectId[]; // Array of student ObjectIds, references profiles.id
+    zoom_meeting_id?: string;
+    zoom_meeting_password?: string;
+    zoom_join_url?: string;
+    zoom_start_url?: string;
+    emailForTheMeeting: string; // Email used for Zoom meeting
+    recordings?: IExtraClassRecording[]; // Recordings array
+    createdAt?: Date;
+    updatedAt?: Date;
+}

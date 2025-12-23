@@ -896,18 +896,18 @@ const CourseContent = () => {
                                       <div className="space-y-4">
                                         {!allMaterialsWatched && (
                                           <div className="text-center py-4 bg-blue-50 rounded-lg border border-blue-200">
-                                            <p className="text-sm text-gray-600 mb-2">
-                                              Please select a material to access for this section.
-                                            </p>
-                                            <Button
-                                              size="sm"
-                                              onClick={() => {
-                                                setSelectedSectionForMaterial(section);
-                                                setMaterialDialogOpen(true);
-                                              }}
-                                            >
-                                              Select Material
-                                            </Button>
+                                        <p className="text-sm text-gray-600 mb-2">
+                                          Please select a material to access for this section.
+                                        </p>
+                                        <Button
+                                          size="sm"
+                                          onClick={() => {
+                                            setSelectedSectionForMaterial(section);
+                                            setMaterialDialogOpen(true);
+                                          }}
+                                        >
+                                          Select Material
+                                        </Button>
                                           </div>
                                         )}
                                         
@@ -969,38 +969,38 @@ const CourseContent = () => {
                                           <span className="text-sm font-medium text-gray-600">Current Selection</span>
                                         </div>
                                         {visibleMaterials.map((material) => (
-                                          <div
-                                            key={material.id}
+                                      <div
+                                        key={material.id}
                                             className={`flex items-center gap-3 p-3 bg-white border border-blue-200 rounded-lg transition-colors ${
-                                              material.url 
+                                          material.url 
                                                 ? 'hover:bg-blue-50 cursor-pointer' 
-                                                : 'opacity-60 cursor-not-allowed'
-                                            }`}
-                                            onClick={() => material.url && handleMaterialClick(material)}
-                                          >
-                                            <div className="flex-shrink-0">
-                                              {getMaterialIcon(material.type)}
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                              <div className="flex items-center gap-2">
-                                                <h5 className="font-medium text-sm truncate">{material.title}</h5>
-                                                {material.isRequired && (
-                                                  <Badge variant="secondary" className="text-xs">Required</Badge>
-                                                )}
-                                              </div>
-                                              <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
-                                              {material.url && (
-                                                <div className="text-xs text-blue-600 hover:text-blue-800 truncate">
-                                                  {material.type.toLowerCase() === 'video' ? 'Click to play video' : 'Click to open'}
-                                                </div>
-                                              )}
-                                            </div>
-                                            <div className="flex-shrink-0">
-                                              <Badge variant="outline" className="text-xs">
-                                                {material.type}
-                                              </Badge>
-                                            </div>
+                                            : 'opacity-60 cursor-not-allowed'
+                                        }`}
+                                        onClick={() => material.url && handleMaterialClick(material)}
+                                      >
+                                        <div className="flex-shrink-0">
+                                          {getMaterialIcon(material.type)}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                          <div className="flex items-center gap-2">
+                                            <h5 className="font-medium text-sm truncate">{material.title}</h5>
+                                            {material.isRequired && (
+                                              <Badge variant="secondary" className="text-xs">Required</Badge>
+                                            )}
                                           </div>
+                                          <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
+                                          {material.url && (
+                                            <div className="text-xs text-blue-600 hover:text-blue-800 truncate">
+                                              {material.type.toLowerCase() === 'video' ? 'Click to play video' : 'Click to open'}
+                                            </div>
+                                          )}
+                                        </div>
+                                        <div className="flex-shrink-0">
+                                          <Badge variant="outline" className="text-xs">
+                                            {material.type}
+                                          </Badge>
+                                        </div>
+                                      </div>
                                         ))}
                                         
                                         {/* Show previously watched videos */}

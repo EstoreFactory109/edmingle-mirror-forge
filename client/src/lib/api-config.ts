@@ -165,5 +165,16 @@ export const API_ENDPOINTS = {
     getStudentProgress: '/trainer/dashboard/student-progress',
     getSchedule: '/trainer/schedule',
   },
+  extraClass: {
+    create: '/extra-class/create',
+    getAll: '/extra-class/all',
+    getById: '/extra-class/by-id',
+    update: '/extra-class/update',
+    delete: '/extra-class/delete',
+    getByTrainer: '/extra-class/by-trainer',
+    getToday: '/extra-class/today',
+    trainerMyClasses: '/extra-class/trainer/my-classes',
+    studentMyClasses: '/extra-class/student/my-classes',
+  },
   // Add other endpoints as needed
 };

@@ -31,6 +31,7 @@ import {
   File
 } from 'lucide-react';
 import { isYoutubeUrl, getYoutubeEmbedUrl } from '@/utils/videoUtils';
+import { formatDescription } from '@/utils/formatUtils';
 import VideoPlayerModal from '@/components/ui/VideoPlayerModal';
 
 interface Course {
@@ -72,7 +73,7 @@ const TrainerCourseDetail = () => {
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [videoModalOpen, setVideoModalOpen] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<{url: string, title: string, type: string} | null>(null);
-  
+
   const fetchCourseDetails = useCallback(async () => {
     try {
       setLoading(true);
@@ -438,7 +439,9 @@ const TrainerCourseDetail = () => {
                     <CardContent className="space-y-4">
                       <div>
                         <h4 className="font-semibold mb-2">Description</h4>
-                        <p className="text-gray-600">{course.description || 'No description available.'}</p>
+                        <p className="text-gray-600 whitespace-pre-line">
+                          {formatDescription(course.description) || 'No description available.'}
+                        </p>
                       </div>
                       
                       {course.who_is_suitable_for && (

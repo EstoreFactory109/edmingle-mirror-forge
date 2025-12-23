@@ -70,7 +70,7 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
         { name: 'Categories', path: '/admin/categories', icon: <Layers className="h-4 w-4" /> },
         { name: 'Courses', path: '/admin/courses', icon: <BookOpenCheck className="h-4 w-4" /> },
         { name: 'Batches', path: '/admin/batches', icon: <Calendar className="h-4 w-4" /> },
-        { name: 'SubBatch', path: '/admin/subbatch', icon: <Users className="h-4 w-4" /> },
+        { name: 'Supplementary Classes', path: '/admin/supplementary-classes', icon: <Users className="h-4 w-4" /> },
         { name: 'Today Classes', path: '/admin/today-classes', icon: <Clock className="h-4 w-4" /> },
         { name: 'Schedules', path: '/admin/schedules', icon: <Clock className="h-4 w-4" /> },
         { name: 'Curriculum', path: '/admin/curriculum', icon: <FileText className="h-4 w-4" /> },

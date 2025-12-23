@@ -36,6 +36,7 @@ const AdminsInstructors: React.FC = () => {
   const [pageSize] = useState(10);
   const [hasMore, setHasMore] = useState(false);
   const [fetchedPages, setFetchedPages] = useState<number[]>([]);
+  const [isLoadingAllForSearch, setIsLoadingAllForSearch] = useState(false);
 
   // Form state
   const [formState, setFormState] = useState({
@@ -60,6 +61,33 @@ const AdminsInstructors: React.FC = () => {
     }
   }, [currentPage, allTrainers, searchQuery, pageSize]);
 
+  // Load all pages when searching to ensure full dataset is searchable
+  useEffect(() => {
+    if (searchQuery && hasMore && !isLoadingAllForSearch) {
+      setIsLoadingAllForSearch(true);
+      const loadAllPages = async () => {
+        try {
+          let nextPage = fetchedPages.length > 0 ? Math.max(...fetchedPages) + 1 : 2;
+          let lastHasMore = hasMore;
+          const maxPages = 200; // safety
+
+          while (lastHasMore && nextPage <= maxPages) {
+            const more = await fetchTrainersPage(nextPage);
+            lastHasMore = !!more;
+            nextPage++;
+          }
+        } catch (err) {
+          console.error('Error loading all trainer pages for search:', err);
+        } finally {
+          setIsLoadingAllForSearch(false);
+        }
+      };
+      loadAllPages();
+    } else if (!searchQuery) {
+      setIsLoadingAllForSearch(false);
+    }
+  }, [searchQuery, hasMore, fetchedPages, isLoadingAllForSearch]);
+
   const fetchInitialData = async () => {
     try {
       setLoading(true);
@@ -70,7 +98,7 @@ const AdminsInstructors: React.FC = () => {
     }
   };
   
-  const fetchTrainersPage = async (page: number, reset: boolean = false) => {
+  const fetchTrainersPage = async (page: number, reset: boolean = false): Promise<boolean> => {
     try {
       setLoading(true);
       
@@ -116,25 +144,26 @@ const AdminsInstructors: React.FC = () => {
       }
       
       // Check if there are more trainers based on response
-      setHasMore(trainers.length === pageSize);
+      const hasMoreData = trainers.length === pageSize;
+      setHasMore(hasMoreData);
       
       // Calculate total pages based on whether we have more data
       if (page === 1) {
-        // For first page, if we got less than pageSize, there's only 1 page
         setTotalPages(trainers.length < pageSize ? 1 : 2);
       } else if (trainers.length < pageSize) {
-        // This is the last page
         setTotalPages(page);
       } else {
-        // There might be more pages
         setTotalPages(page + 1);
       }
+
+      return hasMoreData;
       
     } catch (error) {
       console.error('Error:', error);
       toast.error('An unexpected error occurred');
     } finally {
       setLoading(false);
+      return false;
     }
   };
   

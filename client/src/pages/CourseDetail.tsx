@@ -28,6 +28,7 @@ import {
   Calendar,
   Award
 } from 'lucide-react';
+import { formatDescriptionForHtml } from '@/utils/formatUtils';
 
 const CourseDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -245,7 +246,7 @@ const CourseDetail = () => {
                 <h2 className="text-lg font-bold text-black mb-4">About This Course</h2>
                 <div 
                   className="text-gray-700 leading-relaxed" 
-                  dangerouslySetInnerHTML={{ __html: course.description }} 
+                  dangerouslySetInnerHTML={{ __html: formatDescriptionForHtml(course.description) }} 
                 />
               </div>
 
@@ -324,7 +325,7 @@ const CourseDetail = () => {
               {course.who_is_suitable_for && course.who_is_suitable_for.trim() ? (
                 <div 
                   className="text-gray-700 leading-relaxed" 
-                  dangerouslySetInnerHTML={{ __html: course.who_is_suitable_for }} 
+                  dangerouslySetInnerHTML={{ __html: formatDescriptionForHtml(course.who_is_suitable_for) }} 
                 />
               ) : (
                 <div className="text-gray-500 italic">
@@ -339,7 +340,7 @@ const CourseDetail = () => {
               {course.program_structure && course.program_structure.trim() ? (
                 <div 
                   className="text-gray-700 leading-relaxed" 
-                  dangerouslySetInnerHTML={{ __html: course.program_structure }} 
+                  dangerouslySetInnerHTML={{ __html: formatDescriptionForHtml(course.program_structure) }} 
                 />
               ) : (
                 <div className="text-gray-500 italic">

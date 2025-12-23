@@ -245,6 +245,149 @@ export class ZoomService {
       return new serviceResponse<null>(false, 500, `Error fetching recording: ${error.message}`, null);
     }
   }
+
+  /**
+   * Create a Zoom meeting specifically for Extra Class (one-time, not recurring)
+   */
+  async createZoomMeetingForExtraClass(access_token: string, time: string, duration: number, title: string, extraClassId: ObjectId, email: string) {
+    try {
+      const response = await axios.post(
+        `${env.zoomBaseUri}/v2/users/${email}/meetings`,
+        {
+          topic: title,
+          type: 2, // Scheduled meeting (not recurring)
+          start_time: time,
+          duration: duration,
+          timezone: "Asia/Kolkata",
+          settings: {
+            allow_multiple_devices: true,
+            encryption_type: "enhanced_encryption",
+            focus_mode: true,
+            join_before_host: false,
+            mute_upon_entry: true,
+            participant_video: true,
+            private_meeting: true,
+            waiting_room: false,
+            watermark: false,
+            continuous_meeting_chat: {
+              enable: true,
+            },
+            auto_recording: "cloud",
+          },
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${access_token}`,
+            "Content-Type": "application/json",
+          }
+        }
+      );
+
+      logger.info(`Zoom API Response for Extra Class - Join URL: ${response.data.join_url}, Start URL: ${response.data.start_url}`);
+      
+      // Import ExtraClassRepository dynamically to avoid circular imports
+      const ExtraClassRepository = (await import('@/repository/extraClass/extraClass.repository')).default;
+      
+      // Update the extra class with Zoom meeting details
+      const updateResult = await ExtraClassRepository.updateZoomMeetingDetails(
+        extraClassId.toString(),
+        {
+          zoom_meeting_id: response.data.id.toString(),
+          zoom_meeting_password: response.data.password,
+          zoom_join_url: response.data.join_url,
+          zoom_start_url: response.data.start_url,
+        }
+      );
+
+      if (!updateResult?.success) {
+        logger.error("Failed to update extra class with zoom meeting details");
+        return new serviceResponse<null>(false, 400, "Failed to update extra class with zoom meeting details", null);
+      }
+
+      return new serviceResponse<{ 
+        meeting_id: string;
+        password: string;
+        join_url: string;
+        start_url: string;
+      }>(true, 200, "Zoom meeting created successfully for extra class", {
+        meeting_id: response.data.id.toString(),
+        password: response.data.password,
+        join_url: response.data.join_url,
+        start_url: response.data.start_url,
+      });
+    } catch (err: any) {
+      logger.error(`Error creating zoom meeting for extra class: ${err.response?.data || err.message}`);
+      return new serviceResponse<null>(false, 500, "Error creating zoom meeting for extra class", null);
+    }
+  }
+
+  /**
+   * Fetch recording for Extra Class meeting
+   */
+  async getZoomMeetingRecordingLinkForExtraClass(meeting_id: string, access_token: string, extraClassId: string) {
+    try {
+      logger.info(`Fetching recording for extra class meeting ${meeting_id}, extra class ${extraClassId}`);
+      
+      const response = await axios.get(`${env.zoomBaseUri}/v2/meetings/${meeting_id}/recordings`, {
+        headers: {
+          Authorization: `Bearer ${access_token}`,
+          "Content-Type": "application/json",
+        }
+      });
+
+      logger.info(`Zoom API response for extra class meeting ${meeting_id}:`, JSON.stringify(response.data, null, 2));
+
+      // Check if recordings exist
+      if (!response.data || !response.data.recording_files || response.data.recording_files.length === 0) {
+        logger.warn(`No recordings found for extra class meeting ${meeting_id}`);
+        return new serviceResponse<null>(false, 404, "No recordings found for this meeting", null);
+      }
+
+      // Use the top-level share_url from the response
+      const shareUrl = response.data.share_url;
+      const password = response.data.password || response.data.recording_play_passcode;
+      
+      if (!shareUrl) {
+        logger.error(`Recording file found but no share_url for extra class meeting ${meeting_id}`);
+        return new serviceResponse<null>(false, 400, "Recording file found but no share URL available", null);
+      }
+
+      logger.info(`Found recording URL for extra class meeting ${meeting_id}: ${shareUrl}`);
+
+      // Import ExtraClassRepository dynamically to avoid circular imports
+      const ExtraClassRepository = (await import('@/repository/extraClass/extraClass.repository')).default;
+      
+      const addRecordingResult = await ExtraClassRepository.addMeetingRecordingUrl(
+        extraClassId, 
+        shareUrl, 
+        password
+      );
+      
+      if (!addRecordingResult?.success) {
+        logger.error("Failed to add recording url to extra class");
+        return new serviceResponse<null>(false, 400, "Failed to add recording url to extra class", null);
+      }
+      
+      logger.info(`Successfully added recording URL to extra class ${extraClassId}`);
+      return addRecordingResult;
+    } catch (error: any) {
+      logger.error(`Error fetching recording for extra class meeting ${meeting_id}: ${error.message}`);
+      
+      if (error.response) {
+        logger.error(`Zoom API error response: ${JSON.stringify(error.response.data)}`);
+        
+        if (error.response.status === 404) {
+          return new serviceResponse<null>(false, 404, "Meeting not found or no recordings available", null);
+        } else if (error.response.status === 401) {
+          return new serviceResponse<null>(false, 401, "Invalid access token", null);
+        } else if (error.response.status === 403) {
+          return new serviceResponse<null>(false, 403, "Insufficient permissions to access recordings", null);
+        }
+      }
+      
+      return new serviceResponse<null>(false, 500, `Error fetching recording: ${error.message}`, null);
+    }
+  }
 }
 
 export default new ZoomService();

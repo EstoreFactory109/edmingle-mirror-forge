@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/sidebar';
 import { 
   BookOpen, Users, LayoutDashboard, 
-  Settings, LogOut, User
+  Settings, LogOut, User, Calendar
 } from 'lucide-react';
 
 // Define the sidebar navigation items for trainers
@@ -23,6 +23,7 @@ const SIDEBAR_ITEMS = [
   { name: 'My Profile', path: '/trainer/profile', icon: User },
   { name: 'My Courses', path: '/trainer/courses', icon: BookOpen },
   { name: 'My Batches', path: '/trainer/batches', icon: Users },
+  { name: 'Supplementary Classes', path: '/trainer/supplementary-classes', icon: Calendar },
   { name: 'Settings', path: '/trainer/settings', icon: Settings },
   { name: 'Logout', path: '#logout', icon: LogOut }
 ];

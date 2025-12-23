@@ -64,18 +64,12 @@ const Learners: React.FC = () => {
       const loadAllPages = async () => {
         try {
           let nextPage = fetchedPages.length > 0 ? Math.max(...fetchedPages) + 1 : 2;
-          let shouldContinue = true;
-          const maxPages = 100; // Safety limit
-          
-          // Load pages until we don't have more or hit the limit
-          while (shouldContinue && nextPage <= maxPages) {
-            if (!fetchedPages.includes(nextPage)) {
-              const hasMoreData = await fetchLearnersPage(nextPage);
-              if (!hasMoreData) {
-                shouldContinue = false;
-                break;
-              }
-            }
+          const maxPages = 200; // Safety limit
+          let lastHasMore = hasMore;
+
+          while (lastHasMore && nextPage <= maxPages) {
+            const hasMoreData = await fetchLearnersPage(nextPage);
+            lastHasMore = !!hasMoreData;
             nextPage++;
           }
         } catch (error) {

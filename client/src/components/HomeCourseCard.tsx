@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Clock, Users } from 'lucide-react';
 import { createCheckoutUrl } from '@/utils/checkoutHelpers';
+import { formatDescription } from '@/utils/formatUtils';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/store/store';
 import { toast } from 'sonner';
@@ -154,8 +155,8 @@ const HomeCourseCard: React.FC<CourseCardProps> = ({
         </div>
         
         <CardTitle className="text-xl line-clamp-2">{title}</CardTitle>
-        <CardDescription className="line-clamp-3 mt-2">
-          {description || "Explore this comprehensive course designed to enhance your skills and knowledge."}
+        <CardDescription className="line-clamp-3 mt-2 whitespace-pre-line">
+          {formatDescription(description) || "Explore this comprehensive course designed to enhance your skills and knowledge."}
         </CardDescription>
       </CardHeader>
       

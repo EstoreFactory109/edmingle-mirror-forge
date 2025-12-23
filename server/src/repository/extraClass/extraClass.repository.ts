@@ -1,0 +1,588 @@
+import Profile from "@/models/Profile/profile.model";
+import ExtraClass from "@/models/Courses/extraClass.model";
+import BatchSchedule from "@/models/Courses/batch_schedules";
+import { IExtraClass } from "@/Types/Models.Types";
+import serviceResponse from "@/utils/serviceResponse";
+import logger from "@/utils/logger";
+import mongoose from "mongoose";
+
+class ExtraClassRepository {
+
+    /**
+     * Check available email for the meeting based on time slot
+     * Uses the same logic as batch schedule with 1-hour buffer
+     * Checks conflicts with both BatchSchedule and ExtraClass
+     */
+    async checkAvailableEmailForTheMeeting(date: Date, startTime: string, endTime: string, excludeExtraClassId?: string) {
+        try {
+            // Available email options
+            const availableEmails = [
+                "vidhi@pregnancy101.in",
+                "rita@pregnancy101.in", 
+                "info@pregnancy101.in"
+            ];
+
+            // Convert time strings to minutes for easier comparison
+            const timeToMinutes = (timeStr: string): number => {
+                const [hours, minutes] = timeStr.split(':').map(Number);
+                return hours * 60 + minutes;
+            };
+
+            // Helper function to convert minutes back to time string
+            const minutesToTime = (minutes: number): string => {
+                if (minutes < 0) {
+                    minutes += 24 * 60;
+                }
+                if (minutes >= 24 * 60) {
+                    minutes -= 24 * 60;
+                }
+                const hours = Math.floor(minutes / 60);
+                const mins = minutes % 60;
+                return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+            };
+
+            // Calculate buffer times (1 hour before and after)
+            const requestedStartMinutes = timeToMinutes(startTime);
+            const requestedEndMinutes = timeToMinutes(endTime);
+            
+            const bufferStartTime = minutesToTime(requestedStartMinutes - 60); // 1 hour before
+            const bufferEndTime = minutesToTime(requestedEndMinutes + 60); // 1 hour after
+
+            logger.info(`Checking email availability for extra class on ${date.toISOString().split('T')[0]} at ${startTime}-${endTime} with buffer ${bufferStartTime}-${bufferEndTime}`);
+
+            // Get day of week for the date to check against BatchSchedule
+            const dayOfWeek = date.getDay();
+
+            // Build query for conflicting batch schedules on the same day of week
+            const batchConflictQuery = {
+                day_of_week: dayOfWeek,
+                $or: [
+                    { start_time: { $gte: bufferStartTime, $lt: bufferEndTime } },
+                    { end_time: { $gt: bufferStartTime, $lte: bufferEndTime } },
+                    { start_time: { $lte: bufferStartTime }, end_time: { $gte: bufferEndTime } },
+                    { start_time: { $gte: bufferStartTime }, end_time: { $lte: bufferEndTime } }
+                ]
+            };
+
+            // Find conflicting batch schedules
+            const conflictingBatchSchedules = await BatchSchedule.find(batchConflictQuery);
+            logger.info(`Found ${conflictingBatchSchedules.length} conflicting batch schedules on day ${dayOfWeek}`);
+
+            // Build query for conflicting extra classes on the same date
+            const startOfDay = new Date(date);
+            startOfDay.setHours(0, 0, 0, 0);
+            const endOfDay = new Date(date);
+            endOfDay.setHours(23, 59, 59, 999);
+
+            const extraClassConflictQuery: any = {
+                date: { $gte: startOfDay, $lte: endOfDay },
+                $or: [
+                    { start_time: { $gte: bufferStartTime, $lt: bufferEndTime } },
+                    { end_time: { $gt: bufferStartTime, $lte: bufferEndTime } },
+                    { start_time: { $lte: bufferStartTime }, end_time: { $gte: bufferEndTime } },
+                    { start_time: { $gte: bufferStartTime }, end_time: { $lte: bufferEndTime } }
+                ]
+            };
+
+            // Exclude current extra class if updating
+            if (excludeExtraClassId) {
+                extraClassConflictQuery._id = { $ne: excludeExtraClassId };
+            }
+
+            // Find conflicting extra classes
+            const conflictingExtraClasses = await ExtraClass.find(extraClassConflictQuery);
+            logger.info(`Found ${conflictingExtraClasses.length} conflicting extra classes on ${date.toISOString().split('T')[0]}`);
+
+            // Collect used emails from both sources
+            const usedEmails = new Set<string>();
+            
+            conflictingBatchSchedules.forEach(schedule => {
+                if (schedule.emailforTheMeeting) {
+                    usedEmails.add(schedule.emailforTheMeeting);
+                }
+            });
+            
+            conflictingExtraClasses.forEach(extraClass => {
+                if (extraClass.emailForTheMeeting) {
+                    usedEmails.add(extraClass.emailForTheMeeting);
+                }
+            });
+
+            logger.info(`Emails in use during buffer window: ${Array.from(usedEmails).join(', ')}`);
+
+            // Find the first available email that's not in use
+            const availableEmail = availableEmails.find(email => !usedEmails.has(email));
+
+            if (!availableEmail) {
+                logger.error("No available email found for the requested time slot with 1-hour buffer");
+                return new serviceResponse(false, 409, "No available email found for the requested time slot with 1-hour buffer", { availableEmail: "" });
+            }
+
+            logger.info(`Available email found: ${availableEmail} for time slot ${startTime} - ${endTime}`);
+            return new serviceResponse<{ availableEmail: string }>(true, 200, "Available email found", { availableEmail });
+
+        } catch (error) {
+            logger.error(`Error checking available email for meeting: ${error}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    /**
+     * Create a new extra class
+     */
+    async createExtraClass(userId: string, extraClassData: IExtraClass) {
+        try {
+            const user = await Profile.findById(userId);
+            if (!user) {
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            if (user.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "User is not an admin", null);
+            }
+
+            // Validate trainer exists
+            if (!mongoose.Types.ObjectId.isValid(extraClassData.trainer_id.toString())) {
+                logger.error("Invalid trainer_id format");
+                return new serviceResponse<null>(false, 400, "Invalid trainer_id format", null);
+            }
+
+            const trainer = await Profile.findById(extraClassData.trainer_id);
+            if (!trainer) {
+                logger.error("Trainer not found");
+                return new serviceResponse<null>(false, 404, "Trainer not found", null);
+            }
+            if (trainer.role !== "trainer") {
+                logger.error("Selected user is not a trainer");
+                return new serviceResponse<null>(false, 400, "Selected user is not a trainer", null);
+            }
+
+            // Validate student IDs if provided
+            if (extraClassData.student_id && extraClassData.student_id.length > 0) {
+                for (const studentId of extraClassData.student_id) {
+                    if (!mongoose.Types.ObjectId.isValid(studentId.toString())) {
+                        logger.error(`Invalid studentId format: ${studentId}`);
+                        return new serviceResponse<null>(false, 400, `Invalid studentId format: ${studentId}`, null);
+                    }
+                    const student = await Profile.findById(studentId);
+                    if (!student) {
+                        logger.error(`Student not found: ${studentId}`);
+                        return new serviceResponse<null>(false, 404, `Student not found: ${studentId}`, null);
+                    }
+                }
+            }
+
+            // Dynamically select email based on time conflicts
+            const classDate = new Date(extraClassData.date);
+            const availableEmailResponse = await this.checkAvailableEmailForTheMeeting(
+                classDate,
+                extraClassData.start_time,
+                extraClassData.end_time
+            );
+
+            if (!availableEmailResponse?.success || !availableEmailResponse.data?.availableEmail) {
+                logger.error(`No available email found for extra class at ${extraClassData.start_time}-${extraClassData.end_time}`);
+                return new serviceResponse<null>(false, 409, "No available email found for this time slot", null);
+            }
+
+            extraClassData.emailForTheMeeting = availableEmailResponse.data.availableEmail;
+            logger.info(`Selected email ${extraClassData.emailForTheMeeting} for extra class on ${classDate.toISOString().split('T')[0]} at ${extraClassData.start_time}-${extraClassData.end_time}`);
+
+            const newExtraClass = await ExtraClass.create(extraClassData);
+            if (!newExtraClass) {
+                logger.error("Extra class could not be created");
+                return new serviceResponse<null>(false, 400, "Extra class could not be created", null);
+            }
+
+            // Populate the created extra class
+            const populatedExtraClass = await ExtraClass.findById(newExtraClass._id)
+                .populate('trainer_id', 'first_name last_name email phone')
+                .populate('student_id', 'first_name last_name email phone');
+
+            if (!populatedExtraClass) {
+                logger.error("Extra class could not be populated after creation");
+                return new serviceResponse<null>(false, 500, "Extra class created but could not be retrieved", null);
+            }
+
+            return new serviceResponse<{ extraClass: IExtraClass }>(true, 200, "Extra class created successfully", { extraClass: populatedExtraClass });
+        } catch (error: any) {
+            logger.error(`Error creating extra class: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error creating extra class: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Get extra class by ID
+     */
+    async getExtraClassById(id: string) {
+        try {
+            if (!mongoose.Types.ObjectId.isValid(id)) {
+                logger.error("Invalid Extra Class ID format");
+                return new serviceResponse<null>(false, 400, "Invalid Extra Class ID format", null);
+            }
+
+            const extraClass = await ExtraClass.findById(id)
+                .populate('trainer_id', 'first_name last_name email phone')
+                .populate('student_id', 'first_name last_name email phone');
+            
+            if (!extraClass) {
+                logger.error("Extra class not found");
+                return new serviceResponse<null>(false, 404, "Extra class not found", null);
+            }
+            
+            return new serviceResponse<{ extraClass: IExtraClass }>(true, 200, "Extra class found successfully", { extraClass: extraClass });
+        } catch (error: any) {
+            logger.error(`Error fetching extra class: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error fetching extra class: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Get all extra classes
+     */
+    async getAllExtraClasses() {
+        try {
+            const extraClasses = await ExtraClass.find()
+                .populate('trainer_id', 'first_name last_name email phone')
+                .populate('student_id', 'first_name last_name email phone')
+                .sort({ date: 1, start_time: 1 });
+            
+            return new serviceResponse<{ extraClasses: IExtraClass[] }>(
+                true, 
+                200, 
+                extraClasses.length > 0 ? "Extra classes found successfully" : "No extra classes found", 
+                { extraClasses: extraClasses }
+            );
+        } catch (error: any) {
+            logger.error(`Error fetching extra classes: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error fetching extra classes: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Get extra classes by trainer ID
+     */
+    async getExtraClassesByTrainerId(trainerId: string) {
+        try {
+            if (!mongoose.Types.ObjectId.isValid(trainerId)) {
+                logger.error("Invalid trainerId format");
+                return new serviceResponse<null>(false, 400, "Invalid trainerId format", null);
+            }
+
+            const extraClasses = await ExtraClass.find({ trainer_id: trainerId })
+                .populate('trainer_id', 'first_name last_name email phone')
+                .populate('student_id', 'first_name last_name email phone')
+                .sort({ date: 1, start_time: 1 });
+            
+            return new serviceResponse<{ extraClasses: IExtraClass[] }>(
+                true, 
+                200, 
+                extraClasses.length > 0 ? "Extra classes found successfully" : "No extra classes found for this trainer", 
+                { extraClasses: extraClasses }
+            );
+        } catch (error: any) {
+            logger.error(`Error fetching extra classes by trainerId: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error fetching extra classes: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Get extra classes by student ID
+     */
+    async getExtraClassesByStudentId(studentId: string) {
+        try {
+            if (!mongoose.Types.ObjectId.isValid(studentId)) {
+                logger.error("Invalid studentId format");
+                return new serviceResponse<null>(false, 400, "Invalid studentId format", null);
+            }
+
+            const extraClasses = await ExtraClass.find({ student_id: studentId })
+                .populate('trainer_id', 'first_name last_name email phone')
+                .populate('student_id', 'first_name last_name email phone')
+                .sort({ date: 1, start_time: 1 });
+            
+            return new serviceResponse<{ extraClasses: IExtraClass[] }>(
+                true, 
+                200, 
+                extraClasses.length > 0 ? "Extra classes found successfully" : "No extra classes found for this student", 
+                { extraClasses: extraClasses }
+            );
+        } catch (error: any) {
+            logger.error(`Error fetching extra classes by studentId: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error fetching extra classes: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Get extra classes scheduled for today
+     */
+    async getTodayExtraClasses() {
+        try {
+            const now = new Date();
+            const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+            const extraClasses = await ExtraClass.find({
+                date: { $gte: startOfDay, $lte: endOfDay }
+            })
+                .populate('trainer_id', 'first_name last_name email phone')
+                .populate('student_id', 'first_name last_name email phone')
+                .sort({ start_time: 1 });
+            
+            return new serviceResponse<{ extraClasses: IExtraClass[] }>(
+                true, 
+                200, 
+                extraClasses.length > 0 ? "Today's extra classes found successfully" : "No extra classes scheduled for today", 
+                { extraClasses: extraClasses }
+            );
+        } catch (error: any) {
+            logger.error(`Error fetching today's extra classes: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error fetching today's extra classes: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Update extra class
+     */
+    async updateExtraClass(id: string, extraClassData: Partial<IExtraClass>) {
+        try {
+            if (!mongoose.Types.ObjectId.isValid(id)) {
+                logger.error("Invalid Extra Class ID format");
+                return new serviceResponse<null>(false, 400, "Invalid Extra Class ID format", null);
+            }
+
+            // Get existing extra class
+            const existingExtraClass = await ExtraClass.findById(id);
+            if (!existingExtraClass) {
+                logger.error("Extra class not found for update");
+                return new serviceResponse<null>(false, 404, "Extra class not found", null);
+            }
+
+            // Check if date, start_time, or end_time changed - if so, re-validate email
+            const dateChanged = extraClassData.date !== undefined && 
+                new Date(extraClassData.date).getTime() !== new Date(existingExtraClass.date).getTime();
+            const startTimeChanged = extraClassData.start_time !== undefined && 
+                extraClassData.start_time !== existingExtraClass.start_time;
+            const endTimeChanged = extraClassData.end_time !== undefined && 
+                extraClassData.end_time !== existingExtraClass.end_time;
+
+            if (dateChanged || startTimeChanged || endTimeChanged) {
+                const newDate = extraClassData.date ? new Date(extraClassData.date) : existingExtraClass.date;
+                const newStartTime = extraClassData.start_time ?? existingExtraClass.start_time;
+                const newEndTime = extraClassData.end_time ?? existingExtraClass.end_time;
+
+                // Check for available email, excluding current extra class from conflict check
+                const availableEmailResponse = await this.checkAvailableEmailForTheMeeting(
+                    newDate,
+                    newStartTime,
+                    newEndTime,
+                    id
+                );
+
+                if (!availableEmailResponse?.success || !availableEmailResponse.data?.availableEmail) {
+                    logger.error(`No available email found for updated extra class at ${newStartTime}-${newEndTime}`);
+                    return new serviceResponse<null>(false, 409, "No available email found for this time slot", null);
+                }
+
+                // Update the email for the extra class
+                extraClassData.emailForTheMeeting = availableEmailResponse.data.availableEmail;
+                logger.info(`Updated email for extra class ${id}: ${existingExtraClass.emailForTheMeeting} -> ${availableEmailResponse.data.availableEmail}`);
+            }
+
+            // Validate trainer if being updated
+            if (extraClassData.trainer_id) {
+                if (!mongoose.Types.ObjectId.isValid(extraClassData.trainer_id.toString())) {
+                    logger.error("Invalid trainer_id format");
+                    return new serviceResponse<null>(false, 400, "Invalid trainer_id format", null);
+                }
+                const trainer = await Profile.findById(extraClassData.trainer_id);
+                if (!trainer) {
+                    logger.error("Trainer not found");
+                    return new serviceResponse<null>(false, 404, "Trainer not found", null);
+                }
+            }
+
+            // Validate student IDs if provided
+            if (extraClassData.student_id && extraClassData.student_id.length > 0) {
+                for (const studentId of extraClassData.student_id) {
+                    if (!mongoose.Types.ObjectId.isValid(studentId.toString())) {
+                        logger.error(`Invalid studentId format: ${studentId}`);
+                        return new serviceResponse<null>(false, 400, `Invalid studentId format: ${studentId}`, null);
+                    }
+                    const student = await Profile.findById(studentId);
+                    if (!student) {
+                        logger.error(`Student not found: ${studentId}`);
+                        return new serviceResponse<null>(false, 404, `Student not found: ${studentId}`, null);
+                    }
+                }
+            }
+
+            const updatedExtraClass = await ExtraClass.findByIdAndUpdate(id, extraClassData, { new: true })
+                .populate('trainer_id', 'first_name last_name email phone')
+                .populate('student_id', 'first_name last_name email phone');
+            
+            if (!updatedExtraClass) {
+                logger.error("Extra class could not be updated");
+                return new serviceResponse<null>(false, 400, "Extra class could not be updated", null);
+            }
+            
+            return new serviceResponse<{ extraClass: IExtraClass }>(true, 200, "Extra class updated successfully", { extraClass: updatedExtraClass });
+        } catch (error: any) {
+            logger.error(`Error updating extra class: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error updating extra class: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Delete extra class
+     */
+    async deleteExtraClass(id: string) {
+        try {
+            if (!mongoose.Types.ObjectId.isValid(id)) {
+                logger.error("Invalid Extra Class ID format");
+                return new serviceResponse<null>(false, 400, "Invalid Extra Class ID format", null);
+            }
+
+            const deletedExtraClass = await ExtraClass.findByIdAndDelete(id);
+            if (!deletedExtraClass) {
+                logger.error("Extra class not found for deletion");
+                return new serviceResponse<null>(false, 404, "Extra class not found", null);
+            }
+            
+            logger.info(`Successfully deleted extra class ${id}`);
+            return new serviceResponse<{ extraClass: IExtraClass }>(true, 200, "Extra class deleted successfully", { extraClass: deletedExtraClass });
+        } catch (error: any) {
+            logger.error(`Error deleting extra class: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error deleting extra class: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Clear Zoom meeting links from all extra classes (for daily cleanup)
+     */
+    async clearZoomMeetingLinksFromAllExtraClasses() {
+        try {
+            logger.info('Starting to clear Zoom meeting links from all extra classes...');
+            
+            const result = await ExtraClass.updateMany(
+                {},
+                {
+                    $unset: {
+                        zoom_meeting_id: "",
+                        zoom_meeting_password: "",
+                        zoom_join_url: "",
+                        zoom_start_url: ""
+                    }
+                }
+            );
+
+            logger.info(`Cleanup completed: Modified ${result.modifiedCount} extra classes`);
+            
+            return new serviceResponse<{ clearedCount: number }>(
+                true,
+                200,
+                `Cleared Zoom meeting links from ${result.modifiedCount} extra classes`,
+                { clearedCount: result.modifiedCount }
+            );
+        } catch (error) {
+            logger.error(`Error clearing Zoom meeting links from extra classes: ${error}`);
+            return new serviceResponse<{ clearedCount: number }>(
+                false, 
+                500, 
+                `Error clearing Zoom meeting links: ${error}`, 
+                { clearedCount: 0 }
+            );
+        }
+    }
+
+    /**
+     * Add recording URL to extra class
+     */
+    async addMeetingRecordingUrl(extraClassId: string, recordingUrl: string, recordingPassword?: string) {
+        try {
+            logger.info(`Attempting to add recording URL to extra class ${extraClassId}: ${recordingUrl}`);
+            
+            const extraClass = await ExtraClass.findById(extraClassId);
+            if (!extraClass) {
+                logger.error(`Extra class not found with ID: ${extraClassId}`);
+                return new serviceResponse<null>(false, 404, "Extra class not found", null);
+            }
+
+            // Check if this exact recording URL already exists to avoid duplicates
+            const existingRecording = extraClass.recordings?.find(
+                (rec: any) => rec.recording_url === recordingUrl
+            );
+            
+            if (existingRecording) {
+                logger.info(`Recording URL already exists for extra class ${extraClassId}, skipping duplicate`);
+                return new serviceResponse<{ extraClass: IExtraClass }>(true, 200, "Recording already exists", { extraClass });
+            }
+
+            // Calculate expiry date - 36 hours from now
+            const expiresAt = new Date(Date.now() + 36 * 60 * 60 * 1000);
+            
+            // Create new recording entry
+            const newRecording = {
+                recording_url: recordingUrl,
+                recording_password: recordingPassword || undefined,
+                recorded_at: new Date(),
+                expires_at: expiresAt
+            };
+
+            // Initialize recordings array if it doesn't exist
+            if (!extraClass.recordings) {
+                extraClass.recordings = [];
+            }
+
+            // Add new recording to the array
+            extraClass.recordings.push(newRecording as any);
+            
+            const savedExtraClass = await extraClass.save();
+            
+            logger.info(`Successfully added recording to extra class ${extraClassId}. Total recordings: ${savedExtraClass.recordings?.length || 0}`);
+            
+            return new serviceResponse<{ extraClass: IExtraClass }>(true, 200, "Meeting recording url added successfully", { extraClass: savedExtraClass });
+        } catch (error: any) {
+            logger.error(`Error adding recording to extra class: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error adding recording: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Update Zoom meeting details for an extra class
+     */
+    async updateZoomMeetingDetails(
+        extraClassId: string, 
+        zoomData: {
+            zoom_meeting_id: string;
+            zoom_meeting_password: string;
+            zoom_join_url: string;
+            zoom_start_url: string;
+        }
+    ) {
+        try {
+            const extraClass = await ExtraClass.findById(extraClassId);
+            if (!extraClass) {
+                logger.error(`Extra class not found with ID: ${extraClassId}`);
+                return new serviceResponse<null>(false, 404, "Extra class not found", null);
+            }
+
+            extraClass.zoom_meeting_id = zoomData.zoom_meeting_id;
+            extraClass.zoom_meeting_password = zoomData.zoom_meeting_password;
+            extraClass.zoom_join_url = zoomData.zoom_join_url;
+            extraClass.zoom_start_url = zoomData.zoom_start_url;
+
+            await extraClass.save();
+
+            logger.info(`Updated Zoom meeting details for extra class ${extraClassId}`);
+            return new serviceResponse<{ extraClass: IExtraClass }>(true, 200, "Zoom meeting details updated successfully", { extraClass });
+        } catch (error: any) {
+            logger.error(`Error updating Zoom meeting details: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error updating Zoom meeting details: ${error.message}`, null);
+        }
+    }
+}
+
+export default new ExtraClassRepository();
+

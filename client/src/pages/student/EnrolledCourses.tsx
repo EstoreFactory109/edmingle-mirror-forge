@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '@/lib/api-config';
 import { AlertCircle, CreditCard } from 'lucide-react';
+import { formatDescription } from '@/utils/formatUtils';
 
 interface EnrolledCourse {
   _id: string;
@@ -211,8 +212,8 @@ const EnrolledCourses = () => {
           )}
           
           {/* Course Description */}
-          <p className="text-gray-600 text-sm mt-2 mb-3">
-            {course.course_id?.description || 'No description available'}
+          <p className="text-gray-600 text-sm mt-2 mb-3 whitespace-pre-line">
+            {formatDescription(course.course_id?.description) || 'No description available'}
           </p>
           
           {/* Category */}

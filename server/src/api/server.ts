@@ -22,6 +22,7 @@ import paymentsRoutes from "@/routes/payments/payments.routes"
 import enrollmentRoutes from "@/routes/enrollment/enrollment.routes"
 import dashboardRoutes from "@/routes/dashboard/dashboard.routes"
 import recordingRoutes from "@/routes/recording/recording.routes"
+import extraClassRoutes from "@/routes/extraClass/extraClass.routes"
 
 const app = express();
 
@@ -70,6 +71,7 @@ app.use("/api/payments",paymentsRoutes);
 app.use("/api/enrollment",enrollmentRoutes);
 app.use("/api/dashboard",dashboardRoutes);
 app.use("/api/recording",recordingRoutes);
+app.use("/api/extra-class",extraClassRoutes);
 // Static routes (SPA) - must come after API routes
 app.use("/",staticRoutes);
 

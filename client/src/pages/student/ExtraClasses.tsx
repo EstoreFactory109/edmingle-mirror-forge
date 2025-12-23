@@ -23,35 +23,49 @@ import {
   Play,
   Copy,
   Eye,
-  EyeOff
+  EyeOff,
+  Calendar
 } from 'lucide-react';
 import SubBatchService, { SubBatch } from '@/services/SubBatchService';
 
-interface ExtraClass extends SubBatch {
-  batchTitle?: string;
+// Unified interface for both SubBatch and ExtraClass display
+interface UnifiedExtraClass {
+  id: string;
+  type: 'subbatch' | 'extraclass'; // To distinguish the source
+  displayTitle: string; // Batch title or "Extra Class"
   courseName?: string;
-  scheduleCount?: number;
+  date?: Date; // For extra classes (specific date)
+  startTime?: string;
+  endTime?: string;
+  schedule?: any[]; // For sub-batches (weekly schedule)
+  zoomJoinUrl?: string;
+  zoomStartUrl?: string;
+  recordingUrl?: string;
+  recordingPassword?: string;
+  recordings?: any[];
+  trainerName?: string;
+  originalData: any; // Keep original data for popup details
 }
 
 const ExtraClasses = () => {
   const { user } = useAuth();
   const reduxUser = useAppSelector((state) => state.user.user);
-  const [extraClasses, setExtraClasses] = useState<ExtraClass[]>([]);
+  const [unifiedClasses, setUnifiedClasses] = useState<UnifiedExtraClass[]>([]);
   const [loading, setLoading] = useState(true);
   const [schedulePopupOpen, setSchedulePopupOpen] = useState(false);
-  const [selectedExtraClassForSchedule, setSelectedExtraClassForSchedule] = useState<ExtraClass | null>(null);
+  const [selectedClassForSchedule, setSelectedClassForSchedule] = useState<UnifiedExtraClass | null>(null);
   const [recordingDialogOpen, setRecordingDialogOpen] = useState(false);
-  const [selectedRecording, setSelectedRecording] = useState<{ url: string; password?: string; batchTitle?: string } | null>(null);
+  const [selectedRecording, setSelectedRecording] = useState<{ url: string; password?: string; title?: string } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (user && reduxUser?.userId) {
-      fetchExtraClasses();
+      fetchAllClasses();
     }
   }, [user, reduxUser?.userId]);
 
-  const fetchExtraClasses = async () => {
-    if (!reduxUser?.userId) {
+  const fetchAllClasses = async () => {
+    if (!reduxUser?.userId || !reduxUser?.accessToken) {
       setLoading(false);
       return;
     }
@@ -59,7 +73,37 @@ const ExtraClasses = () => {
     try {
       setLoading(true);
       
-      // Fetch all subBatches
+      // Fetch both SubBatches and ExtraClasses in parallel
+      const [subBatchesResult, extraClassesResult] = await Promise.all([
+        fetchSubBatches(),
+        fetchExtraClasses()
+      ]);
+
+      // Merge both results
+      const allClasses = [...subBatchesResult, ...extraClassesResult];
+      
+      // Sort by date (extra classes) or by creation date
+      allClasses.sort((a, b) => {
+        // Put upcoming classes first
+        if (a.date && b.date) {
+          return new Date(a.date).getTime() - new Date(b.date).getTime();
+        }
+        if (a.date) return -1;
+        if (b.date) return 1;
+        return 0;
+      });
+
+      setUnifiedClasses(allClasses);
+    } catch (error) {
+      console.error("Error fetching classes:", error);
+      toast.error("Error loading classes");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchSubBatches = async (): Promise<UnifiedExtraClass[]> => {
+    try {
       const response = await SubBatchService.getAllSubBatches();
       
       if (response.success && response.data) {
@@ -67,17 +111,14 @@ const ExtraClasses = () => {
           ? response.data 
           : (response.data as any).subBatches || [];
         
-        // Filter subBatches where the current student is enrolled and endDate is in the future
-        const studentId = reduxUser.userId;
+        const studentId = reduxUser?.userId;
         const currentDate = new Date();
-        // Set time to midnight for date comparison (only compare dates, not times)
         currentDate.setHours(0, 0, 0, 0);
         
-        const enrolledExtraClasses = allSubBatches.filter((subBatch: SubBatch) => {
-          // Check if student is enrolled
+        // Filter subBatches where the current student is enrolled
+        const enrolledSubBatches = allSubBatches.filter((subBatch: SubBatch) => {
           const studentIds = Array.isArray(subBatch.studentId) 
             ? subBatch.studentId.map((s: any) => {
-                // Handle both populated objects and IDs
                 if (typeof s === 'string') return s;
                 return s._id || s.id || s;
               })
@@ -93,46 +134,92 @@ const ExtraClasses = () => {
             return isEnrolled && isNotExpired;
           }
           
-          // If no endDate, only check enrollment
           return isEnrolled;
         });
 
-        // Format the data for display
-        const formattedExtraClasses: ExtraClass[] = enrolledExtraClasses.map((subBatch: SubBatch) => {
+        // Format to unified structure
+        return enrolledSubBatches.map((subBatch: SubBatch): UnifiedExtraClass => {
           const batch = subBatch.batchId as any;
           const schedules = Array.isArray(subBatch.schedule) ? subBatch.schedule : [];
           
-          // Extract course name - handle both populated object and ID string
           let courseName = 'Unknown Course';
           if (batch?.course_id) {
             if (typeof batch.course_id === 'object' && batch.course_id.title) {
               courseName = batch.course_id.title;
-            } else if (typeof batch.course_id === 'string') {
-              // If it's still a string ID, we can't get the title without another query
-              // But with nested populate, it should be an object
-              courseName = 'Unknown Course';
             }
           }
           
           return {
-            ...subBatch,
-            batchTitle: batch?.title || 'Unknown Batch',
+            id: (subBatch as any)._id || subBatch.id || `subbatch-${Math.random()}`,
+            type: 'subbatch',
+            displayTitle: batch?.title || 'Extra Batch',
             courseName: courseName,
-            scheduleCount: schedules.length
+            schedule: schedules,
+            zoomJoinUrl: batch?.zoom_join_url,
+            recordingUrl: batch?.zoom_meeting_recording_url,
+            recordingPassword: batch?.zoom_meeting_recording_password,
+            recordings: batch?.recordings,
+            originalData: subBatch
           };
         });
-
-        setExtraClasses(formattedExtraClasses);
-      } else {
-        toast.error(response.message || "Failed to load extra classes");
-        setExtraClasses([]);
       }
+      return [];
+    } catch (error) {
+      console.error("Error fetching sub-batches:", error);
+      return [];
+    }
+  };
+
+  const fetchExtraClasses = async (): Promise<UnifiedExtraClass[]> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.extraClass.studentMyClasses}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${reduxUser?.accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      });
+
+      if (!response.ok) {
+        console.error('Failed to fetch extra classes');
+        return [];
+      }
+
+      const data = await response.json();
+      const extraClasses = data.data || [];
+      
+      // Format to unified structure
+      return extraClasses.map((ec: any): UnifiedExtraClass => {
+        const trainer = ec.trainer_id;
+        const trainerName = trainer 
+          ? `${trainer.first_name || ''} ${trainer.last_name || ''}`.trim() 
+          : undefined;
+        
+        // Get the latest recording if available
+        const latestRecording = ec.recordings && ec.recordings.length > 0 
+          ? ec.recordings[ec.recordings.length - 1] 
+          : null;
+        
+        return {
+          id: ec._id || ec.id || `extraclass-${Math.random()}`,
+          type: 'extraclass',
+          displayTitle: 'Supplementary Class',
+          date: ec.date ? new Date(ec.date) : undefined,
+          startTime: ec.start_time,
+          endTime: ec.end_time,
+          zoomJoinUrl: ec.zoom_join_url,
+          zoomStartUrl: ec.zoom_start_url,
+          recordingUrl: latestRecording?.recording_url,
+          recordingPassword: latestRecording?.recording_password || ec.zoom_meeting_password,
+          recordings: ec.recordings,
+          trainerName: trainerName,
+          originalData: ec
+        };
+      });
     } catch (error) {
       console.error("Error fetching extra classes:", error);
-      toast.error("Error loading extra classes");
-      setExtraClasses([]);
-    } finally {
-      setLoading(false);
+      return [];
     }
   };
 
@@ -143,7 +230,18 @@ const ExtraClasses = () => {
     const hour = parseInt(hours);
     const ampm = hour >= 12 ? 'PM' : 'AM';
     const hour12 = hour % 12 || 12;
-    return `${hour12}:${minutes}${ampm}`;
+    return `${hour12}:${minutes} ${ampm}`;
+  };
+
+  // Format date helper
+  const formatDate = (date: Date | string | undefined) => {
+    if (!date) return "";
+    const dateObj = typeof date === 'string' ? new Date(date) : date;
+    return dateObj.toLocaleDateString("en-US", { 
+      weekday: 'short',
+      month: 'short', 
+      day: 'numeric' 
+    });
   };
 
   // Get day name helper
@@ -152,25 +250,42 @@ const ExtraClasses = () => {
     return days[dayNumber] || 'Unknown';
   };
 
-  // Handle view schedule
-  const handleViewSchedule = (extraClass: ExtraClass) => {
-    setSelectedExtraClassForSchedule(extraClass);
+  // Check if class is today
+  const isToday = (date: Date | undefined) => {
+    if (!date) return false;
+    const classDate = new Date(date);
+    const today = new Date();
+    return classDate.toDateString() === today.toDateString();
+  };
+
+  // Check if class is upcoming
+  const isUpcoming = (date: Date | undefined) => {
+    if (!date) return true; // Sub-batches are considered ongoing
+    const classDate = new Date(date);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    classDate.setHours(0, 0, 0, 0);
+    return classDate >= today;
+  };
+
+  // Handle view schedule/details
+  const handleViewSchedule = (classItem: UnifiedExtraClass) => {
+    setSelectedClassForSchedule(classItem);
     setSchedulePopupOpen(true);
   };
 
   // Handle view recording
-  const handleViewRecording = (extraClass: ExtraClass) => {
-    const batch = extraClass.batchId as any;
-    const recordingUrl = batch?.zoom_meeting_recording_url;
-    const recordingPassword = batch?.zoom_meeting_recording_password;
+  const handleViewRecording = (classItem: UnifiedExtraClass) => {
+    const recordingUrl = classItem.recordingUrl;
+    const recordingPassword = classItem.recordingPassword;
     
     if (recordingUrl) {
       setSelectedRecording({
         url: recordingUrl,
         password: recordingPassword,
-        batchTitle: extraClass.batchTitle
+        title: classItem.displayTitle
       });
-      setShowPassword(false); // Reset password visibility when opening dialog
+      setShowPassword(false);
       setRecordingDialogOpen(true);
     }
   };
@@ -186,27 +301,15 @@ const ExtraClasses = () => {
         textArea.value = password;
         textArea.style.position = 'fixed';
         textArea.style.left = '-999999px';
-        textArea.style.top = '-999999px';
         document.body.appendChild(textArea);
         textArea.focus();
         textArea.select();
-        
-        try {
-          const successful = document.execCommand('copy');
-          if (successful) {
-            toast.success('Password copied to clipboard');
-          } else {
-            throw new Error('Copy command failed');
-          }
-        } catch (err) {
-          throw new Error('Copy command failed');
-        } finally {
-          document.body.removeChild(textArea);
-        }
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+        toast.success('Password copied to clipboard');
       }
     } catch (error) {
-      console.error('Copy failed:', error);
-      toast.error('Failed to copy password. Please try selecting and copying manually.');
+      toast.error('Failed to copy password');
     }
   };
 
@@ -221,27 +324,15 @@ const ExtraClasses = () => {
         textArea.value = url;
         textArea.style.position = 'fixed';
         textArea.style.left = '-999999px';
-        textArea.style.top = '-999999px';
         document.body.appendChild(textArea);
         textArea.focus();
         textArea.select();
-        
-        try {
-          const successful = document.execCommand('copy');
-          if (successful) {
-            toast.success('Recording URL copied to clipboard');
-          } else {
-            throw new Error('Copy command failed');
-          }
-        } catch (err) {
-          throw new Error('Copy command failed');
-        } finally {
-          document.body.removeChild(textArea);
-        }
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+        toast.success('Recording URL copied to clipboard');
       }
     } catch (error) {
-      console.error('Copy failed:', error);
-      toast.error('Failed to copy URL. Please try selecting and copying manually.');
+      toast.error('Failed to copy URL');
     }
   };
 
@@ -263,11 +354,11 @@ const ExtraClasses = () => {
       <div className="mb-6">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">Extra Classes</h1>
         <p className="text-gray-600">
-          View all your extra classes and their schedules
+          View all your extra classes, supplementary sessions, and their schedules
         </p>
       </div>
 
-      {extraClasses.length === 0 ? (
+      {unifiedClasses.length === 0 ? (
         <Card>
           <CardContent className="py-12">
             <div className="text-center">
@@ -285,79 +376,117 @@ const ExtraClasses = () => {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Batch</TableHead>
-                  <TableHead>Course</TableHead>
-                  <TableHead>Schedule</TableHead>
+                  <TableHead>Class</TableHead>
+                  <TableHead>Date/Schedule</TableHead>
+                  <TableHead>Time</TableHead>
                   <TableHead>Recording</TableHead>
                   <TableHead className="text-right">Join</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {extraClasses.map((extraClass, index) => {
-                  const schedules = Array.isArray(extraClass.schedule) ? extraClass.schedule : [];
-                  const batch = extraClass.batchId as any;
-                  const zoomJoinUrl = batch?.zoom_join_url;
-                  const recordingUrl = batch?.zoom_meeting_recording_url;
-                  const recordingPassword = batch?.zoom_meeting_recording_password;
+                {unifiedClasses.map((classItem) => {
+                  const hasRecording = !!classItem.recordingUrl || (classItem.recordings && classItem.recordings.length > 0);
+                  const today = classItem.type === 'extraclass' && isToday(classItem.date);
+                  const upcoming = isUpcoming(classItem.date);
                   
                   return (
-                    <TableRow key={(extraClass as any)._id || extraClass.id || `extra-class-${index}`}>
+                    <TableRow 
+                      key={classItem.id}
+                      className={today ? "bg-green-50" : ""}
+                    >
                       <TableCell className="font-medium">
                         <div className="flex items-center gap-2">
-                          <GraduationCap className="h-4 w-4 text-gray-500" />
-                          {extraClass.batchTitle || "N/A"}
+                          {classItem.type === 'extraclass' ? (
+                            <Calendar className={`h-4 w-4 ${today ? 'text-green-600' : 'text-blue-500'}`} />
+                          ) : (
+                            <GraduationCap className="h-4 w-4 text-gray-500" />
+                          )}
+                          <div>
+                            <div className={today ? "text-green-700 font-semibold" : ""}>
+                              {classItem.displayTitle}
+                            </div>
+                            {classItem.courseName && (
+                              <div className="text-xs text-gray-500">{classItem.courseName}</div>
+                            )}
+                            {classItem.trainerName && (
+                              <div className="text-xs text-gray-500">with {classItem.trainerName}</div>
+                            )}
+                          </div>
                         </div>
                       </TableCell>
                       <TableCell>
-                        <span className="text-sm text-gray-600">{extraClass.courseName || "N/A"}</span>
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleViewSchedule(extraClass)}
-                          className="h-8 px-3 text-xs"
-                        >
-                          <Clock className="h-3 w-3 mr-1" />
-                          View Schedule
-                        </Button>
-                      </TableCell>
-                      <TableCell>
-                        {recordingUrl ? (
+                        {classItem.type === 'extraclass' && classItem.date ? (
+                          <div className="flex items-center gap-2">
+                            <span className={today ? "text-green-700 font-medium" : ""}>
+                              {formatDate(classItem.date)}
+                            </span>
+                            {today && (
+                              <Badge className="bg-green-600 text-xs">Today</Badge>
+                            )}
+                          </div>
+                        ) : (
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleViewRecording(extraClass)}
+                            onClick={() => handleViewSchedule(classItem)}
+                            className="h-8 px-3 text-xs"
+                          >
+                            <Clock className="h-3 w-3 mr-1" />
+                            View Schedule
+                          </Button>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {classItem.startTime && classItem.endTime ? (
+                          <span className="text-sm">
+                            {formatTime(classItem.startTime)} - {formatTime(classItem.endTime)}
+                          </span>
+                        ) : classItem.type === 'subbatch' ? (
+                          <span className="text-sm text-gray-500">See schedule</span>
+                        ) : (
+                          <span className="text-sm text-gray-500">-</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {hasRecording ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleViewRecording(classItem)}
                             className="h-8 px-3 text-xs"
                           >
                             <Video className="h-3 w-3 mr-1" />
-                            Watch Recording
+                            Watch
                           </Button>
                         ) : (
                           <span className="text-sm text-gray-500 italic">No recording</span>
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        {zoomJoinUrl ? (
+                        {classItem.zoomJoinUrl && upcoming ? (
                           <Button
                             size="sm"
                             className="bg-edmingle-primary hover:bg-edmingle-primary/90 text-white font-medium"
-                            onClick={() => window.open(zoomJoinUrl, '_blank')}
+                            onClick={() => window.open(classItem.zoomJoinUrl, '_blank')}
                           >
                             <Play className="h-4 w-4 mr-2" />
                             Join
                             <ExternalLink className="h-4 w-4 ml-2" />
                           </Button>
+                        ) : classItem.zoomJoinUrl && !upcoming ? (
+                          <Badge variant="secondary" className="text-gray-500">
+                            Completed
+                          </Badge>
                         ) : (
                           <Button
                             size="sm"
                             variant="outline"
                             disabled
                             className="text-gray-500 border-gray-300"
-                            title="Join URL not available"
+                            title="Join URL not available yet"
                           >
                             <Video className="h-4 w-4 mr-2" />
-                            Join
+                            Pending
                           </Button>
                         )}
                       </TableCell>
@@ -370,56 +499,74 @@ const ExtraClasses = () => {
         </Card>
       )}
 
-      {/* Schedule Popup Dialog */}
+      {/* Schedule/Details Popup Dialog */}
       <Dialog open={schedulePopupOpen} onOpenChange={setSchedulePopupOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Schedule Details</DialogTitle>
+            <DialogTitle>
+              {selectedClassForSchedule?.type === 'extraclass' ? 'Class Details' : 'Schedule Details'}
+            </DialogTitle>
             <DialogDescription>
-              {selectedExtraClassForSchedule?.batchTitle || "Extra Class Schedule"}
+              {selectedClassForSchedule?.displayTitle}
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            {selectedExtraClassForSchedule?.schedule && Array.isArray(selectedExtraClassForSchedule.schedule) && selectedExtraClassForSchedule.schedule.length > 0 ? (
-              <ul className="space-y-3">
-                {selectedExtraClassForSchedule.schedule.map((schedule: any, index: number) => {
-                  // Handle both populated objects and IDs
-                  const scheduleData = typeof schedule === 'object' && schedule !== null 
-                    ? schedule 
-                    : null;
-                  
-                  if (!scheduleData || scheduleData.day_of_week === undefined) {
-                    return null; // Skip invalid schedule entries
-                  }
-
-                  const dayName = getDayName(scheduleData.day_of_week);
-                  const startTime = formatTime(scheduleData.start_time || '');
-                  const endTime = formatTime(scheduleData.end_time || '');
-                  
-                  return (
-                    <li key={scheduleData._id || scheduleData.id || index} className="flex items-start gap-3 p-3 border rounded-lg hover:bg-gray-50">
-                      <Clock className="h-5 w-5 text-gray-500 mt-0.5" />
-                      <div className="flex-1">
-                        <div className="font-medium text-gray-900">{dayName}</div>
-                        <div className="text-sm text-gray-600 mt-1">
-                          {startTime} - {endTime}
-                        </div>
-                        {scheduleData.emailforTheMeeting && (
-                          <div className="text-xs text-gray-500 mt-1">
-                            Email: {scheduleData.emailforTheMeeting}
-                          </div>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <div className="text-center py-8 text-gray-500">
-                <Clock className="h-12 w-12 mx-auto mb-3 opacity-50" />
-                <p>No schedule defined for this extra class</p>
-                <p className="text-sm mt-1">Schedules are automatically fetched from the associated batch</p>
+            {selectedClassForSchedule?.type === 'extraclass' ? (
+              // Extra class details
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 p-3 border rounded-lg">
+                  <Calendar className="h-5 w-5 text-blue-500" />
+                  <div>
+                    <div className="font-medium text-gray-900">
+                      {formatDate(selectedClassForSchedule.date)}
+                    </div>
+                    <div className="text-sm text-gray-600">
+                      {formatTime(selectedClassForSchedule.startTime || '')} - {formatTime(selectedClassForSchedule.endTime || '')}
+                    </div>
+                  </div>
+                </div>
+                {selectedClassForSchedule.trainerName && (
+                  <div className="text-sm text-gray-600">
+                    <span className="font-medium">Trainer:</span> {selectedClassForSchedule.trainerName}
+                  </div>
+                )}
               </div>
+            ) : (
+              // Sub-batch schedule
+              selectedClassForSchedule?.schedule && Array.isArray(selectedClassForSchedule.schedule) && selectedClassForSchedule.schedule.length > 0 ? (
+                <ul className="space-y-3">
+                  {selectedClassForSchedule.schedule.map((schedule: any, index: number) => {
+                    const scheduleData = typeof schedule === 'object' && schedule !== null 
+                      ? schedule 
+                      : null;
+                    
+                    if (!scheduleData || scheduleData.day_of_week === undefined) {
+                      return null;
+                    }
+
+                    const dayName = getDayName(scheduleData.day_of_week);
+                    const startTime = formatTime(scheduleData.start_time || '');
+                    const endTime = formatTime(scheduleData.end_time || '');
+                    
+                    return (
+                      <li key={scheduleData._id || scheduleData.id || index} className="flex items-start gap-3 p-3 border rounded-lg hover:bg-gray-50">
+                        <Clock className="h-5 w-5 text-gray-500 mt-0.5" />
+                        <div className="flex-1">
+                          <div className="font-medium text-gray-900">{dayName}</div>
+                          <div className="text-sm text-gray-600 mt-1">
+                            {startTime} - {endTime}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="text-center py-8 text-gray-500">
+                  <Clock className="h-12 w-12 mx-auto mb-3 opacity-50" />
+                  <p>No schedule defined for this class</p>
+                </div>
+              )
             )}
           </div>
           <DialogFooter>
@@ -436,7 +583,7 @@ const ExtraClasses = () => {
           <DialogHeader>
             <DialogTitle>Recording Details</DialogTitle>
             <DialogDescription>
-              {selectedRecording?.batchTitle || "Extra Class Recording"}
+              {selectedRecording?.title || "Class Recording"}
             </DialogDescription>
           </DialogHeader>
           <div className="py-4 space-y-4">
@@ -526,4 +673,3 @@ const ExtraClasses = () => {
 };
 
 export default ExtraClasses;
-

@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, Search } from 'lucide-react';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { useAppSelector } from '@/store/hooks';
+import { formatDescription } from '@/utils/formatUtils';
 
 interface User {
   _id: string;
@@ -561,7 +562,9 @@ const ManualEnrollment = () => {
                               )}
                             </div>
                             {course.description && (
-                              <div className="text-sm text-gray-600 mt-1 line-clamp-2">{course.description}</div>
+                              <div className="text-sm text-gray-600 mt-1 line-clamp-2 whitespace-pre-line">
+                                {formatDescription(course.description)}
+                              </div>
                             )}
                           </div>
                         );
@@ -581,7 +584,9 @@ const ManualEnrollment = () => {
                   <strong>Selected:</strong> {selectedCourse.title}
                 </div>
                 {selectedCourse.description && (
-                  <div className="text-xs text-gray-600 mt-1">{selectedCourse.description}</div>
+                  <div className="text-xs text-gray-600 mt-1 whitespace-pre-line">
+                    {formatDescription(selectedCourse.description)}
+                  </div>
                 )}
               </div>
             )}

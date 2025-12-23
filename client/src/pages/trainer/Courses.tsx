@@ -10,6 +10,7 @@ import { BookOpen, Clock, Users, Search, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { filterCoursesByRole } from '@/utils/courseFilters';
+import { formatDescription } from '@/utils/formatUtils';
 
 interface Material {
   _id: string;
@@ -288,8 +289,8 @@ const TrainerCourses = () => {
               </CardHeader>
 
               <CardContent className="pt-0">
-                <p className="text-gray-600 mb-4 line-clamp-3 text-sm">
-                  {course.description || 'No description available'}
+                <p className="text-gray-600 mb-4 line-clamp-3 text-sm whitespace-pre-line">
+                  {formatDescription(course.description) || 'No description available'}
                 </p>
 
                 <div className="space-y-3 text-sm">

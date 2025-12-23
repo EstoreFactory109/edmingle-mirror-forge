@@ -44,6 +44,7 @@ import { default as AdminCourseDetail } from '@/pages/admin/CourseDetail';
 import CurriculumDetail from '@/pages/admin/CurriculumDetail';
 import Batches from '@/pages/admin/Batches';
 import SubBatchPage from '@/pages/admin/SubBatch';
+import SupplementaryClasses from '@/pages/admin/SupplementaryClasses';
 import Schedules from '@/pages/admin/Schedules';
 import Sessions from '@/pages/admin/Sessions';
 import Curriculum from '@/pages/admin/Curriculum';
@@ -108,6 +109,7 @@ import TrainerRecordings from '@/pages/trainer/Recordings';
 import TrainerAttendance from '@/pages/trainer/Attendance';
 import TrainerReports from '@/pages/trainer/Reports';
 import TrainerSettings from '@/pages/trainer/Settings';
+import TrainerSupplementaryClasses from '@/pages/trainer/SupplementaryClasses';
 
 function App() {
   return (
@@ -177,6 +179,7 @@ function App() {
           <Route path="attendance" element={<TrainerAttendance />} />
           <Route path="reports" element={<TrainerReports />} />
           <Route path="settings" element={<TrainerSettings />} />
+          <Route path="supplementary-classes" element={<TrainerSupplementaryClasses />} />
         </Route>
 
         {/* Admin Routes */}
@@ -188,6 +191,7 @@ function App() {
           <Route path="curriculum/:id" element={<AdminLayout><CurriculumDetail /></AdminLayout>} />
           <Route path="course-detail/:id" element={<AdminLayout><AdminCourseDetail /></AdminLayout>} />
           <Route path="batches" element={<AdminLayout><Batches /></AdminLayout>} />
+          <Route path="supplementary-classes" element={<AdminLayout><SupplementaryClasses /></AdminLayout>} />
           <Route path="subbatch" element={<AdminLayout><SubBatchPage /></AdminLayout>} />
           <Route path="today-classes" element={<AdminLayout><TodayClasses /></AdminLayout>} />
           <Route path="schedules" element={<AdminLayout><Schedules /></AdminLayout>} />

@@ -18,6 +18,7 @@ import { CurriculumTab } from "@/components/admin/courses/tabs/CurriculumTab";
 import { BatchesTab } from "@/components/admin/courses/tabs/BatchesTab";
 import { SectionsTab } from "@/components/admin/courses/tabs/SectionsTab";
 import { MaterialsTab } from "@/components/admin/courses/tabs/MaterialsTab";
+import { formatDescription } from "@/utils/formatUtils";
 
 const CourseDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -92,7 +93,7 @@ const CourseDetail = () => {
                 )}
                 <div>
                   <h1 className="text-2xl font-bold text-gray-900">{course.title}</h1>
-                  <p className="text-gray-600 mt-1">{course.description}</p>
+                  <p className="text-gray-600 mt-1 whitespace-pre-line">{formatDescription(course.description)}</p>
                   
                   {/* Course Details */}
                   <div className="flex flex-wrap gap-4 mt-4">

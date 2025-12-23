@@ -1,0 +1,1043 @@
+import { useState, useEffect, useCallback } from "react";
+import { usePagination } from "@/hooks/usePagination";
+import { PaginationControls } from "@/components/admin/PaginationControls";
+import { 
+  Table, 
+  TableBody, 
+  TableCell, 
+  TableHead, 
+  TableHeader, 
+  TableRow 
+} from "@/components/ui/table";
+import { 
+  Card, 
+  CardContent, 
+  CardDescription, 
+  CardHeader, 
+  CardTitle 
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { 
+  Calendar, 
+  Search, 
+  Plus, 
+  Users, 
+  Pencil, 
+  Trash2,
+  MoreVertical,
+  Clock,
+  X,
+  Check,
+  Video,
+  ExternalLink
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { CalendarIcon } from "lucide-react";
+import { format } from "date-fns";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import * as z from "zod";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useTrainers } from "@/hooks/useTrainers";
+import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
+import { useAppSelector } from "@/store/hooks";
+
+// Form schema for extra class creation
+const extraClassFormSchema = z.object({
+  date: z.date({
+    required_error: "Date is required",
+  }),
+  startTime: z.string().min(1, "Start time is required").regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format (HH:MM)"),
+  endTime: z.string().min(1, "End time is required").regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format (HH:MM)"),
+  trainerId: z.string().min(1, "Trainer is required"),
+  studentId: z.array(z.string()).optional(),
+}).refine((data) => {
+  const start = data.startTime.split(':').map(Number);
+  const end = data.endTime.split(':').map(Number);
+  const startMinutes = start[0] * 60 + start[1];
+  const endMinutes = end[0] * 60 + end[1];
+  return endMinutes > startMinutes;
+}, {
+  message: "End time must be after start time",
+  path: ["endTime"],
+});
+
+type ExtraClassFormValues = z.infer<typeof extraClassFormSchema>;
+
+interface ExtraClass {
+  _id?: string;
+  id?: string;
+  date?: string | Date;
+  start_time?: string;
+  end_time?: string;
+  trainer_id?: any;
+  student_id?: any[];
+  zoom_join_url?: string;
+  zoom_start_url?: string;
+  zoom_meeting_id?: string;
+  zoom_meeting_password?: string;
+  emailForTheMeeting?: string;
+  recordings?: any[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+interface Trainer {
+  id: string;
+  _id?: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+}
+
+interface Student {
+  _id: string;
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone?: string;
+}
+
+const ExtraClassesPage = () => {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [extraClasses, setExtraClasses] = useState<ExtraClass[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [openModal, setOpenModal] = useState<"create" | "edit" | "delete" | null>(null);
+  const [selectedExtraClass, setSelectedExtraClass] = useState<ExtraClass | null>(null);
+  
+  // Get user from Redux store for access token
+  const user = useAppSelector((state) => state.user.user);
+  
+  // Get trainers
+  const { trainers, loading: trainersLoading } = useTrainers();
+  
+  // Trainer search state
+  const [trainerSearchQuery, setTrainerSearchQuery] = useState("");
+  const [trainerSearchResults, setTrainerSearchResults] = useState<Trainer[]>([]);
+  const [selectedTrainer, setSelectedTrainer] = useState<Trainer | null>(null);
+  const [trainerSearchOpen, setTrainerSearchOpen] = useState(false);
+  
+  // Student search state
+  const [studentSearchQuery, setStudentSearchQuery] = useState("");
+  const [studentSearchResults, setStudentSearchResults] = useState<Student[]>([]);
+  const [selectedStudents, setSelectedStudents] = useState<Student[]>([]);
+  const [allStudents, setAllStudents] = useState<Student[]>([]);
+  const [studentSearchOpen, setStudentSearchOpen] = useState(false);
+  const [selectAllStudents, setSelectAllStudents] = useState(false);
+
+  const form = useForm<ExtraClassFormValues>({
+    resolver: zodResolver(extraClassFormSchema),
+    defaultValues: {
+      date: new Date(),
+      startTime: "",
+      endTime: "",
+      trainerId: "",
+      studentId: [],
+    },
+  });
+
+  // Fetch all extra classes
+  const fetchExtraClasses = useCallback(async () => {
+    if (!user?.accessToken) {
+      console.warn("No access token available for fetching extra classes");
+      return;
+    }
+    
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.extraClass.getAll}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${user.accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch extra classes');
+      }
+
+      const data = await response.json();
+      console.log("Extra classes fetched:", data);
+      setExtraClasses(data.data || []);
+    } catch (error) {
+      console.error("Error fetching extra classes:", error);
+      toast.error("Failed to load extra classes");
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.accessToken]);
+
+  // Fetch extra classes on mount
+  useEffect(() => {
+    if (user?.accessToken) {
+      fetchExtraClasses();
+    }
+  }, [user?.accessToken, fetchExtraClasses]);
+
+  // Filter extra classes based on search term
+  const filteredExtraClasses = extraClasses.filter((extraClass) => {
+    if (!searchTerm) return true;
+    const search = searchTerm.toLowerCase();
+    const trainer = extraClass.trainer_id;
+    const trainerName = trainer ? `${trainer.first_name || ''} ${trainer.last_name || ''}`.toLowerCase() : '';
+    const studentNames = Array.isArray(extraClass.student_id) 
+      ? extraClass.student_id.map((s: any) => `${s.first_name || ''} ${s.last_name || ''}`).join(' ').toLowerCase()
+      : '';
+    const dateStr = extraClass.date ? formatDate(extraClass.date).toLowerCase() : '';
+    return trainerName.includes(search) || studentNames.includes(search) || dateStr.includes(search);
+  });
+
+  // Pagination
+  const {
+    currentPage,
+    totalPages,
+    paginatedData: paginatedExtraClasses,
+    goToPage,
+    canGoNext,
+    canGoPrevious,
+    startIndex,
+    endIndex,
+    totalItems,
+  } = usePagination({ data: filteredExtraClasses, itemsPerPage: 10 });
+
+  // Fetch all students
+  const fetchAllStudents = useCallback(async () => {
+    if (!user?.accessToken) {
+      console.warn("No access token available for fetching students");
+      return;
+    }
+    
+    try {
+      let allStudentsData: Student[] = [];
+      let nextToken: string | null = null;
+      let hasMore = true;
+      const maxIterations = 100;
+      let iterations = 0;
+
+      while (hasMore && iterations < maxIterations) {
+        const url = nextToken 
+          ? `${API_BASE_URL}${API_ENDPOINTS.student.getAll}?nextToken=${nextToken}`
+          : `${API_BASE_URL}${API_ENDPOINTS.student.getAll}?reset=true`;
+        
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${user.accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          credentials: 'include'
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch students');
+        }
+
+        const data = await response.json();
+        const students = data.data?.students || [];
+        
+        const mappedStudents = students.map((s: any) => ({
+          _id: s._id || s.id,
+          id: s._id || s.id,
+          first_name: s.first_name || '',
+          last_name: s.last_name || '',
+          email: s.email || '',
+          phone: s.phone || '',
+        }));
+        
+        allStudentsData = [...allStudentsData, ...mappedStudents];
+        
+        nextToken = data.data?.nextToken || null;
+        hasMore = !!nextToken && students.length > 0;
+        iterations++;
+      }
+
+      setAllStudents(allStudentsData);
+      console.log(`Fetched ${allStudentsData.length} students`);
+    } catch (error) {
+      console.error("Error fetching students:", error);
+      toast.error("Failed to load students. Please refresh the page.");
+    }
+  }, [user?.accessToken]);
+
+  // Fetch students when user token is available
+  useEffect(() => {
+    if (user?.accessToken) {
+      fetchAllStudents();
+    }
+  }, [user?.accessToken, fetchAllStudents]);
+
+  // Trainer search function
+  const searchTrainers = useCallback(() => {
+    const query = trainerSearchQuery.trim().toLowerCase();
+    
+    let filteredTrainers: Trainer[];
+    if (!query) {
+      filteredTrainers = trainers;
+    } else {
+      filteredTrainers = trainers.filter(trainer => {
+        const name = `${trainer.first_name} ${trainer.last_name}`.toLowerCase();
+        const email = (trainer.email || '').toLowerCase();
+        return name.includes(query) || email.includes(query);
+      });
+    }
+
+    setTrainerSearchResults(filteredTrainers);
+  }, [trainerSearchQuery, trainers]);
+
+  useEffect(() => {
+    if (trainers.length === 0) return;
+    
+    const timeoutId = setTimeout(() => {
+      searchTrainers();
+    }, 300);
+
+    return () => clearTimeout(timeoutId);
+  }, [trainerSearchQuery, trainers, searchTrainers]);
+
+  // Student search function
+  const searchStudents = useCallback(() => {
+    const query = studentSearchQuery.trim().toLowerCase();
+    
+    let filteredStudents: Student[];
+    if (!query) {
+      filteredStudents = allStudents;
+    } else {
+      filteredStudents = allStudents.filter(student => {
+        const name = `${student.first_name} ${student.last_name}`.toLowerCase();
+        const email = (student.email || '').toLowerCase();
+        return name.includes(query) || email.includes(query);
+      });
+    }
+
+    setStudentSearchResults(filteredStudents);
+  }, [studentSearchQuery, allStudents]);
+
+  useEffect(() => {
+    if (allStudents.length === 0) return;
+    
+    const timeoutId = setTimeout(() => {
+      searchStudents();
+    }, 300);
+
+    return () => clearTimeout(timeoutId);
+  }, [studentSearchQuery, allStudents, searchStudents]);
+
+  // Handle trainer select
+  const handleTrainerSelect = (trainer: Trainer) => {
+    setSelectedTrainer(trainer);
+    setTrainerSearchQuery(`${trainer.first_name} ${trainer.last_name}`);
+    setTrainerSearchOpen(false);
+    form.setValue("trainerId", trainer.id || trainer._id || "");
+  };
+
+  // Handle student toggle
+  const handleStudentToggle = (student: Student) => {
+    const isSelected = selectedStudents.some(s => s._id === student._id);
+    let newSelected: Student[];
+    
+    if (isSelected) {
+      newSelected = selectedStudents.filter(s => s._id !== student._id);
+    } else {
+      newSelected = [...selectedStudents, student];
+    }
+    
+    setSelectedStudents(newSelected);
+    setSelectAllStudents(false);
+    form.setValue("studentId", newSelected.map(s => s._id || s.id));
+  };
+
+  // Handle select all students
+  const handleSelectAllStudents = () => {
+    if (selectAllStudents) {
+      setSelectedStudents([]);
+      setSelectAllStudents(false);
+      form.setValue("studentId", []);
+    } else {
+      const studentsToShow = studentSearchQuery.trim() === '' ? allStudents : studentSearchResults;
+      setSelectedStudents([...studentsToShow]);
+      setSelectAllStudents(true);
+      form.setValue("studentId", studentsToShow.map(s => s._id || s.id));
+    }
+  };
+
+  // Format date helper
+  const formatDate = (date: string | Date | undefined) => {
+    if (!date) return "N/A";
+    const dateObj = typeof date === 'string' ? new Date(date) : date;
+    return dateObj.toLocaleDateString("en-US", { year: 'numeric', month: 'short', day: 'numeric' });
+  };
+
+  // Format time helper
+  const formatTime = (time: string | undefined) => {
+    if (!time) return "N/A";
+    const [hours, minutes] = time.split(':');
+    const hour = parseInt(hours);
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    const hour12 = hour % 12 || 12;
+    return `${hour12}:${minutes} ${ampm}`;
+  };
+
+  // Handle create extra class
+  const handleCreateExtraClass = () => {
+    setSelectedExtraClass(null);
+    setSelectedTrainer(null);
+    setSelectedStudents([]);
+    setSelectAllStudents(false);
+    setTrainerSearchQuery("");
+    setStudentSearchQuery("");
+    form.reset({
+      date: new Date(),
+      startTime: "",
+      endTime: "",
+      trainerId: "",
+      studentId: [],
+    });
+    setOpenModal("create");
+  };
+
+  // Handle edit extra class
+  const handleEditExtraClass = (extraClass: ExtraClass) => {
+    setSelectedExtraClass(extraClass);
+    
+    // Pre-fill form with existing data
+    const trainer = extraClass.trainer_id;
+    if (trainer) {
+      setSelectedTrainer({
+        id: trainer._id || trainer.id,
+        _id: trainer._id || trainer.id,
+        first_name: trainer.first_name || '',
+        last_name: trainer.last_name || '',
+        email: trainer.email || '',
+      });
+      setTrainerSearchQuery(`${trainer.first_name || ''} ${trainer.last_name || ''}`);
+    }
+    
+    const students = extraClass.student_id || [];
+    const mappedStudents = students.map((s: any) => ({
+      _id: s._id || s.id,
+      id: s._id || s.id,
+      first_name: s.first_name || '',
+      last_name: s.last_name || '',
+      email: s.email || '',
+    }));
+    setSelectedStudents(mappedStudents);
+    
+    form.reset({
+      date: extraClass.date ? new Date(extraClass.date) : new Date(),
+      startTime: extraClass.start_time || "",
+      endTime: extraClass.end_time || "",
+      trainerId: trainer?._id || trainer?.id || "",
+      studentId: mappedStudents.map(s => s._id),
+    });
+    
+    setOpenModal("edit");
+  };
+
+  // Handle delete confirmation
+  const handleDeleteClick = (extraClass: ExtraClass) => {
+    setSelectedExtraClass(extraClass);
+    setOpenModal("delete");
+  };
+
+  // Actual delete function
+  const handleDeleteExtraClass = async () => {
+    if (!selectedExtraClass || !user?.accessToken) return;
+    
+    const extraClassId = selectedExtraClass._id || selectedExtraClass.id;
+    if (!extraClassId) {
+      toast.error("Invalid extra class ID");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.extraClass.delete}/${extraClassId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${user.accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to delete extra class');
+      }
+
+      toast.success("Extra class deleted successfully");
+      setOpenModal(null);
+      setSelectedExtraClass(null);
+      fetchExtraClasses();
+    } catch (error: any) {
+      console.error("Error deleting extra class:", error);
+      toast.error(error.message || "Failed to delete extra class");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Form submission for create/edit
+  const onSubmitExtraClass = async (values: ExtraClassFormValues) => {
+    if (!user?.accessToken) {
+      toast.error("Please log in to continue");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const isEdit = openModal === "edit" && selectedExtraClass;
+      const extraClassId = selectedExtraClass?._id || selectedExtraClass?.id;
+      
+      const payload = {
+        date: values.date.toISOString(),
+        start_time: values.startTime,
+        end_time: values.endTime,
+        trainer_id: values.trainerId,
+        student_id: values.studentId || [],
+      };
+
+      console.log("Submitting extra class:", payload);
+
+      const url = isEdit 
+        ? `${API_BASE_URL}${API_ENDPOINTS.extraClass.update}/${extraClassId}`
+        : `${API_BASE_URL}${API_ENDPOINTS.extraClass.create}`;
+      
+      const response = await fetch(url, {
+        method: isEdit ? 'PUT' : 'POST',
+        headers: {
+          'Authorization': `Bearer ${user.accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include',
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || `Failed to ${isEdit ? 'update' : 'create'} extra class`);
+      }
+
+      const result = await response.json();
+      console.log("Extra class saved:", result);
+
+      toast.success(`Extra class ${isEdit ? 'updated' : 'created'} successfully`);
+      setOpenModal(null);
+      setSelectedExtraClass(null);
+      fetchExtraClasses();
+    } catch (error: any) {
+      console.error("Error saving extra class:", error);
+      toast.error(error.message || "Failed to save extra class");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Extra Classes</h1>
+          <p className="text-sm text-gray-500">
+            Create and manage supplementary classes
+          </p>
+        </div>
+        <Button className="flex items-center gap-2" onClick={handleCreateExtraClass}>
+          <Plus className="h-4 w-4" />
+          <span>Add Extra Class</span>
+        </Button>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl">Extra Classes Management</CardTitle>
+          <CardDescription>
+            View and manage your supplementary classes
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="relative w-full md:w-72 mb-6">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
+            <Input 
+              placeholder="Search extra classes..." 
+              className="pl-9" 
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Time</TableHead>
+                <TableHead>Trainer</TableHead>
+                <TableHead>Students</TableHead>
+                <TableHead>Meeting</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center py-8">
+                    Loading extra classes...
+                  </TableCell>
+                </TableRow>
+              ) : paginatedExtraClasses.length > 0 ? (
+                paginatedExtraClasses.map((extraClass, index) => {
+                  const trainer = extraClass.trainer_id;
+                  const students = Array.isArray(extraClass.student_id) ? extraClass.student_id : [];
+                  const hasZoomLink = !!extraClass.zoom_join_url;
+                  
+                  return (
+                    <TableRow key={extraClass._id || extraClass.id || `extraclass-${index}`}>
+                      <TableCell className="font-medium">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="h-4 w-4 text-gray-500" />
+                          {formatDate(extraClass.date)}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1 text-sm">
+                          <Clock className="h-3 w-3 text-gray-400" />
+                          {formatTime(extraClass.start_time)} - {formatTime(extraClass.end_time)}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {trainer ? (
+                          <span>{trainer.first_name} {trainer.last_name}</span>
+                        ) : (
+                          <span className="text-gray-400">N/A</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="secondary">
+                          <Users className="h-3 w-3 mr-1" />
+                          {students.length} {students.length === 1 ? 'student' : 'students'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {hasZoomLink ? (
+                          <Badge variant="default" className="bg-green-600">
+                            <Video className="h-3 w-3 mr-1" />
+                            Ready
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-gray-500">
+                            Pending
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                              <MoreVertical className="h-4 w-4" />
+                              <span className="sr-only">Open menu</span>
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {hasZoomLink && (
+                              <DropdownMenuItem 
+                                onClick={() => window.open(extraClass.zoom_start_url || extraClass.zoom_join_url, '_blank')}
+                              >
+                                <ExternalLink className="mr-2 h-4 w-4" />
+                                Open Meeting
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem onClick={() => handleEditExtraClass(extraClass)}>
+                              <Pencil className="mr-2 h-4 w-4" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem 
+                              onClick={() => handleDeleteClick(extraClass)}
+                              className="text-red-600 focus:text-red-600"
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center py-8 text-gray-500">
+                    No extra classes found. 
+                    {searchTerm && (
+                      <span> Try adjusting your search.</span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+          {filteredExtraClasses.length > 0 && (
+            <PaginationControls
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={goToPage}
+              canGoNext={canGoNext}
+              canGoPrevious={canGoPrevious}
+              startIndex={startIndex}
+              endIndex={endIndex}
+              totalItems={totalItems}
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Create/Edit Extra Class Dialog */}
+      <Dialog open={openModal === "create" || openModal === "edit"} onOpenChange={(open) => !open && setOpenModal(null)}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{openModal === "edit" ? "Edit Extra Class" : "Add Extra Class"}</DialogTitle>
+            <DialogDescription>
+              {openModal === "edit" 
+                ? "Update the extra class details below."
+                : "Fill out the form below to create a new extra class."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmitExtraClass)} className="space-y-6">
+              {/* Date Selection */}
+              <FormField
+                control={form.control}
+                name="date"
+                render={({ field }) => (
+                  <FormItem className="flex flex-col">
+                    <FormLabel>Date</FormLabel>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <FormControl>
+                          <Button
+                            variant="outline"
+                            className="pl-3 text-left font-normal flex justify-start"
+                          >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {field.value ? (
+                              format(field.value, "PPP")
+                            ) : (
+                              <span>Pick a date</span>
+                            )}
+                          </Button>
+                        </FormControl>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <CalendarComponent
+                          mode="single"
+                          selected={field.value}
+                          onSelect={field.onChange}
+                          initialFocus
+                        />
+                      </PopoverContent>
+                    </Popover>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {/* Time Fields */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="startTime"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Start Time</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="time"
+                          {...field}
+                          placeholder="HH:MM"
+                        />
+                      </FormControl>
+                      <FormDescription>24-hour format</FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="endTime"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>End Time</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="time"
+                          {...field}
+                          placeholder="HH:MM"
+                        />
+                      </FormControl>
+                      <FormDescription>24-hour format</FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              {/* Trainer Selection */}
+              <FormField
+                control={form.control}
+                name="trainerId"
+                render={({ field }) => (
+                  <FormItem className="flex flex-col">
+                    <FormLabel>Trainer</FormLabel>
+                    <Popover open={trainerSearchOpen} onOpenChange={setTrainerSearchOpen}>
+                      <PopoverTrigger asChild>
+                        <FormControl>
+                          <Button
+                            variant="outline"
+                            role="combobox"
+                            className="w-full justify-between"
+                            disabled={trainersLoading}
+                          >
+                            {selectedTrainer 
+                              ? `${selectedTrainer.first_name} ${selectedTrainer.last_name}`
+                              : "Search and select trainer..."}
+                            <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                          </Button>
+                        </FormControl>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-full p-0" align="start">
+                        <Command shouldFilter={false}>
+                          <CommandInput
+                            placeholder="Search trainers..."
+                            value={trainerSearchQuery}
+                            onValueChange={setTrainerSearchQuery}
+                          />
+                          <CommandList>
+                            <CommandEmpty>No trainers found.</CommandEmpty>
+                            <CommandGroup>
+                              {(trainerSearchQuery.trim() === '' ? trainers : trainerSearchResults).map((trainer) => (
+                                <CommandItem
+                                  key={trainer.id || trainer._id}
+                                  value={trainer.id || trainer._id}
+                                  onSelect={() => handleTrainerSelect(trainer)}
+                                >
+                                  <Check
+                                    className={`mr-2 h-4 w-4 ${
+                                      selectedTrainer?.id === trainer.id || selectedTrainer?._id === trainer._id 
+                                        ? "opacity-100" 
+                                        : "opacity-0"
+                                    }`}
+                                  />
+                                  <div className="flex-1">
+                                    <div className="font-medium">
+                                      {trainer.first_name} {trainer.last_name}
+                                    </div>
+                                    <div className="text-sm text-gray-500">{trainer.email}</div>
+                                  </div>
+                                </CommandItem>
+                              ))}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {/* Student Multi-Select */}
+              <FormField
+                control={form.control}
+                name="studentId"
+                render={({ field }) => (
+                  <FormItem className="flex flex-col">
+                    <FormLabel>Students (Optional)</FormLabel>
+                    <Popover open={studentSearchOpen} onOpenChange={setStudentSearchOpen}>
+                      <PopoverTrigger asChild>
+                        <FormControl>
+                          <Button
+                            variant="outline"
+                            role="combobox"
+                            className="w-full justify-between"
+                          >
+                            {selectAllStudents 
+                              ? "All students selected"
+                              : selectedStudents.length > 0 
+                              ? `${selectedStudents.length} student${selectedStudents.length === 1 ? '' : 's'} selected`
+                              : "Search and select students..."}
+                            <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                          </Button>
+                        </FormControl>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-full p-0" align="start">
+                        <Command shouldFilter={false}>
+                          <CommandInput
+                            placeholder="Search students..."
+                            value={studentSearchQuery}
+                            onValueChange={setStudentSearchQuery}
+                          />
+                          <CommandList>
+                            <CommandEmpty>No students found.</CommandEmpty>
+                            <CommandGroup>
+                              {/* All option at the top */}
+                              <CommandItem
+                                onSelect={handleSelectAllStudents}
+                                className="font-semibold"
+                              >
+                                <Checkbox
+                                  checked={selectAllStudents}
+                                  onCheckedChange={handleSelectAllStudents}
+                                  className="mr-2"
+                                />
+                                All
+                              </CommandItem>
+                              {(studentSearchQuery.trim() === '' ? allStudents : studentSearchResults).map((student) => {
+                                const isSelected = selectedStudents.some(s => s._id === student._id);
+                                return (
+                                  <CommandItem
+                                    key={student._id}
+                                    value={student._id}
+                                    onSelect={() => handleStudentToggle(student)}
+                                  >
+                                    <Checkbox
+                                      checked={isSelected}
+                                      onCheckedChange={() => handleStudentToggle(student)}
+                                      className="mr-2"
+                                    />
+                                    <div className="flex-1">
+                                      <div className="font-medium">
+                                        {student.first_name} {student.last_name}
+                                      </div>
+                                      <div className="text-sm text-gray-500">{student.email}</div>
+                                    </div>
+                                  </CommandItem>
+                                );
+                              })}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
+                    {selectedStudents.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {selectAllStudents && (
+                          <Badge variant="secondary" className="flex items-center gap-1">
+                            All Students
+                            <X
+                              className="h-3 w-3 cursor-pointer"
+                              onClick={() => {
+                                setSelectAllStudents(false);
+                                setSelectedStudents([]);
+                                form.setValue("studentId", []);
+                              }}
+                            />
+                          </Badge>
+                        )}
+                        {!selectAllStudents && selectedStudents.slice(0, 5).map((student) => (
+                          <Badge key={student._id} variant="secondary" className="flex items-center gap-1">
+                            {student.first_name} {student.last_name}
+                            <X
+                              className="h-3 w-3 cursor-pointer"
+                              onClick={() => handleStudentToggle(student)}
+                            />
+                          </Badge>
+                        ))}
+                        {!selectAllStudents && selectedStudents.length > 5 && (
+                          <Badge variant="outline">
+                            +{selectedStudents.length - 5} more
+                          </Badge>
+                        )}
+                      </div>
+                    )}
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setOpenModal(null)} disabled={submitting}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? "Saving..." : (openModal === "edit" ? "Update Extra Class" : "Add Extra Class")}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={openModal === "delete"} onOpenChange={(open) => !open && setOpenModal(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Extra Class</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this extra class scheduled for {selectedExtraClass ? formatDate(selectedExtraClass.date) : ''}? 
+              This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setOpenModal(null)} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleDeleteExtraClass}
+              disabled={submitting}
+            >
+              {submitting ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+};
+
+export default ExtraClassesPage;
