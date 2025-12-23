@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, User, Mail, Phone, Calendar, BookOpen, CreditCard, AlertCircle } from 'lucide-react';
+import { ArrowLeft, User, Mail, Phone, Calendar, BookOpen, CreditCard, AlertCircle, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -18,8 +18,17 @@ interface LearnerDetails {
   trimester?: string;
   status: string;
   verified: boolean;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  createdAt?: string;
+  updated_at?: string;
+  updatedAt?: string;
+}
+
+interface BatchSchedule {
+  _id: string;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
 }
 
 interface Enrollment {
@@ -30,6 +39,12 @@ interface Enrollment {
     description: string;
     image_url?: string;
   };
+  batch_id?: {
+    _id: string;
+    title: string;
+    start_date?: string;
+    end_date?: string;
+  };
   pricing_plan_id?: {
     _id: string;
     name: string;
@@ -38,6 +53,7 @@ interface Enrollment {
   status: string;
   payment_status: string;
   created_at: string;
+  schedules?: BatchSchedule[];
 }
 
 interface Payment {
@@ -58,6 +74,8 @@ const LearnerDetails: React.FC = () => {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [expandedCourses, setExpandedCourses] = useState<Set<string>>(new Set());
+  const [expandedBatches, setExpandedBatches] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (id) {
@@ -112,7 +130,13 @@ const LearnerDetails: React.FC = () => {
 
       if (enrollmentsResponse.ok) {
         const enrollmentsData = await enrollmentsResponse.json();
-        setEnrollments(enrollmentsData.data?.enrollments || []);
+        console.log('Enrollments API response:', enrollmentsData);
+        // Enrollments now come with batch_id and schedules already populated from the backend
+        const enrollmentsList = enrollmentsData.data?.enrollments || enrollmentsData.data || [];
+        console.log('Enrollments list:', enrollmentsList);
+        setEnrollments(enrollmentsList);
+      } else {
+        console.error('Failed to fetch enrollments:', enrollmentsResponse.status);
       }
 
       // Fetch learner payments
@@ -147,6 +171,31 @@ const LearnerDetails: React.FC = () => {
       hour: '2-digit',
       minute: '2-digit'
     });
+  };
+
+  const getDayName = (dayOfWeek: number): string => {
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    return days[dayOfWeek] || 'Unknown';
+  };
+
+  const toggleCourse = (enrollmentId: string) => {
+    const newExpanded = new Set(expandedCourses);
+    if (newExpanded.has(enrollmentId)) {
+      newExpanded.delete(enrollmentId);
+    } else {
+      newExpanded.add(enrollmentId);
+    }
+    setExpandedCourses(newExpanded);
+  };
+
+  const toggleBatch = (enrollmentId: string) => {
+    const newExpanded = new Set(expandedBatches);
+    if (newExpanded.has(enrollmentId)) {
+      newExpanded.delete(enrollmentId);
+    } else {
+      newExpanded.add(enrollmentId);
+    }
+    setExpandedBatches(newExpanded);
   };
 
   const getStatusColor = (status: string) => {
@@ -286,7 +335,7 @@ const LearnerDetails: React.FC = () => {
                 <label className="text-sm font-medium text-gray-500">Member Since</label>
                 <div className="flex items-center gap-2">
                   <Calendar className="h-4 w-4 text-gray-400" />
-                  <p>{formatDate(learner.created_at)}</p>
+                  <p>{formatDate(learner.createdAt || learner.created_at || new Date().toISOString())}</p>
                 </div>
               </div>
             </CardContent>
@@ -310,31 +359,116 @@ const LearnerDetails: React.FC = () => {
                   <p>No enrollments found</p>
                 </div>
               ) : (
-                <div className="space-y-4">
-                  {enrollments.map((enrollment) => (
-                    <div key={enrollment._id} className="border rounded-lg p-4">
-                      <div className="flex justify-between items-start mb-2">
-                        <h4 className="font-semibold text-lg">{enrollment.course_id.title}</h4>
-                        <div className="flex gap-2">
-                          <Badge className={getStatusColor(enrollment.status)}>
-                            {enrollment.status}
-                          </Badge>
-                          <Badge className={getPaymentStatusColor(enrollment.payment_status)}>
-                            {enrollment.payment_status}
-                          </Badge>
-                        </div>
+                <div className="space-y-2">
+                  {enrollments.map((enrollment: any) => {
+                    // Handle both populated and string course_id
+                    const courseTitle = enrollment.course_id?.title || 'Unknown Course';
+                    // Handle both populated and string batch_id  
+                    const batchTitle = enrollment.batch_id?.title || null;
+                    const hasBatch = !!batchTitle;
+                    const hasSchedules = enrollment.schedules && enrollment.schedules.length > 0;
+                    const enrollmentId = enrollment._id;
+                    const isCourseExpanded = expandedCourses.has(enrollmentId);
+                    const isBatchExpanded = expandedBatches.has(enrollmentId);
+                    
+                    return (
+                      <div key={enrollmentId} className="border rounded-lg overflow-hidden">
+                        {/* Course Level */}
+                        <button
+                          onClick={() => toggleCourse(enrollmentId)}
+                          className="w-full flex justify-between items-center p-4 hover:bg-gray-50 transition-colors"
+                        >
+                          <div className="flex items-center gap-3">
+                            <BookOpen className="h-5 w-5 text-gray-500" />
+                            <h4 className="font-semibold text-lg text-left">{courseTitle}</h4>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <div className="flex gap-2">
+                              <Badge className={getStatusColor(enrollment.status || 'pending')}>
+                                {enrollment.status || 'Pending'}
+                              </Badge>
+                              <Badge className={getPaymentStatusColor(enrollment.payment_status || 'pending')}>
+                                {enrollment.payment_status || 'Pending'}
+                              </Badge>
+                            </div>
+                            <svg
+                              className={`h-5 w-5 text-gray-500 transition-transform ${isCourseExpanded ? 'rotate-180' : ''}`}
+                              fill="none"
+                              stroke="currentColor"
+                              viewBox="0 0 24 24"
+                            >
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                            </svg>
+                          </div>
+                        </button>
+                        
+                        {/* Course Content */}
+                        {isCourseExpanded && (
+                          <div className="px-4 pb-4 space-y-3 border-t">
+                            {/* Batch Level */}
+                            {hasBatch ? (
+                              <div className="border rounded-md">
+                                <button
+                                  onClick={() => toggleBatch(enrollmentId)}
+                                  className="w-full flex justify-between items-center p-3 hover:bg-gray-50 transition-colors"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-sm font-medium text-gray-700">Batch:</span>
+                                    <span className="text-sm text-gray-900 font-semibold">{batchTitle}</span>
+                                  </div>
+                                  <svg
+                                    className={`h-4 w-4 text-gray-500 transition-transform ${isBatchExpanded ? 'rotate-180' : ''}`}
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                  >
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                                  </svg>
+                                </button>
+                                
+                                {/* Batch Content - Schedule Level */}
+                                {isBatchExpanded && (
+                                  <div className="px-3 pb-3 border-t">
+                                    {hasSchedules ? (
+                                      <div className="mt-2">
+                                        <button className="w-full flex items-center gap-2 p-2 hover:bg-gray-50 rounded transition-colors">
+                                          <Clock className="h-4 w-4 text-gray-500" />
+                                          <span className="text-sm font-medium text-gray-700">Schedule</span>
+                                        </button>
+                                        <div className="space-y-1 pl-8 pt-2">
+                                          {enrollment.schedules.map((schedule: BatchSchedule) => (
+                                            <div key={schedule._id} className="text-sm text-gray-600">
+                                              {getDayName(schedule.day_of_week)}: {schedule.start_time} - {schedule.end_time}
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <div className="text-sm text-gray-500 pl-8 py-2">No schedule available</div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="text-sm text-gray-500 py-2">No batch assigned</div>
+                            )}
+                            
+                            {/* Additional Info */}
+                            <div className="pt-2 border-t space-y-1">
+                              {enrollment.pricing_plan_id && (
+                                <p className="text-sm text-gray-500">
+                                  Plan: {enrollment.pricing_plan_id.name} - ₹{enrollment.pricing_plan_id.price}
+                                </p>
+                              )}
+                              <p className="text-xs text-gray-400">
+                                Enrolled: {formatDate(enrollment.created_at || enrollment.createdAt)}
+                              </p>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <p className="text-gray-600 text-sm mb-2">{enrollment.course_id.description}</p>
-                      {enrollment.pricing_plan_id && (
-                        <p className="text-sm text-gray-500">
-                          Plan: {enrollment.pricing_plan_id.name} - ₹{enrollment.pricing_plan_id.price}
-                        </p>
-                      )}
-                      <p className="text-xs text-gray-400 mt-2">
-                        Enrolled: {formatDate(enrollment.created_at)}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </CardContent>

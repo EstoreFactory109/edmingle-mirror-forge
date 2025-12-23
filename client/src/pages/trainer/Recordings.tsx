@@ -6,8 +6,8 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useTrainerRecordings } from '@/hooks/useRecordingData';
-import { Video, Calendar, Clock, Search, Eye, ChevronLeft, ChevronRight, RefreshCw, EyeOff, Copy } from 'lucide-react';
-import { format } from 'date-fns';
+import { Video, Calendar, Clock, Search, Eye, ChevronLeft, ChevronRight, RefreshCw, EyeOff, Copy, Timer } from 'lucide-react';
+import { format, formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 
 const TrainerRecordings = () => {
@@ -167,9 +167,17 @@ const TrainerRecordings = () => {
               <CardHeader>
                 <div className="flex justify-between items-start">
                   <Video className="h-8 w-8 text-pregnancy101-primary" />
-                  <Badge variant="secondary">
-                    Available
-                  </Badge>
+                  <div className="flex flex-col items-end gap-1">
+                    <Badge variant={recording.isExpired ? "destructive" : "secondary"}>
+                      {recording.isExpired ? 'Expired for Students' : 'Available'}
+                    </Badge>
+                    {recording.expiresAt && (
+                      <div className={`flex items-center gap-1 text-xs ${recording.isExpired ? 'text-red-600' : 'text-orange-600'}`}>
+                        <Timer className="h-3 w-3" />
+                        <span>{recording.isExpired ? 'Expired' : `Expires ${formatDistanceToNow(new Date(recording.expiresAt), { addSuffix: true })}`}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <CardTitle className="text-lg mt-2">{recording.courseName}</CardTitle>
                 <p className="text-sm text-gray-500">{recording.batchName}</p>

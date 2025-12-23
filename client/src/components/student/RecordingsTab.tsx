@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { RefreshCw, Video, Calendar, Clock, Eye, EyeOff, Copy } from 'lucide-react';
+import { RefreshCw, Video, Calendar, Clock, Eye, EyeOff, Copy, Timer } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 
 interface RecordingsTabProps {
@@ -163,7 +164,20 @@ const RecordingsTab: React.FC<RecordingsTabProps> = ({ courseId, batchId, batchI
               </CardHeader>
               <CardContent className="pt-0">
                 <div className="flex justify-between items-center">
-                  <div className="text-sm text-gray-600">
+                  <div className="text-sm text-gray-600 flex-1">
+                    {recording.expiresAt && (
+                      <div className="bg-orange-50 border border-orange-200 rounded-md p-2 mb-3">
+                        <div className="flex items-center gap-2 text-sm">
+                          <Timer className="h-4 w-4 text-orange-600" />
+                          <div>
+                            <strong className="text-orange-900">Recording Expires:</strong>
+                            <span className="text-orange-700 ml-1">
+                              {formatDistanceToNow(new Date(recording.expiresAt), { addSuffix: true })}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     <div className="mb-1">
                       <strong>Course:</strong> {recording.courseName}
                     </div>

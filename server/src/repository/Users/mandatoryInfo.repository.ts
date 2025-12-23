@@ -15,10 +15,12 @@ class MandatoryInfoRepository implements IMandatoryInfoRepository {
                 return new serviceResponse<null>(false, 404, "User not found", null);
             }
             
-            // Update the user's phone number and pregnancy stage
+            // Update the user's phone number, pregnancy stage, and set verified to true
+            // Users who complete mandatory info have verified their identity
             const updateData: any = {
                 phone: phone,
-                pregnancy_stage: pregnancy_stage
+                pregnancy_stage: pregnancy_stage,
+                verified: true // Set verified to true when mandatory info is completed
             };
             
             // Only add trimester if pregnancy_stage is "Pregnant"
@@ -34,7 +36,7 @@ class MandatoryInfoRepository implements IMandatoryInfoRepository {
                 user._id,
                 updateData,
                 { new: true, runValidators: true }
-            ).select('_id email first_name last_name phone pregnancy_stage trimester role');
+            ).select('_id email first_name last_name phone pregnancy_stage trimester role verified');
             
             if (!updatedUser) {
                 logger.error("Failed to update user mandatory info");

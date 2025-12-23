@@ -46,9 +46,14 @@ const Navbar = () => {
       <div className="container flex justify-between items-center">
         <Link
           to="/"
-          className="text-2xl font-bold text-pregnancy101-primary"
+          className="flex items-center space-x-2"
         >
-          Pregnancy101
+          <img 
+            src="/logo.jpg" 
+            alt="Pregnancy101 Logo" 
+            className="h-8 w-8 rounded-full object-cover"
+          />
+          <span className="text-2xl font-bold text-pregnancy101-primary">Pregnancy101</span>
         </Link>
 
         {isMobile ? (

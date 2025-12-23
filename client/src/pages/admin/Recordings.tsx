@@ -19,9 +19,10 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
-  Copy
+  Copy,
+  Timer
 } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 
 const Recordings: React.FC = () => {
@@ -234,6 +235,7 @@ const Recordings: React.FC = () => {
                         <TableHead>Batch Timing</TableHead>
                         <TableHead>Trainer</TableHead>
                         <TableHead>Recording Password</TableHead>
+                        <TableHead>Status</TableHead>
                         <TableHead>Actions</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -284,6 +286,19 @@ const Recordings: React.FC = () => {
                             ) : (
                               <span className="text-gray-400 text-sm">No password</span>
                             )}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-col gap-1">
+                              <Badge variant={recording.isExpired ? "destructive" : "secondary"}>
+                                {recording.isExpired ? 'Expired' : 'Available'}
+                              </Badge>
+                              {recording.expiresAt && (
+                                <div className={`flex items-center gap-1 text-xs ${recording.isExpired ? 'text-red-600' : 'text-orange-600'}`}>
+                                  <Timer className="h-3 w-3" />
+                                  <span>{recording.isExpired ? 'Hidden from students' : `${formatDistanceToNow(new Date(recording.expiresAt), { addSuffix: true })}`}</span>
+                                </div>
+                              )}
+                            </div>
                           </TableCell>
                           <TableCell>
                             <Button

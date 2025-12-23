@@ -32,4 +32,11 @@ router.put("/update-materials/:id",authenticate,curriculumController.updateMater
 router.delete("/delete-materials",authenticate,curriculumController.deleteMaterial);
 router.get("/reorder-materials",authenticate,curriculumController.reorderMaterials);
 
+// Selection History Routes (for automatic_suggestions automation)
+router.get("/selection-history/:sectionId",authenticate,curriculumController.getUserSelectionHistory);
+router.get("/admin/section-histories/:sectionId",authenticate,curriculumController.getSectionSelectionHistories);
+router.post("/admin/change-material-selection",authenticate,curriculumController.adminChangeMaterialSelection);
+router.post("/admin/remove-from-history",authenticate,curriculumController.adminRemoveFromHistory);
+router.post("/admin/delete-current-selection",authenticate,curriculumController.adminDeleteCurrentSelection);
+
 export default  router;

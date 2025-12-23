@@ -7,7 +7,14 @@ const Footer = () => {
       <div className="container">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
           <div>
-            <h3 className="text-xl font-bold mb-4">Pregnancy101</h3>
+            <div className="flex items-center space-x-2 mb-4">
+              <img 
+                src="/logo.jpg" 
+                alt="Pregnancy101 Logo" 
+                className="h-8 w-8 rounded-full object-cover"
+              />
+              <h3 className="text-xl font-bold">Pregnancy101</h3>
+            </div>
             <p className="text-gray-400 mb-4">
               Transforming education through technology and innovation.
             </p>

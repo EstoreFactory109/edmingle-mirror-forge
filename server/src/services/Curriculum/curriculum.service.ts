@@ -437,6 +437,105 @@ class CurriculumService {
             return new serviceResponse<null>(false, 500, "Internal server error", null);
         }
     }
+
+    // Selection History Services
+    getUserSelectionHistoryService = async (userId: string, sectionId: string) => {
+        try {
+            if (!userId || !sectionId) {
+                logger.error("User ID and Section ID are required");
+                return new serviceResponse<null>(false, 400, "User ID and Section ID are required", null);
+            }
+
+            return await this.sectionRepository.getUserSelectionHistory(userId, sectionId);
+        } catch (error: any) {
+            logger.error(`Error in getUserSelectionHistoryService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    getSectionSelectionHistoriesService = async (sectionId: string) => {
+        try {
+            if (!sectionId) {
+                logger.error("Section ID is required");
+                return new serviceResponse<null>(false, 400, "Section ID is required", null);
+            }
+
+            return await this.sectionRepository.getSectionSelectionHistories(sectionId);
+        } catch (error: any) {
+            logger.error(`Error in getSectionSelectionHistoriesService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    adminChangeMaterialSelectionService = async (
+        adminUserId: string,
+        targetUserId: string,
+        sectionId: string,
+        newMaterialId: string
+    ) => {
+        try {
+            if (!adminUserId || !targetUserId || !sectionId || !newMaterialId) {
+                logger.error("Admin user ID, target user ID, section ID, and new material ID are required");
+                return new serviceResponse<null>(false, 400, "All parameters are required", null);
+            }
+
+            return await this.sectionRepository.adminChangeMaterialSelection(
+                adminUserId,
+                targetUserId,
+                sectionId,
+                newMaterialId
+            );
+        } catch (error: any) {
+            logger.error(`Error in adminChangeMaterialSelectionService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    adminRemoveFromHistoryService = async (
+        adminUserId: string,
+        targetUserId: string,
+        sectionId: string,
+        materialId: string
+    ) => {
+        try {
+            if (!adminUserId || !targetUserId || !sectionId || !materialId) {
+                logger.error("Admin user ID, target user ID, section ID, and material ID are required");
+                return new serviceResponse<null>(false, 400, "All parameters are required", null);
+            }
+
+            return await this.sectionRepository.adminRemoveFromHistory(
+                adminUserId,
+                targetUserId,
+                sectionId,
+                materialId
+            );
+        } catch (error: any) {
+            logger.error(`Error in adminRemoveFromHistoryService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    adminDeleteCurrentSelectionService = async (
+        adminUserId: string,
+        targetUserId: string,
+        sectionId: string
+    ) => {
+        try {
+            if (!adminUserId || !targetUserId || !sectionId) {
+                logger.error("Admin user ID, target user ID, and section ID are required");
+                return new serviceResponse<null>(false, 400, "All parameters are required", null);
+            }
+
+            return await this.sectionRepository.adminDeleteCurrentSelection(
+                adminUserId,
+                targetUserId,
+                sectionId
+            );
+        } catch (error: any) {
+            logger.error(`Error in adminDeleteCurrentSelectionService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
 }
 
 export default CurriculumService;

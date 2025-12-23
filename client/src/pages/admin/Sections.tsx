@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { Plus, ArrowLeft, Folder, Edit, Trash2, GripVertical, Zap, CalendarIcon, CheckCircle2 } from 'lucide-react';
+import { Plus, ArrowLeft, Folder, Edit, Trash2, GripVertical, Zap, CalendarIcon, CheckCircle2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -35,6 +35,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { UserMaterialSelectionManager } from '@/components/admin/courses/UserMaterialSelectionManager';
 
 interface SectionFormData {
   name: string;
@@ -60,11 +61,13 @@ const SectionsPage: React.FC = () => {
   const [automateDialogOpen, setAutomateDialogOpen] = useState(false);
   const [selectedSection, setSelectedSection] = useState<Section | null>(null);
   const [automationPeriod, setAutomationPeriod] = useState<'days' | 'months'>('days');
-  const [automationType, setAutomationType] = useState<string>('automatic_suggestions');
+  const [automationType, setAutomationType] = useState<'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule'>('automatic_suggestions');
   const [startDay, setStartDay] = useState<string>('');
   const [endDay, setEndDay] = useState<string>('');
   const [startDate, setStartDate] = useState<Date>();
   const [endDate, setEndDate] = useState<Date>();
+  const [userSelectionsDialogOpen, setUserSelectionsDialogOpen] = useState(false);
+  const [sectionForUserSelections, setSectionForUserSelections] = useState<Section | null>(null);
   
   const form = useForm<SectionFormData>({
     defaultValues: {
@@ -383,6 +386,22 @@ const SectionsPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-center space-x-2">
+                  {/* Manage User Selections button - only for automatic_suggestions */}
+                  {section.automation && section.automation_type === 'automatic_suggestions' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSectionForUserSelections(section);
+                        setUserSelectionsDialogOpen(true);
+                      }}
+                      className="flex items-center gap-1"
+                    >
+                      <Users className="h-4 w-4" />
+                      Manage Users
+                    </Button>
+                  )}
                   <Button
                     variant={section.automation ? "default" : "outline"}
                     size="sm"
@@ -712,7 +731,14 @@ const SectionsPage: React.FC = () => {
             {/* Type of Automation (First dropdown - moved to top) */}
             <div className="space-y-2">
               <label className="text-sm font-medium">Type of Automation</label>
-              <Select value={automationType} onValueChange={setAutomationType}>
+              <Select 
+                value={automationType} 
+                onValueChange={(value) => {
+                  if (value === 'automatic_suggestions' || value === 'video_schedules_for_trainers' || value === 'monthly_schedule') {
+                    setAutomationType(value);
+                  }
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Select automation type" />
                 </SelectTrigger>
@@ -891,6 +917,28 @@ const SectionsPage: React.FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* User Material Selections Manager Dialog */}
+      {sectionForUserSelections && (
+        <UserMaterialSelectionManager
+          open={userSelectionsDialogOpen}
+          onOpenChange={(open) => {
+            setUserSelectionsDialogOpen(open);
+            if (!open) {
+              setSectionForUserSelections(null);
+            }
+          }}
+          sectionId={sectionForUserSelections._id}
+          sectionName={sectionForUserSelections.name}
+          materials={(sectionForUserSelections.materials || []) as any}
+          currentSelections={sectionForUserSelections.materialSelected || []}
+          onSelectionChanged={() => {
+            if (curriculumId) {
+              dispatch(fetchSectionsByCurriculum(curriculumId));
+            }
+          }}
+        />
+      )}
     </div>
   );
 };

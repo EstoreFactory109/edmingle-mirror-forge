@@ -448,6 +448,168 @@ class CurriculumController {
 
         return res.status(enableAutomationResponse.status).json(new asyncResponse(enableAutomationResponse.status, enableAutomationResponse.message, enableAutomationResponse.data));
     });
+
+    // Selection History Controllers
+    getUserSelectionHistory = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const { sectionId } = req.params;
+        
+        if (!sectionId) {
+            logger.error("Section ID is required");
+            return res.status(400).json(new asyncError(400, "Section ID is required", []));
+        }
+
+        const historyResponse = await this.service.getUserSelectionHistoryService(userId, sectionId);
+        if (!historyResponse?.success) {
+            logger.error("Could not retrieve selection history");
+            return res.status(historyResponse.status).json(new asyncError(historyResponse.status, historyResponse.message, []));
+        }
+
+        return res.status(historyResponse.status).json(new asyncResponse(historyResponse.status, historyResponse.message, historyResponse.data));
+    });
+
+    getSectionSelectionHistories = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        const userRole = req.User?.role;
+        
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        // Only allow admin to view all histories
+        if (userRole !== 'admin') {
+            logger.error("Only admins can view section histories");
+            return res.status(403).json(new asyncError(403, "Only admins can view section histories", []));
+        }
+
+        const { sectionId } = req.params;
+        
+        if (!sectionId) {
+            logger.error("Section ID is required");
+            return res.status(400).json(new asyncError(400, "Section ID is required", []));
+        }
+
+        const historiesResponse = await this.service.getSectionSelectionHistoriesService(sectionId);
+        if (!historiesResponse?.success) {
+            logger.error("Could not retrieve section histories");
+            return res.status(historiesResponse.status).json(new asyncError(historiesResponse.status, historiesResponse.message, []));
+        }
+
+        return res.status(historiesResponse.status).json(new asyncResponse(historiesResponse.status, historiesResponse.message, historiesResponse.data));
+    });
+
+    adminChangeMaterialSelection = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const adminUserId = req.User?.userId;
+        const userRole = req.User?.role;
+        
+        if (!adminUserId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (userRole !== 'admin') {
+            logger.error("Only admins can change user selections");
+            return res.status(403).json(new asyncError(403, "Only admins can change user selections", []));
+        }
+
+        const { targetUserId, sectionId, newMaterialId } = req.body;
+        
+        if (!targetUserId || !sectionId || !newMaterialId) {
+            logger.error("Target user ID, section ID, and new material ID are required");
+            return res.status(400).json(new asyncError(400, "Target user ID, section ID, and new material ID are required", []));
+        }
+
+        const changeResponse = await this.service.adminChangeMaterialSelectionService(
+            adminUserId,
+            targetUserId,
+            sectionId,
+            newMaterialId
+        );
+        
+        if (!changeResponse?.success) {
+            logger.error("Could not change material selection");
+            return res.status(changeResponse.status).json(new asyncError(changeResponse.status, changeResponse.message, []));
+        }
+
+        return res.status(changeResponse.status).json(new asyncResponse(changeResponse.status, changeResponse.message, changeResponse.data));
+    });
+
+    adminRemoveFromHistory = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const adminUserId = req.User?.userId;
+        const userRole = req.User?.role;
+        
+        if (!adminUserId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (userRole !== 'admin') {
+            logger.error("Only admins can modify user history");
+            return res.status(403).json(new asyncError(403, "Only admins can modify user history", []));
+        }
+
+        const { targetUserId, sectionId, materialId } = req.body;
+        
+        if (!targetUserId || !sectionId || !materialId) {
+            logger.error("Target user ID, section ID, and material ID are required");
+            return res.status(400).json(new asyncError(400, "Target user ID, section ID, and material ID are required", []));
+        }
+
+        const removeResponse = await this.service.adminRemoveFromHistoryService(
+            adminUserId,
+            targetUserId,
+            sectionId,
+            materialId
+        );
+        
+        if (!removeResponse?.success) {
+            logger.error("Could not remove from history");
+            return res.status(removeResponse.status).json(new asyncError(removeResponse.status, removeResponse.message, []));
+        }
+
+        return res.status(removeResponse.status).json(new asyncResponse(removeResponse.status, removeResponse.message, removeResponse.data));
+    });
+
+    adminDeleteCurrentSelection = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const adminUserId = req.User?.userId;
+        const userRole = req.User?.role;
+        
+        if (!adminUserId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (userRole !== 'admin') {
+            logger.error("Only admins can delete user selections");
+            return res.status(403).json(new asyncError(403, "Only admins can delete user selections", []));
+        }
+
+        const { targetUserId, sectionId } = req.body;
+        
+        if (!targetUserId || !sectionId) {
+            logger.error("Target user ID and section ID are required");
+            return res.status(400).json(new asyncError(400, "Target user ID and section ID are required", []));
+        }
+
+        const deleteResponse = await this.service.adminDeleteCurrentSelectionService(
+            adminUserId,
+            targetUserId,
+            sectionId
+        );
+        
+        if (!deleteResponse?.success) {
+            logger.error("Could not delete current selection");
+            return res.status(deleteResponse.status).json(new asyncError(deleteResponse.status, deleteResponse.message, []));
+        }
+
+        return res.status(deleteResponse.status).json(new asyncResponse(deleteResponse.status, deleteResponse.message, deleteResponse.data));
+    });
 }
 
 export default new CurriculumController();

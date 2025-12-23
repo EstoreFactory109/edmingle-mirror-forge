@@ -14,6 +14,9 @@ export interface Recording {
   startDate: string;
   endDate: string;
   createdAt: string;
+  recordedAt?: string;
+  expiresAt?: string;
+  isExpired?: boolean;
 }
 
 interface UseRecordingsOptions {

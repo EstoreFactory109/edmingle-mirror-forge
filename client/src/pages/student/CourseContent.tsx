@@ -44,9 +44,52 @@ const CourseContent = () => {
   const [selectedVideo, setSelectedVideo] = useState<{url: string, title: string, type: string} | null>(null);
   const [materialDialogOpen, setMaterialDialogOpen] = useState(false);
   const [selectedSectionForMaterial, setSelectedSectionForMaterial] = useState<Section | null>(null);
+  const [sectionHistories, setSectionHistories] = useState<Record<string, any[]>>({});
   
   // Use the improved curriculum sections hook
   const { sections, isLoading: sectionsLoading, fetchSections } = useCurriculumSections(activeCurriculumId || undefined);
+
+  // Fetch selection history for automatic_suggestions sections
+  const fetchSelectionHistory = async (sectionId: string) => {
+    if (!reduxUser?.accessToken) return;
+    
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}${API_ENDPOINTS.curriculum.getSelectionHistory}/${sectionId}`,
+        {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${reduxUser.accessToken}`
+          },
+          credentials: 'include'
+        }
+      );
+
+      if (response.ok) {
+        const result = await response.json();
+        if (result.status === 200 && result.data) {
+          setSectionHistories(prev => ({
+            ...prev,
+            [sectionId]: result.data.selections || []
+          }));
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching selection history:', error);
+    }
+  };
+
+  // Fetch histories for all automatic_suggestions sections when sections load
+  useEffect(() => {
+    if (sections.length > 0 && reduxUser?.accessToken) {
+      sections.forEach(section => {
+        if (section.automation && section.automation_type === 'automatic_suggestions') {
+          fetchSelectionHistory(section.id);
+        }
+      });
+    }
+  }, [sections, reduxUser?.accessToken]);
   
   // Filter sections and materials for student visibility
   // Show sections with display === 'student' or display === 'all'
@@ -841,62 +884,166 @@ const CourseContent = () => {
                                     isMaterialSelected(material.id, section.materialSelected, reduxUser?.userId || user?.id)
                                   );
 
+                                  // Get selection history for this section
+                                  const historyForSection = sectionHistories[section.id] || [];
+                                  
+                                  // Check if all materials have been watched
+                                  const allMaterialsWatched = historyForSection.length >= section.materials.length;
+
                                   // If no materials are selected, show selection button
                                   if (visibleMaterials.length === 0 && section.materials.length > 0) {
                                     return (
-                                      <div className="text-center py-4">
-                                        <p className="text-sm text-gray-600 mb-2">
-                                          Please select a material to access for this section.
-                                        </p>
-                                        <Button
-                                          size="sm"
-                                          onClick={() => {
-                                            setSelectedSectionForMaterial(section);
-                                            setMaterialDialogOpen(true);
-                                          }}
-                                        >
-                                          Select Material
-                                        </Button>
+                                      <div className="space-y-4">
+                                        {!allMaterialsWatched && (
+                                          <div className="text-center py-4 bg-blue-50 rounded-lg border border-blue-200">
+                                            <p className="text-sm text-gray-600 mb-2">
+                                              Please select a material to access for this section.
+                                            </p>
+                                            <Button
+                                              size="sm"
+                                              onClick={() => {
+                                                setSelectedSectionForMaterial(section);
+                                                setMaterialDialogOpen(true);
+                                              }}
+                                            >
+                                              Select Material
+                                            </Button>
+                                          </div>
+                                        )}
+                                        
+                                        {allMaterialsWatched && (
+                                          <div className="text-center py-4 bg-green-50 rounded-lg border border-green-200">
+                                            <CheckCircle className="h-6 w-6 text-green-600 mx-auto mb-2" />
+                                            <p className="text-sm text-green-700">
+                                              You have watched all materials in this section!
+                                            </p>
+                                          </div>
+                                        )}
+                                        
+                                        {/* Show previously watched videos */}
+                                        {historyForSection.length > 0 && (
+                                          <div className="border-t pt-3 mt-3">
+                                            <div className="flex items-center gap-2 mb-2">
+                                              <Clock className="h-4 w-4 text-gray-500" />
+                                              <span className="text-sm font-medium text-gray-600">Previously Watched ({historyForSection.length})</span>
+                                            </div>
+                                            <div className="space-y-2">
+                                              {historyForSection.map((entry: any, index: number) => {
+                                                const materialInfo = typeof entry.materialId === 'object' ? entry.materialId : null;
+                                                if (!materialInfo) return null;
+                                                
+                                                return (
+                                                  <div
+                                                    key={index}
+                                                    className="flex items-center gap-3 p-3 bg-gray-50 border rounded-lg opacity-75"
+                                                  >
+                                                    <div className="flex-shrink-0">
+                                                      {getMaterialIcon(materialInfo.type || 'video')}
+                                                    </div>
+                                                    <div className="flex-1 min-w-0">
+                                                      <div className="flex items-center gap-2">
+                                                        <h5 className="font-medium text-sm truncate text-gray-600">{materialInfo.title}</h5>
+                                                        <Badge variant="secondary" className="text-xs">Watched</Badge>
+                                                      </div>
+                                                      <p className="text-xs text-gray-500">
+                                                        Selected on {new Date(entry.selectedAt).toLocaleDateString()}
+                                                      </p>
+                                                    </div>
+                                                  </div>
+                                                );
+                                              })}
+                                            </div>
+                                          </div>
+                                        )}
                                       </div>
                                     );
                                   }
 
-                                  // Show only selected materials
+                                  // Show only selected materials + previously watched section
                                   if (visibleMaterials.length > 0) {
-                                    return visibleMaterials.map((material) => (
-                                      <div
-                                        key={material.id}
-                                        className={`flex items-center gap-3 p-3 bg-white border rounded-lg transition-colors ${
-                                          material.url 
-                                            ? 'hover:bg-gray-50 cursor-pointer' 
-                                            : 'opacity-60 cursor-not-allowed'
-                                        }`}
-                                        onClick={() => material.url && handleMaterialClick(material)}
-                                      >
-                                        <div className="flex-shrink-0">
-                                          {getMaterialIcon(material.type)}
+                                    return (
+                                      <div className="space-y-3">
+                                        {/* Current Selection */}
+                                        <div className="flex items-center gap-2 mb-2">
+                                          <Video className="h-4 w-4 text-blue-500" />
+                                          <span className="text-sm font-medium text-gray-600">Current Selection</span>
                                         </div>
-                                        <div className="flex-1 min-w-0">
-                                          <div className="flex items-center gap-2">
-                                            <h5 className="font-medium text-sm truncate">{material.title}</h5>
-                                            {material.isRequired && (
-                                              <Badge variant="secondary" className="text-xs">Required</Badge>
-                                            )}
-                                          </div>
-                                          <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
-                                          {material.url && (
-                                            <div className="text-xs text-blue-600 hover:text-blue-800 truncate">
-                                              {material.type.toLowerCase() === 'video' ? 'Click to play video' : 'Click to open'}
+                                        {visibleMaterials.map((material) => (
+                                          <div
+                                            key={material.id}
+                                            className={`flex items-center gap-3 p-3 bg-white border border-blue-200 rounded-lg transition-colors ${
+                                              material.url 
+                                                ? 'hover:bg-blue-50 cursor-pointer' 
+                                                : 'opacity-60 cursor-not-allowed'
+                                            }`}
+                                            onClick={() => material.url && handleMaterialClick(material)}
+                                          >
+                                            <div className="flex-shrink-0">
+                                              {getMaterialIcon(material.type)}
                                             </div>
-                                          )}
-                                        </div>
-                                        <div className="flex-shrink-0">
-                                          <Badge variant="outline" className="text-xs">
-                                            {material.type}
-                                          </Badge>
-                                        </div>
+                                            <div className="flex-1 min-w-0">
+                                              <div className="flex items-center gap-2">
+                                                <h5 className="font-medium text-sm truncate">{material.title}</h5>
+                                                {material.isRequired && (
+                                                  <Badge variant="secondary" className="text-xs">Required</Badge>
+                                                )}
+                                              </div>
+                                              <p className="text-xs text-gray-500 truncate">{material.description || 'No description'}</p>
+                                              {material.url && (
+                                                <div className="text-xs text-blue-600 hover:text-blue-800 truncate">
+                                                  {material.type.toLowerCase() === 'video' ? 'Click to play video' : 'Click to open'}
+                                                </div>
+                                              )}
+                                            </div>
+                                            <div className="flex-shrink-0">
+                                              <Badge variant="outline" className="text-xs">
+                                                {material.type}
+                                              </Badge>
+                                            </div>
+                                          </div>
+                                        ))}
+                                        
+                                        {/* Show previously watched videos */}
+                                        {historyForSection.length > 0 && (
+                                          <div className="border-t pt-3 mt-3">
+                                            <div className="flex items-center gap-2 mb-2">
+                                              <Clock className="h-4 w-4 text-gray-500" />
+                                              <span className="text-sm font-medium text-gray-600">Previously Watched ({historyForSection.length})</span>
+                                            </div>
+                                            <div className="space-y-2">
+                                              {historyForSection.map((entry: any, index: number) => {
+                                                const materialInfo = typeof entry.materialId === 'object' ? entry.materialId : null;
+                                                if (!materialInfo) return null;
+                                                
+                                                // Don't show current selection in history
+                                                const isCurrentSelection = visibleMaterials.some(m => m.id === materialInfo._id);
+                                                if (isCurrentSelection) return null;
+                                                
+                                                return (
+                                                  <div
+                                                    key={index}
+                                                    className="flex items-center gap-3 p-3 bg-gray-50 border rounded-lg opacity-75"
+                                                  >
+                                                    <div className="flex-shrink-0">
+                                                      {getMaterialIcon(materialInfo.type || 'video')}
+                                                    </div>
+                                                    <div className="flex-1 min-w-0">
+                                                      <div className="flex items-center gap-2">
+                                                        <h5 className="font-medium text-sm truncate text-gray-600">{materialInfo.title}</h5>
+                                                        <Badge variant="secondary" className="text-xs">Watched</Badge>
+                                                      </div>
+                                                      <p className="text-xs text-gray-500">
+                                                        Selected on {new Date(entry.selectedAt).toLocaleDateString()}
+                                                      </p>
+                                                    </div>
+                                                  </div>
+                                                );
+                                              })}
+                                            </div>
+                                          </div>
+                                        )}
                                       </div>
-                                    ));
+                                    );
                                   }
                                 }
 
@@ -1206,8 +1353,11 @@ const CourseContent = () => {
           sectionId={selectedSectionForMaterial.id}
           sectionName={selectedSectionForMaterial.name}
           materials={selectedSectionForMaterial.materials}
+          selectionHistory={sectionHistories[selectedSectionForMaterial.id] || []}
           onMaterialSelected={() => {
             fetchSections();
+            // Refresh the history for this section
+            fetchSelectionHistory(selectedSectionForMaterial.id);
             setSelectedSectionForMaterial(null);
           }}
         />

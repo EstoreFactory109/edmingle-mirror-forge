@@ -11,7 +11,7 @@ import bcrypt from "bcryptjs";
 
 class StudentRepository implements IStudentRepository {
 
-    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string, pregnancy_stage: string, trimester?: string) => {
+    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string, pregnancy_stage: string, trimester?: string, createdByAdmin: boolean = false) => {
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const profileData: any = {
@@ -23,7 +23,9 @@ class StudentRepository implements IStudentRepository {
             pregnancy_stage,
             password: hashedPassword,
             status: role === 'student' ? 'Not-Enrolled' : undefined,
-            verified: role === 'student' ? false : undefined // Phone number not verified yet for students
+            // If created by admin, set verified to true since admin has verified the user
+            // Otherwise, set to false and require OTP verification
+            verified: role === 'student' ? createdByAdmin : undefined
         };
 
         // Only add trimester if pregnancy_stage is "Pregnant"

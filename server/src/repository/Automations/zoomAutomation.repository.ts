@@ -100,15 +100,37 @@ class ZoomAutomationRepository {
     }
 
     /**
-     * Check if batch already has a recording URL
+     * Check if batch already has a recording URL (legacy check)
+     * Note: With the new recordings array, this is less relevant as we add to array
      */
     async batchHasRecording(batchId: string) {
         try {
-            const batch = await Batch.findById(batchId).select('zoom_meeting_recording_url');
-            return batch?.zoom_meeting_recording_url ? true : false;
+            const batch = await Batch.findById(batchId).select('recordings zoom_meeting_recording_url');
+            // Check both new array and legacy field
+            const hasRecordingsArray = batch?.recordings && batch.recordings.length > 0;
+            const hasLegacyRecording = batch?.zoom_meeting_recording_url ? true : false;
+            return hasRecordingsArray || hasLegacyRecording;
         } catch (error) {
             logger.error(`Error checking batch recording: ${error}`);
             return false;
+        }
+    }
+
+    /**
+     * Get count of recordings for a batch
+     */
+    async getRecordingsCount(batchId: string): Promise<number> {
+        try {
+            const batch = await Batch.findById(batchId).select('recordings zoom_meeting_recording_url');
+            if (batch?.recordings && batch.recordings.length > 0) {
+                return batch.recordings.length;
+            } else if (batch?.zoom_meeting_recording_url) {
+                return 1; // Legacy support
+            }
+            return 0;
+        } catch (error) {
+            logger.error(`Error getting recordings count: ${error}`);
+            return 0;
         }
     }
 }

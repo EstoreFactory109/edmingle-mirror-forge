@@ -89,6 +89,12 @@ export const API_ENDPOINTS = {
     updateMaterial: '/curriculum/update-materials',
     deleteMaterial: '/curriculum/delete-materials',
     reorderMaterials: '/curriculum/reorder-materials',
+    // Selection History endpoints (for automatic_suggestions)
+    getSelectionHistory: '/curriculum/selection-history',
+    getSectionHistories: '/curriculum/admin/section-histories',
+    adminChangeMaterialSelection: '/curriculum/admin/change-material-selection',
+    adminRemoveFromHistory: '/curriculum/admin/remove-from-history',
+    adminDeleteCurrentSelection: '/curriculum/admin/delete-current-selection',
   },
   mandatoryInfo: {
     update: '/mandatory-info/update',

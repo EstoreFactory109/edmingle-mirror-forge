@@ -79,6 +79,23 @@ export class ZoomService {
       if (response.data.join_url === response.data.start_url) {
         logger.warn(`Warning: Zoom API returned same URL for join_url and start_url: ${response.data.join_url}`);
       }
+
+      // Validate auto-recording setting was applied
+      const returnedSettings = response.data.settings;
+      if (returnedSettings) {
+        const actualAutoRecording = returnedSettings.auto_recording;
+        logger.info(`Zoom meeting created with auto_recording setting: ${actualAutoRecording}`);
+        
+        if (actualAutoRecording !== "cloud" && actualAutoRecording !== "local") {
+          logger.warn(`WARNING: Auto-recording not properly set! Requested: "cloud", Got: "${actualAutoRecording || 'none'}"`);
+          logger.warn(`This may indicate the Zoom account doesn't have cloud recording enabled or account settings override meeting settings.`);
+          logger.warn(`Meeting ID: ${response.data.id}, Host Email: ${response.data.host_email}`);
+        } else if (actualAutoRecording === "cloud") {
+          logger.info(`✓ Auto-recording confirmed: Cloud recording is enabled for meeting ${response.data.id}`);
+        }
+      } else {
+        logger.warn(`WARNING: Zoom API response does not include settings object. Cannot verify auto-recording was applied.`);
+      }
       
       // Create meeting data with proper logging
       const meetingData: Partial<IZoomMeeting> = {
@@ -109,6 +126,16 @@ export class ZoomService {
       return zoomMeeting;
     } catch (err: any) {
       logger.error(`Error creating zoom meeting: ${err.response?.data || err.message}`);
+      
+      // Check for specific errors related to recording settings
+      if (err.response?.data) {
+        const errorData = err.response.data;
+        if (errorData.code === 300 || errorData.message?.toLowerCase().includes('recording')) {
+          logger.error(`Zoom API error related to recording settings: ${JSON.stringify(errorData)}`);
+          logger.error(`This may indicate the account doesn't have cloud recording enabled or lacks permissions.`);
+        }
+      }
+      
       return new serviceResponse<null>(false, 500, "Error creating zoom meeting", null);
     }
   }

@@ -6,8 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { RefreshCw, Video, Calendar, Clock, Filter, ChevronLeft, ChevronRight, Eye, EyeOff, Copy } from 'lucide-react';
-import { format } from 'date-fns';
+import { RefreshCw, Video, Calendar, Clock, Filter, ChevronLeft, ChevronRight, Eye, EyeOff, Copy, Timer } from 'lucide-react';
+import { format, formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 
 const Recordings = () => {
@@ -120,7 +120,8 @@ const Recordings = () => {
         <div>
           <h1 className="text-2xl font-bold text-gray-800">My Recordings</h1>
           <p className="text-gray-600">
-            Access all your class recordings from enrolled courses
+            Access all your class recordings from enrolled courses.
+            <span className="text-orange-600 text-sm ml-1">Recordings are available for 36 hours after the class.</span>
           </p>
         </div>
         <div className="flex gap-2">
@@ -178,11 +179,27 @@ const Recordings = () => {
                           </div>
                     <Badge variant="default">
                       Available
-                          </Badge>
+                    </Badge>
                         </div>
                       </CardHeader>
                       <CardContent className="pt-0">
                         <div className="space-y-3">
+                          {recording.expiresAt && (
+                            <div className="bg-orange-50 border border-orange-200 rounded-md p-3 mb-3">
+                              <div className="flex items-center gap-2 text-sm">
+                                <Timer className="h-4 w-4 text-orange-600" />
+                                <div>
+                                  <strong className="text-orange-900">Recording Expires:</strong>
+                                  <span className="text-orange-700 ml-1">
+                                    {formatDistanceToNow(new Date(recording.expiresAt), { addSuffix: true })}
+                                  </span>
+                                  <span className="text-orange-600 ml-1">
+                                    ({format(new Date(recording.expiresAt), 'MMM dd, yyyy h:mm a')})
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          )}
                           <div className="text-sm text-gray-600">
                             <strong>Trainer:</strong> {recording.trainerName}
                           </div>

@@ -48,6 +48,14 @@ const Profile = () => {
           
           if (result.status === 200 && result.data) {
             const profile = result.data;
+            console.log('=== Profile Debug ===');
+            console.log('Raw profile data:', profile);
+            console.log('pregnancy_stage:', profile.pregnancy_stage);
+            console.log('trimester:', profile.trimester);
+            console.log('verified:', profile.verified);
+            console.log('Type of verified:', typeof profile.verified);
+            console.log('=== End Profile Debug ===');
+            
             setProfileData({
               first_name: profile.first_name || '',
               last_name: profile.last_name || '',
@@ -55,7 +63,7 @@ const Profile = () => {
               phone: profile.phone || '',
               pregnancy_stage: profile.pregnancy_stage || '',
               trimester: profile.trimester || '',
-              verified: profile.verified || false,
+              verified: profile.verified === true || profile.verified === 'true',
               status: profile.status || '',
               createdAt: profile.createdAt || '',
             });
@@ -76,7 +84,7 @@ const Profile = () => {
     fetchProfileData();
   }, [user]);
   
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setProfileData(prev => ({
       ...prev,
@@ -142,6 +150,17 @@ const Profile = () => {
     }
     return 'N/A';
   })();
+
+  // Show loading state while fetching profile
+  if (loading && !profileData.email) {
+    return (
+      <div className="container p-6 max-w-6xl">
+        <div className="flex items-center justify-center h-64">
+          <div className="text-gray-500">Loading profile...</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="container p-6 max-w-6xl">
@@ -270,8 +289,10 @@ const Profile = () => {
               ) : (
                 <div className="font-semibold">
                   {profileData.pregnancy_stage === 'Pregnant' 
-                    ? (profileData.trimester ? `${profileData.trimester} Trimester` : 'Not set')
-                    : 'N/A'
+                    ? (profileData.trimester 
+                        ? (profileData.trimester.includes('Trimester') ? profileData.trimester : `${profileData.trimester} Trimester`) 
+                        : 'Not set')
+                    : (profileData.pregnancy_stage ? 'N/A' : 'Not set')
                   }
                 </div>
               )}

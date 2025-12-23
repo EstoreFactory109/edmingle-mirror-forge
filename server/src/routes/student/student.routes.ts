@@ -1,6 +1,7 @@
 import express from "express";
 import studentController from "@/controller/student.controller";
 import authenticate from "@/middleware/auth/auth.middleware";
+import optionalAuthenticate from "@/middleware/auth/optional-auth.middleware";
 import nextTokenMiddlewareForStudent from "@/middleware/NextToken/nextTokenForStudent.middleware";
 
 
@@ -8,7 +9,9 @@ const router = express.Router();
 
 router.post("/login-student",studentController.loginUser);
 
-router.post("/create-student", studentController.createUser);
+// Use optional auth so we can detect if admin is creating the user
+// If admin creates user, they will be pre-verified (no OTP needed)
+router.post("/create-student", optionalAuthenticate, studentController.createUser);
 
 router.get("/logout-student", authenticate,studentController.logoutUser);
 

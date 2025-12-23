@@ -1,5 +1,32 @@
 import {Model, model, Schema} from "mongoose"
-import {IBatch} from "@/Types/Models.Types"
+import {IBatch, IBatchRecording} from "@/Types/Models.Types"
+
+// Sub-schema for batch recordings
+const batchRecordingSchema = new Schema({
+    recording_url: {
+        type: String,
+        required: true,
+        trim: true
+    },
+    recording_password: {
+        type: String,
+        required: false,
+        trim: true
+    },
+    recorded_at: {
+        type: Date,
+        required: true,
+        default: Date.now
+    },
+    expires_at: {
+        type: Date,
+        required: true,
+        // Default expiry is 36 hours from recording time
+        default: function() {
+            return new Date(Date.now() + 36 * 60 * 60 * 1000);
+        }
+    }
+}, { _id: true });
 
 const batchSchema: Schema<IBatch> = new Schema({
     course_id: {
@@ -104,6 +131,7 @@ const batchSchema: Schema<IBatch> = new Schema({
             message: "Zoom start URL must be a valid Zoom meeting start URL"
         }
     },
+    // Legacy fields - kept for backward compatibility during migration
     zoom_meeting_recording_url: {
         type: String,
         required: false,
@@ -113,6 +141,12 @@ const batchSchema: Schema<IBatch> = new Schema({
         type: String,
         required: false,
         trim: true
+    },
+    // New recordings array - stores multiple recordings with expiry
+    recordings: {
+        type: [batchRecordingSchema],
+        required: false,
+        default: []
     }
 }, {
     timestamps: true

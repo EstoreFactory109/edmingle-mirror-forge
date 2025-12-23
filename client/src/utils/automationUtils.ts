@@ -106,3 +106,31 @@ export const isMaterialSelected = (materialId: string, materialSelected?: any[],
   });
 };
 
+/**
+ * Check if a material is in the user's selection history (previously watched)
+ * @param materialId - Material ID to check
+ * @param selectionHistory - Array of selection history entries
+ * @returns true if material is in history
+ */
+export const isMaterialInHistory = (materialId: string, selectionHistory?: any[]): boolean => {
+  if (!selectionHistory || selectionHistory.length === 0) return false;
+  
+  return selectionHistory.some(entry => {
+    // Handle both populated and non-populated data
+    const historyMaterialId = entry.materialId?._id || entry.materialId;
+    return String(historyMaterialId) === String(materialId);
+  });
+};
+
+/**
+ * Get the list of materials that are available for selection (not in history)
+ * @param materials - Array of all materials
+ * @param selectionHistory - Array of selection history entries
+ * @returns Array of materials that can still be selected
+ */
+export const getAvailableMaterials = (materials: any[], selectionHistory?: any[]): any[] => {
+  if (!selectionHistory || selectionHistory.length === 0) return materials;
+  
+  return materials.filter(material => !isMaterialInHistory(material.id || material._id, selectionHistory));
+};
+

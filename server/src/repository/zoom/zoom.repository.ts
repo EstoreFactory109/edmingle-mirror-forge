@@ -193,15 +193,45 @@ class ZoomRepository {
             return new serviceResponse<null>(false, 404, "Batch not found", null);
         }
 
-        logger.info(`Found batch: ${batch._id}, current recording URL: ${batch.zoom_meeting_recording_url}`);
+        // Check if this exact recording URL already exists to avoid duplicates
+        const existingRecording = batch.recordings?.find(
+            (rec: any) => rec.recording_url === recording_url
+        );
         
+        if (existingRecording) {
+            logger.info(`Recording URL already exists for batch ${batch_id}, skipping duplicate`);
+            return new serviceResponse<{ batch: IBatch }>(true, 200, "Recording already exists", { batch });
+        }
+
+        // Calculate expiry date - 36 hours from now
+        const expiresAt = new Date(Date.now() + 36 * 60 * 60 * 1000);
+        
+        // Create new recording entry
+        const newRecording = {
+            recording_url: recording_url,
+            recording_password: recording_password || undefined,
+            recorded_at: new Date(),
+            expires_at: expiresAt
+        };
+
+        // Initialize recordings array if it doesn't exist
+        if (!batch.recordings) {
+            batch.recordings = [];
+        }
+
+        // Add new recording to the array
+        batch.recordings.push(newRecording as any);
+
+        // Also update legacy fields for backward compatibility
         batch.zoom_meeting_recording_url = recording_url;
         if (recording_password) {
             batch.zoom_meeting_recording_password = recording_password;
         }
+        
         const savedBatch = await batch.save();
         
-        logger.info(`Successfully saved batch ${batch_id} with recording URL: ${savedBatch.zoom_meeting_recording_url}`);
+        logger.info(`Successfully added recording to batch ${batch_id}. Total recordings: ${savedBatch.recordings?.length || 0}`);
+        logger.info(`Recording will expire at: ${expiresAt.toISOString()}`);
         
         return new serviceResponse<{ batch: IBatch }>(true, 200, "Meeting recording url added successfully", { batch: savedBatch });
     }

@@ -272,9 +272,11 @@ export class ZoomAutomationService {
                     continue;
                 }
 
-                // If batch already has recording URL, we'll replace it with the new one
-                if (batch.zoom_meeting_recording_url) {
-                    logger.info(`Batch ${batch._id} already has recording URL, will replace with new one`);
+                // Note: With the new recordings array, we now ADD recordings instead of replacing
+                // Old recordings stay in the array and are hidden from students after 36 hours
+                const existingRecordingsCount = batch.recordings?.length || 0;
+                if (existingRecordingsCount > 0) {
+                    logger.info(`Batch ${batch._id} already has ${existingRecordingsCount} recording(s), will add new recording to array`);
                 }
 
                 // Check if batch is within its active period

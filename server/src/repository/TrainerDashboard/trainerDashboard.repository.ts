@@ -36,11 +36,23 @@ class TrainerDashboardRepository {
                 status: { $in: ['active', 'completed'] }
             });
 
-            // Get recordings count for trainer's batches
-            const recordingsCount = await Batch.countDocuments({
+            // Get recordings count for trainer's batches (count individual recordings, not batches)
+            const batchesWithRecordings = await Batch.find({
                 trainer_id: trainerId,
-                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
-            });
+                $or: [
+                    { 'recordings.0': { $exists: true } },
+                    { zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] } }
+                ]
+            }).select('recordings zoom_meeting_recording_url');
+            
+            let recordingsCount = 0;
+            for (const batch of batchesWithRecordings) {
+                if (batch.recordings && batch.recordings.length > 0) {
+                    recordingsCount += batch.recordings.length;
+                } else if (batch.zoom_meeting_recording_url) {
+                    recordingsCount += 1; // Legacy support
+                }
+            }
 
             // Calculate upcoming classes (batches that haven't ended yet)
             const today = new Date();
@@ -122,23 +134,56 @@ class TrainerDashboardRepository {
         try {
             console.log('getTrainerRecentRecordings repository called with trainerId:', trainerId);
 
-            const recentRecordings = await Batch.find({
+            const batches = await Batch.find({
                 trainer_id: trainerId,
-                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
+                $or: [
+                    { 'recordings.0': { $exists: true } },
+                    { zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] } }
+                ]
             })
                 .populate('course_id', 'title')
-                .sort({ updatedAt: -1 })
-                .limit(limit);
+                .sort({ updatedAt: -1 });
 
-            const formattedRecordings = recentRecordings.map(batch => ({
-                _id: batch._id,
-                batchName: batch.title,
-                courseName: batch.course_id?.title || 'N/A',
-                recordingUrl: batch.zoom_meeting_recording_url,
-                meetingPassword: batch.zoom_meeting_recording_password,
-                createdAt: batch.createdAt,
-                updatedAt: batch.updatedAt
-            }));
+            // Flatten recordings from all batches
+            const allRecordings: any[] = [];
+            
+            for (const batch of batches) {
+                if (batch.recordings && batch.recordings.length > 0) {
+                    for (const recording of batch.recordings) {
+                        allRecordings.push({
+                            _id: `${batch._id}_${recording._id}`,
+                            batchId: batch._id,
+                            batchName: batch.title,
+                            courseName: batch.course_id?.title || 'N/A',
+                            recordingUrl: recording.recording_url,
+                            meetingPassword: recording.recording_password,
+                            recordedAt: recording.recorded_at,
+                            expiresAt: recording.expires_at,
+                            isExpired: new Date() > new Date(recording.expires_at),
+                            createdAt: recording.recorded_at,
+                            updatedAt: recording.recorded_at
+                        });
+                    }
+                } else if (batch.zoom_meeting_recording_url) {
+                    allRecordings.push({
+                        _id: batch._id,
+                        batchId: batch._id,
+                        batchName: batch.title,
+                        courseName: batch.course_id?.title || 'N/A',
+                        recordingUrl: batch.zoom_meeting_recording_url,
+                        meetingPassword: batch.zoom_meeting_recording_password,
+                        recordedAt: batch.updatedAt,
+                        expiresAt: null,
+                        isExpired: false,
+                        createdAt: batch.createdAt,
+                        updatedAt: batch.updatedAt
+                    });
+                }
+            }
+
+            // Sort by recordedAt descending and limit
+            allRecordings.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
+            const formattedRecordings = allRecordings.slice(0, limit);
 
             console.log('Found recent recordings:', formattedRecordings.length);
 

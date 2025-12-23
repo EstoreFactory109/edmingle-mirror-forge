@@ -25,17 +25,28 @@ class StudentController{
             logger.error("Trimester is required when pregnancy stage is Pregnant");
             return res.status(400).json(new asyncError(400,"Trimester is required when pregnancy stage is Pregnant",[]));
         }
-        const createUserResponse = await this.service.createUserService(first_name,last_name,email,phone,role,password,pregnancy_stage,trimester);
+        
+        // Check if user is being created by an admin (req.User will be set if authenticated)
+        const createdByAdmin = req.User?.role === 'admin';
+        
+        const createUserResponse = await this.service.createUserService(first_name,last_name,email,phone,role,password,pregnancy_stage,trimester,createdByAdmin);
         if(!createUserResponse?.success){
             logger.error("Student could not be created");
             return res.status(createUserResponse.status).json(new asyncError(createUserResponse.status,createUserResponse.message,[]));
         }
-        const sendOTPResponse = await new SendOTPService(email,phone,this.repository).sendOTP();
-        if(!sendOTPResponse?.success){
-            logger.error("OTP could not be sent");
-            return res.status(sendOTPResponse.status).json(new asyncError(sendOTPResponse.status,sendOTPResponse.message,[]));
+        
+        // Only send OTP if not created by admin (admin-created users are pre-verified)
+        if (!createdByAdmin) {
+            const sendOTPResponse = await new SendOTPService(email,phone,this.repository).sendOTP();
+            if(!sendOTPResponse?.success){
+                logger.error("OTP could not be sent");
+                return res.status(sendOTPResponse.status).json(new asyncError(sendOTPResponse.status,sendOTPResponse.message,[]));
+            }
+            return res.status(createUserResponse.status).json(new asyncResponse(createUserResponse.status,"User created successfully. verify your phone number to login",createUserResponse.data));
         }
-        return res.status(createUserResponse.status).json(new asyncResponse(createUserResponse.status,"User created successfully. verify your phone number to login",createUserResponse.data));
+        
+        // For admin-created users, return success without OTP requirement
+        return res.status(createUserResponse.status).json(new asyncResponse(createUserResponse.status,"User created successfully",createUserResponse.data));
     })
 
     verifyPhoneNumber = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{

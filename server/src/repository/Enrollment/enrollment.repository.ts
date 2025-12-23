@@ -114,14 +114,48 @@ class EnrollmentRepository {
             
             console.log('Found enrollments:', enrollments.length);
             console.log('Total count:', totalCount);
-            if (enrollments.length > 0) {
-                const sample = enrollments[0];
-                console.log('Sample enrollment student_id:', sample.student_id);
-                console.log('Sample enrollment student_id type:', typeof sample.student_id);
-            }
+
+            // Enrich enrollments with batch and schedule information
+            const enrichedEnrollments = await Promise.all(
+                enrollments.map(async (enrollment: any) => {
+                    const enrollmentObj = enrollment.toObject();
+                    
+                    // Find batch where this student is enrolled for this course
+                    const studentId = enrollment.student_id?._id || enrollment.student_id;
+                    const courseId = enrollment.course_id?._id || enrollment.course_id;
+                    
+                    if (studentId && courseId) {
+                        try {
+                            // Find batch for this course that contains this student
+                            const batch = await Batch.findOne({
+                                course_id: courseId,
+                                students: studentId
+                            }).populate('schedule').select('title start_date end_date schedule');
+                            
+                            if (batch) {
+                                enrollmentObj.batch_id = {
+                                    _id: batch._id,
+                                    title: batch.title,
+                                    start_date: batch.start_date,
+                                    end_date: batch.end_date
+                                };
+                                
+                                // Include schedules if available
+                                if (batch.schedule && batch.schedule.length > 0) {
+                                    enrollmentObj.schedules = batch.schedule;
+                                }
+                            }
+                        } catch (batchError) {
+                            console.log(`Error fetching batch for enrollment ${enrollment._id}:`, batchError);
+                        }
+                    }
+                    
+                    return enrollmentObj;
+                })
+            );
 
             return new serviceResponse(true, 200, "Enrollments fetched successfully", {
-                enrollments,
+                enrollments: enrichedEnrollments,
                 totalCount,
                 currentPage: page,
                 totalPages: Math.ceil(totalCount / limit)

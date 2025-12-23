@@ -749,9 +749,10 @@ class BatchController {
                 return res.status(400).json(new asyncError(400, "Batch does not have a Zoom meeting ID", []));
             }
 
-            // If batch already has recording, we'll replace it with the new one
-            if (batch.zoom_meeting_recording_url) {
-                logger.info(`Batch ${batchId} already has recording URL (${batch.zoom_meeting_recording_url}), will replace with new one`);
+            // With the new recordings array, we add recordings instead of replacing
+            const existingRecordingsCount = batch.recordings?.length || 0;
+            if (existingRecordingsCount > 0) {
+                logger.info(`Batch ${batchId} already has ${existingRecordingsCount} recording(s), will add new recording to array`);
             }
 
             // Import ZoomService dynamically

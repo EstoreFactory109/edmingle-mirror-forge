@@ -6,6 +6,7 @@ import Curriculum from "@/models/Curriculum/curriculum.model";
 import { Types } from "mongoose";
 import User from "@/models/Profile/profile.model";
 import { isAutomationActive, isStartOfNewPeriod } from "@/utils/automationUtils";
+import UserMaterialSelectionHistory from "@/models/Curriculum/user_material_selection_history.model";
 
 class CurriculumSectionRepository implements ICurriculumSectionRepository {
 
@@ -293,6 +294,41 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                                 selectedAt: new Date() // Per-user timestamp for period-based cleanup
                             }
                         };
+
+                        // Also add to the user's selection history for tracking previously watched videos
+                        try {
+                            // Check if this material is already in the history
+                            const existingHistory = await UserMaterialSelectionHistory.findOne({
+                                userId: userObjectId,
+                                sectionId: new Types.ObjectId(id),
+                                "selections.materialId": materialObjectId
+                            });
+
+                            if (!existingHistory) {
+                                // Add to history using upsert
+                                await UserMaterialSelectionHistory.findOneAndUpdate(
+                                    {
+                                        userId: userObjectId,
+                                        sectionId: new Types.ObjectId(id)
+                                    },
+                                    {
+                                        $push: {
+                                            selections: {
+                                                materialId: materialObjectId,
+                                                selectedAt: new Date()
+                                            }
+                                        }
+                                    },
+                                    {
+                                        upsert: true
+                                    }
+                                );
+                                logger.info(`Added material ${materialId} to selection history for user ${userId} in section ${id}`);
+                            }
+                        } catch (historyError: any) {
+                            logger.error(`Error adding to selection history: ${historyError.message}`);
+                            // Don't fail the main operation if history update fails
+                        }
                     }
                 } else if (Array.isArray(materialSelected) && materialSelected.length === 0) {
                     // If empty array, clear this user's selection only
@@ -627,6 +663,328 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             return new serviceResponse<any>(true, 200, "Video schedules automation enabled successfully", updatedSection);
         } catch (error: any) {
             logger.error(`Error enabling video schedules automation: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    /**
+     * Get the user's selection history for a section (previously watched videos)
+     * @param userId - User ID
+     * @param sectionId - Section ID
+     */
+    getUserSelectionHistory = async (userId: string, sectionId: string) => {
+        try {
+            if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(sectionId)) {
+                logger.error("Invalid ID format");
+                return new serviceResponse<null>(false, 400, "Invalid ID format", null);
+            }
+
+            const history = await UserMaterialSelectionHistory.findOne({
+                userId: new Types.ObjectId(userId),
+                sectionId: new Types.ObjectId(sectionId)
+            }).populate({
+                path: 'selections.materialId',
+                select: 'title type url description'
+            });
+
+            if (!history) {
+                return new serviceResponse<any>(true, 200, "No history found", { selections: [] });
+            }
+
+            return new serviceResponse<any>(true, 200, "History retrieved successfully", history);
+        } catch (error: any) {
+            logger.error(`Error retrieving selection history: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    /**
+     * Get all selection histories for a section (admin view)
+     * @param sectionId - Section ID
+     */
+    getSectionSelectionHistories = async (sectionId: string) => {
+        try {
+            if (!Types.ObjectId.isValid(sectionId)) {
+                logger.error("Invalid section ID format");
+                return new serviceResponse<null>(false, 400, "Invalid section ID format", null);
+            }
+
+            const histories = await UserMaterialSelectionHistory.find({
+                sectionId: new Types.ObjectId(sectionId)
+            })
+            .populate({
+                path: 'userId',
+                select: 'first_name last_name email'
+            })
+            .populate({
+                path: 'selections.materialId',
+                select: 'title type url'
+            })
+            .sort({ updatedAt: -1 });
+
+            return new serviceResponse<any>(true, 200, "Histories retrieved successfully", histories);
+        } catch (error: any) {
+            logger.error(`Error retrieving section histories: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    /**
+     * Admin: Change a user's current material selection
+     * Removes the old material from current selection and history, then sets the new one
+     * @param adminUserId - Admin user ID (for authorization)
+     * @param targetUserId - The user whose selection is being changed
+     * @param sectionId - Section ID
+     * @param newMaterialId - New material ID to select
+     */
+    adminChangeMaterialSelection = async (
+        adminUserId: string,
+        targetUserId: string, 
+        sectionId: string, 
+        newMaterialId: string
+    ) => {
+        try {
+            // Verify admin user
+            const adminUser = await User.findById(adminUserId).select("role");
+            if (!adminUser || adminUser.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "Only admins can change user selections", null);
+            }
+
+            if (!Types.ObjectId.isValid(targetUserId) || !Types.ObjectId.isValid(sectionId) || 
+                !Types.ObjectId.isValid(newMaterialId)) {
+                logger.error("Invalid ID format");
+                return new serviceResponse<null>(false, 400, "Invalid ID format", null);
+            }
+
+            const userObjectId = new Types.ObjectId(targetUserId);
+            const sectionObjectId = new Types.ObjectId(sectionId);
+            const newMaterialObjectId = new Types.ObjectId(newMaterialId);
+
+            // Verify section exists and is automatic_suggestions type
+            const section = await CurriculumSection.findById(sectionId).select('automation automation_type');
+            if (!section) {
+                return new serviceResponse<null>(false, 404, "Section not found", null);
+            }
+            if (section.automation_type !== 'automatic_suggestions') {
+                return new serviceResponse<null>(false, 400, "This feature is only available for sections with automatic suggestions automation", null);
+            }
+
+            // Get the current selection for this user
+            const currentSection = await CurriculumSection.findOne(
+                { _id: sectionObjectId, "materialSelected.userId": userObjectId },
+                { "materialSelected.$": 1 }
+            );
+
+            let oldMaterialId: Types.ObjectId | null = null;
+            if (currentSection && currentSection.materialSelected && currentSection.materialSelected.length > 0) {
+                oldMaterialId = currentSection.materialSelected[0].materialId;
+            }
+
+            // Remove old selection from current materialSelected
+            await CurriculumSection.updateOne(
+                { _id: sectionObjectId },
+                { $pull: { materialSelected: { userId: userObjectId } } }
+            );
+
+            // Add new selection to materialSelected
+            await CurriculumSection.updateOne(
+                { _id: sectionObjectId },
+                {
+                    $push: {
+                        materialSelected: {
+                            userId: userObjectId,
+                            materialId: newMaterialObjectId,
+                            selectedAt: new Date()
+                        }
+                    }
+                }
+            );
+
+            // If there was an old material, remove it from history to allow reselection
+            if (oldMaterialId) {
+                await UserMaterialSelectionHistory.updateOne(
+                    { userId: userObjectId, sectionId: sectionObjectId },
+                    { $pull: { selections: { materialId: oldMaterialId } } }
+                );
+                logger.info(`Removed material ${oldMaterialId} from history for user ${targetUserId}`);
+            }
+
+            // Add new material to history (if not already there)
+            const existingInHistory = await UserMaterialSelectionHistory.findOne({
+                userId: userObjectId,
+                sectionId: sectionObjectId,
+                "selections.materialId": newMaterialObjectId
+            });
+
+            if (!existingInHistory) {
+                await UserMaterialSelectionHistory.findOneAndUpdate(
+                    { userId: userObjectId, sectionId: sectionObjectId },
+                    {
+                        $push: {
+                            selections: {
+                                materialId: newMaterialObjectId,
+                                selectedAt: new Date()
+                            }
+                        }
+                    },
+                    { upsert: true }
+                );
+            }
+
+            // Get updated section data
+            const updatedSection = await CurriculumSection.findById(sectionId)
+                .populate('materials')
+                .populate({
+                    path: 'materialSelected.userId',
+                    model: 'Profile',
+                    select: 'first_name last_name email'
+                })
+                .populate({
+                    path: 'materialSelected.materialId',
+                    select: 'title type'
+                });
+
+            logger.info(`Admin changed selection for user ${targetUserId} in section ${sectionId}: ${oldMaterialId} -> ${newMaterialId}`);
+            return new serviceResponse<any>(true, 200, "Material selection changed successfully", {
+                section: updatedSection,
+                oldMaterialId: oldMaterialId?.toString(),
+                newMaterialId
+            });
+        } catch (error: any) {
+            logger.error(`Error changing material selection: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    /**
+     * Admin: Remove a material from user's history (to allow reselection)
+     * @param adminUserId - Admin user ID (for authorization)
+     * @param targetUserId - The user whose history is being modified
+     * @param sectionId - Section ID
+     * @param materialId - Material ID to remove from history
+     */
+    adminRemoveFromHistory = async (
+        adminUserId: string,
+        targetUserId: string, 
+        sectionId: string, 
+        materialId: string
+    ) => {
+        try {
+            // Verify admin user
+            const adminUser = await User.findById(adminUserId).select("role");
+            if (!adminUser || adminUser.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "Only admins can modify user history", null);
+            }
+
+            if (!Types.ObjectId.isValid(targetUserId) || !Types.ObjectId.isValid(sectionId) || 
+                !Types.ObjectId.isValid(materialId)) {
+                logger.error("Invalid ID format");
+                return new serviceResponse<null>(false, 400, "Invalid ID format", null);
+            }
+
+            const result = await UserMaterialSelectionHistory.findOneAndUpdate(
+                {
+                    userId: new Types.ObjectId(targetUserId),
+                    sectionId: new Types.ObjectId(sectionId)
+                },
+                {
+                    $pull: {
+                        selections: { materialId: new Types.ObjectId(materialId) }
+                    }
+                },
+                { new: true }
+            ).populate({
+                path: 'selections.materialId',
+                select: 'title type url'
+            });
+
+            if (!result) {
+                return new serviceResponse<null>(false, 404, "History not found", null);
+            }
+
+            logger.info(`Admin removed material ${materialId} from history for user ${targetUserId} in section ${sectionId}`);
+            return new serviceResponse<any>(true, 200, "Material removed from history", result);
+        } catch (error: any) {
+            logger.error(`Error removing material from history: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    /**
+     * Admin: Delete/clear a user's current material selection
+     * @param adminUserId - Admin user ID (for authorization)
+     * @param targetUserId - The user whose selection is being deleted
+     * @param sectionId - Section ID
+     */
+    adminDeleteCurrentSelection = async (
+        adminUserId: string,
+        targetUserId: string, 
+        sectionId: string
+    ) => {
+        try {
+            // Verify admin user
+            const adminUser = await User.findById(adminUserId).select("role");
+            if (!adminUser || adminUser.role !== "admin") {
+                logger.error("User is not an admin");
+                return new serviceResponse<null>(false, 403, "Only admins can delete user selections", null);
+            }
+
+            if (!Types.ObjectId.isValid(targetUserId) || !Types.ObjectId.isValid(sectionId)) {
+                logger.error("Invalid ID format");
+                return new serviceResponse<null>(false, 400, "Invalid ID format", null);
+            }
+
+            const userObjectId = new Types.ObjectId(targetUserId);
+            const sectionObjectId = new Types.ObjectId(sectionId);
+
+            // Verify section exists and is automatic_suggestions type
+            const section = await CurriculumSection.findById(sectionId).select('automation automation_type');
+            if (!section) {
+                return new serviceResponse<null>(false, 404, "Section not found", null);
+            }
+            if (section.automation_type !== 'automatic_suggestions') {
+                return new serviceResponse<null>(false, 400, "This feature is only available for sections with automatic suggestions automation", null);
+            }
+
+            // Get the current selection before removing it
+            const currentSection = await CurriculumSection.findOne(
+                { _id: sectionObjectId, "materialSelected.userId": userObjectId },
+                { "materialSelected.$": 1 }
+            );
+
+            let deletedMaterialId: Types.ObjectId | null = null;
+            if (currentSection && currentSection.materialSelected && currentSection.materialSelected.length > 0) {
+                deletedMaterialId = currentSection.materialSelected[0].materialId;
+            }
+
+            // Remove the user's selection from materialSelected
+            await CurriculumSection.updateOne(
+                { _id: sectionObjectId },
+                { $pull: { materialSelected: { userId: userObjectId } } }
+            );
+
+            // Get updated section data
+            const updatedSection = await CurriculumSection.findById(sectionId)
+                .populate('materials')
+                .populate({
+                    path: 'materialSelected.userId',
+                    model: 'Profile',
+                    select: 'first_name last_name email'
+                })
+                .populate({
+                    path: 'materialSelected.materialId',
+                    select: 'title type'
+                });
+
+            logger.info(`Admin deleted current selection for user ${targetUserId} in section ${sectionId}`);
+            return new serviceResponse<any>(true, 200, "Current selection deleted successfully", {
+                section: updatedSection,
+                deletedMaterialId: deletedMaterialId?.toString()
+            });
+        } catch (error: any) {
+            logger.error(`Error deleting current selection: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
         }
     }

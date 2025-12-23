@@ -3,46 +3,85 @@ import serviceResponse from '@/utils/serviceResponse';
 import logger from '@/utils/logger';
 
 class RecordingRepository {
-    // Get all recordings for admin (all recordings with recording URLs)
+    // Get all recordings for admin (all recordings - admins see all including expired)
     getAllRecordings = async (page: number = 1, limit: number = 50) => {
         try {
             console.log('getAllRecordings repository called with:', { page, limit });
-            const skip = (page - 1) * limit;
 
-            const recordings = await Batch.find({
-                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
+            // Find batches that have recordings in the new array OR legacy field
+            const batches = await Batch.find({
+                $or: [
+                    { 'recordings.0': { $exists: true } }, // Has at least one recording in array
+                    { zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] } } // Legacy support
+                ]
             })
                 .populate('course_id', 'title')
                 .populate('trainer_id', 'first_name last_name')
                 .populate('schedule', 'day_of_week start_time end_time')
-                .sort({ updatedAt: -1 })
-                .skip(skip)
-                .limit(limit);
+                .sort({ updatedAt: -1 });
 
-            const totalCount = await Batch.countDocuments({
-                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
-            });
+            // Flatten all recordings from all batches (admin sees all)
+            const allRecordings: any[] = [];
+            
+            for (const batch of batches) {
+                // Process recordings from the new array
+                if (batch.recordings && batch.recordings.length > 0) {
+                    for (const recording of batch.recordings) {
+                        allRecordings.push({
+                            _id: `${batch._id}_${recording._id}`,
+                            batchId: batch._id,
+                            recordingId: recording._id,
+                            courseName: batch.course_id?.title || 'N/A',
+                            batchName: batch.title,
+                            batchTiming: this.formatBatchTiming(batch.schedule),
+                            recordingLink: recording.recording_url,
+                            meetingPassword: recording.recording_password,
+                            trainerName: batch.trainer_id ? 
+                                `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                            startDate: batch.start_date,
+                            endDate: batch.end_date,
+                            recordedAt: recording.recorded_at,
+                            expiresAt: recording.expires_at,
+                            isExpired: new Date() > new Date(recording.expires_at),
+                            createdAt: recording.recorded_at
+                        });
+                    }
+                } 
+                // Fallback to legacy field if no recordings in array
+                else if (batch.zoom_meeting_recording_url) {
+                    allRecordings.push({
+                        _id: batch._id,
+                        batchId: batch._id,
+                        courseName: batch.course_id?.title || 'N/A',
+                        batchName: batch.title,
+                        batchTiming: this.formatBatchTiming(batch.schedule),
+                        recordingLink: batch.zoom_meeting_recording_url,
+                        meetingPassword: batch.zoom_meeting_recording_password,
+                        trainerName: batch.trainer_id ? 
+                            `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                        startDate: batch.start_date,
+                        endDate: batch.end_date,
+                        recordedAt: batch.updatedAt,
+                        expiresAt: null, // Legacy recordings don't have expiry
+                        isExpired: false,
+                        createdAt: batch.updatedAt
+                    });
+                }
+            }
 
-            // Format the data for frontend
-            const formattedRecordings = recordings.map(batch => ({
-                _id: batch._id,
-                courseName: batch.course_id?.title || 'N/A',
-                batchName: batch.title,
-                batchTiming: this.formatBatchTiming(batch.schedule),
-                recordingLink: batch.zoom_meeting_recording_url,
-                meetingPassword: batch.zoom_meeting_recording_password,
-                trainerName: batch.trainer_id ? 
-                    `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
-                startDate: batch.start_date,
-                endDate: batch.end_date,
-                createdAt: batch.createdAt
-            }));
+            // Sort by recordedAt descending
+            allRecordings.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
 
-            console.log('Found recordings:', formattedRecordings.length);
+            // Apply pagination
+            const totalCount = allRecordings.length;
+            const skip = (page - 1) * limit;
+            const paginatedRecordings = allRecordings.slice(skip, skip + limit);
+
+            console.log('Found recordings:', paginatedRecordings.length);
             console.log('Total count:', totalCount);
 
             return new serviceResponse(true, 200, "Recordings fetched successfully", {
-                recordings: formattedRecordings,
+                recordings: paginatedRecordings,
                 totalCount,
                 currentPage: page,
                 totalPages: Math.ceil(totalCount / limit)
@@ -53,50 +92,90 @@ class RecordingRepository {
         }
     }
 
-    // Get recordings for student (only recordings of batches they are enrolled in)
+    // Get recordings for student (only non-expired recordings of batches they are enrolled in)
     getStudentRecordings = async (studentId: string, page: number = 1, limit: number = 50) => {
         try {
             console.log('getStudentRecordings repository called with:', { studentId, page, limit });
-            const skip = (page - 1) * limit;
+            const now = new Date();
 
-            // Get recordings for batches where the student is in the students array
-            // This ensures students only see recordings from batches they're actually enrolled in
-            const recordings = await Batch.find({
+            // Find batches where student is enrolled AND has recordings
+            const batches = await Batch.find({
                 students: studentId,
-                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
+                $or: [
+                    { 'recordings.0': { $exists: true } },
+                    { zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] } }
+                ]
             })
                 .populate('course_id', 'title')
                 .populate('trainer_id', 'first_name last_name')
                 .populate('schedule', 'day_of_week start_time end_time')
-                .sort({ updatedAt: -1 })
-                .skip(skip)
-                .limit(limit);
+                .sort({ updatedAt: -1 });
 
-            const totalCount = await Batch.countDocuments({
-                students: studentId,
-                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
-            });
+            // Flatten and filter only non-expired recordings
+            const allRecordings: any[] = [];
+            
+            for (const batch of batches) {
+                // Process recordings from the new array - filter expired ones
+                if (batch.recordings && batch.recordings.length > 0) {
+                    for (const recording of batch.recordings) {
+                        const expiresAt = new Date(recording.expires_at);
+                        
+                        // Only include non-expired recordings for students
+                        if (now <= expiresAt) {
+                            allRecordings.push({
+                                _id: `${batch._id}_${recording._id}`,
+                                batchId: batch._id,
+                                recordingId: recording._id,
+                                courseName: batch.course_id?.title || 'N/A',
+                                batchName: batch.title,
+                                batchTiming: this.formatBatchTiming(batch.schedule),
+                                recordingLink: recording.recording_url,
+                                meetingPassword: recording.recording_password,
+                                trainerName: batch.trainer_id ? 
+                                    `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                                startDate: batch.start_date,
+                                endDate: batch.end_date,
+                                recordedAt: recording.recorded_at,
+                                expiresAt: recording.expires_at,
+                                createdAt: recording.recorded_at
+                            });
+                        }
+                    }
+                } 
+                // Legacy support - include if exists (no expiry for legacy)
+                else if (batch.zoom_meeting_recording_url) {
+                    allRecordings.push({
+                        _id: batch._id,
+                        batchId: batch._id,
+                        courseName: batch.course_id?.title || 'N/A',
+                        batchName: batch.title,
+                        batchTiming: this.formatBatchTiming(batch.schedule),
+                        recordingLink: batch.zoom_meeting_recording_url,
+                        meetingPassword: batch.zoom_meeting_recording_password,
+                        trainerName: batch.trainer_id ? 
+                            `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                        startDate: batch.start_date,
+                        endDate: batch.end_date,
+                        recordedAt: batch.updatedAt,
+                        expiresAt: null,
+                        createdAt: batch.updatedAt
+                    });
+                }
+            }
 
-            // Format the data for frontend
-            const formattedRecordings = recordings.map(batch => ({
-                _id: batch._id,
-                courseName: batch.course_id?.title || 'N/A',
-                batchName: batch.title,
-                batchTiming: this.formatBatchTiming(batch.schedule),
-                recordingLink: batch.zoom_meeting_recording_url,
-                meetingPassword: batch.zoom_meeting_recording_password,
-                trainerName: batch.trainer_id ? 
-                    `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
-                startDate: batch.start_date,
-                endDate: batch.end_date,
-                createdAt: batch.createdAt
-            }));
+            // Sort by recordedAt descending
+            allRecordings.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
 
-            console.log('Found student recordings:', formattedRecordings.length);
+            // Apply pagination
+            const totalCount = allRecordings.length;
+            const skip = (page - 1) * limit;
+            const paginatedRecordings = allRecordings.slice(skip, skip + limit);
+
+            console.log('Found student recordings:', paginatedRecordings.length);
             console.log('Total count:', totalCount);
 
             return new serviceResponse(true, 200, "Student recordings fetched successfully", {
-                recordings: formattedRecordings,
+                recordings: paginatedRecordings,
                 totalCount,
                 currentPage: page,
                 totalPages: Math.ceil(totalCount / limit)
@@ -107,48 +186,82 @@ class RecordingRepository {
         }
     }
 
-    // Get recordings for trainer (only recordings of batches they are teaching)
+    // Get recordings for trainer (only recordings of batches they are teaching - trainers see all)
     getTrainerRecordings = async (trainerId: string, page: number = 1, limit: number = 50) => {
         try {
             console.log('getTrainerRecordings repository called with:', { trainerId, page, limit });
-            const skip = (page - 1) * limit;
 
-            const recordings = await Batch.find({
+            const batches = await Batch.find({
                 trainer_id: trainerId,
-                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
+                $or: [
+                    { 'recordings.0': { $exists: true } },
+                    { zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] } }
+                ]
             })
                 .populate('course_id', 'title')
                 .populate('trainer_id', 'first_name last_name')
                 .populate('schedule', 'day_of_week start_time end_time')
-                .sort({ updatedAt: -1 })
-                .skip(skip)
-                .limit(limit);
+                .sort({ updatedAt: -1 });
 
-            const totalCount = await Batch.countDocuments({
-                trainer_id: trainerId,
-                zoom_meeting_recording_url: { $exists: true, $nin: [null, ''] }
-            });
+            // Flatten all recordings (trainers see all including expired)
+            const allRecordings: any[] = [];
+            
+            for (const batch of batches) {
+                if (batch.recordings && batch.recordings.length > 0) {
+                    for (const recording of batch.recordings) {
+                        allRecordings.push({
+                            _id: `${batch._id}_${recording._id}`,
+                            batchId: batch._id,
+                            recordingId: recording._id,
+                            courseName: batch.course_id?.title || 'N/A',
+                            batchName: batch.title,
+                            batchTiming: this.formatBatchTiming(batch.schedule),
+                            recordingLink: recording.recording_url,
+                            meetingPassword: recording.recording_password,
+                            trainerName: batch.trainer_id ? 
+                                `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                            startDate: batch.start_date,
+                            endDate: batch.end_date,
+                            recordedAt: recording.recorded_at,
+                            expiresAt: recording.expires_at,
+                            isExpired: new Date() > new Date(recording.expires_at),
+                            createdAt: recording.recorded_at
+                        });
+                    }
+                } else if (batch.zoom_meeting_recording_url) {
+                    allRecordings.push({
+                        _id: batch._id,
+                        batchId: batch._id,
+                        courseName: batch.course_id?.title || 'N/A',
+                        batchName: batch.title,
+                        batchTiming: this.formatBatchTiming(batch.schedule),
+                        recordingLink: batch.zoom_meeting_recording_url,
+                        meetingPassword: batch.zoom_meeting_recording_password,
+                        trainerName: batch.trainer_id ? 
+                            `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                        startDate: batch.start_date,
+                        endDate: batch.end_date,
+                        recordedAt: batch.updatedAt,
+                        expiresAt: null,
+                        isExpired: false,
+                        createdAt: batch.updatedAt
+                    });
+                }
+            }
 
-            // Format the data for frontend
-            const formattedRecordings = recordings.map(batch => ({
-                _id: batch._id,
-                courseName: batch.course_id?.title || 'N/A',
-                batchName: batch.title,
-                batchTiming: this.formatBatchTiming(batch.schedule),
-                recordingLink: batch.zoom_meeting_recording_url,
-                meetingPassword: batch.zoom_meeting_recording_password,
-                trainerName: batch.trainer_id ? 
-                    `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
-                startDate: batch.start_date,
-                endDate: batch.end_date,
-                createdAt: batch.createdAt
-            }));
+            // Sort by recordedAt descending
+            allRecordings.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
 
-            console.log('Found trainer recordings:', formattedRecordings.length);
+            // Apply pagination
+            const totalCount = allRecordings.length;
+            const skip = (page - 1) * limit;
+            const paginatedRecordings = allRecordings.slice(skip, skip + limit);
+
+            console.log('Found trainer recordings:', paginatedRecordings.length);
             console.log('Total count:', totalCount);
 
             return new serviceResponse(true, 200, "Trainer recordings fetched successfully", {
-                recordings: formattedRecordings,
+                recordings: paginatedRecordings,
                 totalCount,
                 currentPage: page,
                 totalPages: Math.ceil(totalCount / limit)

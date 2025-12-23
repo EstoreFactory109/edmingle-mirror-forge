@@ -68,7 +68,7 @@ class SubBatchRepository {
             const populatedSubBatch = await SubBatch.findById(newSubBatch._id)
                 .populate({
                     path: 'batchId',
-                    select: 'title course_id zoom_join_url zoom_meeting_recording_url zoom_meeting_recording_password',
+                    select: 'title course_id zoom_join_url zoom_meeting_recording_url zoom_meeting_recording_password recordings',
                     populate: {
                         path: 'course_id',
                         select: 'title'
@@ -103,7 +103,7 @@ class SubBatchRepository {
             const subBatch = await SubBatch.findById(id)
                 .populate({
                     path: 'batchId',
-                    select: 'title course_id zoom_join_url zoom_meeting_recording_url zoom_meeting_recording_password',
+                    select: 'title course_id zoom_join_url zoom_meeting_recording_url zoom_meeting_recording_password recordings',
                     populate: {
                         path: 'course_id',
                         select: 'title'
@@ -133,7 +133,7 @@ class SubBatchRepository {
             const subBatches = await SubBatch.find()
                 .populate({
                     path: 'batchId',
-                    select: 'title course_id zoom_join_url zoom_meeting_recording_url zoom_meeting_recording_password',
+                    select: 'title course_id zoom_join_url zoom_meeting_recording_url zoom_meeting_recording_password recordings',
                     populate: {
                         path: 'course_id',
                         select: 'title'
@@ -169,7 +169,7 @@ class SubBatchRepository {
             const subBatches = await SubBatch.find({ batchId: batchId })
                 .populate({
                     path: 'batchId',
-                    select: 'title course_id zoom_join_url zoom_meeting_recording_url zoom_meeting_recording_password',
+                    select: 'title course_id zoom_join_url zoom_meeting_recording_url zoom_meeting_recording_password recordings',
                     populate: {
                         path: 'course_id',
                         select: 'title'
@@ -253,7 +253,7 @@ class SubBatchRepository {
             const updatedSubBatch = await SubBatch.findByIdAndUpdate(id, subBatch, { new: true })
                 .populate({
                     path: 'batchId',
-                    select: 'title course_id zoom_join_url zoom_meeting_recording_url zoom_meeting_recording_password',
+                    select: 'title course_id zoom_join_url zoom_meeting_recording_url zoom_meeting_recording_password recordings',
                     populate: {
                         path: 'course_id',
                         select: 'title'

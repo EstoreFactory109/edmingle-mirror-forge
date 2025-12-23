@@ -53,6 +53,15 @@ export interface ICourse extends Document{
 }
 
 
+// Batch Recording interface
+export interface IBatchRecording {
+    _id?: string;
+    recording_url: string;
+    recording_password?: string;
+    recorded_at: Date;
+    expires_at: Date;
+}
+
 // Batches interface
 export interface IBatch extends Document{
     _id:string;
@@ -70,8 +79,9 @@ export interface IBatch extends Document{
     zoom_recurring_meeting_settings?:any; // jsonb
     zoom_join_url?:string;
     zoom_start_url?:string;
-    zoom_meeting_recording_url?:string;
-    zoom_meeting_recording_password?:string;
+    zoom_meeting_recording_url?:string; // Legacy field
+    zoom_meeting_recording_password?:string; // Legacy field
+    recordings?: IBatchRecording[]; // New recordings array
     createdAt?:Date;
     updatedAt?:Date;
 }
@@ -283,4 +293,20 @@ export interface ISubBatch extends Document{
     schedule?:ObjectId[]; // Array of schedule ObjectIds, references batch_schedules.id (automatically fetched from batch)
     createdAt?:Date;
     updatedAt?:Date;
+}
+
+// Material Selection Entry interface (for history tracking)
+export interface IMaterialSelectionEntry {
+    materialId: ObjectId;
+    selectedAt: Date;
+}
+
+// User Material Selection History interface
+export interface IUserMaterialSelectionHistory extends Document {
+    _id: string;
+    userId: ObjectId; // references profiles.id
+    sectionId: ObjectId; // references curriculum_sections.id
+    selections: IMaterialSelectionEntry[]; // Array of material selections with timestamps
+    createdAt?: Date;
+    updatedAt?: Date;
 }

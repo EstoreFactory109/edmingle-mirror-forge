@@ -2,7 +2,6 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
 import { useAuth } from '@/contexts/AuthContext';
 import { BookOpen, Award, Trophy, Calendar, Clock, Search, Users, ExternalLink, Play, ChevronRight } from 'lucide-react';
 // Removed supabase import - using server API instead
@@ -178,6 +177,7 @@ const Dashboard = () => {
   const [nextClass, setNextClass] = useState<any>(null);
   const [allSchedules, setAllSchedules] = useState<any[]>([]);
   const [upcomingClasses, setUpcomingClasses] = useState<any[]>([]);
+  const [imageErrors, setImageErrors] = useState<Set<string>>(new Set());
   
 
   // Remove mandatory info check - let students access their dashboard directly
@@ -205,7 +205,8 @@ const Dashboard = () => {
         console.log('Document cookies:', document.cookie);
 
         // Fetch enrollments for the current user from server API
-        const apiUrl = `${API_BASE_URL}/enrollment/student/my-enrollments`;
+        // Using /student/enrolled-courses which includes image_url in the response
+        const apiUrl = `${API_BASE_URL}/student/enrolled-courses`;
         console.log('Making API call to:', apiUrl);
         const response = await fetch(apiUrl, {
           method: 'GET',
@@ -247,7 +248,7 @@ const Dashboard = () => {
             completed
           });
           
-          // Process in-progress courses data
+          // Process in-progress courses data - keep enrollment structure like EnrolledCourses page
           const activeCourses = enrollments
             .filter((enrollment: any) => {
               // Filter out expired enrollments from active courses
@@ -266,17 +267,18 @@ const Dashboard = () => {
               return enrollment.course_id && enrollment.status === 'active' && enrollment.payment_status === 'paid';
             })
             .map((enrollment: any) => {
-              const course = enrollment.course_id;
+              // Keep the enrollment structure and access course_id directly (same as EnrolledCourses)
               return {
-                id: course._id || course.id,
-                title: course.title,
+                id: enrollment.course_id?._id || enrollment.course_id?.id,
+                title: enrollment.course_id?.title,
                 batchId: enrollment.batch_id?._id || enrollment.batch_id?.id,
                 batchTitle: enrollment.batch_id?.title || 'Default Batch',
                 enrollmentId: enrollment._id || enrollment.id,
                 completedLessons: 0, // This would come from progress tracking
                 totalLessons: 1,    // This would come from curriculum count
-                imageUrl: course.image_url || course.imageUrl,
-                description: course.description
+                // Access image_url the same way as EnrolledCourses page
+                course_id: enrollment.course_id, // Keep full course_id object
+                description: enrollment.course_id?.description
               };
             });
           
@@ -459,12 +461,20 @@ const Dashboard = () => {
               {inProgressCourses.map((course, index) => (
                 <Card key={index} className="overflow-hidden border-0 shadow-md">
                   <div className="grid grid-cols-1 md:grid-cols-3">
-                    <div className="bg-gray-100 h-44 md:h-full flex items-center justify-center">
-                      {course.imageUrl ? (
+                    <div className="bg-gray-100 h-44 md:h-full flex items-center justify-center overflow-hidden">
+                      {course.course_id?.image_url ? (
                         <img 
-                          src={course.imageUrl} 
+                          src={course.course_id.image_url}
                           alt={course.title} 
                           className="object-cover h-full w-full"
+                          onError={(e) => {
+                            console.error('Image failed to load for course:', course.title, 'URL:', course.course_id?.image_url);
+                            setImageErrors(prev => new Set(prev).add(course.id));
+                            e.currentTarget.style.display = 'none';
+                          }}
+                          onLoad={() => {
+                            console.log('Image loaded successfully for course:', course.title, 'URL:', course.course_id?.image_url);
+                          }}
                         />
                       ) : (
                         <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" className="text-gray-300">
@@ -475,35 +485,7 @@ const Dashboard = () => {
                       )}
                     </div>
                     <div className="col-span-2 p-6">
-                      <div className="flex mb-2">
-                        {[1, 2, 3, 4, 5].map((star) => (
-                          <svg 
-                            key={star}
-                            xmlns="http://www.w3.org/2000/svg" 
-                            width="20" height="20" 
-                            viewBox="0 0 24 24" 
-                            fill="none" 
-                            stroke="currentColor" 
-                            strokeWidth="2" 
-                            strokeLinecap="round" 
-                            strokeLinejoin="round" 
-                            className="text-gray-300"
-                          >
-                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-                          </svg>
-                        ))}
-                        <span className="ml-2 text-sm">0.00</span>
-                      </div>
-                      
-                      <h3 className="text-lg font-bold text-gray-800">{course.title}</h3>
-                      <p className="text-sm text-gray-500 mb-2">
-                        Completed Lessons: {course.completedLessons} of {course.totalLessons} lesson
-                      </p>
-
-                      <Progress value={(course.completedLessons / course.totalLessons) * 100} className="h-2 bg-gray-100 mb-2" />
-                      <div className="flex justify-end mb-4">
-                        <span className="text-sm">{Math.round((course.completedLessons / course.totalLessons) * 100)}% Complete</span>
-                      </div>
+                      <h3 className="text-lg font-bold text-gray-800 mb-4">{course.title}</h3>
 
                       <div className="flex justify-end">
                         <Button 

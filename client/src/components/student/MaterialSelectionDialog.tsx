@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -7,11 +7,24 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Material } from "@/types/curriculum";
-import { BookOpen, FileText, Video, Link, FileQuestion } from "lucide-react";
+import { BookOpen, FileText, Video, Link, FileQuestion, History, Calendar } from "lucide-react";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 import { toast } from "sonner";
 import { useAppSelector } from "@/store/hooks";
+import { format } from "date-fns";
+import { getAvailableMaterials } from "@/utils/automationUtils";
+
+interface SelectionHistoryEntry {
+  materialId: {
+    _id: string;
+    title: string;
+    type: string;
+    url?: string;
+  } | string;
+  selectedAt: string;
+}
 
 interface MaterialSelectionDialogProps {
   open: boolean;
@@ -20,6 +33,7 @@ interface MaterialSelectionDialogProps {
   sectionName: string;
   materials: Material[];
   onMaterialSelected: () => void;
+  selectionHistory?: SelectionHistoryEntry[];
 }
 
 const getMaterialIcon = (type: string) => {
@@ -44,11 +58,15 @@ export const MaterialSelectionDialog = ({
   sectionId,
   sectionName,
   materials,
-  onMaterialSelected
+  onMaterialSelected,
+  selectionHistory = []
 }: MaterialSelectionDialogProps) => {
   const [selectedMaterialId, setSelectedMaterialId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const user = useAppSelector(state => state.user.user);
+
+  // Filter out materials that are already in the selection history
+  const availableMaterials = getAvailableMaterials(materials, selectionHistory);
 
   const handleSelectMaterial = async () => {
     if (!selectedMaterialId || !user?.accessToken) {
@@ -91,9 +109,17 @@ export const MaterialSelectionDialog = ({
     }
   };
 
+  // Helper to get material info from history entry
+  const getHistoryMaterialInfo = (entry: SelectionHistoryEntry) => {
+    if (typeof entry.materialId === 'object' && entry.materialId !== null) {
+      return entry.materialId;
+    }
+    return null;
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle>Select a Material for {sectionName}</DialogTitle>
           <DialogDescription>
@@ -101,64 +127,113 @@ export const MaterialSelectionDialog = ({
           </DialogDescription>
         </DialogHeader>
         
-        <div className="space-y-2 max-h-[400px] overflow-y-auto">
-          {materials.length === 0 ? (
-            <div className="text-center py-8 text-gray-500">
-              No materials available in this section
-            </div>
-          ) : (
-            materials.map((material) => (
-              <div
-                key={material.id}
-                onClick={() => setSelectedMaterialId(material.id)}
-                className={`p-4 border rounded-lg cursor-pointer transition-colors ${
-                  selectedMaterialId === material.id
-                    ? 'bg-blue-50 border-blue-500'
-                    : 'bg-white hover:bg-gray-50'
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <div className="flex-shrink-0 mt-1">
-                    {getMaterialIcon(material.type)}
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-medium">{material.title}</h4>
-                      {material.is_required && (
-                        <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded">
-                          Required
-                        </span>
-                      )}
-                    </div>
-                    {material.description && (
-                      <p className="text-sm text-gray-600 mt-1">{material.description}</p>
-                    )}
-                    <div className="flex items-center gap-2 mt-2">
-                      <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">
-                        {material.type}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex-shrink-0">
-                    <div
-                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                        selectedMaterialId === material.id
-                          ? 'border-blue-500 bg-blue-500'
-                          : 'border-gray-300'
-                      }`}
-                    >
-                      {selectedMaterialId === material.id && (
-                        <div className="w-2 h-2 bg-white rounded-full" />
-                      )}
-                    </div>
-                  </div>
+        <div className="space-y-4 overflow-y-auto flex-1">
+          {/* Available Materials Section */}
+          <div>
+            <h3 className="text-sm font-medium text-gray-700 mb-2">
+              Available Materials ({availableMaterials.length})
+            </h3>
+            <div className="space-y-2">
+              {availableMaterials.length === 0 ? (
+                <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-lg">
+                  <Video className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+                  <p>No materials available for selection</p>
+                  <p className="text-xs mt-1">All materials have already been watched</p>
                 </div>
+              ) : (
+                availableMaterials.map((material) => (
+                  <div
+                    key={material.id}
+                    onClick={() => setSelectedMaterialId(material.id)}
+                    className={`p-4 border rounded-lg cursor-pointer transition-colors ${
+                      selectedMaterialId === material.id
+                        ? 'bg-blue-50 border-blue-500'
+                        : 'bg-white hover:bg-gray-50'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="flex-shrink-0 mt-1">
+                        {getMaterialIcon(material.type)}
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-medium">{material.title}</h4>
+                          {material.is_required && (
+                            <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded">
+                              Required
+                            </span>
+                          )}
+                        </div>
+                        {material.description && (
+                          <p className="text-sm text-gray-600 mt-1">{material.description}</p>
+                        )}
+                        <div className="flex items-center gap-2 mt-2">
+                          <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">
+                            {material.type}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex-shrink-0">
+                        <div
+                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                            selectedMaterialId === material.id
+                              ? 'border-blue-500 bg-blue-500'
+                              : 'border-gray-300'
+                          }`}
+                        >
+                          {selectedMaterialId === material.id && (
+                            <div className="w-2 h-2 bg-white rounded-full" />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Previously Watched Section */}
+          {selectionHistory && selectionHistory.length > 0 && (
+            <div className="border-t pt-4">
+              <h3 className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                <History className="h-4 w-4" />
+                Previously Watched ({selectionHistory.length})
+              </h3>
+              <div className="space-y-2">
+                {selectionHistory.map((entry, index) => {
+                  const materialInfo = getHistoryMaterialInfo(entry);
+                  if (!materialInfo) return null;
+                  
+                  return (
+                    <div
+                      key={index}
+                      className="p-3 border rounded-lg bg-gray-50 opacity-75"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="flex-shrink-0 mt-1">
+                          {getMaterialIcon(materialInfo.type)}
+                        </div>
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <h4 className="font-medium text-gray-600">{materialInfo.title}</h4>
+                            <Badge variant="secondary" className="text-xs">Watched</Badge>
+                          </div>
+                          <div className="flex items-center gap-2 mt-1 text-xs text-gray-500">
+                            <Calendar className="h-3 w-3" />
+                            <span>Selected on {format(new Date(entry.selectedAt), 'MMM dd, yyyy')}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            ))
+            </div>
           )}
         </div>
 
-        <div className="flex justify-end gap-2 pt-4">
+        <div className="flex justify-end gap-2 pt-4 border-t">
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
@@ -168,7 +243,7 @@ export const MaterialSelectionDialog = ({
           </Button>
           <Button
             onClick={handleSelectMaterial}
-            disabled={!selectedMaterialId || loading}
+            disabled={!selectedMaterialId || loading || availableMaterials.length === 0}
           >
             {loading ? "Selecting..." : "Select Material"}
           </Button>
