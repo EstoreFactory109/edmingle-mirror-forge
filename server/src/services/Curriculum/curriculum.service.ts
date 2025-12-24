@@ -73,9 +73,9 @@ class CurriculumService {
             }
 
             // Apply display filtering to each curriculum and its sections/materials
-            const filteredCurriculums = curriculumsResponse.data.map(curriculum => 
+            const filteredCurriculums = curriculumsResponse.data.map((curriculum: any) => 
                 filterCurriculumHierarchy(curriculum, userRole)
-            ).filter(curriculum => curriculum !== null); // Remove null curriculums
+            ).filter((curriculum: any) => curriculum !== null); // Remove null curriculums
             
             return new serviceResponse<any>(true, 200, "Filtered curriculums retrieved successfully", filteredCurriculums);
         } catch (error: any) {
@@ -84,7 +84,7 @@ class CurriculumService {
         }
     }
 
-    updateCurriculumService = async (id: string, userId: string, course_id: string, name: string, sectionCount: number, display?: string) => {
+    updateCurriculumService = async (id: string, userId: string, course_id: string, name: string, sectionCount: number, display?: 'all' | 'trainer' | 'student' | 'none') => {
         try {
             if (!id) {
                 logger.error("Curriculum ID is required");

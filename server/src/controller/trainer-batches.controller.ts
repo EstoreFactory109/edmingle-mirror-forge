@@ -22,7 +22,7 @@ class TrainerBatchesController {
             
             // If no trainerId in query, use the authenticated user's ID (for trainer accessing their own batches)
             if (!trainerId) {
-                trainerId = req.User?.userId;
+                trainerId = req.User?.userId || '';
             }
 
             if (!trainerId) {
@@ -63,7 +63,7 @@ class TrainerBatchesController {
         try {
             console.log('=== TRAINER BATCH BY ID CONTROLLER ===');
             console.log('Request received for batch details');
-            console.log('User ID from request:', req.user?.userId);
+            console.log('User ID from request:', req.User?.userId);
             console.log('Batch ID from params:', req.params.batchId);
 
             const trainerId = req.User?.userId;
@@ -114,7 +114,7 @@ class TrainerBatchesController {
         try {
             console.log('=== TRAINER BATCHES COUNT CONTROLLER ===');
             console.log('Request received for batches count');
-            console.log('User ID from request:', req.user?.userId);
+            console.log('User ID from request:', req.User?.userId);
 
             const trainerId = req.User?.userId;
 
@@ -154,7 +154,7 @@ class TrainerBatchesController {
         try {
             console.log('=== TRAINER BATCHES BY COURSE CONTROLLER ===');
             console.log('Request received for course batches');
-            console.log('User ID from request:', req.user?.userId);
+            console.log('User ID from request:', req.User?.userId);
             console.log('Course ID from params:', req.params.courseId);
 
             const trainerId = req.User?.userId;
@@ -205,7 +205,7 @@ class TrainerBatchesController {
         try {
             console.log('=== TRAINER ACTIVE BATCHES CONTROLLER ===');
             console.log('Request received for active batches');
-            console.log('User ID from request:', req.user?.userId);
+            console.log('User ID from request:', req.User?.userId);
 
             const trainerId = req.User?.userId;
 
@@ -245,7 +245,7 @@ class TrainerBatchesController {
         try {
             console.log('=== TRAINER UPCOMING BATCHES CONTROLLER ===');
             console.log('Request received for upcoming batches');
-            console.log('User ID from request:', req.user?.userId);
+            console.log('User ID from request:', req.User?.userId);
 
             const trainerId = req.User?.userId;
 

@@ -201,6 +201,14 @@ const ExtraClasses = () => {
           ? ec.recordings[ec.recordings.length - 1] 
           : null;
         
+        // Debug: Log the URLs from API
+        console.log('Student ExtraClass API data:', {
+          id: ec._id,
+          zoom_join_url: ec.zoom_join_url,
+          zoom_start_url: ec.zoom_start_url,
+          areEqual: ec.zoom_join_url === ec.zoom_start_url
+        });
+        
         return {
           id: ec._id || ec.id || `extraclass-${Math.random()}`,
           type: 'extraclass',
@@ -306,7 +314,7 @@ const ExtraClasses = () => {
         textArea.select();
         document.execCommand('copy');
         document.body.removeChild(textArea);
-        toast.success('Password copied to clipboard');
+            toast.success('Password copied to clipboard');
       }
     } catch (error) {
       toast.error('Failed to copy password');
@@ -329,7 +337,7 @@ const ExtraClasses = () => {
         textArea.select();
         document.execCommand('copy');
         document.body.removeChild(textArea);
-        toast.success('Recording URL copied to clipboard');
+            toast.success('Recording URL copied to clipboard');
       }
     } catch (error) {
       toast.error('Failed to copy URL');
@@ -399,7 +407,7 @@ const ExtraClasses = () => {
                           {classItem.type === 'extraclass' ? (
                             <Calendar className={`h-4 w-4 ${today ? 'text-green-600' : 'text-blue-500'}`} />
                           ) : (
-                            <GraduationCap className="h-4 w-4 text-gray-500" />
+                          <GraduationCap className="h-4 w-4 text-gray-500" />
                           )}
                           <div>
                             <div className={today ? "text-green-700 font-semibold" : ""}>
@@ -425,15 +433,15 @@ const ExtraClasses = () => {
                             )}
                           </div>
                         ) : (
-                          <Button
-                            variant="outline"
-                            size="sm"
+                        <Button
+                          variant="outline"
+                          size="sm"
                             onClick={() => handleViewSchedule(classItem)}
-                            className="h-8 px-3 text-xs"
-                          >
-                            <Clock className="h-3 w-3 mr-1" />
-                            View Schedule
-                          </Button>
+                          className="h-8 px-3 text-xs"
+                        >
+                          <Clock className="h-3 w-3 mr-1" />
+                          View Schedule
+                        </Button>
                         )}
                       </TableCell>
                       <TableCell>
@@ -467,10 +475,21 @@ const ExtraClasses = () => {
                           <Button
                             size="sm"
                             className="bg-edmingle-primary hover:bg-edmingle-primary/90 text-white font-medium"
-                            onClick={() => window.open(classItem.zoomJoinUrl, '_blank')}
+                            onClick={() => {
+                              // Get the join URL explicitly
+                              const joinUrl = classItem.zoomJoinUrl;
+                              console.log('=== STUDENT JOIN BUTTON v2 ===');
+                              console.log('Opening URL:', joinUrl);
+                              console.log('URL contains /j/:', joinUrl?.includes('/j/'));
+                              console.log('URL contains /s/:', joinUrl?.includes('/s/'));
+                              
+                              if (joinUrl) {
+                                window.open(joinUrl, '_blank');
+                              }
+                            }}
                           >
                             <Play className="h-4 w-4 mr-2" />
-                            Join
+                            Join Class
                             <ExternalLink className="h-4 w-4 ml-2" />
                           </Button>
                         ) : classItem.zoomJoinUrl && !upcoming ? (
@@ -534,38 +553,38 @@ const ExtraClasses = () => {
             ) : (
               // Sub-batch schedule
               selectedClassForSchedule?.schedule && Array.isArray(selectedClassForSchedule.schedule) && selectedClassForSchedule.schedule.length > 0 ? (
-                <ul className="space-y-3">
+              <ul className="space-y-3">
                   {selectedClassForSchedule.schedule.map((schedule: any, index: number) => {
-                    const scheduleData = typeof schedule === 'object' && schedule !== null 
-                      ? schedule 
-                      : null;
-                    
-                    if (!scheduleData || scheduleData.day_of_week === undefined) {
+                  const scheduleData = typeof schedule === 'object' && schedule !== null 
+                    ? schedule 
+                    : null;
+                  
+                  if (!scheduleData || scheduleData.day_of_week === undefined) {
                       return null;
-                    }
+                  }
 
-                    const dayName = getDayName(scheduleData.day_of_week);
-                    const startTime = formatTime(scheduleData.start_time || '');
-                    const endTime = formatTime(scheduleData.end_time || '');
-                    
-                    return (
-                      <li key={scheduleData._id || scheduleData.id || index} className="flex items-start gap-3 p-3 border rounded-lg hover:bg-gray-50">
-                        <Clock className="h-5 w-5 text-gray-500 mt-0.5" />
-                        <div className="flex-1">
-                          <div className="font-medium text-gray-900">{dayName}</div>
-                          <div className="text-sm text-gray-600 mt-1">
-                            {startTime} - {endTime}
-                          </div>
+                  const dayName = getDayName(scheduleData.day_of_week);
+                  const startTime = formatTime(scheduleData.start_time || '');
+                  const endTime = formatTime(scheduleData.end_time || '');
+                  
+                  return (
+                    <li key={scheduleData._id || scheduleData.id || index} className="flex items-start gap-3 p-3 border rounded-lg hover:bg-gray-50">
+                      <Clock className="h-5 w-5 text-gray-500 mt-0.5" />
+                      <div className="flex-1">
+                        <div className="font-medium text-gray-900">{dayName}</div>
+                        <div className="text-sm text-gray-600 mt-1">
+                          {startTime} - {endTime}
                         </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <div className="text-center py-8 text-gray-500">
-                  <Clock className="h-12 w-12 mx-auto mb-3 opacity-50" />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="text-center py-8 text-gray-500">
+                <Clock className="h-12 w-12 mx-auto mb-3 opacity-50" />
                   <p>No schedule defined for this class</p>
-                </div>
+              </div>
               )
             )}
           </div>

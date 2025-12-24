@@ -9,6 +9,7 @@ export interface Course {
   description: string;
   image_url?: string;
   is_published: boolean;
+  hidden?: boolean;
   duration_hours?: number;
   category?: string | {
     _id: string;
@@ -32,22 +33,22 @@ export interface Course {
  * @returns Filtered array of courses
  */
 export const filterCoursesByRole = (courses: Course[], userRole?: string): Course[] => {
-  // If user is admin, show all courses (including drafts)
+  // If user is admin, show all courses (including drafts and hidden)
   if (userRole === 'admin') {
     return courses;
   }
   
-  // For non-admin users, only show published courses
-  return courses.filter(course => course.is_published === true);
+  // For non-admin users, only show published courses that are not hidden
+  return courses.filter(course => course.is_published === true && !course.hidden);
 };
 
 /**
  * Filters courses for public display (non-authenticated users)
  * @param courses - Array of courses to filter
- * @returns Filtered array of published courses only
+ * @returns Filtered array of published, non-hidden courses only
  */
 export const filterCoursesForPublic = (courses: Course[]): Course[] => {
-  return courses.filter(course => course.is_published === true);
+  return courses.filter(course => course.is_published === true && !course.hidden);
 };
 
 /**
@@ -62,6 +63,6 @@ export const isCourseVisible = (course: Course, userRole?: string): boolean => {
     return true;
   }
   
-  // Non-admin users can only see published courses
-  return course.is_published === true;
+  // Non-admin users can only see published, non-hidden courses
+  return course.is_published === true && !course.hidden;
 };

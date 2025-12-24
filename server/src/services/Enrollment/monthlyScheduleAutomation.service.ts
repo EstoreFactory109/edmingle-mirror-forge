@@ -109,7 +109,7 @@ export const scheduleMonthlyMaterials = async (
                     const userDisplayEntry = {
                         user_id: new Types.ObjectId(userId),
                         display_date: displayDate
-                    };
+                    } as any;
 
                     if (existingIndex >= 0) {
                         // Update existing entry
@@ -253,7 +253,7 @@ export const adjustSubsequentMaterials = async (
             const userDisplayEntry = {
                 user_id: new Types.ObjectId(userId),
                 display_date: adjustedDate
-            };
+            } as any;
 
             if (existingIndex >= 0) {
                 // Update existing entry

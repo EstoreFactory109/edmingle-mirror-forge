@@ -95,7 +95,7 @@ class DashboardRepository {
     // Get recent activity
     getRecentActivity = async (limit: number = 10) => {
         try {
-            const activities = [];
+            const activities: Array<{type: string, title: string, description: string, timestamp: Date | undefined, color: string}> = [];
 
             // Get recent enrollments
             const recentEnrollments = await Enrollment.find({})
@@ -117,20 +117,23 @@ class DashboardRepository {
 
             // Format activities
             recentEnrollments.forEach(enrollment => {
+                const student = enrollment.student_id as any;
+                const course = enrollment.course_id as any;
                 activities.push({
                     type: 'enrollment',
                     title: 'New student enrollment',
-                    description: `${enrollment.student_id?.first_name} ${enrollment.student_id?.last_name} enrolled in ${enrollment.course_id?.title}`,
+                    description: `${student?.first_name} ${student?.last_name} enrolled in ${course?.title}`,
                     timestamp: enrollment.createdAt,
                     color: 'blue'
                 });
             });
 
             recentPayments.forEach(payment => {
+                const student = payment.student_id as any;
                 activities.push({
                     type: 'payment',
                     title: 'Payment received',
-                    description: `₹${payment.amount} payment confirmed for ${payment.student_id?.first_name} ${payment.student_id?.last_name}`,
+                    description: `₹${payment.amount} payment confirmed for ${student?.first_name} ${student?.last_name}`,
                     timestamp: payment.createdAt,
                     color: 'orange'
                 });
@@ -147,7 +150,7 @@ class DashboardRepository {
             });
 
             // Sort by timestamp and limit
-            activities.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+            activities.sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
             const limitedActivities = activities.slice(0, limit);
 
             console.log('Recent activities:', limitedActivities.length);

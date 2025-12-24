@@ -194,7 +194,7 @@ export class ZoomService {
         }
       });
 
-      logger.info(`Zoom API response for meeting ${meeting_id}:`, JSON.stringify(response.data, null, 2));
+      logger.info(`Zoom API response for meeting ${meeting_id}: ${JSON.stringify(response.data, null, 2)}`);
 
       // Check if recordings exist
       if (!response.data || !response.data.recording_files || response.data.recording_files.length === 0) {
@@ -335,7 +335,7 @@ export class ZoomService {
         }
       });
 
-      logger.info(`Zoom API response for extra class meeting ${meeting_id}:`, JSON.stringify(response.data, null, 2));
+      logger.info(`Zoom API response for extra class meeting ${meeting_id}: ${JSON.stringify(response.data, null, 2)}`);
 
       // Check if recordings exist
       if (!response.data || !response.data.recording_files || response.data.recording_files.length === 0) {

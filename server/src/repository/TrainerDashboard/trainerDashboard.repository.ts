@@ -28,7 +28,7 @@ class TrainerDashboardRepository {
             }
 
             const batchIds = batches.map(batch => batch._id);
-            const courseIds = [...new Set(batches.map(batch => batch.course_id?._id).filter(Boolean))];
+            const courseIds = [...new Set(batches.map(batch => (batch.course_id as any)?._id).filter(Boolean))];
 
             // Get total students enrolled in trainer's batches
             const enrollments = await Enrollment.find({
@@ -108,17 +108,20 @@ class TrainerDashboardRepository {
                 .sort({ start_date: 1 })
                 .limit(limit);
 
-            const formattedClasses = upcomingBatches.map(batch => ({
-                _id: batch._id,
-                batchName: batch.title,
-                courseName: batch.course_id?.title || 'N/A',
-                startDate: batch.start_date,
-                endDate: batch.end_date,
-                schedule: this.formatBatchTiming(batch.schedule),
-                studentCount: batch.students?.length || 0,
-                zoomJoinUrl: batch.zoom_join_url,
-                zoomStartUrl: batch.zoom_start_url
-            }));
+            const formattedClasses = upcomingBatches.map(batch => {
+                const course = batch.course_id as any;
+                return {
+                    _id: batch._id,
+                    batchName: batch.title,
+                    courseName: course?.title || 'N/A',
+                    startDate: batch.start_date,
+                    endDate: batch.end_date,
+                    schedule: this.formatBatchTiming(batch.schedule),
+                    studentCount: batch.students?.length || 0,
+                    zoomJoinUrl: batch.zoom_join_url,
+                    zoomStartUrl: batch.zoom_start_url
+                };
+            });
 
             console.log('Found upcoming classes:', formattedClasses.length);
 
@@ -148,13 +151,14 @@ class TrainerDashboardRepository {
             const allRecordings: any[] = [];
             
             for (const batch of batches) {
+                const course = batch.course_id as any;
                 if (batch.recordings && batch.recordings.length > 0) {
                     for (const recording of batch.recordings) {
                         allRecordings.push({
                             _id: `${batch._id}_${recording._id}`,
                             batchId: batch._id,
                             batchName: batch.title,
-                            courseName: batch.course_id?.title || 'N/A',
+                            courseName: course?.title || 'N/A',
                             recordingUrl: recording.recording_url,
                             meetingPassword: recording.recording_password,
                             recordedAt: recording.recorded_at,
@@ -169,7 +173,7 @@ class TrainerDashboardRepository {
                         _id: batch._id,
                         batchId: batch._id,
                         batchName: batch.title,
-                        courseName: batch.course_id?.title || 'N/A',
+                        courseName: course?.title || 'N/A',
                         recordingUrl: batch.zoom_meeting_recording_url,
                         meetingPassword: batch.zoom_meeting_recording_password,
                         recordedAt: batch.updatedAt,
@@ -212,7 +216,7 @@ class TrainerDashboardRepository {
                 });
             }
 
-            const courseIds = [...new Set(batches.map(batch => batch.course_id?._id).filter(Boolean))];
+            const courseIds = [...new Set(batches.map(batch => (batch.course_id as any)?._id).filter(Boolean))];
             
             // Get enrollments for trainer's courses
             const enrollments = await Enrollment.find({
@@ -306,22 +310,26 @@ class TrainerDashboardRepository {
 
             // Format the schedule data
             const scheduleData = batches.map(batch => {
+                const course = batch.course_id as any;
                 const schedule = Array.isArray(batch.schedule) ? batch.schedule : [batch.schedule];
                 
                 return {
                     batchId: batch._id,
                     batchName: batch.title,
-                    courseName: batch.course_id?.title || 'N/A',
+                    courseName: course?.title || 'N/A',
                     startDate: batch.start_date,
                     endDate: batch.end_date,
-                    schedules: schedule.map(s => ({
-                        dayOfWeek: s.day_of_week,
-                        dayName: this.getDayName(s.day_of_week),
-                        startTime: s.start_time,
-                        endTime: s.end_time,
-                        emailforTheMeeting: s.emailforTheMeeting,
-                        formattedTime: this.formatScheduleTime(s.start_time, s.end_time)
-                    })),
+                    schedules: schedule.filter(s => s).map(s => {
+                        const sched = s as any;
+                        return {
+                            dayOfWeek: sched?.day_of_week,
+                            dayName: this.getDayName(sched?.day_of_week),
+                            startTime: sched?.start_time,
+                            endTime: sched?.end_time,
+                            emailforTheMeeting: sched?.emailforTheMeeting,
+                            formattedTime: this.formatScheduleTime(sched?.start_time, sched?.end_time)
+                        };
+                    }),
                     zoomJoinUrl: batch.zoom_join_url,
                     zoomStartUrl: batch.zoom_start_url,
                     studentCount: batch.students?.length || 0

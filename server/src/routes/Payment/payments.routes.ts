@@ -1,9 +1,9 @@
 import { Router } from 'express';
-import { createOrder, verifyPayment } from '../../controller/payments.controller';
+import PaymentsController from '../../controller/payments.controller';
 
 const router = Router();
 
-router.post('/razorpay/order', createOrder);
-router.post('/razorpay/verify', verifyPayment);
+router.post('/razorpay/order', PaymentsController.createOrder);
+router.post('/razorpay/verify', PaymentsController.verifyPayment);
 
 export default router;

@@ -1,6 +1,7 @@
 import Course from "@/models/Courses/course.model";
 import Category from "@/models/Courses/categories.model";
 import Profile from "@/models/Profile/profile.model";
+import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { ICourse } from "@/Types/Models.Types";
@@ -8,7 +9,7 @@ import CourseCascadeDeleteService from "@/services/CascadeDelete/courseCascadeDe
 import { Types } from "mongoose";
 
 class CourseRepository{
-    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string)=>{
+    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean)=>{
 
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
@@ -22,10 +23,10 @@ class CourseRepository{
         }
 
         console.log("Create Course Repository - Creating course with:", {
-            title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price
+            title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price, hidden
         });
         
-        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || [],price: price || [],who_is_suitable_for: who_is_suitable_for || '',program_structure: program_structure || ''});
+        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || [],price: price || [],who_is_suitable_for: who_is_suitable_for || '',program_structure: program_structure || '',hidden: hidden || false});
         if(!course){
             logger.error("Course could not be created");
             return new serviceResponse<null>(false, 500, "Course could not be created", null);
@@ -62,7 +63,13 @@ class CourseRepository{
         // For admins, query is empty {} to return ALL courses (including those with is_published: undefined, null, false, or true)
         let query: any = {};
         if (!isAdmin) {
+            // For non-admin users: show published courses that are not hidden
+            // Hidden courses are only visible to enrolled students (handled separately)
             query.is_published = true;
+            query.$or = [
+                { hidden: false },
+                { hidden: { $exists: false } }
+            ];
         }
 
         let getCourses = [];
@@ -76,7 +83,7 @@ class CourseRepository{
                 // Admin: get all courses with _id < afterId (regardless of is_published)
                 query._id = {$lt: afterId};
             } else {
-                // Non-admin: get published courses with _id < afterId
+                // Non-admin: get published, non-hidden courses with _id < afterId
                 query._id = {$lt: afterId};
             }
             getCourses = await Course.find(query).populate('trainers', '_id first_name last_name').populate('category', '_id name').sort({_id:-1}).limit(10);
@@ -103,7 +110,8 @@ class CourseRepository{
             title: getCourses[0].title,
             types: getCourses[0].types,
             duration_hours: getCourses[0].duration_hours,
-            is_published: getCourses[0].is_published
+            is_published: getCourses[0].is_published,
+            hidden: getCourses[0].hidden
         } : "No courses found");
 
         return new serviceResponse<{courses:ICourse[]}>(true, 200, "Courses fetched successfully", {courses:getCourses});
@@ -112,9 +120,20 @@ class CourseRepository{
     getCourseById = async(id:string, userId?: string)=>{
         // Check if user is admin
         let isAdmin = false;
+        let isEnrolled = false;
         if (userId) {
             const userProfile = await Profile.findById(userId).select('role');
             isAdmin = userProfile?.role === 'admin';
+            
+            // Check if user is enrolled in this course (for hidden courses access)
+            if (!isAdmin) {
+                const enrollment = await Enrollment.findOne({
+                    student_id: userId,
+                    course_id: id,
+                    status: { $in: ['active', 'completed'] }
+                });
+                isEnrolled = !!enrollment;
+            }
         }
 
         const getCourse = await Course.findById(id)
@@ -134,15 +153,16 @@ class CourseRepository{
 
         // Debug logging for curriculum data
         if (getCourse && getCourse.curriculums) {
-            console.log('Course curriculums count:', getCourse.curriculums.length);
-            console.log('Course curriculums data:', getCourse.curriculums.map(c => ({
+            const populatedCurriculums = getCourse.curriculums as any[];
+            console.log('Course curriculums count:', populatedCurriculums.length);
+            console.log('Course curriculums data:', populatedCurriculums.map(c => ({
                 _id: c._id,
                 name: c.name,
                 display: c.display
             })));
             
             // Check for duplicate curriculum IDs and deduplicate if needed
-            const curriculumIds = getCourse.curriculums.map(c => c._id.toString());
+            const curriculumIds = populatedCurriculums.map(c => c._id.toString());
             const uniqueIds = [...new Set(curriculumIds)];
             if (curriculumIds.length !== uniqueIds.length) {
                 console.log('Duplicate curriculum IDs found, deduplicating...');
@@ -167,18 +187,26 @@ class CourseRepository{
             return new serviceResponse<null>(false, 404, "Course not found", null);
         }
 
+        // If course is hidden, only allow admin or enrolled students to access it
+        if (getCourse.hidden && !isAdmin && !isEnrolled) {
+            logger.error("Course not found - hidden course accessed by non-enrolled user");
+            return new serviceResponse<null>(false, 404, "Course not found", null);
+        }
+
         console.log("Get Course By ID - Course found:", {
             _id: getCourse._id,
             title: getCourse.title,
             is_published: getCourse.is_published,
+            hidden: getCourse.hidden,
             user_is_admin: isAdmin,
+            user_is_enrolled: isEnrolled,
             user_id: userId
         });
 
         return new serviceResponse<{course:ICourse}>(true, 200, "Course fetched successfully", {course:getCourse});
     }
 
-    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string)=>{
+    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean)=>{
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
             logger.error("Profile not found");
@@ -214,6 +242,11 @@ class CourseRepository{
 
         if(is_published !== undefined){
             getCourse.is_published = is_published;
+        }
+
+        if(hidden !== undefined){
+            console.log("Update Course Repository - Setting hidden:", hidden);
+            getCourse.hidden = hidden;
         }
 
         if(types !== undefined){

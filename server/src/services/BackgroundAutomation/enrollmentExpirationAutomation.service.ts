@@ -161,11 +161,12 @@ class EnrollmentExpirationAutomationService {
                             logger.info(`Processing 3-day reminder for enrollment ${enrollment._id}, original phone: ${phoneNumber}, formatted phone: ${formattedPhone}`);
                             
                             // Build payment link with enrollment and course details
+                            const pricingPlan = enrollment.pricing_plan_id as any;
                             const paymentLink = this.buildRenewalPaymentLink(
                                 baseUrl,
                                 enrollment._id.toString(),
                                 course?._id?.toString() || '',
-                                enrollment.pricing_plan_id?._id?.toString() || '',
+                                pricingPlan?._id?.toString() || '',
                                 student._id?.toString() || ''
                             );
 
@@ -205,11 +206,12 @@ class EnrollmentExpirationAutomationService {
                             logger.info(`Processing 1-day reminder for enrollment ${enrollment._id}, original phone: ${phoneNumber}, formatted phone: ${formattedPhone}`);
                             
                             // Build payment link
+                            const pricingPlan = enrollment.pricing_plan_id as any;
                             const paymentLink = this.buildRenewalPaymentLink(
                                 baseUrl,
                                 enrollment._id.toString(),
                                 course?._id?.toString() || '',
-                                enrollment.pricing_plan_id?._id?.toString() || '',
+                                pricingPlan?._id?.toString() || '',
                                 student._id?.toString() || ''
                             );
 

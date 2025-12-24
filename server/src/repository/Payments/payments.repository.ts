@@ -165,13 +165,15 @@ class PaymentsRepository{
             const hasStudentId = notes.student_id && (typeof notes.student_id === 'string') && notes.student_id.trim() !== '';
             
             if (!existingEnrollment && hasCourseId && hasStudentId) {
-              logger.info(`Processing enrollment record for payment ${payment._id} with course_id: ${notes.course_id}, student_id: ${notes.student_id}`);
+              const studentIdStr = notes.student_id as string;
+              const courseIdStr = notes.course_id as string;
+              logger.info(`Processing enrollment record for payment ${payment._id} with course_id: ${courseIdStr}, student_id: ${studentIdStr}`);
               
               // Check if enrollment already exists
               try {
                 existingEnrollment = await Enrollment.findOne({
-                  student_id: new mongoose.Types.ObjectId(notes.student_id),
-                  course_id: new mongoose.Types.ObjectId(notes.course_id)
+                  student_id: new mongoose.Types.ObjectId(studentIdStr),
+                  course_id: new mongoose.Types.ObjectId(courseIdStr)
                 });
               } catch (error) {
                 logger.error(`Error finding enrollment by student_id and course_id: ${error}`);

@@ -24,6 +24,8 @@ class RecordingRepository {
             const allRecordings: any[] = [];
             
             for (const batch of batches) {
+                const course = batch.course_id as any;
+                const trainer = batch.trainer_id as any;
                 // Process recordings from the new array
                 if (batch.recordings && batch.recordings.length > 0) {
                     for (const recording of batch.recordings) {
@@ -31,13 +33,13 @@ class RecordingRepository {
                             _id: `${batch._id}_${recording._id}`,
                             batchId: batch._id,
                             recordingId: recording._id,
-                            courseName: batch.course_id?.title || 'N/A',
+                            courseName: course?.title || 'N/A',
                             batchName: batch.title,
                             batchTiming: this.formatBatchTiming(batch.schedule),
                             recordingLink: recording.recording_url,
                             meetingPassword: recording.recording_password,
-                            trainerName: batch.trainer_id ? 
-                                `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                            trainerName: trainer ? 
+                                `${trainer.first_name} ${trainer.last_name}` : 'N/A',
                             startDate: batch.start_date,
                             endDate: batch.end_date,
                             recordedAt: recording.recorded_at,
@@ -52,13 +54,13 @@ class RecordingRepository {
                     allRecordings.push({
                         _id: batch._id,
                         batchId: batch._id,
-                        courseName: batch.course_id?.title || 'N/A',
+                        courseName: course?.title || 'N/A',
                         batchName: batch.title,
                         batchTiming: this.formatBatchTiming(batch.schedule),
                         recordingLink: batch.zoom_meeting_recording_url,
                         meetingPassword: batch.zoom_meeting_recording_password,
-                        trainerName: batch.trainer_id ? 
-                            `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                        trainerName: trainer ? 
+                            `${trainer.first_name} ${trainer.last_name}` : 'N/A',
                         startDate: batch.start_date,
                         endDate: batch.end_date,
                         recordedAt: batch.updatedAt,
@@ -115,6 +117,8 @@ class RecordingRepository {
             const allRecordings: any[] = [];
             
             for (const batch of batches) {
+                const course = batch.course_id as any;
+                const trainer = batch.trainer_id as any;
                 // Process recordings from the new array - filter expired ones
                 if (batch.recordings && batch.recordings.length > 0) {
                     for (const recording of batch.recordings) {
@@ -126,13 +130,13 @@ class RecordingRepository {
                                 _id: `${batch._id}_${recording._id}`,
                                 batchId: batch._id,
                                 recordingId: recording._id,
-                                courseName: batch.course_id?.title || 'N/A',
+                                courseName: course?.title || 'N/A',
                                 batchName: batch.title,
                                 batchTiming: this.formatBatchTiming(batch.schedule),
                                 recordingLink: recording.recording_url,
                                 meetingPassword: recording.recording_password,
-                                trainerName: batch.trainer_id ? 
-                                    `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                                trainerName: trainer ? 
+                                    `${trainer.first_name} ${trainer.last_name}` : 'N/A',
                                 startDate: batch.start_date,
                                 endDate: batch.end_date,
                                 recordedAt: recording.recorded_at,
@@ -147,13 +151,13 @@ class RecordingRepository {
                     allRecordings.push({
                         _id: batch._id,
                         batchId: batch._id,
-                        courseName: batch.course_id?.title || 'N/A',
+                        courseName: course?.title || 'N/A',
                         batchName: batch.title,
                         batchTiming: this.formatBatchTiming(batch.schedule),
                         recordingLink: batch.zoom_meeting_recording_url,
                         meetingPassword: batch.zoom_meeting_recording_password,
-                        trainerName: batch.trainer_id ? 
-                            `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                        trainerName: trainer ? 
+                            `${trainer.first_name} ${trainer.last_name}` : 'N/A',
                         startDate: batch.start_date,
                         endDate: batch.end_date,
                         recordedAt: batch.updatedAt,
@@ -207,19 +211,21 @@ class RecordingRepository {
             const allRecordings: any[] = [];
             
             for (const batch of batches) {
+                const course = batch.course_id as any;
+                const trainer = batch.trainer_id as any;
                 if (batch.recordings && batch.recordings.length > 0) {
                     for (const recording of batch.recordings) {
                         allRecordings.push({
                             _id: `${batch._id}_${recording._id}`,
                             batchId: batch._id,
                             recordingId: recording._id,
-                            courseName: batch.course_id?.title || 'N/A',
+                            courseName: course?.title || 'N/A',
                             batchName: batch.title,
                             batchTiming: this.formatBatchTiming(batch.schedule),
                             recordingLink: recording.recording_url,
                             meetingPassword: recording.recording_password,
-                            trainerName: batch.trainer_id ? 
-                                `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                            trainerName: trainer ? 
+                                `${trainer.first_name} ${trainer.last_name}` : 'N/A',
                             startDate: batch.start_date,
                             endDate: batch.end_date,
                             recordedAt: recording.recorded_at,
@@ -232,13 +238,13 @@ class RecordingRepository {
                     allRecordings.push({
                         _id: batch._id,
                         batchId: batch._id,
-                        courseName: batch.course_id?.title || 'N/A',
+                        courseName: course?.title || 'N/A',
                         batchName: batch.title,
                         batchTiming: this.formatBatchTiming(batch.schedule),
                         recordingLink: batch.zoom_meeting_recording_url,
                         meetingPassword: batch.zoom_meeting_recording_password,
-                        trainerName: batch.trainer_id ? 
-                            `${batch.trainer_id.first_name} ${batch.trainer_id.last_name}` : 'N/A',
+                        trainerName: trainer ? 
+                            `${trainer.first_name} ${trainer.last_name}` : 'N/A',
                         startDate: batch.start_date,
                         endDate: batch.end_date,
                         recordedAt: batch.updatedAt,

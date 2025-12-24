@@ -1,6 +1,12 @@
-import jwt from "jsonwebtoken";
+import jwt, { JwtPayload } from "jsonwebtoken";
 import { env } from "@/config/configurations";
 import logger from "@/utils/logger";
+
+// Token payload interface
+export interface TokenPayload extends JwtPayload {
+    userId: string;
+    email: string;
+}
 
 export class AuthTokens{
     private tokenCred: {
@@ -23,12 +29,18 @@ export class AuthTokens{
         return jwt.sign(this.tokenCred,env.jwtSecret as string)
     }
 
-    verifyAccessToken = ()=>{
+    verifyAccessToken = (): TokenPayload | false =>{
         if(!this.token){
             logger.error("Token is required");
             return false;
         }
-        return jwt.verify(this.token as string,env.jwtSecret as string)
+        try {
+            const decoded = jwt.verify(this.token as string, env.jwtSecret as string) as TokenPayload;
+            return decoded;
+        } catch (error) {
+            logger.error("Token verification failed");
+            return false;
+        }
     }
 }
 

@@ -481,7 +481,7 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                     }
 
                     // PER-USER CLEANUP: Check each user's selectedAt individually
-                    const userIdsToRemove: Types.ObjectId[] = [];
+                    const userIdsToRemove: string[] = [];
                     
                     for (const selection of section.materialSelected) {
                         const userSelectedAt = selection.selectedAt;
@@ -489,7 +489,7 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                         // If no selectedAt, it's old data - remove it
                         if (!userSelectedAt) {
                             logger.info(`[CLEANUP DEBUG] - User ${selection.userId}: No selectedAt, marking for removal (old data)`);
-                            userIdsToRemove.push(selection.userId);
+                            userIdsToRemove.push(selection.userId.toString());
                             continue;
                         }
 
@@ -503,7 +503,7 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
 
                         if (isUserSelectionOld) {
                             logger.info(`[CLEANUP DEBUG] - User ${selection.userId}: selectedAt=${userSelectedAt}, from previous period - marking for removal`);
-                            userIdsToRemove.push(selection.userId);
+                            userIdsToRemove.push(selection.userId.toString());
                         } else {
                             logger.info(`[CLEANUP DEBUG] - User ${selection.userId}: selectedAt=${userSelectedAt}, current period - keeping`);
                         }
@@ -776,9 +776,9 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                 { "materialSelected.$": 1 }
             );
 
-            let oldMaterialId: Types.ObjectId | null = null;
+            let oldMaterialId: string | null = null;
             if (currentSection && currentSection.materialSelected && currentSection.materialSelected.length > 0) {
-                oldMaterialId = currentSection.materialSelected[0].materialId;
+                oldMaterialId = currentSection.materialSelected[0].materialId.toString();
             }
 
             // Remove old selection from current materialSelected
@@ -954,9 +954,9 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                 { "materialSelected.$": 1 }
             );
 
-            let deletedMaterialId: Types.ObjectId | null = null;
+            let deletedMaterialId: string | null = null;
             if (currentSection && currentSection.materialSelected && currentSection.materialSelected.length > 0) {
-                deletedMaterialId = currentSection.materialSelected[0].materialId;
+                deletedMaterialId = currentSection.materialSelected[0].materialId.toString();
             }
 
             // Remove the user's selection from materialSelected

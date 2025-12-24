@@ -128,7 +128,7 @@ class CurriculumRepository implements ICurriculumRepository {
         }
     }
 
-    updateCurriculum = async (id: string, userId: string, course_id: string, name: string, sectionCount: number, display?: string) => {
+    updateCurriculum = async (id: string, userId: string, course_id: string, name: string, sectionCount: number, display?: 'all' | 'trainer' | 'student' | 'none') => {
         try {
 
             // Validate user ID format

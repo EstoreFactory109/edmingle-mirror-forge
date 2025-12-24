@@ -105,6 +105,7 @@ interface Course {
   updatedAt?: string;
   duration_hours?: number;
   is_published?: boolean;
+  hidden?: boolean;
   created_by?: string;
   category?: string;
   price?: Pricing[];
@@ -218,7 +219,8 @@ const Courses = () => {
       title: "",
       subtopics: [{ title: "", content: "" }]
     }],
-    trainers: [] as string[]
+    trainers: [] as string[],
+    hidden: false
   });
 
   const [editCourse, setEditCourse] = useState({
@@ -234,7 +236,8 @@ const Courses = () => {
     trainers: [] as string[],
     price: [] as Pricing[],
     who_is_suitable_for: "",
-    program_structure: ""
+    program_structure: "",
+    hidden: false
   });
 
   // Monitor user state changes and trigger fetch if needed
@@ -487,6 +490,7 @@ const Courses = () => {
           created_at: course.createdAt || course.created_at,
           duration_hours: course.duration_hours,
           is_published: course.is_published,
+          hidden: course.hidden || false,
           created_by: course.created_by,
           category: course.category,
           price: Array.isArray(course.price) ? course.price : []
@@ -623,7 +627,8 @@ const Courses = () => {
       topics: [{
         title: "",
         subtopics: [{ title: "", content: "" }]
-      }]
+      }],
+      hidden: false
     });
     // Clean up any existing image preview
     if (imagePreview) {
@@ -682,6 +687,7 @@ const Courses = () => {
       formData.append('price', JSON.stringify(newCourse.price));
       formData.append('who_is_suitable_for', markdownToHtml(newCourse.who_is_suitable_for));
       formData.append('program_structure', markdownToHtml(newCourse.program_structure));
+      formData.append('hidden', newCourse.hidden.toString());
       
       console.log("Create Course - Sending data:", {
         title: newCourse.title,
@@ -691,7 +697,8 @@ const Courses = () => {
         is_published: newCourse.status === 'active',
         types: newCourse.type,
         trainers: newCourse.trainers,
-        price: newCourse.price
+        price: newCourse.price,
+        hidden: newCourse.hidden
       });
 
       // Make API call to create course with file upload
@@ -731,7 +738,8 @@ const Courses = () => {
           title: "",
           subtopics: [{ title: "", content: "" }]
         }],
-        trainers: []
+        trainers: [],
+        hidden: false
       });
       
       setSelectedTrainers([]);
@@ -811,7 +819,8 @@ const Courses = () => {
         trainers: course.trainers || [],
         price: Array.isArray(course.price) ? course.price : [],
         who_is_suitable_for: course.who_is_suitable_for || "",
-        program_structure: course.program_structure || ""
+        program_structure: course.program_structure || "",
+        hidden: course.hidden || false
       });
       setOpenModal("edit");
     }
@@ -842,7 +851,8 @@ const Courses = () => {
         trainers: editCourse.trainers,
         price: JSON.stringify(editCourse.price),
         who_is_suitable_for: markdownToHtml(editCourse.who_is_suitable_for),
-        program_structure: markdownToHtml(editCourse.program_structure)
+        program_structure: markdownToHtml(editCourse.program_structure),
+        hidden: editCourse.hidden
       };
       
       console.log("Update Course - Sending data:", updateData);
@@ -884,7 +894,8 @@ const Courses = () => {
         trainers: [],
         price: [],
         who_is_suitable_for: "",
-        program_structure: ""
+        program_structure: "",
+        hidden: false
       });
       
       // Refresh course list from the beginning
@@ -1606,6 +1617,25 @@ const Courses = () => {
               </div>
             </div>
             
+            <div className="flex items-center space-x-2 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+              <Checkbox 
+                id="hidden"
+                checked={newCourse.hidden}
+                onCheckedChange={(checked) => setNewCourse({...newCourse, hidden: !!checked})}
+              />
+              <div className="grid gap-1.5 leading-none">
+                <Label 
+                  htmlFor="hidden" 
+                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                >
+                  Hidden Course
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Hidden courses are not visible to students on the courses page. Only students enrolled by admin can access them.
+                </p>
+              </div>
+            </div>
+            
             <div className="space-y-2">
               <Label>Assign Trainers</Label>
               <Popover>
@@ -1842,6 +1872,25 @@ const Courses = () => {
                     <SelectItem value="active">Published</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+            </div>
+            
+            <div className="flex items-center space-x-2 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+              <Checkbox 
+                id="edit-hidden"
+                checked={editCourse.hidden}
+                onCheckedChange={(checked) => setEditCourse({...editCourse, hidden: !!checked})}
+              />
+              <div className="grid gap-1.5 leading-none">
+                <Label 
+                  htmlFor="edit-hidden" 
+                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                >
+                  Hidden Course
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Hidden courses are not visible to students on the courses page. Only students enrolled by admin can access them.
+                </p>
               </div>
             </div>
             

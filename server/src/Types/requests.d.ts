@@ -7,7 +7,7 @@ declare global {
         userId: string;
         email: string;
         role: string;
-      };
+      } | null;
       nextTokenForCourse?:{
         index:string;
       };

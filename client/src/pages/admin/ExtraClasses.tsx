@@ -30,7 +30,10 @@ import {
   X,
   Check,
   Video,
-  ExternalLink
+  ExternalLink,
+  Copy,
+  Play,
+  Link as LinkIcon
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
@@ -616,14 +619,15 @@ const ExtraClassesPage = () => {
                 <TableHead>Time</TableHead>
                 <TableHead>Trainer</TableHead>
                 <TableHead>Students</TableHead>
-                <TableHead>Meeting</TableHead>
+                <TableHead>Start Link</TableHead>
+                <TableHead>Join Link</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8">
+                  <TableCell colSpan={7} className="text-center py-8">
                     Loading extra classes...
                   </TableCell>
                 </TableRow>
@@ -631,7 +635,25 @@ const ExtraClassesPage = () => {
                 paginatedExtraClasses.map((extraClass, index) => {
                   const trainer = extraClass.trainer_id;
                   const students = Array.isArray(extraClass.student_id) ? extraClass.student_id : [];
-                  const hasZoomLink = !!extraClass.zoom_join_url;
+                  const hasStartLink = !!extraClass.zoom_start_url;
+                  const hasJoinLink = !!extraClass.zoom_join_url;
+                  
+                  // Debug: Log the URLs to verify they're different
+                  console.log('Extra Class URLs:', {
+                    id: extraClass._id,
+                    start_url: extraClass.zoom_start_url,
+                    join_url: extraClass.zoom_join_url,
+                    areEqual: extraClass.zoom_start_url === extraClass.zoom_join_url
+                  });
+                  
+                  const copyToClipboard = async (text: string, label: string) => {
+                    try {
+                      await navigator.clipboard.writeText(text);
+                      toast.success(`${label} copied to clipboard!`);
+                    } catch (err) {
+                      toast.error('Failed to copy link');
+                    }
+                  };
                   
                   return (
                     <TableRow key={extraClass._id || extraClass.id || `extraclass-${index}`}>
@@ -661,13 +683,61 @@ const ExtraClassesPage = () => {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        {hasZoomLink ? (
-                          <Badge variant="default" className="bg-green-600">
-                            <Video className="h-3 w-3 mr-1" />
-                            Ready
-                          </Badge>
+                        {hasStartLink ? (
+                          <div className="flex items-center gap-1">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700"
+                              onClick={() => {
+                                console.log('START button clicked, URL:', extraClass.zoom_start_url);
+                                window.open(extraClass.zoom_start_url, '_blank');
+                              }}
+                            >
+                              <Play className="h-3 w-3 mr-1" />
+                              Start
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 w-7 p-0"
+                              onClick={() => copyToClipboard(extraClass.zoom_start_url!, 'Start link')}
+                            >
+                              <Copy className="h-3 w-3 text-gray-500" />
+                            </Button>
+                          </div>
                         ) : (
-                          <Badge variant="outline" className="text-gray-500">
+                          <Badge variant="outline" className="text-gray-400">
+                            Pending
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {hasJoinLink ? (
+                          <div className="flex items-center gap-1">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs bg-green-50 hover:bg-green-100 border-green-200 text-green-700"
+                              onClick={() => {
+                                console.log('JOIN button clicked, URL:', extraClass.zoom_join_url);
+                                window.open(extraClass.zoom_join_url, '_blank');
+                              }}
+                            >
+                              <LinkIcon className="h-3 w-3 mr-1" />
+                              Join
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 w-7 p-0"
+                              onClick={() => copyToClipboard(extraClass.zoom_join_url!, 'Join link')}
+                            >
+                              <Copy className="h-3 w-3 text-gray-500" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <Badge variant="outline" className="text-gray-400">
                             Pending
                           </Badge>
                         )}
@@ -681,14 +751,6 @@ const ExtraClassesPage = () => {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            {hasZoomLink && (
-                              <DropdownMenuItem 
-                                onClick={() => window.open(extraClass.zoom_start_url || extraClass.zoom_join_url, '_blank')}
-                              >
-                                <ExternalLink className="mr-2 h-4 w-4" />
-                                Open Meeting
-                              </DropdownMenuItem>
-                            )}
                             <DropdownMenuItem onClick={() => handleEditExtraClass(extraClass)}>
                               <Pencil className="mr-2 h-4 w-4" />
                               Edit
@@ -708,7 +770,7 @@ const ExtraClassesPage = () => {
                 })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-gray-500">
+                  <TableCell colSpan={7} className="text-center py-8 text-gray-500">
                     No extra classes found. 
                     {searchTerm && (
                       <span> Try adjusting your search.</span>

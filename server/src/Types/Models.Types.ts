@@ -41,6 +41,7 @@ export interface ICourse extends Document{
     created_by?:string; // references profiles.id
     category?:string; // references categories.id
     is_published:boolean;
+    hidden:boolean; // If true, course is hidden from public and can only be accessed by admin-enrolled students
     categories?:string[]; // Array of category ObjectIds
     curriculums?:string[]; // Array of curriculum ObjectIds
     types:'live' | 'video';

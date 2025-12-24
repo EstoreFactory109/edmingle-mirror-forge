@@ -68,6 +68,11 @@ const courseSchema: Schema<ICourse> = new Schema({
         required: true,
         default: false
     },
+    hidden: {
+        type: Boolean,
+        required: true,
+        default: false
+    },
     curriculums:{
         type: [Schema.Types.ObjectId],
         required: false,
@@ -111,6 +116,7 @@ courseSchema.index({ created_by: 1 })
 courseSchema.index({ category: 1 })
 courseSchema.index({ is_published: 1 })
 courseSchema.index({ types: 1 })
+courseSchema.index({ hidden: 1 })
 
 const Course: Model<ICourse> = model<ICourse>("Course", courseSchema)
 

@@ -17,7 +17,7 @@ class CourseController{
 
     createCourse = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const userId = req.User?.userId;
-        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price,who_is_suitable_for,program_structure}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string} = req.body;
+        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price,who_is_suitable_for,program_structure,hidden}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:string,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean|string} = req.body;
         
         // Parse trainers from JSON string
         let trainers: string[] = [];
@@ -41,8 +41,11 @@ class CourseController{
             }
         }
         
+        // Parse hidden from string to boolean if needed
+        const parsedHidden = typeof hidden === 'string' ? hidden === 'true' : !!hidden;
+        
         console.log("Create Course Controller - Received data:", {
-            title, description, duration_hours, category, is_published, types, trainers, price: parsedPrice
+            title, description, duration_hours, category, is_published, types, trainers, price: parsedPrice, hidden: parsedHidden
         });
 
         const fileData = req.file;
@@ -67,7 +70,7 @@ class CourseController{
             logger.error("Image could not be uploaded");
             return res.status(400).json(new asyncError(400,"Image could not be uploaded",[]));
         }
-        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure);
+        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,parsedHidden);
         if(!createCourseResponse?.success){
             logger.error("Course could not be created");
             return res.status(createCourseResponse.status).json(new asyncError(createCourseResponse.status,createCourseResponse.message,[]));
@@ -123,14 +126,15 @@ class CourseController{
         // Apply display filtering to curriculum data based on user role
         if (getCourseByIdResponse.data?.course?.curriculums) {
             console.log("Applying display filtering to curriculums for role:", userRole);
-            const filteredCurriculums = getCourseByIdResponse.data.course.curriculums
+            const curriculumsToFilter = getCourseByIdResponse.data.course.curriculums as any[];
+            const filteredCurriculums = curriculumsToFilter
                 .map(curriculum => filterCurriculumHierarchy(curriculum, userRole))
                 .filter(curriculum => curriculum !== null); // Remove null results (hidden curriculums)
             
-            console.log("Original curriculums count:", getCourseByIdResponse.data.course.curriculums.length);
+            console.log("Original curriculums count:", curriculumsToFilter.length);
             console.log("Filtered curriculums count:", filteredCurriculums.length);
             
-            getCourseByIdResponse.data.course.curriculums = filteredCurriculums;
+            (getCourseByIdResponse.data.course as any).curriculums = filteredCurriculums;
         }
         
         return res.status(getCourseByIdResponse.status).json(new asyncResponse(getCourseByIdResponse.status,getCourseByIdResponse.message,getCourseByIdResponse.data));
@@ -143,7 +147,7 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }           
-        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string} = req.body;
+        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure,hidden}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean} = req.body;
         
         // Parse price from JSON string if provided
         let parsedPrice: Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}> | undefined = undefined;
@@ -157,10 +161,10 @@ class CourseController{
         }
         
         console.log("Update Course Controller - Received data:", {
-            id, title, description, image_url, duration_hours, is_published, types, trainers, price: parsedPrice
+            id, title, description, image_url, duration_hours, is_published, types, trainers, price: parsedPrice, hidden
         });
         
-        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure);
+        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,hidden);
         if(!updateCourseResponse?.success){
             logger.error("Course could not be updated");
             return res.status(updateCourseResponse.status).json(new asyncError(updateCourseResponse.status,updateCourseResponse.message,[]));

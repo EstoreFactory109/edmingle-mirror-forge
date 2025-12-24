@@ -13,7 +13,7 @@ async function triggerMeetingCreation() {
         
         // Get status first
         const status = ZoomAutomationService.getStatus();
-        logger.info('Automation Status:', JSON.stringify(status, null, 2));
+        logger.info(`Automation Status: ${JSON.stringify(status, null, 2)}`);
         
         if (!status.isRunning) {
             logger.warn('Automation service is not running. Starting it...');
@@ -27,7 +27,7 @@ async function triggerMeetingCreation() {
         logger.info('=== Manual trigger completed ===');
         process.exit(0);
     } catch (error) {
-        logger.error('Error triggering meeting creation:', error);
+        logger.error(`Error triggering meeting creation: ${error}`);
         process.exit(1);
     }
 }

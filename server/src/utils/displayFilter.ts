@@ -105,12 +105,13 @@ export function filterCurriculumHierarchy(
 
     // Filter sections
     if (curriculum.sections) {
-        const filteredSections = curriculum.sections
-            .filter(section => shouldShowItem(section, userRole))
-            .map(section => {
+        const populatedSections = curriculum.sections as any[];
+        const filteredSections = populatedSections
+            .filter((section: any) => shouldShowItem(section, userRole))
+            .map((section: any) => {
                 // Filter materials within each section
                 if (section.materials) {
-                    const filteredMaterials = section.materials.filter(material => 
+                    const filteredMaterials = section.materials.filter((material: any) => 
                         shouldShowItem(material, userRole)
                     );
                     return {
@@ -124,7 +125,7 @@ export function filterCurriculumHierarchy(
         return {
             ...curriculum,
             sections: filteredSections
-        };
+        } as any;
     }
 
     return curriculum;

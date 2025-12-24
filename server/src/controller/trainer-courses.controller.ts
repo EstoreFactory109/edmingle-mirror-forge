@@ -15,7 +15,7 @@ class TrainerCoursesController {
         try {
             console.log('=== TRAINER COURSES CONTROLLER ===');
             console.log('Request received for trainer courses');
-            console.log('User ID from request:', req.user?.userId);
+            console.log('User ID from request:', req.User?.userId);
 
             const trainerId = req.User?.userId;
 
@@ -56,7 +56,7 @@ class TrainerCoursesController {
         try {
             console.log('=== TRAINER COURSE BY ID CONTROLLER ===');
             console.log('Request received for course details');
-            console.log('User ID from request:', req.user?.userId);
+            console.log('User ID from request:', req.User?.userId);
             console.log('Course ID from params:', req.params.courseId);
 
             const trainerId = req.User?.userId;
@@ -86,14 +86,15 @@ class TrainerCoursesController {
             if (result.success && result.data && result.data.curriculums) {
                 const userRole = 'trainer'; // This endpoint is specifically for trainers
                 console.log("Applying display filtering to curriculums for trainer role");
-                const filteredCurriculums = result.data.curriculums
+                const curriculumsToFilter = result.data.curriculums as any[];
+                const filteredCurriculums = curriculumsToFilter
                     .map((curriculum: any) => filterCurriculumHierarchy(curriculum, userRole))
                     .filter((curriculum: any) => curriculum !== null); // Remove null results (hidden curriculums)
                 
-                console.log("Original curriculums count:", result.data.curriculums.length);
+                console.log("Original curriculums count:", curriculumsToFilter.length);
                 console.log("Filtered curriculums count:", filteredCurriculums.length);
                 
-                result.data.curriculums = filteredCurriculums;
+                (result.data as any).curriculums = filteredCurriculums;
             }
 
             console.log('Controller result:', result.success ? 'Success' : 'Failed');
@@ -121,7 +122,7 @@ class TrainerCoursesController {
         try {
             console.log('=== TRAINER COURSES COUNT CONTROLLER ===');
             console.log('Request received for courses count');
-            console.log('User ID from request:', req.user?.userId);
+            console.log('User ID from request:', req.User?.userId);
 
             const trainerId = req.User?.userId;
 
@@ -161,7 +162,7 @@ class TrainerCoursesController {
         try {
             console.log('=== TRAINER PUBLISHED COURSES CONTROLLER ===');
             console.log('Request received for published courses');
-            console.log('User ID from request:', req.user?.userId);
+            console.log('User ID from request:', req.User?.userId);
 
             const trainerId = req.User?.userId;
 

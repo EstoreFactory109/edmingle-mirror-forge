@@ -42,7 +42,7 @@ class MandatoryInfoService {
             return await this.repository.updateMandatoryInfo(email, phone, pregnancy_stage, trimester);
             
         } catch (error) {
-            logger.error("Error in updateMandatoryInfoService:", error);
+            logger.error(`Error in updateMandatoryInfoService: ${error}`);
             return new serviceResponse<null>(false, 500, "Error updating mandatory information", null);
         }
     }

@@ -30,10 +30,10 @@ export interface ITrainerRepository{
 }
 
 export interface ICurriculumRepository{
-    createCurriculum:(course_id:string,name:string,created_from?:string,display?:string)=>Promise<serviceResponse<any> | undefined>;
+    createCurriculum:(course_id:string,name:string,created_from?:string,display?:'all' | 'trainer' | 'student' | 'none')=>Promise<serviceResponse<any> | undefined>;
     getCurriculumById:(id:string)=>Promise<serviceResponse<any> | undefined>;
     getCurriculumsByCourseId:(course_id:string)=>Promise<serviceResponse<any> | undefined>;
-    updateCurriculum:(id:string,userId:string,course_id:string,name:string,sectionCount:number,display?:string)=>Promise<serviceResponse<any> | undefined>;
+    updateCurriculum:(id:string,userId:string,course_id:string,name:string,sectionCount:number,display?:'all' | 'trainer' | 'student' | 'none')=>Promise<serviceResponse<any> | undefined>;
     deleteCurriculum:(id:string)=>Promise<serviceResponse<any> | undefined>;
     getAllCurriculums:(page?:number,limit?:number)=>Promise<serviceResponse<any> | undefined>;
 }

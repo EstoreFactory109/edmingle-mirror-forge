@@ -35,6 +35,11 @@ class AdminRepository implements IAdminRepository {
             return new serviceResponse<null>(false, 404, "User not found", null);
         }
 
+        if (!profile.password) {
+            logger.error("User password not found");
+            return new serviceResponse<null>(false, 401, "Invalid credentials", null);
+        }
+
         const isPasswordCorrect = await bcrypt.compare(password, profile.password);
 
         if (!isPasswordCorrect) {
