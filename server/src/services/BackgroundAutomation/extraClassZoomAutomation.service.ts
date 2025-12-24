@@ -235,15 +235,27 @@ export class ExtraClassZoomAutomationService {
             logger.info(`Found ${completedClasses.length} completed extra classes in time window`);
 
             for (const extraClass of completedClasses) {
-                // Check if extra class has a Zoom meeting and doesn't already have recording
+                // Check if extra class has a Zoom meeting ID
                 if (!extraClass.zoom_meeting_id) {
                     logger.info(`Extra class ${extraClass._id} has no Zoom meeting ID, skipping recording fetch`);
                     continue;
                 }
 
-                const existingRecordingsCount = extraClass.recordings?.length || 0;
-                if (existingRecordingsCount > 0) {
-                    logger.info(`Extra class ${extraClass._id} already has ${existingRecordingsCount} recording(s), will add new recording to array`);
+                // DUPLICATE PREVENTION: Check if we already have a recording from today for this extra class
+                // This prevents fetching the same recording multiple times when the cron runs repeatedly
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                
+                const hasRecordingFromToday = extraClass.recordings?.some((rec: any) => {
+                    if (!rec.recorded_at) return false;
+                    const recordedAt = new Date(rec.recorded_at);
+                    recordedAt.setHours(0, 0, 0, 0);
+                    return recordedAt.getTime() === today.getTime();
+                });
+
+                if (hasRecordingFromToday) {
+                    logger.info(`Extra class ${extraClass._id} already has a recording from today, skipping to prevent duplicates`);
+                    continue;
                 }
 
                 logger.info(`Processing extra class ${extraClass._id} for recording fetch (ended at ${extraClass.end_time})`);

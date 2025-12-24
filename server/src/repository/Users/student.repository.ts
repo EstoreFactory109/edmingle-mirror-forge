@@ -177,6 +177,62 @@ class StudentRepository implements IStudentRepository {
         });
     }
 
+    // Search students by name, email, or phone
+    searchStudents = async(searchQuery: string) => {
+        try {
+            if (!searchQuery || searchQuery.trim().length === 0) {
+                return new serviceResponse<null>(false, 400, "Search query is required", null);
+            }
+
+            const query = searchQuery.trim();
+            
+            // Create a regex pattern for case-insensitive search
+            const searchRegex = new RegExp(query, 'i');
+            
+            // Search by first_name, last_name, email, or phone
+            const students = await Profile.find({
+                role: "student",
+                $or: [
+                    { first_name: searchRegex },
+                    { last_name: searchRegex },
+                    { email: searchRegex },
+                    { phone: searchRegex }
+                ]
+            })
+            .sort({ _id: -1 })
+            .limit(50) // Limit results to prevent overwhelming response
+            .select("-password -otp -otp_expiry");
+
+            if (!students) {
+                logger.error("Students could not be fetched");
+                return new serviceResponse<null>(false, 404, "Students could not be fetched", null);
+            }
+
+            // Check enrollment status for each student
+            const studentsWithEnrollmentStatus = await Promise.all(
+                students.map(async (student) => {
+                    const enrollment = await Enrollment.findOne({ student_id: student._id });
+                    const updatedStudent = student.toObject();
+                    updatedStudent.status = enrollment ? 'Enrolled' : 'Not-Enrolled';
+                    return updatedStudent;
+                })
+            );
+
+            return new serviceResponse<{ students: any[], totalCount: number }>(
+                true, 
+                200, 
+                "Students searched successfully", 
+                {
+                    students: studentsWithEnrollmentStatus,
+                    totalCount: studentsWithEnrollmentStatus.length
+                }
+            );
+        } catch (error: any) {
+            logger.error(`Error searching students: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Failed to search students", null);
+        }
+    }
+
     // Get student by ID
     getStudentById = async (studentId: string, userId: string) => {
         try {

@@ -41,6 +41,16 @@ class StudentService{
         return getAllStudentsResponse;
     }
 
+    // Search students service
+    searchStudentsService = async(searchQuery: string) => {
+        const searchResponse = await this.repository.searchStudents(searchQuery);
+        if(!searchResponse?.success){
+            logger.error("Students search failed");
+            return new serviceResponse(false, searchResponse?.status || 400, searchResponse?.message || "Search failed", null);
+        }
+        return searchResponse;
+    }
+
     // Get student by ID service
     getStudentByIdService = async (studentId: string, userId: string) => {
         return await this.repository.getStudentById(studentId, userId);

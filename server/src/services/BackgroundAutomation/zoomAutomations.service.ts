@@ -266,17 +266,27 @@ export class ZoomAutomationService {
             for (const schedule of completedSchedules) {
                 const batch = schedule.batch_id as any;
                 
-                // Check if batch has a Zoom meeting and doesn't already have recording
+                // Check if batch has a Zoom meeting ID
                 if (!batch.zoom_meeting_id) {
                     logger.info(`Batch ${batch._id} has no Zoom meeting ID, skipping recording fetch`);
                     continue;
                 }
 
-                // Note: With the new recordings array, we now ADD recordings instead of replacing
-                // Old recordings stay in the array and are hidden from students after 36 hours
-                const existingRecordingsCount = batch.recordings?.length || 0;
-                if (existingRecordingsCount > 0) {
-                    logger.info(`Batch ${batch._id} already has ${existingRecordingsCount} recording(s), will add new recording to array`);
+                // DUPLICATE PREVENTION: Check if we already have a recording from today for this batch
+                // This prevents fetching the same recording multiple times when the cron runs repeatedly
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                
+                const hasRecordingFromToday = batch.recordings?.some((rec: any) => {
+                    if (!rec.recorded_at) return false;
+                    const recordedAt = new Date(rec.recorded_at);
+                    recordedAt.setHours(0, 0, 0, 0);
+                    return recordedAt.getTime() === today.getTime();
+                });
+
+                if (hasRecordingFromToday) {
+                    logger.info(`Batch ${batch._id} already has a recording from today, skipping to prevent duplicates`);
+                    continue;
                 }
 
                 // Check if batch is within its active period

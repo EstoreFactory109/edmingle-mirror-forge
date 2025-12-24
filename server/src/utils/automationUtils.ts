@@ -17,17 +17,34 @@ export const isCurrentDayInRange = (startDay: string, endDay: string): boolean =
     const startIndex = daysOfWeek.indexOf(startDay);
     const endIndex = daysOfWeek.indexOf(endDay);
     
-    if (startIndex === -1 || endIndex === -1) return false;
+    if (startIndex === -1 || endIndex === -1) {
+        console.log('[isCurrentDayInRange] Invalid day names:', { startDay, endDay, startIndex, endIndex });
+        return false;
+    }
     
     const currentIndex = daysOfWeek.indexOf(currentDayName);
     
+    let result: boolean;
     if (startIndex <= endIndex) {
         // Normal range (e.g., Monday to Friday)
-        return currentIndex >= startIndex && currentIndex <= endIndex;
+        result = currentIndex >= startIndex && currentIndex <= endIndex;
     } else {
-        // Wrapped range (e.g., Saturday to Monday)
-        return currentIndex >= startIndex || currentIndex <= endIndex;
+        // Wrapped range (e.g., Thursday to Sunday where Sunday=0, Thursday=4)
+        result = currentIndex >= startIndex || currentIndex <= endIndex;
     }
+    
+    console.log('[isCurrentDayInRange]', {
+        startDay,
+        endDay,
+        currentDayName,
+        startIndex,
+        endIndex,
+        currentIndex,
+        isWrappedRange: startIndex > endIndex,
+        result
+    });
+    
+    return result;
 };
 
 /**

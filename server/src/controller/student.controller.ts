@@ -195,6 +195,33 @@ class StudentController{
         ));
     })
 
+    // Search students by name, email, or phone
+    searchStudents = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const userId = req.User?.userId;
+        if(!userId){
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+
+        const searchQuery = req.query.q as string;
+        if(!searchQuery || searchQuery.trim().length === 0){
+            logger.error("Search query is required");
+            return res.status(400).json(new asyncError(400,"Search query is required",[]));
+        }
+
+        const searchStudentsResponse = await this.service.searchStudentsService(searchQuery);
+        if(!searchStudentsResponse?.success){
+            logger.error("Students search failed");
+            return res.status(searchStudentsResponse.status).json(new asyncError(searchStudentsResponse.status,searchStudentsResponse.message,[]));
+        }
+
+        return res.status(searchStudentsResponse.status).json(new asyncResponse(
+            searchStudentsResponse.status,
+            searchStudentsResponse.message,
+            searchStudentsResponse.data
+        ));
+    })
+
     // Get student by ID
     getStudentById = asyncHandler(async (req: Request, res: Response) => {
         const { id } = req.params;

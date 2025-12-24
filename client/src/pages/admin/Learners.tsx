@@ -40,6 +40,9 @@ const Learners: React.FC = () => {
   const [fetchedPages, setFetchedPages] = useState<number[]>([]);
   const [isLoadingAllForSearch, setIsLoadingAllForSearch] = useState(false);
   const [nextToken, setNextToken] = useState<string | null>(null);
+  const [searchResults, setSearchResults] = useState<Learner[]>([]);
+  const [isSearchingDatabase, setIsSearchingDatabase] = useState(false);
+  const [hasSearchedDatabase, setHasSearchedDatabase] = useState(false);
 
   // Fetch learners from the database
   useEffect(() => {
@@ -56,33 +59,86 @@ const Learners: React.FC = () => {
     }
   }, [currentPage, allLearners, searchTerm, pageSize]);
 
-  // Load all pages when user starts searching
-  useEffect(() => {
-    if (searchTerm && hasMore && !isLoadingAllForSearch) {
-      setIsLoadingAllForSearch(true);
-      // Load all remaining pages for search
-      const loadAllPages = async () => {
-        try {
-          let nextPage = fetchedPages.length > 0 ? Math.max(...fetchedPages) + 1 : 2;
-          const maxPages = 200; // Safety limit
-          let lastHasMore = hasMore;
+  // Search function that first checks local data, then queries database
+  const searchDatabase = async (query: string) => {
+    if (!query || query.trim().length === 0) return;
+    
+    setIsSearchingDatabase(true);
+    try {
+      const url = `${API_BASE_URL}${API_ENDPOINTS.student.search}?q=${encodeURIComponent(query.trim())}`;
+      
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      });
 
-          while (lastHasMore && nextPage <= maxPages) {
-            const hasMoreData = await fetchLearnersPage(nextPage);
-            lastHasMore = !!hasMoreData;
-            nextPage++;
-          }
-        } catch (error) {
-          console.error('Error loading all pages for search:', error);
-        } finally {
-          setIsLoadingAllForSearch(false);
-        }
-      };
-      loadAllPages();
-    } else if (!searchTerm) {
-      setIsLoadingAllForSearch(false);
+      if (!response.ok) {
+        console.error('Error searching learners in database');
+        return;
+      }
+
+      const data = await response.json();
+      const students = (data.data?.students || []).map((student: any) => ({
+        id: student._id,
+        name: `${student.first_name} ${student.last_name}`,
+        first_name: student.first_name,
+        last_name: student.last_name,
+        email: student.email || '',
+        contact: student.phone || '',
+        date: new Date(student.created_at || student.createdAt || Date.now()).toLocaleString('en-US', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        status: student.status || 'Not-Enrolled',
+        regNo: student._id.substring(0, 8),
+      }));
+      
+      setSearchResults(students);
+      setHasSearchedDatabase(true);
+    } catch (error) {
+      console.error('Error searching database:', error);
+    } finally {
+      setIsSearchingDatabase(false);
     }
-  }, [searchTerm]);
+  };
+
+  // Debounced database search
+  useEffect(() => {
+    if (!searchTerm) {
+      setSearchResults([]);
+      setHasSearchedDatabase(false);
+      setIsLoadingAllForSearch(false);
+      return;
+    }
+
+    // First, check local data
+    const localResults = allLearners.filter(
+      learner => 
+        learner.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        learner.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        learner.contact.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+
+    // If we found results locally, no need to search database
+    if (localResults.length > 0) {
+      setSearchResults([]);
+      setHasSearchedDatabase(false);
+      return;
+    }
+
+    // If no local results, search database after a debounce
+    const timeoutId = setTimeout(() => {
+      searchDatabase(searchTerm);
+    }, 500); // 500ms debounce
+
+    return () => clearTimeout(timeoutId);
+  }, [searchTerm, allLearners]);
 
   const fetchInitialData = async () => {
     try {
@@ -214,14 +270,33 @@ const Learners: React.FC = () => {
   };
 
   // Filter learners based on search term
-  const filteredLearners = searchTerm 
-    ? allLearners.filter(
-        learner => 
-          learner.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          learner.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          learner.contact.toLowerCase().includes(searchTerm.toLowerCase())
-      )
-    : learners;
+  // First check local data, then use database search results
+  const filteredLearners = React.useMemo(() => {
+    if (!searchTerm) {
+      return learners;
+    }
+
+    // Search in local data first
+    const localResults = allLearners.filter(
+      learner => 
+        learner.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        learner.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        learner.contact.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+
+    // If we have local results, return them
+    if (localResults.length > 0) {
+      return localResults;
+    }
+
+    // If no local results and we've searched the database, return database results
+    if (hasSearchedDatabase && searchResults.length > 0) {
+      return searchResults;
+    }
+
+    // If no results from either source
+    return [];
+  }, [searchTerm, learners, allLearners, hasSearchedDatabase, searchResults]);
 
   // Handle bulk selection
   React.useEffect(() => {
@@ -431,6 +506,14 @@ const Learners: React.FC = () => {
             All Learners <ChevronDown className="ml-2 h-4 w-4" />
           </button>
           <span className="bg-gray-200 text-gray-700 text-xs px-2 py-0.5 rounded-full font-bold">{filteredLearners.length}</span>
+          {searchTerm && hasSearchedDatabase && searchResults.length > 0 && (
+            <span className="bg-blue-100 text-blue-700 text-xs px-2 py-0.5 rounded-full font-medium">
+              From database search
+            </span>
+          )}
+          {isSearchingDatabase && (
+            <span className="text-gray-500 text-xs">Searching...</span>
+          )}
         </div>
         
         <div className="flex flex-wrap items-center gap-2 ml-auto">
@@ -507,14 +590,20 @@ const Learners: React.FC = () => {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading || isSearchingDatabase ? (
               <tr>
-                <td colSpan={7} className="px-2 py-4 text-center text-xs text-gray-500">Loading learners...</td>
+                <td colSpan={7} className="px-2 py-4 text-center text-xs text-gray-500">
+                  {isSearchingDatabase ? 'Searching database...' : 'Loading learners...'}
+                </td>
               </tr>
             ) : filteredLearners.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-2 py-4 text-center text-xs text-gray-500">
-                  {searchTerm ? 'No learners match your search.' : 'No learners found. Add some learners to get started.'}
+                  {searchTerm 
+                    ? (hasSearchedDatabase 
+                        ? 'No learners match your search in current page or database.' 
+                        : 'No learners match your search in current page. Searching database...')
+                    : 'No learners found. Add some learners to get started.'}
                 </td>
               </tr>
             ) : (

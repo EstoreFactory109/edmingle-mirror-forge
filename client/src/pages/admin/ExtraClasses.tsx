@@ -80,6 +80,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useTrainers } from "@/hooks/useTrainers";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 import { useAppSelector } from "@/store/hooks";
@@ -141,6 +148,18 @@ interface Student {
   phone?: string;
 }
 
+interface Batch {
+  _id: string;
+  id?: string;
+  title: string;
+  course_id?: any;
+  students?: any[];
+  start_date?: string;
+  end_date?: string;
+}
+
+type StudentFilterType = "all" | "batch";
+
 const ExtraClassesPage = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [extraClasses, setExtraClasses] = useState<ExtraClass[]>([]);
@@ -168,6 +187,15 @@ const ExtraClassesPage = () => {
   const [allStudents, setAllStudents] = useState<Student[]>([]);
   const [studentSearchOpen, setStudentSearchOpen] = useState(false);
   const [selectAllStudents, setSelectAllStudents] = useState(false);
+  
+  // Student filter state
+  const [studentFilterType, setStudentFilterType] = useState<StudentFilterType>("all");
+  const [allBatches, setAllBatches] = useState<Batch[]>([]);
+  const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
+  const [batchSearchQuery, setBatchSearchQuery] = useState("");
+  const [batchSearchResults, setBatchSearchResults] = useState<Batch[]>([]);
+  const [batchSearchOpen, setBatchSearchOpen] = useState(false);
+  const [batchStudents, setBatchStudents] = useState<Student[]>([]);
 
   const form = useForm<ExtraClassFormValues>({
     resolver: zodResolver(extraClassFormSchema),
@@ -312,6 +340,159 @@ const ExtraClassesPage = () => {
     }
   }, [user?.accessToken, fetchAllStudents]);
 
+  // Fetch all batches
+  const fetchAllBatches = useCallback(async () => {
+    if (!user?.accessToken) {
+      console.warn("No access token available for fetching batches");
+      return;
+    }
+    
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.batch.getAll}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${user.accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch batches');
+      }
+
+      const data = await response.json();
+      const batches = (data.data || []).map((b: any) => ({
+        _id: b._id || b.id,
+        id: b._id || b.id,
+        title: b.title || '',
+        course_id: b.course_id,
+        students: b.students || [],
+        start_date: b.start_date,
+        end_date: b.end_date,
+      }));
+      
+      setAllBatches(batches);
+      console.log(`Fetched ${batches.length} batches`);
+    } catch (error) {
+      console.error("Error fetching batches:", error);
+      toast.error("Failed to load batches");
+    }
+  }, [user?.accessToken]);
+
+  // Fetch batches when user token is available
+  useEffect(() => {
+    if (user?.accessToken) {
+      fetchAllBatches();
+    }
+  }, [user?.accessToken, fetchAllBatches]);
+
+  // Batch search function
+  const searchBatches = useCallback(() => {
+    const query = batchSearchQuery.trim().toLowerCase();
+    
+    let filteredBatches: Batch[];
+    if (!query) {
+      filteredBatches = allBatches;
+    } else {
+      filteredBatches = allBatches.filter(batch => {
+        const title = (batch.title || '').toLowerCase();
+        const courseName = batch.course_id?.title?.toLowerCase() || '';
+        return title.includes(query) || courseName.includes(query);
+      });
+    }
+
+    setBatchSearchResults(filteredBatches);
+  }, [batchSearchQuery, allBatches]);
+
+  useEffect(() => {
+    if (allBatches.length === 0) return;
+    
+    const timeoutId = setTimeout(() => {
+      searchBatches();
+    }, 300);
+
+    return () => clearTimeout(timeoutId);
+  }, [batchSearchQuery, allBatches, searchBatches]);
+
+  // Handle batch select
+  const handleBatchSelect = async (batch: Batch) => {
+    setSelectedBatch(batch);
+    setBatchSearchQuery(batch.title);
+    setBatchSearchOpen(false);
+    
+    // Reset selected students when batch changes
+    setSelectedStudents([]);
+    setSelectAllStudents(false);
+    form.setValue("studentId", []);
+    
+    // Fetch batch details with populated students
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.batch.getById}/${batch._id}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${user?.accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch batch details');
+      }
+
+      const data = await response.json();
+      // The API returns { data: { batch: { ... } } }
+      const batchData = data.data?.batch || data.data;
+      
+      console.log("Batch data received:", batchData);
+      console.log("Students in batch:", batchData?.students);
+      
+      // Map students from the batch - students are populated with first_name, last_name, email, phone
+      const students = (batchData?.students || []).map((s: any) => ({
+        _id: s._id || s.id || s,
+        id: s._id || s.id || s,
+        first_name: s.first_name || '',
+        last_name: s.last_name || '',
+        email: s.email || '',
+        phone: s.phone || '',
+      })).filter((s: Student) => s.first_name || s.last_name || s.email);
+      
+      setBatchStudents(students);
+      console.log(`Loaded ${students.length} students from batch "${batch.title}"`);
+      
+      if (students.length === 0) {
+        toast.info(`No students found in batch "${batch.title}"`);
+      }
+    } catch (error) {
+      console.error("Error fetching batch students:", error);
+      toast.error("Failed to load batch students");
+      setBatchStudents([]);
+    }
+  };
+
+  // Handle filter type change
+  const handleFilterTypeChange = (value: StudentFilterType) => {
+    setStudentFilterType(value);
+    setSelectedStudents([]);
+    setSelectAllStudents(false);
+    form.setValue("studentId", []);
+    
+    if (value === "all") {
+      setSelectedBatch(null);
+      setBatchSearchQuery("");
+      setBatchStudents([]);
+    }
+  };
+
+  // Get available students based on filter type
+  const getAvailableStudents = useCallback((): Student[] => {
+    if (studentFilterType === "batch" && selectedBatch) {
+      return batchStudents;
+    }
+    return allStudents;
+  }, [studentFilterType, selectedBatch, batchStudents, allStudents]);
+
   // Trainer search function
   const searchTrainers = useCallback(() => {
     const query = trainerSearchQuery.trim().toLowerCase();
@@ -343,12 +524,13 @@ const ExtraClassesPage = () => {
   // Student search function
   const searchStudents = useCallback(() => {
     const query = studentSearchQuery.trim().toLowerCase();
+    const availableStudents = getAvailableStudents();
     
     let filteredStudents: Student[];
     if (!query) {
-      filteredStudents = allStudents;
+      filteredStudents = availableStudents;
     } else {
-      filteredStudents = allStudents.filter(student => {
+      filteredStudents = availableStudents.filter(student => {
         const name = `${student.first_name} ${student.last_name}`.toLowerCase();
         const email = (student.email || '').toLowerCase();
         return name.includes(query) || email.includes(query);
@@ -356,17 +538,18 @@ const ExtraClassesPage = () => {
     }
 
     setStudentSearchResults(filteredStudents);
-  }, [studentSearchQuery, allStudents]);
+  }, [studentSearchQuery, getAvailableStudents]);
 
   useEffect(() => {
-    if (allStudents.length === 0) return;
+    const availableStudents = getAvailableStudents();
+    if (availableStudents.length === 0 && studentFilterType === "all") return;
     
     const timeoutId = setTimeout(() => {
       searchStudents();
     }, 300);
 
     return () => clearTimeout(timeoutId);
-  }, [studentSearchQuery, allStudents, searchStudents]);
+  }, [studentSearchQuery, getAvailableStudents, searchStudents, studentFilterType]);
 
   // Handle trainer select
   const handleTrainerSelect = (trainer: Trainer) => {
@@ -399,7 +582,8 @@ const ExtraClassesPage = () => {
       setSelectAllStudents(false);
       form.setValue("studentId", []);
     } else {
-      const studentsToShow = studentSearchQuery.trim() === '' ? allStudents : studentSearchResults;
+      const availableStudents = getAvailableStudents();
+      const studentsToShow = studentSearchQuery.trim() === '' ? availableStudents : studentSearchResults;
       setSelectedStudents([...studentsToShow]);
       setSelectAllStudents(true);
       form.setValue("studentId", studentsToShow.map(s => s._id || s.id));
@@ -431,6 +615,11 @@ const ExtraClassesPage = () => {
     setSelectAllStudents(false);
     setTrainerSearchQuery("");
     setStudentSearchQuery("");
+    // Reset filter state
+    setStudentFilterType("all");
+    setSelectedBatch(null);
+    setBatchSearchQuery("");
+    setBatchStudents([]);
     form.reset({
       date: new Date(),
       startTime: "",
@@ -920,17 +1109,21 @@ const ExtraClassesPage = () => {
                           <CommandList>
                             <CommandEmpty>No trainers found.</CommandEmpty>
                             <CommandGroup>
-                              {(trainerSearchQuery.trim() === '' ? trainers : trainerSearchResults).map((trainer) => (
+                              {(trainerSearchQuery.trim() === '' ? trainers : trainerSearchResults).map((trainer) => {
+                                const trainerId = trainer.id || (trainer as any)._id;
+                                const isSelected = selectedTrainer && (
+                                  selectedTrainer.id === trainer.id || 
+                                  (selectedTrainer as any)._id === (trainer as any)._id
+                                );
+                                return (
                                 <CommandItem
-                                  key={trainer.id || trainer._id}
-                                  value={trainer.id || trainer._id}
+                                  key={trainerId}
+                                  value={trainerId}
                                   onSelect={() => handleTrainerSelect(trainer)}
                                 >
                                   <Check
                                     className={`mr-2 h-4 w-4 ${
-                                      selectedTrainer?.id === trainer.id || selectedTrainer?._id === trainer._id 
-                                        ? "opacity-100" 
-                                        : "opacity-0"
+                                      isSelected ? "opacity-100" : "opacity-0"
                                     }`}
                                   />
                                   <div className="flex-1">
@@ -940,7 +1133,8 @@ const ExtraClassesPage = () => {
                                     <div className="text-sm text-gray-500">{trainer.email}</div>
                                   </div>
                                 </CommandItem>
-                              ))}
+                                );
+                              })}
                             </CommandGroup>
                           </CommandList>
                         </Command>
@@ -951,6 +1145,98 @@ const ExtraClassesPage = () => {
                 )}
               />
 
+              {/* Student Filter Type */}
+              <div className="space-y-4">
+                <div className="flex flex-col space-y-2">
+                  <FormLabel>Student Selection Filter</FormLabel>
+                  <Select
+                    value={studentFilterType}
+                    onValueChange={(value: StudentFilterType) => handleFilterTypeChange(value)}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select filter type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Registered Students</SelectItem>
+                      <SelectItem value="batch">Filter by Batch</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FormDescription>
+                    {studentFilterType === "all" 
+                      ? "Show all active registered students" 
+                      : "Filter students by a specific batch"}
+                  </FormDescription>
+                </div>
+
+                {/* Batch Selection - Only shown when batch filter is selected */}
+                {studentFilterType === "batch" && (
+                  <div className="flex flex-col space-y-2">
+                    <FormLabel>Select Batch</FormLabel>
+                    <Popover open={batchSearchOpen} onOpenChange={setBatchSearchOpen}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          role="combobox"
+                          className="w-full justify-between"
+                        >
+                          {selectedBatch 
+                            ? selectedBatch.title
+                            : "Search and select a batch..."}
+                          <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-full p-0" align="start">
+                        <Command shouldFilter={false}>
+                          <CommandInput
+                            placeholder="Search batches..."
+                            value={batchSearchQuery}
+                            onValueChange={setBatchSearchQuery}
+                          />
+                          <CommandList>
+                            <CommandEmpty>No batches found.</CommandEmpty>
+                            <CommandGroup>
+                              {(batchSearchQuery.trim() === '' ? allBatches : batchSearchResults).map((batch) => (
+                                <CommandItem
+                                  key={batch._id}
+                                  value={batch._id}
+                                  onSelect={() => handleBatchSelect(batch)}
+                                >
+                                  <Check
+                                    className={`mr-2 h-4 w-4 ${
+                                      selectedBatch?._id === batch._id 
+                                        ? "opacity-100" 
+                                        : "opacity-0"
+                                    }`}
+                                  />
+                                  <div className="flex-1">
+                                    <div className="font-medium">
+                                      {batch.title}
+                                    </div>
+                                    {batch.course_id?.title && (
+                                      <div className="text-sm text-gray-500">
+                                        Course: {batch.course_id.title}
+                                      </div>
+                                    )}
+                                    <div className="text-xs text-gray-400">
+                                      {batch.students?.length || 0} students
+                                    </div>
+                                  </div>
+                                </CommandItem>
+                              ))}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
+                    {selectedBatch && (
+                      <Badge variant="secondary" className="w-fit">
+                        {batchStudents.length} students in this batch
+                      </Badge>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* Student Multi-Select */}
               <FormField
                 control={form.control}
@@ -958,6 +1244,11 @@ const ExtraClassesPage = () => {
                 render={({ field }) => (
                   <FormItem className="flex flex-col">
                     <FormLabel>Students (Optional)</FormLabel>
+                    {studentFilterType === "batch" && !selectedBatch ? (
+                      <div className="text-sm text-gray-500 p-4 border rounded-md bg-gray-50">
+                        Please select a batch first to see available students.
+                      </div>
+                    ) : (
                     <Popover open={studentSearchOpen} onOpenChange={setStudentSearchOpen}>
                       <PopoverTrigger asChild>
                         <FormControl>
@@ -967,7 +1258,7 @@ const ExtraClassesPage = () => {
                             className="w-full justify-between"
                           >
                             {selectAllStudents 
-                              ? "All students selected"
+                              ? `All ${studentFilterType === "batch" ? "batch " : ""}students selected`
                               : selectedStudents.length > 0 
                               ? `${selectedStudents.length} student${selectedStudents.length === 1 ? '' : 's'} selected`
                               : "Search and select students..."}
@@ -983,7 +1274,11 @@ const ExtraClassesPage = () => {
                             onValueChange={setStudentSearchQuery}
                           />
                           <CommandList>
-                            <CommandEmpty>No students found.</CommandEmpty>
+                            <CommandEmpty>
+                              {studentFilterType === "batch" && batchStudents.length === 0
+                                ? "No students in this batch."
+                                : "No students found."}
+                            </CommandEmpty>
                             <CommandGroup>
                               {/* All option at the top */}
                               <CommandItem
@@ -995,9 +1290,9 @@ const ExtraClassesPage = () => {
                                   onCheckedChange={handleSelectAllStudents}
                                   className="mr-2"
                                 />
-                                All
+                                All {studentFilterType === "batch" ? "Batch Students" : "Students"}
                               </CommandItem>
-                              {(studentSearchQuery.trim() === '' ? allStudents : studentSearchResults).map((student) => {
+                              {(studentSearchQuery.trim() === '' ? getAvailableStudents() : studentSearchResults).map((student) => {
                                 const isSelected = selectedStudents.some(s => s._id === student._id);
                                 return (
                                   <CommandItem
@@ -1024,6 +1319,7 @@ const ExtraClassesPage = () => {
                         </Command>
                       </PopoverContent>
                     </Popover>
+                    )}
                     {selectedStudents.length > 0 && (
                       <div className="flex flex-wrap gap-2 mt-2">
                         {selectAllStudents && (

@@ -17,6 +17,9 @@ router.get("/logout-student", authenticate,studentController.logoutUser);
 
 router.get("/get-all-students", authenticate, nextTokenMiddlewareForStudent, studentController.getAllStudents);
 
+// Search students route - MUST come before /:id route
+router.get("/search", authenticate, studentController.searchStudents);
+
 // Student profile routes - MUST come before /:id route
 router.get("/profile", authenticate, studentController.getStudentProfile);
 router.put("/profile", authenticate, studentController.updateStudentProfile);

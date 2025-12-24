@@ -868,6 +868,19 @@ const CourseContent = () => {
                                   section.automation_end_date
                                 );
 
+                                // Debug logging for automation status
+                                console.log('[CourseContent] Section:', section.name, {
+                                  automation: section.automation,
+                                  automation_type: section.automation_type,
+                                  automation_period: section.automation_period,
+                                  automation_start_day: section.automation_start_day,
+                                  automation_end_day: section.automation_end_day,
+                                  hasAutomation,
+                                  automationActive,
+                                  currentDay: new Date().toLocaleString('en-US', { weekday: 'long' }),
+                                  materialSelectedCount: section.materialSelected?.length || 0
+                                });
+
                                 // If automation is enabled but NOT active (outside range), show no materials
                                 if (hasAutomation && !automationActive) {
                                   return (
