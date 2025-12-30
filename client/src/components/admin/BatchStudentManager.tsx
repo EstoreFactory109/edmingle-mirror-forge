@@ -31,6 +31,8 @@ interface Student {
   phone?: string;
   enrollment_date?: string;
   payment_status?: 'paid' | 'pending' | 'failed';
+  expire_date?: string | null;
+  is_expired?: boolean;
 }
 
 const addStudentFormSchema = z.object({
@@ -97,7 +99,7 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
       const batch = batchData.data?.batch;
       
       if (batch?.students && Array.isArray(batch.students)) {
-        // Map students data to expected format
+        // Map students data to expected format including expiration info
         const studentsWithDetails = batch.students.map((studentData: any) => ({
           _id: studentData._id || studentData.id,
           id: studentData._id || studentData.id,
@@ -105,7 +107,9 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
           last_name: studentData.last_name || '',
           email: studentData.email || 'N/A',
           phone: studentData.phone,
-          payment_status: 'paid' as const
+          payment_status: 'paid' as const,
+          expire_date: studentData.expire_date || null,
+          is_expired: studentData.is_expired || false
         }));
         
         setStudents(studentsWithDetails);
@@ -338,8 +342,8 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
 
   return (
     <>
-      <Card>
-        <CardHeader>
+      <Card className="flex flex-col h-full">
+        <CardHeader className="flex-shrink-0">
           <div className="flex items-center justify-between">
             <div>
               <CardTitle className="flex items-center gap-2">
@@ -368,7 +372,7 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
             </div>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex-1 overflow-y-auto">
           {/* Search Bar */}
           <div className="mb-4">
             <div className="relative">
@@ -391,65 +395,68 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
               </p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Student Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Phone</TableHead>
-                  <TableHead>Payment Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredStudents.map((student) => (
-                  <TableRow key={student._id || student.id}>
-                    <TableCell className="font-medium">
+            <div className="overflow-y-auto overflow-x-hidden border rounded-md">
+              <Table className="table-fixed w-full">
+                <TableHeader className="sticky top-0 bg-white z-10">
+                  <TableRow>
+                    <TableHead className="w-[20%]">Student Name</TableHead>
+                    <TableHead className="w-[30%]">Email</TableHead>
+                    <TableHead className="w-[20%]">Phone</TableHead>
+                    <TableHead className="w-[20%]">Status</TableHead>
+                    <TableHead className="w-[10%] text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredStudents.map((student) => (
+                    <TableRow 
+                      key={student._id || student.id}
+                      className={student.is_expired ? 'bg-red-50 hover:bg-red-100' : ''}
+                    >
+                    <TableCell className={`font-medium truncate ${student.is_expired ? 'text-red-700' : ''}`}>
                       {student.first_name} {student.last_name}
                     </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <Mail className="h-3 w-3 text-muted-foreground" />
-                        {student.email}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {student.phone ? (
-                        <div className="flex items-center gap-1">
-                          <Phone className="h-3 w-3 text-muted-foreground" />
-                          {student.phone}
+                      <TableCell className="truncate">
+                        <div className={`flex items-center gap-1 min-w-0 ${student.is_expired ? 'text-red-600' : ''}`}>
+                          <Mail className={`h-3 w-3 flex-shrink-0 ${student.is_expired ? 'text-red-400' : 'text-muted-foreground'}`} />
+                          <span className="truncate">{student.email}</span>
                         </div>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          student.payment_status === 'paid'
-                            ? "secondary"
-                            : student.payment_status === 'pending'
-                            ? "outline"
-                            : "destructive"
-                        }
-                      >
-                        {student.payment_status || "Unknown"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-red-500 hover:text-red-600"
-                        onClick={() => handleRemoveConfirm(student)}
-                      >
-                        <UserMinus className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                      </TableCell>
+                      <TableCell className="truncate">
+                        {student.phone ? (
+                          <div className={`flex items-center gap-1 min-w-0 ${student.is_expired ? 'text-red-600' : ''}`}>
+                            <Phone className={`h-3 w-3 flex-shrink-0 ${student.is_expired ? 'text-red-400' : 'text-muted-foreground'}`} />
+                            <span className="truncate">{student.phone}</span>
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {student.is_expired ? (
+                          <Badge variant="destructive" className="whitespace-nowrap">
+                            Expired
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-green-100 text-green-800 whitespace-nowrap">
+                            Active
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-red-500 hover:text-red-600"
+                          onClick={() => handleRemoveConfirm(student)}
+                        >
+                          <UserMinus className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>
@@ -516,15 +523,32 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
                           <SelectValue placeholder="🔍 Choose a student to add to this batch">
                             {field.value && availableStudents.find(s => (s._id || s.id) === field.value) && (
                               <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-500 rounded-full flex items-center justify-center flex-shrink-0">
-                                  <span className="text-sm font-bold text-white">
-                                    {availableStudents.find(s => (s._id || s.id) === field.value)?.first_name.charAt(0).toUpperCase()}
-                                    {availableStudents.find(s => (s._id || s.id) === field.value)?.last_name.charAt(0).toUpperCase()}
-                                  </span>
-                                </div>
-                                <span className="font-medium text-gray-900">
-                                  {availableStudents.find(s => (s._id || s.id) === field.value)?.first_name} {availableStudents.find(s => (s._id || s.id) === field.value)?.last_name}
-                                </span>
+                                {(() => {
+                                  const selectedStudent = availableStudents.find(s => (s._id || s.id) === field.value);
+                                  const isExpired = selectedStudent?.is_expired;
+                                  return (
+                                    <>
+                                      <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
+                                        isExpired 
+                                          ? 'bg-gradient-to-br from-red-400 via-red-500 to-red-600' 
+                                          : 'bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-500'
+                                      }`}>
+                                        <span className="text-sm font-bold text-white">
+                                          {selectedStudent?.first_name.charAt(0).toUpperCase()}
+                                          {selectedStudent?.last_name.charAt(0).toUpperCase()}
+                                        </span>
+                                      </div>
+                                      <span className={`font-medium ${isExpired ? 'text-red-700' : 'text-gray-900'}`}>
+                                        {selectedStudent?.first_name} {selectedStudent?.last_name}
+                                      </span>
+                                      {isExpired && (
+                                        <Badge variant="destructive" className="bg-red-500 text-white text-xs px-2 py-0.5">
+                                          Expired
+                                        </Badge>
+                                      )}
+                                    </>
+                                  );
+                                })()}
                               </div>
                             )}
                           </SelectValue>
@@ -553,47 +577,77 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
                                 <p className="text-sm font-semibold text-blue-800">
                                   💎 Eligible Students ({availableStudents.length})
                                 </p>
-                                <Badge className="bg-green-100 text-green-700 text-xs">
-                                  ✓ Payment Verified
-                                </Badge>
+                                <div className="flex items-center gap-2">
+                                  {availableStudents.some(s => s.is_expired) && (
+                                    <Badge className="bg-red-100 text-red-700 text-xs">
+                                      ⚠️ {availableStudents.filter(s => s.is_expired).length} Expired
+                                    </Badge>
+                                  )}
+                                  <Badge className="bg-green-100 text-green-700 text-xs">
+                                    ✓ {availableStudents.filter(s => !s.is_expired).length} Active
+                                  </Badge>
+                                </div>
                               </div>
                             </div>
                             {availableStudents.map((student) => (
                               <SelectItem 
                                 key={student._id || student.id} 
                                 value={student._id || student.id}
-                                className="p-5 cursor-pointer hover:bg-blue-50 focus:bg-blue-50 border-b border-gray-50 last:border-b-0 transition-colors"
+                                className={`p-5 cursor-pointer border-b border-gray-50 last:border-b-0 transition-colors ${
+                                  student.is_expired 
+                                    ? 'bg-red-50 hover:bg-red-100 focus:bg-red-100' 
+                                    : 'hover:bg-blue-50 focus:bg-blue-50'
+                                }`}
                               >
                                 <div className="flex items-center gap-4 w-full">
-                                  <div className="w-12 h-12 bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-500 rounded-full flex items-center justify-center flex-shrink-0 shadow-md">
+                                  <div className={`w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 shadow-md ${
+                                    student.is_expired 
+                                      ? 'bg-gradient-to-br from-red-400 via-red-500 to-red-600' 
+                                      : 'bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-500'
+                                  }`}>
                                     <span className="text-base font-bold text-white">
                                       {student.first_name.charAt(0).toUpperCase()}{student.last_name.charAt(0).toUpperCase()}
                                     </span>
                                   </div>
                                   <div className="flex flex-col min-w-0 flex-1">
-                                    <span className="font-bold text-gray-900 truncate text-lg">
+                                    <span className={`font-bold truncate text-lg ${
+                                      student.is_expired ? 'text-red-700' : 'text-gray-900'
+                                    }`}>
                                       {student.first_name} {student.last_name}
                                     </span>
                                     <div className="flex items-center gap-2 mt-1">
-                                      <Mail className="h-4 w-4 text-gray-400" />
-                                      <span className="text-sm text-gray-600 truncate">
+                                      <Mail className={`h-4 w-4 ${student.is_expired ? 'text-red-400' : 'text-gray-400'}`} />
+                                      <span className={`text-sm truncate ${student.is_expired ? 'text-red-600' : 'text-gray-600'}`}>
                                         {student.email}
                                       </span>
                                     </div>
                                     {student.phone && (
                                       <div className="flex items-center gap-2 mt-1">
-                                        <Phone className="h-4 w-4 text-gray-400" />
-                                        <span className="text-sm text-gray-500">
+                                        <Phone className={`h-4 w-4 ${student.is_expired ? 'text-red-400' : 'text-gray-400'}`} />
+                                        <span className={`text-sm ${student.is_expired ? 'text-red-500' : 'text-gray-500'}`}>
                                           {student.phone}
                                         </span>
                                       </div>
                                     )}
                                   </div>
                                   <div className="flex flex-col items-end gap-2">
-                                    <Badge variant="secondary" className="bg-green-100 text-green-800 text-sm font-medium px-3 py-1 shadow-sm">
-                                      ✅ Payment Confirmed
-                                    </Badge>
-                                    <span className="text-xs text-gray-500 font-medium">Ready for Assignment</span>
+                                    {student.is_expired ? (
+                                      <>
+                                        <Badge variant="destructive" className="bg-red-500 text-white text-sm font-medium px-3 py-1 shadow-sm">
+                                          ⚠️ Package Expired
+                                        </Badge>
+                                        <span className="text-xs text-red-500 font-medium">
+                                          Expired: {student.expire_date ? new Date(student.expire_date).toLocaleDateString() : 'N/A'}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Badge variant="secondary" className="bg-green-100 text-green-800 text-sm font-medium px-3 py-1 shadow-sm">
+                                          ✅ Payment Confirmed
+                                        </Badge>
+                                        <span className="text-xs text-gray-500 font-medium">Ready for Assignment</span>
+                                      </>
+                                    )}
                                   </div>
                                 </div>
                               </SelectItem>

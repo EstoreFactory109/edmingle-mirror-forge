@@ -296,6 +296,52 @@ class BatchRepository {
             logger.error("Batch not found");
             return new serviceResponse<null>(false, 404, "Batch not found", null);
         }
+
+        // Enhance students with expiration info from their enrollments
+        const now = new Date();
+        const courseId = batch.course_id?._id || batch.course_id;
+        
+        if (batch.students && batch.students.length > 0 && courseId) {
+            const studentIds = batch.students.map((s: any) => s._id);
+            
+            // Get enrollments for all students in this batch for the course
+            const enrollments = await Enrollment.find({
+                student_id: { $in: studentIds },
+                course_id: courseId
+            }).select('student_id expire_date');
+            
+            // Create a map of student_id -> enrollment data
+            const enrollmentMap = new Map();
+            enrollments.forEach((enrollment: any) => {
+                const studentIdStr = enrollment.student_id.toString();
+                // If multiple enrollments exist, use the one with latest expire_date
+                const existing = enrollmentMap.get(studentIdStr);
+                if (!existing || (enrollment.expire_date && (!existing.expire_date || enrollment.expire_date > existing.expire_date))) {
+                    enrollmentMap.set(studentIdStr, {
+                        expire_date: enrollment.expire_date,
+                        is_expired: enrollment.expire_date ? new Date(enrollment.expire_date) < now : false
+                    });
+                }
+            });
+            
+            // Enhance each student with expiration info
+            const enhancedStudents = batch.students.map((student: any) => {
+                const studentData = student.toObject ? student.toObject() : student;
+                const enrollmentInfo = enrollmentMap.get(studentData._id.toString());
+                return {
+                    ...studentData,
+                    expire_date: enrollmentInfo?.expire_date || null,
+                    is_expired: enrollmentInfo?.is_expired || false
+                };
+            });
+            
+            // Return batch with enhanced students
+            const batchData = batch.toObject ? batch.toObject() : batch;
+            return new serviceResponse<{ batch: any }>(true, 200, "Batch found successfully", { 
+                batch: { ...batchData, students: enhancedStudents } 
+            });
+        }
+        
         return new serviceResponse<{ batch: IBatch }>(true, 200, "Batch found successfully", { batch: batch });
     }
 
@@ -583,6 +629,7 @@ class BatchRepository {
             logger.info(`Total assigned student IDs: ${assignedStudentIds.size}`);
 
             // Filter out students who are already assigned to batches
+            const now = new Date();
             const availableStudents = enrollments
                 .filter((enrollment: any) => {
                     // Check if student_id is populated and not null
@@ -596,16 +643,24 @@ class BatchRepository {
                     logger.info(`Student ${studentId} assigned: ${isAssigned}`);
                     return !isAssigned;
                 })
-                .map((enrollment: any) => ({
-                    _id: enrollment.student_id._id.toString(),
-                    id: enrollment.student_id._id.toString(),
-                    first_name: enrollment.student_id.first_name || 'Unknown',
-                    last_name: enrollment.student_id.last_name || '',
-                    email: enrollment.student_id.email || 'N/A',
-                    phone: enrollment.student_id.phone || 'N/A',
-                    enrollment_id: enrollment._id.toString(),
-                    payment_status: 'paid' as const
-                }));
+                .map((enrollment: any) => {
+                    // Check if enrollment has expired
+                    const expireDate = enrollment.expire_date ? new Date(enrollment.expire_date) : null;
+                    const isExpired = expireDate ? expireDate < now : false;
+                    
+                    return {
+                        _id: enrollment.student_id._id.toString(),
+                        id: enrollment.student_id._id.toString(),
+                        first_name: enrollment.student_id.first_name || 'Unknown',
+                        last_name: enrollment.student_id.last_name || '',
+                        email: enrollment.student_id.email || 'N/A',
+                        phone: enrollment.student_id.phone || 'N/A',
+                        enrollment_id: enrollment._id.toString(),
+                        payment_status: 'paid' as const,
+                        expire_date: enrollment.expire_date || null,
+                        is_expired: isExpired
+                    };
+                });
 
             logger.info(`Available students after filtering: ${availableStudents.length}`);
 

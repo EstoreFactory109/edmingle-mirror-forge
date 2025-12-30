@@ -859,21 +859,21 @@ const Batches = () => {
 
       {/* View Batch Dialog */}
       <Dialog open={openModal === "view"} onOpenChange={(open) => !open && setOpenModal(null)}>
-        <DialogContent className="max-w-3xl">
-          <DialogHeader>
+        <DialogContent className="max-w-3xl h-[90vh] flex flex-col">
+          <DialogHeader className="flex-shrink-0">
             <DialogTitle>Manage Students - {selectedBatch?.title}</DialogTitle>
             <DialogDescription>
               Add and manage students for this batch
             </DialogDescription>
           </DialogHeader>
           {selectedBatch && (
-            <Tabs defaultValue="students" className="mt-4">
-              <TabsList className="grid grid-cols-2">
+            <Tabs defaultValue="students" className="mt-4 flex-1 flex flex-col overflow-hidden">
+              <TabsList className="grid grid-cols-2 flex-shrink-0">
                 <TabsTrigger value="details">Batch Details</TabsTrigger>
                 <TabsTrigger value="students">Students</TabsTrigger>
               </TabsList>
               
-              <TabsContent value="details" className="py-4 space-y-6">
+              <TabsContent value="details" className="py-4 space-y-6 overflow-y-auto">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <h3 className="text-sm font-medium text-gray-500">Course</h3>
@@ -933,7 +933,7 @@ const Batches = () => {
               </div>
               </TabsContent>
               
-              <TabsContent value="students" className="py-4">
+              <TabsContent value="students" className="py-4 flex-1 overflow-hidden">
                 <BatchStudentManager 
                   batchId={selectedBatch?._id || selectedBatch?.id || ''}
                   batchTitle={selectedBatch.title}
@@ -944,7 +944,7 @@ const Batches = () => {
               </TabsContent>
             </Tabs>
           )}
-          <DialogFooter>
+          <DialogFooter className="flex-shrink-0">
             <Button variant="outline" onClick={() => setOpenModal(null)}>Close</Button>
             {selectedBatch && (
               <Button onClick={() => {

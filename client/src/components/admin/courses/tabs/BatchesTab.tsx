@@ -722,18 +722,18 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
 
       {/* View Batch Dialog */}
       <Dialog open={openModal === "view"} onOpenChange={(open) => !open && setOpenModal(null)}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        <DialogContent className="max-w-3xl h-[90vh] flex flex-col">
+          <DialogHeader className="flex-shrink-0">
             <DialogTitle>{selectedBatch?.title}</DialogTitle>
           </DialogHeader>
           {selectedBatch && (
-            <Tabs value={activeViewTab} onValueChange={setActiveViewTab} className="mt-4">
-              <TabsList className="grid grid-cols-2">
+            <Tabs value={activeViewTab} onValueChange={setActiveViewTab} className="mt-4 flex-1 flex flex-col overflow-hidden">
+              <TabsList className="grid grid-cols-2 flex-shrink-0">
                 <TabsTrigger value="details">Batch Details</TabsTrigger>
                 <TabsTrigger value="students">Students</TabsTrigger>
               </TabsList>
               
-              <TabsContent value="details" className="py-4 space-y-6">
+              <TabsContent value="details" className="py-4 space-y-6 overflow-y-auto">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <h3 className="text-sm font-medium text-gray-500">Course</h3>
@@ -803,7 +803,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
                 </div>
               </TabsContent>
               
-              <TabsContent value="students" className="py-4">
+              <TabsContent value="students" className="py-4 flex-1 overflow-hidden">
                 <BatchStudentManager 
                   batchId={selectedBatch._id || selectedBatch.id}
                   batchTitle={selectedBatch.title}
@@ -814,7 +814,7 @@ export const BatchesTab = ({ batches, courseTitle, courseId }: BatchesTabProps) 
               </TabsContent>
             </Tabs>
           )}
-          <DialogFooter>
+          <DialogFooter className="flex-shrink-0">
             <Button variant="outline" onClick={() => setOpenModal(null)}>Close</Button>
             {selectedBatch && (
               <Button onClick={() => {
