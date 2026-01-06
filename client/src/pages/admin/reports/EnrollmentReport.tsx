@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useNavigate } from 'react-router-dom';
 import { FileText, ChevronLeft, ChevronRight, Trash2, AlertTriangle, Edit, Plus, Clock, MoreVertical, Search } from 'lucide-react';
@@ -42,9 +42,8 @@ const EnrollmentReport = () => {
   const [selectedCourse, setSelectedCourse] = useState('All Courses');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [allEnrollments, setAllEnrollments] = useState<any[]>([]);
-  const [isLoadingAllData, setIsLoadingAllData] = useState(false);
   
   // Deletion state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -71,12 +70,13 @@ const EnrollmentReport = () => {
   // Get user from Redux store
   const user = useAppSelector(state => state.user.user);
 
-  // Fetch enrollments data using React Query with pagination
+  // Fetch enrollments data using React Query with pagination and search
   const { data: enrollmentsData, isLoading: enrollmentsLoading, error: enrollmentsError } = useEnrollmentsData(
     new Date('2024-01-01'), 
     new Date('2025-12-31'),
     currentPage,
-    pageSize
+    pageSize,
+    searchTerm || undefined
   );
   const { data: statsData, isLoading: statsLoading, error: statsError } = useEnrollmentStats(new Date('2024-01-01'), new Date('2025-12-31'));
   const { data: paymentStatsData, isLoading: paymentStatsLoading, error: paymentStatsError } = usePaymentStats(new Date('2024-01-01'), new Date('2025-12-31'));
@@ -97,63 +97,12 @@ const EnrollmentReport = () => {
     }
   }
 
-  // Fetch all enrollments for search
-  const fetchAllEnrollments = async () => {
-    if (!user?.accessToken) return;
-    
-    setIsLoadingAllData(true);
-    try {
-      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.getAll}?startDate=2024-01-01&endDate=2025-12-31&limit=1000`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${user.accessToken}`,
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include'
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch all enrollments');
-      }
-
-      const data = await response.json();
-      setAllEnrollments(data.data?.enrollments || []);
-    } catch (error) {
-      console.error('Error fetching all enrollments:', error);
-      toast.error('Failed to load all enrollments for search');
-    } finally {
-      setIsLoadingAllData(false);
-    }
-  };
-
-  // Load all enrollments when search is initiated
-  useEffect(() => {
-    if (searchTerm && allEnrollments.length === 0 && !isLoadingAllData) {
-      fetchAllEnrollments();
-    }
-  }, [searchTerm]);
-
-  // Filter enrollments based on search term
-  const displayEnrollments = searchTerm 
-    ? allEnrollments.filter((enrollment: any) => {
-        const studentName = `${enrollment.student_id?.first_name || ''} ${enrollment.student_id?.last_name || ''}`.toLowerCase();
-        const email = (enrollment.student_id?.email || '').toLowerCase();
-        const courseName = (enrollment.course_id?.title || '').toLowerCase();
-        const status = (enrollment.status || '').toLowerCase();
-        const paymentStatus = (enrollment.payment_status || '').toLowerCase();
-        const searchLower = searchTerm.toLowerCase();
-        
-        return studentName.includes(searchLower) ||
-               email.includes(searchLower) ||
-               courseName.includes(searchLower) ||
-               status.includes(searchLower) ||
-               paymentStatus.includes(searchLower);
-      })
-    : (enrollmentsData?.enrollments || []);
+  // Use enrollments from API (search is handled on backend)
+  const displayEnrollments = enrollmentsData?.enrollments || [];
 
   // Handle export click
   const handleExportClick = () => {
-    const dataToExport = searchTerm ? displayEnrollments : (enrollmentsData?.enrollments || []);
+    const dataToExport = displayEnrollments;
     if (dataToExport && dataToExport.length > 0) {
       const exportData = dataToExport.map((enrollment: any, index: number) => {
         const firstName = enrollment.student_id?.first_name || '';
@@ -421,6 +370,12 @@ const EnrollmentReport = () => {
     }
   };
 
+  // Search handler
+  const handleSearch = () => {
+    setSearchTerm(searchInput.trim());
+    setCurrentPage(1); // Reset to first page when searching
+  };
+
   // Pagination handlers
   const handlePageChange = (newPage: number) => {
     setCurrentPage(newPage);
@@ -522,24 +477,54 @@ const EnrollmentReport = () => {
             <h3 className="text-sm font-medium">All Enrollments</h3>
             <div className="flex items-center space-x-2">
               {/* Search Bar */}
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                <input
-                  type="text"
-                  placeholder="Search enrollments..."
-                  value={searchTerm}
-                  onChange={(e) => {
-                    setSearchTerm(e.target.value);
-                    if (e.target.value && currentPage !== 1) {
+              <div className="relative flex items-center space-x-2">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                  <input
+                    type="text"
+                    placeholder="Search by email..."
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        handleSearch();
+                      }
+                    }}
+                    className="pl-10 pr-4 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 w-64"
+                  />
+                </div>
+                <Button
+                  onClick={handleSearch}
+                  disabled={enrollmentsLoading}
+                  variant="default"
+                  size="sm"
+                  className="flex items-center gap-1"
+                >
+                  {enrollmentsLoading && searchTerm ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                      <span>Searching...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Search className="h-4 w-4" />
+                      <span>Search</span>
+                    </>
+                  )}
+                </Button>
+                {searchTerm && (
+                  <Button
+                    onClick={() => {
+                      setSearchInput('');
+                      setSearchTerm('');
                       setCurrentPage(1);
-                    }
-                  }}
-                  className="pl-10 pr-4 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 w-64"
-                />
-                {isLoadingAllData && (
-                  <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-xs text-gray-500">
-                    Loading...
-                  </span>
+                    }}
+                    variant="outline"
+                    size="sm"
+                    className="text-xs"
+                  >
+                    Clear
+                  </Button>
                 )}
               </div>
             </div>
@@ -547,7 +532,7 @@ const EnrollmentReport = () => {
           <div className="flex items-center justify-between">
             <div className="text-xs text-gray-500">
               {searchTerm ? (
-                <>Showing {displayEnrollments.length} results {allEnrollments.length > 0 && `from ${allEnrollments.length} total enrollments`}</>
+                <>Showing {displayEnrollments.length} of {enrollmentsData?.totalCount || 0} results</>
               ) : (
                 <>Page {currentPage} of {enrollmentsData?.totalPages || 1}</>
               )}
@@ -559,7 +544,6 @@ const EnrollmentReport = () => {
                   value={pageSize}
                   onChange={(e) => handlePageSizeChange(Number(e.target.value))}
                   className="border border-gray-300 rounded px-2 py-1 text-sm"
-                  disabled={searchTerm !== ''}
                 >
                   <option value={5}>5</option>
                   <option value={10}>10</option>
@@ -648,7 +632,7 @@ const EnrollmentReport = () => {
                           className="rounded border-gray-300"
                         />
                       </TableCell>
-                      <TableCell>{index + 1}</TableCell>
+                      <TableCell>{(currentPage - 1) * pageSize + index + 1}</TableCell>
                       <TableCell>{format(new Date(enrollment.createdAt), 'dd/MM/yyyy')}</TableCell>
                       <TableCell className="text-gray-900">
                         {(() => {
@@ -768,8 +752,8 @@ const EnrollmentReport = () => {
         </div>
       </div>
         
-        {/* Pagination Controls - Hide when searching */}
-        {totalCount > 0 && !searchTerm && (
+        {/* Pagination Controls */}
+        {totalCount > 0 && (
           <div className="p-4 border-t flex items-center justify-between">
             <div className="text-sm text-gray-600">
               Showing {startItem} to {endItem} of {totalCount} results

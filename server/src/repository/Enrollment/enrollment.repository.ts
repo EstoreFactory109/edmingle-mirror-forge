@@ -3,6 +3,7 @@ import PricingPlan from '@/models/Payments/pricing_plans.model';
 import Course from '@/models/Courses/course.model';
 import Batch from '@/models/Courses/batches.model';
 import BatchSchedule from '@/models/Courses/batch_schedules';
+import Profile from '@/models/Profile/profile.model';
 import serviceResponse from '@/utils/serviceResponse';
 import logger from '@/utils/logger';
 import { checkAndUpdateExpiredEnrollments, isEnrollmentExpired } from '@/utils/enrollmentExpiration';
@@ -62,38 +63,83 @@ export const calculateExpireDate = calculateExpireDateFromPricing;
 
 class EnrollmentRepository {
     // Get all enrollments with pagination and filtering
-    getAllEnrollments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string, studentId?: string, courseId?: string) => {
+    getAllEnrollments = async (page: number = 1, limit: number = 50, startDate?: string, endDate?: string, studentId?: string, courseId?: string, searchTerm?: string) => {
         try {
-            console.log('getAllEnrollments repository called with:', { page, limit, startDate, endDate, studentId, courseId });
+            console.log('getAllEnrollments repository called with:', { page, limit, startDate, endDate, studentId, courseId, searchTerm });
             const skip = (page - 1) * limit;
             let query: any = {};
 
-            // Add student filtering if provided
-            if (studentId) {
-                query.student_id = studentId;
-                console.log('Student filter applied:', { studentId });
-            }
+            let enrollments: any[];
+            let totalCount: number;
 
-            // Add course filtering if provided
-            if (courseId) {
-                query.course_id = courseId;
-                console.log('Course filter applied:', { courseId });
-            }
+            // If search term is provided, search by email (NO DATE FILTERS)
+            if (searchTerm && searchTerm.trim()) {
+                console.log('Searching by email - NO DATE FILTERS will be applied:', { searchTerm });
+                // Remove extra spaces and trim, convert to lowercase (emails are stored in lowercase)
+                const searchEmail = searchTerm.trim().replace(/\s+/g, '').toLowerCase();
+                
+                // Find student by email (exact match since emails are stored in lowercase)
+                const student = await Profile.findOne({ 
+                    email: searchEmail
+                }).select('_id email');
+                
+                if (student) {
+                    console.log('Found student with email:', { studentId: student._id, email: student.email });
+                    // Only add student_id to query - NO date filters
+                    query.student_id = student._id;
+                    console.log('Query for search (no date filters):', query);
+                } else {
+                    console.log('No student found with email:', searchEmail);
+                    // Try case-insensitive search as fallback
+                    const studentCaseInsensitive = await Profile.findOne({ 
+                        email: { $regex: new RegExp(`^${searchEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+                    }).select('_id email');
+                    
+                    if (studentCaseInsensitive) {
+                        console.log('Found student with case-insensitive search:', { studentId: studentCaseInsensitive._id, email: studentCaseInsensitive.email });
+                        query.student_id = studentCaseInsensitive._id;
+                        console.log('Query for search (no date filters):', query);
+                    } else {
+                        console.log('No student found with email (case-insensitive also failed):', searchEmail);
+                        // Return empty results if no student found
+                        return new serviceResponse(true, 200, "Enrollments fetched successfully", {
+                            enrollments: [],
+                            totalCount: 0,
+                            currentPage: page,
+                            totalPages: 0
+                        });
+                    }
+                }
+            } else {
+                // No search term - apply normal filters including date filters
+                // Add student filtering if provided
+                if (studentId) {
+                    query.student_id = studentId;
+                    console.log('Student filter applied:', { studentId });
+                }
 
-            // Add date filtering if provided
-            if (startDate && endDate) {
-                query.createdAt = {
-                    $gte: new Date(startDate),
-                    $lte: new Date(endDate)
-                };
-                console.log('Date filter applied:', { startDate, endDate });
-            } else if (!studentId && !courseId) {
-                console.log('No date filter applied - showing all enrollments');
+                // Add course filtering if provided
+                if (courseId) {
+                    query.course_id = courseId;
+                    console.log('Course filter applied:', { courseId });
+                }
+
+                // Add date filtering if provided
+                if (startDate && endDate) {
+                    query.createdAt = {
+                        $gte: new Date(startDate),
+                        $lte: new Date(endDate)
+                    };
+                    console.log('Date filter applied:', { startDate, endDate });
+                } else if (!studentId && !courseId) {
+                    console.log('No date filter applied - showing all enrollments');
+                }
             }
             
-            console.log('Query:', query);
-
-            const enrollments = await Enrollment.find(query)
+            console.log('Final query:', query);
+            
+            // Fetch enrollments with the query (includes student_id filter if search was used)
+            enrollments = await Enrollment.find(query)
                 .populate('student_id', 'first_name last_name email contact_number')
                 .populate('course_id', 'title description')
                 .populate('pricing_plan_id', 'name price expiry_duration expiry_unit')
@@ -101,7 +147,7 @@ class EnrollmentRepository {
                 .skip(skip)
                 .limit(limit);
 
-            const totalCount = await Enrollment.countDocuments(query);
+            totalCount = await Enrollment.countDocuments(query);
             
             // Log enrollments with null student_id for debugging
             const enrollmentsWithNullStudent = enrollments.filter((e: any) => !e.student_id);
@@ -118,7 +164,10 @@ class EnrollmentRepository {
             // Enrich enrollments with batch and schedule information
             const enrichedEnrollments = await Promise.all(
                 enrollments.map(async (enrollment: any) => {
-                    const enrollmentObj = enrollment.toObject();
+                    // Handle both Mongoose documents and plain objects from aggregation
+                    const enrollmentObj = typeof enrollment.toObject === 'function' 
+                        ? enrollment.toObject() 
+                        : { ...enrollment };
                     
                     // Find batch where this student is enrolled for this course
                     const studentId = enrollment.student_id?._id || enrollment.student_id;

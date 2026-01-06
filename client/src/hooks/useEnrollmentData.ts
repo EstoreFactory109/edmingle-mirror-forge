@@ -3,9 +3,9 @@ import { format } from 'date-fns';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
 // Hook for fetching enrollments data with pagination
-export const useEnrollmentsData = (startDate: Date, endDate: Date, page: number = 1, limit: number = 10) => {
+export const useEnrollmentsData = (startDate: Date, endDate: Date, page: number = 1, limit: number = 10, searchTerm?: string) => {
   return useQuery({
-    queryKey: ['enrollments', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd'), page, limit],
+    queryKey: ['enrollments', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd'), page, limit, searchTerm || ''],
     queryFn: async () => {
       const token = localStorage.getItem('authToken');
       // Handle both relative and absolute URLs
@@ -19,6 +19,9 @@ export const useEnrollmentsData = (startDate: Date, endDate: Date, page: number 
         urlObj.searchParams.append('endDate', format(endDate, 'yyyy-MM-dd'));
         urlObj.searchParams.append('page', page.toString());
         urlObj.searchParams.append('limit', limit.toString());
+        if (searchTerm && searchTerm.trim()) {
+          urlObj.searchParams.append('search', searchTerm.trim());
+        }
         url = urlObj.toString();
       } else {
         // Relative URL - use string concatenation
@@ -27,12 +30,15 @@ export const useEnrollmentsData = (startDate: Date, endDate: Date, page: number 
         params.append('endDate', format(endDate, 'yyyy-MM-dd'));
         params.append('page', page.toString());
         params.append('limit', limit.toString());
+        if (searchTerm && searchTerm.trim()) {
+          params.append('search', searchTerm.trim());
+        }
         url = `${baseUrl}?${params.toString()}`;
       }
 
       console.log('Fetching enrollments data from:', url);
       console.log('Auth token available:', !!token);
-      console.log('Date range being used:', { startDate: format(startDate, 'yyyy-MM-dd'), endDate: format(endDate, 'yyyy-MM-dd'), page, limit });
+      console.log('Date range being used:', { startDate: format(startDate, 'yyyy-MM-dd'), endDate: format(endDate, 'yyyy-MM-dd'), page, limit, searchTerm });
 
       const response = await fetch(url, {
         method: 'GET',

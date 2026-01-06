@@ -39,80 +39,53 @@ const UpcomingClasses = () => {
     }
   };
 
-  // Helper function to calculate next class date from schedule
-  const calculateNextClassDate = (schedules: any[]) => {
-    if (!schedules || schedules.length === 0) return null;
-
+  // Helper function to calculate the exact date and time for a schedule
+  // weekOffset: 0 = this week or next occurrence, 1 = next week, etc.
+  const calculateScheduleDateTime = (schedule: any, weekOffset: number = 0) => {
     const now = new Date();
     const currentDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
     const currentTime = now.toTimeString().slice(0, 5); // HH:MM format
-
-    // Filter for upcoming classes (today after current time or future days)
-    const upcomingClasses = schedules.filter(schedule => {
-      const scheduleDay = schedule.day_of_week;
-      const scheduleTime = schedule.start_time;
-      
-      // If it's a future day of the week
-      if (scheduleDay > currentDayOfWeek) {
-        return true;
-      }
-      
-      // If it's today and the time is in the future
-      if (scheduleDay === currentDayOfWeek && scheduleTime > currentTime) {
-        return true;
-      }
-      
-      return false;
-    });
-
-    // If no upcoming classes this week, get all classes for next week
-    let classesToConsider = upcomingClasses;
-    if (upcomingClasses.length === 0) {
-      classesToConsider = schedules; // All classes for next week
-    }
-
-    if (classesToConsider.length === 0) return null;
-
-    // Sort by day of week and time to get the next one
-    classesToConsider.sort((a, b) => {
-      if (a.day_of_week !== b.day_of_week) {
-        return a.day_of_week - b.day_of_week;
-      }
-      return a.start_time.localeCompare(b.start_time);
-    });
-
-    const nextClassSchedule = classesToConsider[0];
     
-    // Calculate the actual date for the next class
-    const daysUntilNextClass = nextClassSchedule.day_of_week - currentDayOfWeek;
-    const nextClassDate = new Date(now);
-    const isNextWeek = upcomingClasses.length === 0; // If no classes this week, it's next week
+    const scheduleDay = schedule.day_of_week;
+    const scheduleTime = schedule.start_time || '00:00';
     
-    if (isNextWeek) {
-      // All classes are next week, so we need to add 7 days plus the difference
-      const daysToAdd = 7 + daysUntilNextClass;
-      nextClassDate.setDate(now.getDate() + daysToAdd);
-    } else if (daysUntilNextClass > 0) {
-      // Next class is later in the same week (e.g., today is Monday, class is Wednesday)
-      nextClassDate.setDate(now.getDate() + daysUntilNextClass);
-    } else if (daysUntilNextClass === 0) {
-      // Next class is today (already filtered for future time)
-      nextClassDate.setDate(now.getDate());
+    // Parse the schedule time
+    const [hours, minutes] = scheduleTime.split(':').map(Number);
+    
+    // Calculate days until this schedule day
+    let daysUntil = scheduleDay - currentDayOfWeek;
+    
+    // If weekOffset is 0, we need to find the next occurrence
+    if (weekOffset === 0) {
+      // If the day has passed this week, or it's today but time has passed, move to next week
+      if (daysUntil < 0 || (daysUntil === 0 && scheduleTime <= currentTime)) {
+        daysUntil += 7;
+      }
     } else {
-      // Next class is next week (e.g., today is Friday, class is Wednesday)
-      // daysUntilNextClass is negative, so we add 7 + the negative number
-      nextClassDate.setDate(now.getDate() + (7 + daysUntilNextClass));
+      // For future weeks, always add the full week offset
+      // First, get to the schedule day in the current week context
+      if (daysUntil < 0) {
+        daysUntil += 7;
+      }
+      // Then add the additional weeks
+      daysUntil += (weekOffset * 7);
     }
-
+    
+    // Create the class date with the correct time
+    const classDate = new Date(now);
+    classDate.setDate(now.getDate() + daysUntil);
+    classDate.setHours(hours, minutes, 0, 0);
+    
     return {
-      ...nextClassSchedule,
-      calculatedDate: nextClassDate,
-      formattedDate: nextClassDate.toLocaleDateString('en-US', {
+      ...schedule,
+      calculatedDate: classDate,
+      formattedDate: classDate.toLocaleDateString('en-US', {
         weekday: 'long',
         year: 'numeric',
         month: 'long',
         day: 'numeric'
-      })
+      }),
+      formattedTime: scheduleTime
     };
   };
 
@@ -121,29 +94,15 @@ const UpcomingClasses = () => {
     if (!schedules || schedules.length === 0) return [];
 
     const now = new Date();
-    const upcomingClasses = [];
+    const upcomingClasses: any[] = [];
 
     // Generate upcoming classes for the next 4 weeks
     for (let week = 0; week < 4; week++) {
       schedules.forEach(schedule => {
-        // Create a modified schedule for the specific week
-        const modifiedSchedule = { ...schedule };
-        const classData = calculateNextClassDate([modifiedSchedule]);
-        if (classData && classData.calculatedDate >= now) {
-          // Adjust the date for the week offset
-          const adjustedDate = new Date(classData.calculatedDate);
-          adjustedDate.setDate(adjustedDate.getDate() + (week * 7));
-          
-          upcomingClasses.push({
-            ...classData,
-            calculatedDate: adjustedDate,
-            formattedDate: adjustedDate.toLocaleDateString('en-US', {
-              weekday: 'long',
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric'
-            })
-          });
+        const classData = calculateScheduleDateTime(schedule, week);
+        // Only include if the class is in the future
+        if (classData.calculatedDate > now) {
+          upcomingClasses.push(classData);
         }
       });
     }

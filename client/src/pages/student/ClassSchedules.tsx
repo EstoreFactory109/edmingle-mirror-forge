@@ -13,24 +13,44 @@ const getDayName = (dayNumber: number) => {
 };
 
 // Helper function to calculate class date from schedule
+// weekOffset: 0 = this week or next occurrence, positive = future weeks, negative = past weeks
 const calculateClassDate = (schedule: any, weekOffset: number = 0) => {
   const now = new Date();
-  const currentDayOfWeek = now.getDay();
+  const currentDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
+  const currentTime = now.toTimeString().slice(0, 5); // HH:MM format
   
-  const daysUntilClass = schedule.day_of_week - currentDayOfWeek;
-  const classDate = new Date(now);
+  const scheduleDay = schedule.day_of_week;
+  const scheduleTime = schedule.start_time || '00:00';
   
-  // Add the week offset first
-  classDate.setDate(now.getDate() + (weekOffset * 7));
+  // Parse the schedule time
+  const [hours, minutes] = scheduleTime.split(':').map(Number);
   
-  // Then add the days until the class
-  if (daysUntilClass > 0) {
-    classDate.setDate(classDate.getDate() + daysUntilClass);
-  } else if (daysUntilClass === 0) {
-    classDate.setDate(classDate.getDate());
+  // Calculate days until this schedule day
+  let daysUntil = scheduleDay - currentDayOfWeek;
+  
+  if (weekOffset === 0) {
+    // For current week: if the day has passed, or it's today but time has passed, move to next week
+    if (daysUntil < 0 || (daysUntil === 0 && scheduleTime <= currentTime)) {
+      daysUntil += 7;
+    }
+  } else if (weekOffset > 0) {
+    // For future weeks
+    if (daysUntil < 0) {
+      daysUntil += 7;
+    }
+    daysUntil += (weekOffset * 7);
   } else {
-    classDate.setDate(classDate.getDate() + (7 + daysUntilClass));
+    // For past weeks (negative weekOffset)
+    if (daysUntil > 0) {
+      daysUntil -= 7;
+    }
+    daysUntil += (weekOffset * 7);
   }
+  
+  // Create the class date with the correct time
+  const classDate = new Date(now);
+  classDate.setDate(now.getDate() + daysUntil);
+  classDate.setHours(hours, minutes, 0, 0);
 
   return {
     ...schedule,
@@ -40,7 +60,8 @@ const calculateClassDate = (schedule: any, weekOffset: number = 0) => {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
-    })
+    }),
+    formattedTime: scheduleTime
   };
 };
 
