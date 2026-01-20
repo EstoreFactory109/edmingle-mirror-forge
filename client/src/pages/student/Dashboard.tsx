@@ -20,6 +20,35 @@ const Dashboard = () => {
     return days[dayNumber] || 'Unknown';
   };
 
+  // Helper function to check if a class is currently ongoing
+  const isClassOngoing = (classData: any) => {
+    if (!classData.start_time || !classData.end_time) return false;
+    
+    const now = new Date();
+    const startDate = new Date(classData.calculatedDate);
+    const [endHours, endMinutes] = classData.end_time.split(':').map(Number);
+    const endDate = new Date(startDate);
+    endDate.setHours(endHours, endMinutes, 0, 0);
+    
+    // Class is ongoing if current time is between start and end time
+    return now >= startDate && now <= endDate;
+  };
+
+  // Helper function to check if meeting is within 15 minutes of starting or is ongoing
+  const canJoinMeeting = (classData: any) => {
+    // If class is ongoing, allow joining
+    if (isClassOngoing(classData)) {
+      return true;
+    }
+    
+    const now = new Date();
+    const timeDiff = classData.calculatedDate.getTime() - now.getTime();
+    const fifteenMinutesInMs = 15 * 60 * 1000; // 15 minutes in milliseconds
+    
+    // Return true if meeting is within 15 minutes (and not in the past)
+    return timeDiff >= 0 && timeDiff <= fifteenMinutesInMs;
+  };
+
   // Helper function to calculate time until next class
   const getTimeUntilClass = (classDate: Date) => {
     const now = new Date();
@@ -114,13 +143,44 @@ const Dashboard = () => {
       .slice(0, 3);
   };
 
-  // Helper function to calculate next class date from schedules
+  // Helper function to calculate next class date from schedules (including ongoing classes)
   const calculateNextClassDate = (schedules: any[]) => {
     if (!schedules || schedules.length === 0) return null;
 
     const now = new Date();
+    const currentDayOfWeek = now.getDay();
+    const currentTime = now.toTimeString().slice(0, 5);
     
-    // Calculate the next occurrence for each schedule
+    // First, check for ongoing classes today
+    const ongoingClasses: any[] = [];
+    schedules.forEach(schedule => {
+      // Check if this schedule is for today
+      if (schedule.day_of_week === currentDayOfWeek && schedule.start_time && schedule.end_time) {
+        const [startHours, startMinutes] = schedule.start_time.split(':').map(Number);
+        const [endHours, endMinutes] = schedule.end_time.split(':').map(Number);
+        
+        const startDate = new Date(now);
+        startDate.setHours(startHours, startMinutes, 0, 0);
+        
+        const endDate = new Date(now);
+        endDate.setHours(endHours, endMinutes, 0, 0);
+        
+        // If class is currently ongoing (started but not ended)
+        if (now >= startDate && now <= endDate) {
+          const classData = calculateScheduleDateTime(schedule, 0);
+          // Adjust calculatedDate to today's start time
+          classData.calculatedDate = startDate;
+          ongoingClasses.push(classData);
+        }
+      }
+    });
+    
+    // If there's an ongoing class, return it
+    if (ongoingClasses.length > 0) {
+      return ongoingClasses[0];
+    }
+    
+    // Otherwise, calculate the next occurrence for each schedule
     const nextOccurrences = schedules.map(schedule => calculateScheduleDateTime(schedule, 0));
     
     // Filter to only future classes and sort by date
@@ -337,10 +397,6 @@ const Dashboard = () => {
     navigate(`/student/courses/${courseId}`);
   };
 
-  const handleUpdateProfile = () => {
-    navigate('/student/profile');
-  };
-
   return (
     <div className="container p-6 max-w-6xl">
       <div className="mb-6 flex items-center justify-between">
@@ -353,25 +409,6 @@ const Dashboard = () => {
           Browse Courses
         </Button>
       </div>
-
-      {/* Profile Completion Banner */}
-      <Card className="mb-6 border border-edmingle-light bg-edmingle-light">
-        <CardContent className="p-4 flex flex-col md:flex-row items-start md:items-center justify-between">
-          <div className="flex items-center mb-3 md:mb-0">
-            <div className="text-edmingle-primary mr-2">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-info"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-            </div>
-            <span className="text-gray-700">Complete your profile by adding a photo</span>
-          </div>
-          <Button 
-            variant="outline" 
-            className="bg-white text-edmingle-primary border-edmingle-primary hover:bg-edmingle-light"
-            onClick={handleUpdateProfile}
-          >
-            Update Profile
-          </Button>
-        </CardContent>
-      </Card>
 
       {/* Dashboard Layout - Two Columns on larger screens */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -486,7 +523,7 @@ const Dashboard = () => {
               <div className="flex items-center justify-between mb-6">
                 <h3 className="text-lg font-bold text-gray-800 flex items-center">
                   <Calendar className="h-5 w-5 text-edmingle-primary mr-2" />
-                  Upcoming Live Classes
+                  Live Classes
                 </h3>
                 {upcomingClasses.length > 0 && (
                   <Button 
@@ -514,14 +551,20 @@ const Dashboard = () => {
                           {nextClass.batch_id?.title}
                         </span>
                       </div>
-                      {getTimeUntilClass(nextClass.calculatedDate) && (
+                      {isClassOngoing(nextClass) ? (
+                        <div className="text-right">
+                          <div className="text-xs bg-green-500 text-white px-2 py-1 rounded-full font-semibold animate-pulse">
+                            Live Now
+                          </div>
+                        </div>
+                      ) : getTimeUntilClass(nextClass.calculatedDate) ? (
                         <div className="text-right">
                           <div className="text-xs text-edmingle-primary font-semibold">
                             {getTimeUntilClass(nextClass.calculatedDate)}
                           </div>
                           <div className="text-xs text-gray-500">until class</div>
                         </div>
-                      )}
+                      ) : null}
                     </div>
                     
                     {/* Class details */}
@@ -542,15 +585,19 @@ const Dashboard = () => {
                       </div>
                     </div>
                     
-                    {/* Join button */}
-                    {nextClass.batch_id?.zoom_join_url && (
+                    {/* Join button - show if within 15 minutes of start or if ongoing */}
+                    {nextClass.batch_id?.zoom_join_url && canJoinMeeting(nextClass) && (
                       <Button 
                         size="sm" 
-                        className="w-full text-xs font-medium bg-edmingle-primary hover:bg-edmingle-primary/90 text-white"
+                        className={`w-full text-xs font-medium ${
+                          isClassOngoing(nextClass)
+                            ? 'bg-green-600 hover:bg-green-700 text-white'
+                            : 'bg-edmingle-primary hover:bg-edmingle-primary/90 text-white'
+                        }`}
                         onClick={() => window.open(nextClass.batch_id.zoom_join_url, '_blank')}
                       >
                         <Play className="h-3 w-3 mr-1" />
-                        Join Now
+                        {isClassOngoing(nextClass) ? 'Join Live Class' : 'Join Now'}
                         <ExternalLink className="h-3 w-3 ml-1" />
                       </Button>
                     )}

@@ -12,6 +12,16 @@ const getDayName = (dayNumber: number) => {
   return days[dayNumber] || 'Unknown';
 };
 
+// Helper function to check if meeting is within 15 minutes of starting
+const canJoinMeeting = (classDate: Date) => {
+  const now = new Date();
+  const timeDiff = classDate.getTime() - now.getTime();
+  const fifteenMinutesInMs = 15 * 60 * 1000; // 15 minutes in milliseconds
+  
+  // Return true if meeting is within 15 minutes (and not in the past)
+  return timeDiff >= 0 && timeDiff <= fifteenMinutesInMs;
+};
+
 // Helper function to calculate class date from schedule
 // weekOffset: 0 = this week or next occurrence, positive = future weeks, negative = past weeks
 const calculateClassDate = (schedule: any, weekOffset: number = 0) => {
@@ -266,7 +276,7 @@ const ClassSchedules = () => {
                     </div>
                     
                     <div className="flex flex-col sm:flex-row gap-2">
-                      {isUpcoming && classData.batch_id?.zoom_join_url ? (
+                      {isUpcoming && classData.batch_id?.zoom_join_url && canJoinMeeting(classData.calculatedDate) ? (
                         <Button 
                           size="sm" 
                           className="bg-edmingle-primary hover:bg-edmingle-primary/90 text-white font-medium"

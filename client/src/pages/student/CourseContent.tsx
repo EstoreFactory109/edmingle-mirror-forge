@@ -487,6 +487,47 @@ const CourseContent = () => {
     return days[dayNumber] || 'Unknown';
   };
 
+  // Helper function to calculate the next occurrence of a schedule
+  const calculateNextScheduleDate = (schedule: any) => {
+    const now = new Date();
+    const currentDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
+    const currentTime = now.toTimeString().slice(0, 5); // HH:MM format
+    
+    const scheduleDay = schedule.day_of_week;
+    const scheduleTime = schedule.start_time || '00:00';
+    
+    // Parse the schedule time
+    const [hours, minutes] = scheduleTime.split(':').map(Number);
+    
+    // Calculate days until this schedule day
+    let daysUntil = scheduleDay - currentDayOfWeek;
+    
+    // If the day has passed this week, or it's today but time has passed, move to next week
+    if (daysUntil < 0 || (daysUntil === 0 && scheduleTime <= currentTime)) {
+      daysUntil += 7;
+    }
+    
+    // Create the class date with the correct time
+    const classDate = new Date(now);
+    classDate.setDate(now.getDate() + daysUntil);
+    classDate.setHours(hours, minutes, 0, 0);
+    
+    return classDate;
+  };
+
+  // Helper function to check if meeting is within 15 minutes of starting
+  const canJoinMeeting = (schedule: any) => {
+    if (!schedule.day_of_week || !schedule.start_time) return false;
+    
+    const classDate = calculateNextScheduleDate(schedule);
+    const now = new Date();
+    const timeDiff = classDate.getTime() - now.getTime();
+    const fifteenMinutesInMs = 15 * 60 * 1000; // 15 minutes in milliseconds
+    
+    // Return true if meeting is within 15 minutes (and not in the past)
+    return timeDiff >= 0 && timeDiff <= fifteenMinutesInMs;
+  };
+
 
   // Show expiration message immediately if expired
   if (isExpired) {
@@ -742,7 +783,7 @@ const CourseContent = () => {
                                   </>
                                 )}
                             </div>
-                            {schedule.zoom_join_url && !isExpired && (
+                            {schedule.zoom_join_url && !isExpired && canJoinMeeting(schedule) && (
                               <Button 
                                 size="sm"
                                 onClick={() => window.open(schedule.zoom_join_url, '_blank')}

@@ -276,6 +276,23 @@ const ExtraClasses = () => {
     return classDate >= today;
   };
 
+  // Helper function to check if meeting is within 15 minutes of starting
+  const canJoinMeeting = (classItem: UnifiedExtraClass) => {
+    if (!classItem.date || !classItem.startTime) return false;
+    
+    // Combine date and startTime to create full datetime
+    const classDate = new Date(classItem.date);
+    const [hours, minutes] = classItem.startTime.split(':').map(Number);
+    classDate.setHours(hours, minutes, 0, 0);
+    
+    const now = new Date();
+    const timeDiff = classDate.getTime() - now.getTime();
+    const fifteenMinutesInMs = 15 * 60 * 1000; // 15 minutes in milliseconds
+    
+    // Return true if meeting is within 15 minutes (and not in the past)
+    return timeDiff >= 0 && timeDiff <= fifteenMinutesInMs;
+  };
+
   // Handle view schedule/details
   const handleViewSchedule = (classItem: UnifiedExtraClass) => {
     setSelectedClassForSchedule(classItem);
@@ -471,7 +488,7 @@ const ExtraClasses = () => {
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        {classItem.zoomJoinUrl && upcoming ? (
+                        {classItem.zoomJoinUrl && upcoming && canJoinMeeting(classItem) ? (
                           <Button
                             size="sm"
                             className="bg-edmingle-primary hover:bg-edmingle-primary/90 text-white font-medium"

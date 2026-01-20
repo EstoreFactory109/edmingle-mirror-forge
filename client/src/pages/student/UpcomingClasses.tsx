@@ -19,6 +19,16 @@ const UpcomingClasses = () => {
     return days[dayNumber] || 'Unknown';
   };
 
+  // Helper function to check if meeting is within 15 minutes of starting
+  const canJoinMeeting = (classDate: Date) => {
+    const now = new Date();
+    const timeDiff = classDate.getTime() - now.getTime();
+    const fifteenMinutesInMs = 15 * 60 * 1000; // 15 minutes in milliseconds
+    
+    // Return true if meeting is within 15 minutes (and not in the past)
+    return timeDiff >= 0 && timeDiff <= fifteenMinutesInMs;
+  };
+
   // Helper function to calculate time until next class
   const getTimeUntilClass = (classDate: Date) => {
     const now = new Date();
@@ -263,26 +273,18 @@ const UpcomingClasses = () => {
                       </div>
                     </div>
                     
-                    {/* Join button - now in its own row */}
-                    {classData.batch_id?.zoom_join_url && (
+                    {/* Join button - only show within 15 minutes of meeting start */}
+                    {classData.batch_id?.zoom_join_url && canJoinMeeting(classData.calculatedDate) && (
                       <div className="flex justify-center sm:justify-end pt-2">
                         <Button 
                           size="sm" 
-                          disabled={!isNextClass}
-                          className={`font-medium px-6 ${
-                            isNextClass 
-                              ? 'bg-edmingle-primary hover:bg-edmingle-primary/90 text-white' 
-                              : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                          }`}
+                          className="font-medium px-6 bg-edmingle-primary hover:bg-edmingle-primary/90 text-white"
                           onClick={() => {
-                            if (isNextClass) {
-                              window.open(classData.batch_id.zoom_join_url, '_blank');
-                            }
+                            window.open(classData.batch_id.zoom_join_url, '_blank');
                           }}
-                          title={!isNextClass ? 'Only the next class can be joined' : ''}
                         >
                           <Play className="h-4 w-4 mr-2" />
-                          {isNextClass ? 'Join Now' : 'Join Class'}
+                          Join Now
                           <ExternalLink className="h-4 w-4 ml-2" />
                         </Button>
                       </div>

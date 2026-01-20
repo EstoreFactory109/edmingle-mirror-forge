@@ -64,7 +64,8 @@ const ZoomMeetingCard = ({ meeting, isCompact = false }: ZoomMeetingCardProps) =
         <div className="flex justify-end space-x-2">
           {!isPastMeeting && (
             <JoinMeetingButton 
-              joinUrl={meeting.join_url} 
+              joinUrl={meeting.join_url}
+              startTime={meeting.start_time}
               size={isCompact ? "sm" : "default"}
             />
           )}
