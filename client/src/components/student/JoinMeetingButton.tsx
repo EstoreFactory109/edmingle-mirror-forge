@@ -2,10 +2,11 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { ExternalLink } from 'lucide-react';
+import { getNowIST } from '@/utils/istTimeUtils';
 
 interface JoinMeetingButtonProps {
   joinUrl?: string;
-  startTime?: string | Date; // Meeting start time
+  startTime?: string | Date; // Meeting start time (should be in IST or UTC)
   size?: 'sm' | 'default' | 'lg';
   className?: string;
   disabled?: boolean;
@@ -19,13 +20,15 @@ const JoinMeetingButton = ({
   disabled = false
 }: JoinMeetingButtonProps) => {
   
-  // Helper function to check if meeting is within 15 minutes of starting
+  // Helper function to check if meeting is within 15 minutes of starting (in IST)
   const canJoinMeeting = () => {
     if (!startTime) return false;
     
+    // startTime should already be a proper Date object representing IST time
+    // If it's a string, parse it (assuming it's ISO format)
     const meetingDate = typeof startTime === 'string' ? new Date(startTime) : startTime;
-    const now = new Date();
-    const timeDiff = meetingDate.getTime() - now.getTime();
+    const nowIST = getNowIST(); // Current time in IST
+    const timeDiff = meetingDate.getTime() - nowIST.getTime();
     const fifteenMinutesInMs = 15 * 60 * 1000; // 15 minutes in milliseconds
     
     // Return true if meeting is within 15 minutes (and not in the past)

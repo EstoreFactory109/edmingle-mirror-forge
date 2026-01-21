@@ -5,6 +5,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Calendar, Clock, Users, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '@/lib/api-config';
+import {
+  getCurrentISTTime,
+  getCurrentISTDayOfWeek,
+  createISTDateWithOffset,
+  getNowIST,
+  formatDateForDisplay
+} from '@/utils/istTimeUtils';
 
 // Helper function to convert day number to day name
 const getDayName = (dayNumber: number) => {
@@ -12,35 +19,35 @@ const getDayName = (dayNumber: number) => {
   return days[dayNumber] || 'Unknown';
 };
 
-// Helper function to check if meeting is within 15 minutes of starting
+// Helper function to check if meeting is within 15 minutes of starting (in IST)
 const canJoinMeeting = (classDate: Date) => {
-  const now = new Date();
-  const timeDiff = classDate.getTime() - now.getTime();
+  const nowIST = getNowIST(); // Current time in IST
+  const timeDiff = classDate.getTime() - nowIST.getTime();
   const fifteenMinutesInMs = 15 * 60 * 1000; // 15 minutes in milliseconds
   
   // Return true if meeting is within 15 minutes (and not in the past)
   return timeDiff >= 0 && timeDiff <= fifteenMinutesInMs;
 };
 
-// Helper function to calculate class date from schedule
+// Helper function to calculate class date from schedule (in IST)
 // weekOffset: 0 = this week or next occurrence, positive = future weeks, negative = past weeks
 const calculateClassDate = (schedule: any, weekOffset: number = 0) => {
-  const now = new Date();
-  const currentDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
-  const currentTime = now.toTimeString().slice(0, 5); // HH:MM format
+  const now = new Date(); // Base date for calculations
+  const currentISTDayOfWeek = getCurrentISTDayOfWeek(); // Day of week in IST
+  const currentISTTime = getCurrentISTTime(); // Time in IST (HH:MM)
   
   const scheduleDay = schedule.day_of_week;
   const scheduleTime = schedule.start_time || '00:00';
   
-  // Parse the schedule time
+  // Parse the schedule time (this is in IST)
   const [hours, minutes] = scheduleTime.split(':').map(Number);
   
-  // Calculate days until this schedule day
-  let daysUntil = scheduleDay - currentDayOfWeek;
+  // Calculate days until this schedule day (in IST)
+  let daysUntil = scheduleDay - currentISTDayOfWeek;
   
   if (weekOffset === 0) {
-    // For current week: if the day has passed, or it's today but time has passed, move to next week
-    if (daysUntil < 0 || (daysUntil === 0 && scheduleTime <= currentTime)) {
+    // For current week: if the day has passed in IST, or it's today but time has passed in IST, move to next week
+    if (daysUntil < 0 || (daysUntil === 0 && scheduleTime <= currentISTTime)) {
       daysUntil += 7;
     }
   } else if (weekOffset > 0) {
@@ -57,20 +64,13 @@ const calculateClassDate = (schedule: any, weekOffset: number = 0) => {
     daysUntil += (weekOffset * 7);
   }
   
-  // Create the class date with the correct time
-  const classDate = new Date(now);
-  classDate.setDate(now.getDate() + daysUntil);
-  classDate.setHours(hours, minutes, 0, 0);
+  // Create the class date in IST
+  const classDate = createISTDateWithOffset(now, daysUntil, hours, minutes);
 
   return {
     ...schedule,
-    calculatedDate: classDate,
-    formattedDate: classDate.toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    }),
+    calculatedDate: classDate, // This is a Date object representing IST time
+    formattedDate: formatDateForDisplay(classDate), // Display in user's timezone
     formattedTime: scheduleTime
   };
 };
@@ -118,17 +118,17 @@ const ClassSchedules = () => {
     fetchSchedules();
   }, []);
 
-  // Generate upcoming classes (next 2 weeks)
+  // Generate upcoming classes (next 2 weeks) - using IST
   const getUpcomingClasses = () => {
     if (!schedules.length) return [];
     
     const upcomingClasses = [];
-    const now = new Date();
+    const nowIST = getNowIST(); // Current time in IST
     
     for (let week = 0; week < 2; week++) {
       schedules.forEach(schedule => {
         const classData = calculateClassDate(schedule, week);
-        if (classData.calculatedDate >= now) {
+        if (classData.calculatedDate >= nowIST) {
           upcomingClasses.push(classData);
         }
       });
@@ -137,17 +137,17 @@ const ClassSchedules = () => {
     return upcomingClasses.sort((a, b) => a.calculatedDate.getTime() - b.calculatedDate.getTime());
   };
 
-  // Generate past classes (last 2 weeks)
+  // Generate past classes (last 2 weeks) - using IST
   const getPastClasses = () => {
     if (!schedules.length) return [];
     
     const pastClasses = [];
-    const now = new Date();
+    const nowIST = getNowIST(); // Current time in IST
     
     for (let week = -2; week < 0; week++) {
       schedules.forEach(schedule => {
         const classData = calculateClassDate(schedule, week);
-        if (classData.calculatedDate < now) {
+        if (classData.calculatedDate < nowIST) {
           pastClasses.push(classData);
         }
       });
@@ -156,17 +156,17 @@ const ClassSchedules = () => {
     return pastClasses.sort((a, b) => b.calculatedDate.getTime() - a.calculatedDate.getTime());
   };
 
-  // Combine all classes and sort by date
+  // Combine all classes and sort by date - using IST
   const getAllClasses = () => {
     const upcomingClasses = getUpcomingClasses();
     const pastClasses = getPastClasses();
     const allClasses = [...upcomingClasses, ...pastClasses];
+    const nowIST = getNowIST(); // Current time in IST
     
     return allClasses.sort((a, b) => {
       // Upcoming classes first, then past classes
-      const now = new Date();
-      const aIsUpcoming = a.calculatedDate >= now;
-      const bIsUpcoming = b.calculatedDate >= now;
+      const aIsUpcoming = a.calculatedDate >= nowIST;
+      const bIsUpcoming = b.calculatedDate >= nowIST;
       
       if (aIsUpcoming && !bIsUpcoming) return -1;
       if (!aIsUpcoming && bIsUpcoming) return 1;
@@ -209,7 +209,8 @@ const ClassSchedules = () => {
       ) : allClasses.length > 0 ? (
         <div className="space-y-6">
           {allClasses.map((classData, index) => {
-            const isUpcoming = classData.calculatedDate >= new Date();
+            const nowIST = getNowIST(); // Current time in IST
+            const isUpcoming = classData.calculatedDate >= nowIST;
             
             return (
               <Card 

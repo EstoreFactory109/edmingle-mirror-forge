@@ -6,6 +6,13 @@ import { Calendar, Clock, Users, ExternalLink, Play, ArrowLeft, ChevronRight } f
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '@/lib/api-config';
+import {
+  getCurrentISTTime,
+  getCurrentISTDayOfWeek,
+  createISTDateWithOffset,
+  getNowIST,
+  formatDateForDisplay
+} from '@/utils/istTimeUtils';
 
 const UpcomingClasses = () => {
   const { user, loading: authLoading } = useAuth();
@@ -19,20 +26,20 @@ const UpcomingClasses = () => {
     return days[dayNumber] || 'Unknown';
   };
 
-  // Helper function to check if meeting is within 15 minutes of starting
+  // Helper function to check if meeting is within 15 minutes of starting (in IST)
   const canJoinMeeting = (classDate: Date) => {
-    const now = new Date();
-    const timeDiff = classDate.getTime() - now.getTime();
+    const nowIST = getNowIST(); // Current time in IST
+    const timeDiff = classDate.getTime() - nowIST.getTime();
     const fifteenMinutesInMs = 15 * 60 * 1000; // 15 minutes in milliseconds
     
     // Return true if meeting is within 15 minutes (and not in the past)
     return timeDiff >= 0 && timeDiff <= fifteenMinutesInMs;
   };
 
-  // Helper function to calculate time until next class
+  // Helper function to calculate time until next class (using IST)
   const getTimeUntilClass = (classDate: Date) => {
-    const now = new Date();
-    const timeDiff = classDate.getTime() - now.getTime();
+    const nowIST = getNowIST(); // Current time in IST
+    const timeDiff = classDate.getTime() - nowIST.getTime();
     
     if (timeDiff <= 0) return null;
     
@@ -49,26 +56,26 @@ const UpcomingClasses = () => {
     }
   };
 
-  // Helper function to calculate the exact date and time for a schedule
+  // Helper function to calculate the exact date and time for a schedule (in IST)
   // weekOffset: 0 = this week or next occurrence, 1 = next week, etc.
   const calculateScheduleDateTime = (schedule: any, weekOffset: number = 0) => {
-    const now = new Date();
-    const currentDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
-    const currentTime = now.toTimeString().slice(0, 5); // HH:MM format
+    const now = new Date(); // Base date for calculations
+    const currentISTDayOfWeek = getCurrentISTDayOfWeek(); // Day of week in IST
+    const currentISTTime = getCurrentISTTime(); // Time in IST (HH:MM)
     
     const scheduleDay = schedule.day_of_week;
     const scheduleTime = schedule.start_time || '00:00';
     
-    // Parse the schedule time
+    // Parse the schedule time (this is in IST)
     const [hours, minutes] = scheduleTime.split(':').map(Number);
     
-    // Calculate days until this schedule day
-    let daysUntil = scheduleDay - currentDayOfWeek;
+    // Calculate days until this schedule day (in IST)
+    let daysUntil = scheduleDay - currentISTDayOfWeek;
     
     // If weekOffset is 0, we need to find the next occurrence
     if (weekOffset === 0) {
-      // If the day has passed this week, or it's today but time has passed, move to next week
-      if (daysUntil < 0 || (daysUntil === 0 && scheduleTime <= currentTime)) {
+      // If the day has passed this week in IST, or it's today but time has passed in IST, move to next week
+      if (daysUntil < 0 || (daysUntil === 0 && scheduleTime <= currentISTTime)) {
         daysUntil += 7;
       }
     } else {
@@ -81,37 +88,30 @@ const UpcomingClasses = () => {
       daysUntil += (weekOffset * 7);
     }
     
-    // Create the class date with the correct time
-    const classDate = new Date(now);
-    classDate.setDate(now.getDate() + daysUntil);
-    classDate.setHours(hours, minutes, 0, 0);
+    // Create the class date in IST
+    const classDate = createISTDateWithOffset(now, daysUntil, hours, minutes);
     
     return {
       ...schedule,
-      calculatedDate: classDate,
-      formattedDate: classDate.toLocaleDateString('en-US', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-      }),
+      calculatedDate: classDate, // This is a Date object representing IST time
+      formattedDate: formatDateForDisplay(classDate), // Display in user's timezone
       formattedTime: scheduleTime
     };
   };
 
-  // Helper function to get all upcoming classes
+  // Helper function to get all upcoming classes (using IST)
   const getAllUpcomingClasses = (schedules: any[]) => {
     if (!schedules || schedules.length === 0) return [];
 
-    const now = new Date();
+    const nowIST = getNowIST(); // Current time in IST
     const upcomingClasses: any[] = [];
 
     // Generate upcoming classes for the next 4 weeks
     for (let week = 0; week < 4; week++) {
       schedules.forEach(schedule => {
         const classData = calculateScheduleDateTime(schedule, week);
-        // Only include if the class is in the future
-        if (classData.calculatedDate > now) {
+        // Only include if the class is in the future (in IST)
+        if (classData.calculatedDate > nowIST) {
           upcomingClasses.push(classData);
         }
       });

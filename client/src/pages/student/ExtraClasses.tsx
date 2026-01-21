@@ -27,6 +27,10 @@ import {
   Calendar
 } from 'lucide-react';
 import SubBatchService, { SubBatch } from '@/services/SubBatchService';
+import {
+  createISTDate,
+  getNowIST
+} from '@/utils/istTimeUtils';
 
 // Unified interface for both SubBatch and ExtraClass display
 interface UnifiedExtraClass {
@@ -276,17 +280,20 @@ const ExtraClasses = () => {
     return classDate >= today;
   };
 
-  // Helper function to check if meeting is within 15 minutes of starting
+  // Helper function to check if meeting is within 15 minutes of starting (in IST)
   const canJoinMeeting = (classItem: UnifiedExtraClass) => {
     if (!classItem.date || !classItem.startTime) return false;
     
-    // Combine date and startTime to create full datetime
-    const classDate = new Date(classItem.date);
+    // Combine date and startTime to create full datetime in IST
+    // classItem.date is a Date object, we need to treat startTime as IST
+    const baseDate = new Date(classItem.date);
     const [hours, minutes] = classItem.startTime.split(':').map(Number);
-    classDate.setHours(hours, minutes, 0, 0);
     
-    const now = new Date();
-    const timeDiff = classDate.getTime() - now.getTime();
+    // Create the class date in IST
+    const classDate = createISTDate(baseDate, hours, minutes);
+    
+    const nowIST = getNowIST(); // Current time in IST
+    const timeDiff = classDate.getTime() - nowIST.getTime();
     const fifteenMinutesInMs = 15 * 60 * 1000; // 15 minutes in milliseconds
     
     // Return true if meeting is within 15 minutes (and not in the past)
