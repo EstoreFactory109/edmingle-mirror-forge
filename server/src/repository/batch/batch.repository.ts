@@ -677,6 +677,68 @@ class BatchRepository {
         }
     }
 
+    // Get all students from all batches of a course
+    async getAllStudentsByCourse(courseId: string) {
+        try {
+            logger.info(`Fetching all students from all batches for course: ${courseId}`);
+            
+            // Validate courseId
+            if (!courseId || courseId === 'undefined' || courseId === 'null') {
+                logger.error(`Invalid courseId provided: ${courseId}`);
+                return new serviceResponse<{ students: any[] }>(false, 400, "Invalid course ID provided", { students: [] });
+            }
+            
+            // Get all batches for this course with populated students
+            const batches = await Batch.find({ course_id: courseId })
+                .populate('students', 'first_name last_name email phone')
+                .select('title students');
+            
+            logger.info(`Found ${batches.length} batches for course ${courseId}`);
+            
+            if (!batches || batches.length === 0) {
+                return new serviceResponse<{ students: any[] }>(true, 200, "No batches found for this course", { students: [] });
+            }
+            
+            // Collect all students from all batches, avoiding duplicates
+            const studentMap = new Map<string, any>();
+            
+            batches.forEach(batch => {
+                if (batch.students && Array.isArray(batch.students)) {
+                    logger.info(`Batch "${batch.title}" has ${batch.students.length} students`);
+                    batch.students.forEach((student: any) => {
+                        if (student && student._id) {
+                            const studentId = student._id.toString();
+                            if (!studentMap.has(studentId)) {
+                                studentMap.set(studentId, {
+                                    _id: studentId,
+                                    id: studentId,
+                                    first_name: student.first_name || '',
+                                    last_name: student.last_name || '',
+                                    email: student.email || '',
+                                    phone: student.phone || ''
+                                });
+                            }
+                        }
+                    });
+                }
+            });
+            
+            const allStudents = Array.from(studentMap.values());
+            logger.info(`Total unique students from all batches: ${allStudents.length}`);
+            
+            return new serviceResponse<{ students: any[] }>(
+                true, 
+                200, 
+                allStudents.length > 0 ? "Students fetched successfully" : "No students found in any batch", 
+                { students: allStudents }
+            );
+            
+        } catch (error) {
+            logger.error("Error fetching all students by course: " + (error instanceof Error ? error.message : String(error)));
+            return new serviceResponse<null>(false, 500, "Error fetching students by course", null);
+        }
+    }
+
     // Get student schedules for next class calculation
     async getStudentSchedules(studentId: string) {
         try {

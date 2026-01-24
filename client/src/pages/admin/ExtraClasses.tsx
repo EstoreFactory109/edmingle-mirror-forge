@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { usePagination } from "@/hooks/usePagination";
 import { PaginationControls } from "@/components/admin/PaginationControls";
 import { 
@@ -158,7 +158,14 @@ interface Batch {
   end_date?: string;
 }
 
-type StudentFilterType = "all" | "batch";
+interface Course {
+  _id: string;
+  id?: string;
+  title: string;
+  description?: string;
+}
+
+type StudentFilterType = "all" | "batch" | "course";
 
 const ExtraClassesPage = () => {
   const [searchTerm, setSearchTerm] = useState("");
@@ -188,6 +195,16 @@ const ExtraClassesPage = () => {
   const [studentSearchOpen, setStudentSearchOpen] = useState(false);
   const [selectAllStudents, setSelectAllStudents] = useState(false);
   
+  // Ref to track the latest selected students (avoids stale closure issues)
+  const selectedStudentsRef = useRef<Student[]>([]);
+  
+  // Keep the ref in sync with the state
+  useEffect(() => {
+    selectedStudentsRef.current = selectedStudents;
+    console.log("=== SELECTED STUDENTS REF UPDATED ===");
+    console.log("selectedStudents count:", selectedStudents.length);
+  }, [selectedStudents]);
+  
   // Student filter state
   const [studentFilterType, setStudentFilterType] = useState<StudentFilterType>("all");
   const [allBatches, setAllBatches] = useState<Batch[]>([]);
@@ -196,6 +213,14 @@ const ExtraClassesPage = () => {
   const [batchSearchResults, setBatchSearchResults] = useState<Batch[]>([]);
   const [batchSearchOpen, setBatchSearchOpen] = useState(false);
   const [batchStudents, setBatchStudents] = useState<Student[]>([]);
+  
+  // Course filter state
+  const [allCourses, setAllCourses] = useState<Course[]>([]);
+  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const [courseSearchQuery, setCourseSearchQuery] = useState("");
+  const [courseSearchResults, setCourseSearchResults] = useState<Course[]>([]);
+  const [courseSearchOpen, setCourseSearchOpen] = useState(false);
+  const [courseStudents, setCourseStudents] = useState<Student[]>([]);
 
   const form = useForm<ExtraClassFormValues>({
     resolver: zodResolver(extraClassFormSchema),
@@ -232,7 +257,10 @@ const ExtraClassesPage = () => {
 
       const data = await response.json();
       console.log("Extra classes fetched:", data);
-      setExtraClasses(data.data || []);
+      // The backend returns { data: extraClasses[] } where extraClasses is the array
+      const extraClassesArray = Array.isArray(data.data) ? data.data : [];
+      console.log("Extra classes array:", extraClassesArray);
+      setExtraClasses(extraClassesArray);
     } catch (error) {
       console.error("Error fetching extra classes:", error);
       toast.error("Failed to load extra classes");
@@ -387,6 +415,70 @@ const ExtraClassesPage = () => {
     }
   }, [user?.accessToken, fetchAllBatches]);
 
+  // Fetch all courses
+  const fetchAllCourses = useCallback(async () => {
+    if (!user?.accessToken) {
+      console.warn("No access token available for fetching courses");
+      return;
+    }
+    
+    try {
+      let allCoursesData: Course[] = [];
+      let nextToken: string | null = null;
+      let hasMore = true;
+      const maxIterations = 100;
+      let iterations = 0;
+
+      while (hasMore && iterations < maxIterations) {
+        const url = nextToken 
+          ? `${API_BASE_URL}${API_ENDPOINTS.course.getAll}?nextToken=${nextToken}`
+          : `${API_BASE_URL}${API_ENDPOINTS.course.getAll}?reset=true`;
+        
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${user.accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          credentials: 'include'
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to fetch courses');
+        }
+
+        const data = await response.json();
+        const courses = data.data?.courses || [];
+        
+        const mappedCourses = courses.map((c: any) => ({
+          _id: c._id || c.id,
+          id: c._id || c.id,
+          title: c.title || '',
+          description: c.description || '',
+        }));
+        
+        allCoursesData = [...allCoursesData, ...mappedCourses];
+        
+        nextToken = data.data?.nextToken || null;
+        hasMore = !!nextToken && courses.length > 0;
+        iterations++;
+      }
+
+      setAllCourses(allCoursesData);
+      console.log(`Fetched ${allCoursesData.length} courses`);
+    } catch (error) {
+      console.error("Error fetching courses:", error);
+      toast.error("Failed to load courses");
+    }
+  }, [user?.accessToken]);
+
+  // Fetch courses when user token is available
+  useEffect(() => {
+    if (user?.accessToken) {
+      fetchAllCourses();
+    }
+  }, [user?.accessToken, fetchAllCourses]);
+
   // Batch search function
   const searchBatches = useCallback(() => {
     const query = batchSearchQuery.trim().toLowerCase();
@@ -404,6 +496,34 @@ const ExtraClassesPage = () => {
 
     setBatchSearchResults(filteredBatches);
   }, [batchSearchQuery, allBatches]);
+
+  // Course search function
+  const searchCourses = useCallback(() => {
+    const query = courseSearchQuery.trim().toLowerCase();
+    
+    let filteredCourses: Course[];
+    if (!query) {
+      filteredCourses = allCourses;
+    } else {
+      filteredCourses = allCourses.filter(course => {
+        const title = (course.title || '').toLowerCase();
+        const description = (course.description || '').toLowerCase();
+        return title.includes(query) || description.includes(query);
+      });
+    }
+
+    setCourseSearchResults(filteredCourses);
+  }, [courseSearchQuery, allCourses]);
+
+  useEffect(() => {
+    if (allCourses.length === 0) return;
+    
+    const timeoutId = setTimeout(() => {
+      searchCourses();
+    }, 300);
+
+    return () => clearTimeout(timeoutId);
+  }, [courseSearchQuery, allCourses, searchCourses]);
 
   useEffect(() => {
     if (allBatches.length === 0) return;
@@ -471,6 +591,65 @@ const ExtraClassesPage = () => {
     }
   };
 
+  // Handle course select
+  const handleCourseSelect = async (course: Course) => {
+    setSelectedCourse(course);
+    setCourseSearchQuery(course.title);
+    setCourseSearchOpen(false);
+    
+    // Reset selected students when course changes
+    setSelectedStudents([]);
+    setSelectAllStudents(false);
+    form.setValue("studentId", []);
+    
+    // Fetch all students from all batches of this course
+    try {
+      const response = await fetch(`${API_BASE_URL}/batch/all-students-by-course/${course._id}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${user?.accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include'
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch course students');
+      }
+
+      const data = await response.json();
+      const studentsData = data.data?.students || [];
+      
+      console.log("Course students data received:", studentsData);
+      
+      // Map students from the course enrollment
+      const students = studentsData.map((s: any) => {
+        const studentId = s._id || s.id || s.student_id?._id || s.student_id?.id || s.student_id;
+        return {
+          _id: String(studentId),
+          id: String(studentId),
+          first_name: s.first_name || s.student_id?.first_name || '',
+          last_name: s.last_name || s.student_id?.last_name || '',
+          email: s.email || s.student_id?.email || '',
+          phone: s.phone || s.student_id?.phone || '',
+        };
+      }).filter((s: Student) => s.first_name || s.last_name || s.email);
+      
+      setCourseStudents(students);
+      console.log("=== COURSE STUDENTS LOADED ===");
+      console.log(`Loaded ${students.length} students from course "${course.title}"`);
+      console.log("Students:", students);
+      
+      if (students.length === 0) {
+        toast.info(`No students found enrolled in course "${course.title}"`);
+      }
+    } catch (error) {
+      console.error("Error fetching course students:", error);
+      toast.error("Failed to load course students");
+      setCourseStudents([]);
+    }
+  };
+
   // Handle filter type change
   const handleFilterTypeChange = (value: StudentFilterType) => {
     setStudentFilterType(value);
@@ -482,16 +661,41 @@ const ExtraClassesPage = () => {
       setSelectedBatch(null);
       setBatchSearchQuery("");
       setBatchStudents([]);
+      setSelectedCourse(null);
+      setCourseSearchQuery("");
+      setCourseStudents([]);
+    } else if (value === "batch") {
+      setSelectedCourse(null);
+      setCourseSearchQuery("");
+      setCourseStudents([]);
+    } else if (value === "course") {
+      setSelectedBatch(null);
+      setBatchSearchQuery("");
+      setBatchStudents([]);
     }
   };
 
   // Get available students based on filter type
   const getAvailableStudents = useCallback((): Student[] => {
+    console.log("=== GET AVAILABLE STUDENTS ===");
+    console.log("studentFilterType:", studentFilterType);
+    console.log("selectedBatch:", selectedBatch?._id);
+    console.log("selectedCourse:", selectedCourse?._id);
+    console.log("batchStudents count:", batchStudents.length);
+    console.log("courseStudents count:", courseStudents.length);
+    console.log("allStudents count:", allStudents.length);
+    
     if (studentFilterType === "batch" && selectedBatch) {
+      console.log("Returning batchStudents");
       return batchStudents;
     }
+    if (studentFilterType === "course" && selectedCourse) {
+      console.log("Returning courseStudents");
+      return courseStudents;
+    }
+    console.log("Returning allStudents");
     return allStudents;
-  }, [studentFilterType, selectedBatch, batchStudents, allStudents]);
+  }, [studentFilterType, selectedBatch, batchStudents, selectedCourse, courseStudents, allStudents]);
 
   // Trainer search function
   const searchTrainers = useCallback(() => {
@@ -572,21 +776,26 @@ const ExtraClassesPage = () => {
     
     setSelectedStudents(newSelected);
     setSelectAllStudents(false);
-    form.setValue("studentId", newSelected.map(s => s._id || s.id));
+    form.setValue("studentId", newSelected.map(s => String(s._id || s.id)));
   };
 
   // Handle select all students
   const handleSelectAllStudents = () => {
     if (selectAllStudents) {
+      console.log("=== DESELECTING ALL STUDENTS ===");
       setSelectedStudents([]);
       setSelectAllStudents(false);
       form.setValue("studentId", []);
     } else {
       const availableStudents = getAvailableStudents();
       const studentsToShow = studentSearchQuery.trim() === '' ? availableStudents : studentSearchResults;
+      console.log("=== SELECTING ALL STUDENTS ===");
+      console.log("availableStudents count:", availableStudents.length);
+      console.log("studentsToShow count:", studentsToShow.length);
+      console.log("studentsToShow:", studentsToShow);
       setSelectedStudents([...studentsToShow]);
       setSelectAllStudents(true);
-      form.setValue("studentId", studentsToShow.map(s => s._id || s.id));
+      form.setValue("studentId", studentsToShow.map(s => String(s._id || s.id)));
     }
   };
 
@@ -620,6 +829,9 @@ const ExtraClassesPage = () => {
     setSelectedBatch(null);
     setBatchSearchQuery("");
     setBatchStudents([]);
+    setSelectedCourse(null);
+    setCourseSearchQuery("");
+    setCourseStudents([]);
     form.reset({
       date: new Date(),
       startTime: "",
@@ -724,15 +936,30 @@ const ExtraClassesPage = () => {
       const isEdit = openModal === "edit" && selectedExtraClass;
       const extraClassId = selectedExtraClass?._id || selectedExtraClass?.id;
       
+      // Use the ref to get the latest selected students (avoids stale closure issues)
+      const currentSelectedStudents = selectedStudentsRef.current;
+      const studentIds = currentSelectedStudents.map(s => String(s._id || s.id)).filter(id => id && id !== 'undefined' && id !== 'null');
+      
+      console.log("=== FORM SUBMISSION DEBUG ===");
+      console.log("selectAllStudents:", selectAllStudents);
+      console.log("selectedStudents (state) count:", selectedStudents.length);
+      console.log("selectedStudentsRef (ref) count:", currentSelectedStudents.length);
+      console.log("currentSelectedStudents:", currentSelectedStudents);
+      console.log("studentIds to send:", studentIds);
+      console.log("form values.studentId:", values.studentId);
+      
       const payload = {
         date: values.date.toISOString(),
         start_time: values.startTime,
         end_time: values.endTime,
         trainer_id: values.trainerId,
-        student_id: values.studentId || [],
+        student_id: studentIds,
       };
 
       console.log("Submitting extra class:", payload);
+      console.log("Student IDs being sent:", studentIds);
+      console.log("Selected students:", selectedStudents);
+      console.log("Form values studentId:", values.studentId);
 
       const url = isEdit 
         ? `${API_BASE_URL}${API_ENDPOINTS.extraClass.update}/${extraClassId}`
@@ -1159,12 +1386,15 @@ const ExtraClassesPage = () => {
                     <SelectContent>
                       <SelectItem value="all">All Registered Students</SelectItem>
                       <SelectItem value="batch">Filter by Batch</SelectItem>
+                      <SelectItem value="course">Filter by Course</SelectItem>
                     </SelectContent>
                   </Select>
                   <FormDescription>
                     {studentFilterType === "all" 
                       ? "Show all active registered students" 
-                      : "Filter students by a specific batch"}
+                      : studentFilterType === "batch"
+                      ? "Filter students by a specific batch"
+                      : "Filter students by a specific course"}
                   </FormDescription>
                 </div>
 
@@ -1235,6 +1465,66 @@ const ExtraClassesPage = () => {
                     )}
                   </div>
                 )}
+
+                {/* Course Selection - Only shown when course filter is selected */}
+                {studentFilterType === "course" && (
+                  <div className="flex flex-col space-y-2">
+                    <FormLabel>Select Course</FormLabel>
+                    <Popover open={courseSearchOpen} onOpenChange={setCourseSearchOpen}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          role="combobox"
+                          className="w-full justify-between"
+                        >
+                          {selectedCourse 
+                            ? selectedCourse.title
+                            : "Search and select a course..."}
+                          <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                        <Command shouldFilter={false}>
+                          <CommandInput
+                            placeholder="Search courses..."
+                            value={courseSearchQuery}
+                            onValueChange={setCourseSearchQuery}
+                          />
+                          <CommandList>
+                            <CommandEmpty>No courses found.</CommandEmpty>
+                            <CommandGroup>
+                              {(courseSearchQuery.trim() === '' ? allCourses : courseSearchResults).map((course) => (
+                                <CommandItem
+                                  key={course._id}
+                                  value={course._id}
+                                  onSelect={() => handleCourseSelect(course)}
+                                >
+                                  <Check
+                                    className={`mr-2 h-4 w-4 ${
+                                      selectedCourse?._id === course._id 
+                                        ? "opacity-100" 
+                                        : "opacity-0"
+                                    }`}
+                                  />
+                                  <div className="flex-1">
+                                    <div className="font-medium">
+                                      {course.title}
+                                    </div>
+                                  </div>
+                                </CommandItem>
+                              ))}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
+                    {selectedCourse && (
+                      <Badge variant="secondary" className="w-fit">
+                        {courseStudents.length} students enrolled in this course
+                      </Badge>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Student Multi-Select */}
@@ -1248,6 +1538,10 @@ const ExtraClassesPage = () => {
                       <div className="text-sm text-gray-500 p-4 border rounded-md bg-gray-50">
                         Please select a batch first to see available students.
                       </div>
+                    ) : studentFilterType === "course" && !selectedCourse ? (
+                      <div className="text-sm text-gray-500 p-4 border rounded-md bg-gray-50">
+                        Please select a course first to see available students.
+                      </div>
                     ) : (
                     <Popover open={studentSearchOpen} onOpenChange={setStudentSearchOpen}>
                       <PopoverTrigger asChild>
@@ -1258,7 +1552,7 @@ const ExtraClassesPage = () => {
                             className="w-full justify-between"
                           >
                             {selectAllStudents 
-                              ? `All ${studentFilterType === "batch" ? "batch " : ""}students selected`
+                              ? `All ${studentFilterType === "batch" ? "batch " : studentFilterType === "course" ? "course " : ""}students selected`
                               : selectedStudents.length > 0 
                               ? `${selectedStudents.length} student${selectedStudents.length === 1 ? '' : 's'} selected`
                               : "Search and select students..."}
@@ -1277,6 +1571,8 @@ const ExtraClassesPage = () => {
                             <CommandEmpty>
                               {studentFilterType === "batch" && batchStudents.length === 0
                                 ? "No students in this batch."
+                                : studentFilterType === "course" && courseStudents.length === 0
+                                ? "No students enrolled in this course."
                                 : "No students found."}
                             </CommandEmpty>
                             <CommandGroup>
@@ -1290,7 +1586,7 @@ const ExtraClassesPage = () => {
                                   onCheckedChange={handleSelectAllStudents}
                                   className="mr-2"
                                 />
-                                All {studentFilterType === "batch" ? "Batch Students" : "Students"}
+                                All {studentFilterType === "batch" ? "Batch Students" : studentFilterType === "course" ? "Course Students" : "Students"}
                               </CommandItem>
                               {(studentSearchQuery.trim() === '' ? getAvailableStudents() : studentSearchResults).map((student) => {
                                 const isSelected = selectedStudents.some(s => s._id === student._id);

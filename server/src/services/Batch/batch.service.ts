@@ -70,6 +70,11 @@ class BatchService {
         return await this.repository.getAvailableStudentsForCourse(courseId);
     }
 
+    // Get all students from all batches of a course
+    getAllStudentsByCourse = async (courseId: string) => {
+        return await this.repository.getAllStudentsByCourse(courseId);
+    }
+
     // Get student schedules for next class calculation
     getStudentSchedules = async (studentId: string) => {
         return await this.repository.getStudentSchedules(studentId);

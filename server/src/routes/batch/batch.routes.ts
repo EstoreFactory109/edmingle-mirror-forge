@@ -13,6 +13,7 @@ router.delete("/delete-batch/:id",authenticate,batchController.deleteBatch);
 router.get("/all-batches",batchController.getAllBatches);
 router.get("/batches-by-courseid/:courseId",batchController.getBatchesByCourseId);
 router.get("/available-students/:courseId",authenticate,batchController.getAvailableStudentsForCourse);
+router.get("/all-students-by-course/:courseId",authenticate,batchController.getAllStudentsByCourse);
 
 
 //Batch Schedule CRUD Operations
