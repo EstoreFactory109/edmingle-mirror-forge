@@ -66,7 +66,9 @@ const CurriculumPage: React.FC = () => {
       try {
         // Always fetch courses first to ensure they're available
         await dispatch(fetchAllCourses()).unwrap();
-        await dispatch(fetchCurricula({ page: 1, limit: 20 })).unwrap();
+        // Fetch all curriculums up-front, then paginate client-side (10/page).
+        // This avoids missing items when total curriculums > initial fetch size.
+        await dispatch(fetchCurricula({ page: 1, limit: 1000 })).unwrap();
       } catch (error) {
         console.error('Error fetching curricula:', error);
         toast.error('Failed to load curricula');
