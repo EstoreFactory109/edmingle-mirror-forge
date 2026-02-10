@@ -9,6 +9,8 @@ import { IAttendanceParent } from "@/Types/Models.Types";
 import { ObjectId } from "mongoose";
 import SendReminderService from "@/services/Whatsapp/sendReminder.service";
 import Profile from "@/models/Profile/profile.model";
+import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
+import { isEnrollmentExpired } from "@/utils/enrollmentExpiration";
 
 
 
@@ -56,46 +58,56 @@ class ZoomRepository {
         
         await batch.save();
         
-        // Send WhatsApp reminders to all students in the batch
+        // Send WhatsApp reminders only to students with active, non-expired enrollments
         try {
             logger.info(`Fetching students for batch ${batchId} to send WhatsApp reminders`);
             
-            // Populate the students to get their phone numbers
-            const populatedBatch = await Batch.findById(batchId).populate('students');
-            
-            if (populatedBatch && populatedBatch.students && populatedBatch.students.length > 0) {
-                const studentPhones: string[] = [];
+            const courseId = (batch as any).course_id?._id ?? (batch as any).course_id;
+            if (!courseId) {
+                logger.warn(`Batch ${batchId} has no course_id, skipping WhatsApp reminders`);
+            } else {
+                const populatedBatch = await Batch.findById(batchId).populate('students');
                 
-                // Extract phone numbers from student profiles
-                for (const student of populatedBatch.students) {
-                    if (typeof student === 'object' && 'phone' in student) {
-                        const profile = student as any; // Type assertion since we know it's populated
-                        if (profile.phone) {
-                            studentPhones.push(profile.phone);
+                if (populatedBatch && populatedBatch.students && populatedBatch.students.length > 0) {
+                    const studentIds = (populatedBatch.students as any[]).map(s => s._id);
+                    const enrollments = await Enrollment.find({
+                        student_id: { $in: studentIds },
+                        course_id: courseId
+                    }).select('student_id expire_date status');
+                    
+                    const activeStudentIds = new Set(
+                        enrollments
+                            .filter(e => !isEnrollmentExpired(e) && e.status !== 'inactive')
+                            .map(e => e.student_id.toString())
+                    );
+                    
+                    const studentPhones: string[] = [];
+                    for (const student of populatedBatch.students as any[]) {
+                        if (!activeStudentIds.has(student._id.toString())) continue;
+                        if (typeof student === 'object' && 'phone' in student && (student as any).phone) {
+                            studentPhones.push((student as any).phone);
                         }
                     }
-                }
-                
-                if (studentPhones.length > 0) {
-                    logger.info(`Sending WhatsApp reminders to ${studentPhones.length} students`);
                     
-                    // Send bulk reminders asynchronously (don't wait for completion)
-                    SendReminderService.sendBulkReminders(studentPhones, joinUrl)
-                        .then(result => {
-                            if (result.success) {
-                                logger.info(`WhatsApp reminders sent successfully: ${result.message}`);
-                            } else {
-                                logger.error(`Some WhatsApp reminders failed: ${result.message}`);
-                            }
-                        })
-                        .catch(error => {
-                            logger.error(`Error sending WhatsApp reminders: ${error}`);
-                        });
+                    if (studentPhones.length > 0) {
+                        logger.info(`Sending WhatsApp reminders to ${studentPhones.length} students (excluding ${(populatedBatch.students?.length ?? 0) - studentPhones.length} expired/inactive)`);
+                        SendReminderService.sendBulkReminders(studentPhones, joinUrl)
+                            .then(result => {
+                                if (result.success) {
+                                    logger.info(`WhatsApp reminders sent successfully: ${result.message}`);
+                                } else {
+                                    logger.error(`Some WhatsApp reminders failed: ${result.message}`);
+                                }
+                            })
+                            .catch(error => {
+                                logger.error(`Error sending WhatsApp reminders: ${error}`);
+                            });
+                    } else {
+                        logger.info(`No active (non-expired) student phone numbers found for batch ${batchId}`);
+                    }
                 } else {
-                    logger.info(`No student phone numbers found for batch ${batchId}`);
+                    logger.info(`No students enrolled in batch ${batchId} yet`);
                 }
-            } else {
-                logger.info(`No students enrolled in batch ${batchId} yet`);
             }
         } catch (error) {
             // Don't fail the zoom meeting creation if reminder sending fails

@@ -121,6 +121,7 @@ interface ExtraClass {
   end_time?: string;
   trainer_id?: any;
   student_id?: any[];
+  batch_ids?: string[];
   zoom_join_url?: string;
   zoom_start_url?: string;
   zoom_meeting_id?: string;
@@ -208,7 +209,7 @@ const ExtraClassesPage = () => {
   // Student filter state
   const [studentFilterType, setStudentFilterType] = useState<StudentFilterType>("all");
   const [allBatches, setAllBatches] = useState<Batch[]>([]);
-  const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
+  const [selectedBatches, setSelectedBatches] = useState<Batch[]>([]);
   const [batchSearchQuery, setBatchSearchQuery] = useState("");
   const [batchSearchResults, setBatchSearchResults] = useState<Batch[]>([]);
   const [batchSearchOpen, setBatchSearchOpen] = useState(false);
@@ -535,60 +536,87 @@ const ExtraClassesPage = () => {
     return () => clearTimeout(timeoutId);
   }, [batchSearchQuery, allBatches, searchBatches]);
 
-  // Handle batch select
+  // Fetch students from multiple batches and merge (unique by _id)
+  const fetchStudentsFromBatches = useCallback(async (batches: Batch[]): Promise<Student[]> => {
+    if (!user?.accessToken || batches.length === 0) return [];
+    const seenIds = new Set<string>();
+    const merged: Student[] = [];
+    try {
+      await Promise.all(
+        batches.map(async (batch) => {
+          const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.batch.getById}/${batch._id}`, {
+            method: 'GET',
+            headers: {
+              'Authorization': `Bearer ${user.accessToken}`,
+              'Content-Type': 'application/json'
+            },
+            credentials: 'include'
+          });
+          if (!response.ok) return;
+          const data = await response.json();
+          const batchData = data.data?.batch || data.data;
+          const students = (batchData?.students || []).map((s: any) => ({
+            _id: s._id || s.id || s,
+            id: s._id || s.id || s,
+            first_name: s.first_name || '',
+            last_name: s.last_name || '',
+            email: s.email || '',
+            phone: s.phone || '',
+          })).filter((s: Student) => s.first_name || s.last_name || s.email);
+          students.forEach((s: Student) => {
+            const id = String(s._id || s.id);
+            if (!seenIds.has(id)) {
+              seenIds.add(id);
+              merged.push(s);
+            }
+          });
+        })
+      );
+      return merged;
+    } catch (error) {
+      console.error("Error fetching batch students:", error);
+      toast.error("Failed to load students from batches");
+      return [];
+    }
+  }, [user?.accessToken]);
+
+  // Toggle batch in selection (add if not present, remove if present)
   const handleBatchSelect = async (batch: Batch) => {
-    setSelectedBatch(batch);
-    setBatchSearchQuery(batch.title);
-    setBatchSearchOpen(false);
-    
-    // Reset selected students when batch changes
+    const isAlreadySelected = selectedBatches.some((b) => b._id === batch._id);
+    let newSelected: Batch[];
+    if (isAlreadySelected) {
+      newSelected = selectedBatches.filter((b) => b._id !== batch._id);
+    } else {
+      newSelected = [...selectedBatches, batch];
+    }
+    setSelectedBatches(newSelected);
     setSelectedStudents([]);
     setSelectAllStudents(false);
     form.setValue("studentId", []);
-    
-    // Fetch batch details with populated students
-    try {
-      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.batch.getById}/${batch._id}`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${user?.accessToken}`,
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include'
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch batch details');
-      }
-
-      const data = await response.json();
-      // The API returns { data: { batch: { ... } } }
-      const batchData = data.data?.batch || data.data;
-      
-      console.log("Batch data received:", batchData);
-      console.log("Students in batch:", batchData?.students);
-      
-      // Map students from the batch - students are populated with first_name, last_name, email, phone
-      const students = (batchData?.students || []).map((s: any) => ({
-        _id: s._id || s.id || s,
-        id: s._id || s.id || s,
-        first_name: s.first_name || '',
-        last_name: s.last_name || '',
-        email: s.email || '',
-        phone: s.phone || '',
-      })).filter((s: Student) => s.first_name || s.last_name || s.email);
-      
-      setBatchStudents(students);
-      console.log(`Loaded ${students.length} students from batch "${batch.title}"`);
-      
-      if (students.length === 0) {
-        toast.info(`No students found in batch "${batch.title}"`);
-      }
-    } catch (error) {
-      console.error("Error fetching batch students:", error);
-      toast.error("Failed to load batch students");
+    if (newSelected.length === 0) {
       setBatchStudents([]);
+      return;
     }
+    const merged = await fetchStudentsFromBatches(newSelected);
+    setBatchStudents(merged);
+    if (merged.length === 0 && newSelected.length > 0) {
+      toast.info("No students found in selected batches.");
+    }
+  };
+
+  // Remove a batch from selection
+  const handleBatchRemove = async (batch: Batch) => {
+    const newSelected = selectedBatches.filter((b) => b._id !== batch._id);
+    setSelectedBatches(newSelected);
+    setSelectedStudents([]);
+    setSelectAllStudents(false);
+    form.setValue("studentId", []);
+    if (newSelected.length === 0) {
+      setBatchStudents([]);
+      return;
+    }
+    const merged = await fetchStudentsFromBatches(newSelected);
+    setBatchStudents(merged);
   };
 
   // Handle course select
@@ -658,7 +686,7 @@ const ExtraClassesPage = () => {
     form.setValue("studentId", []);
     
     if (value === "all") {
-      setSelectedBatch(null);
+      setSelectedBatches([]);
       setBatchSearchQuery("");
       setBatchStudents([]);
       setSelectedCourse(null);
@@ -669,7 +697,7 @@ const ExtraClassesPage = () => {
       setCourseSearchQuery("");
       setCourseStudents([]);
     } else if (value === "course") {
-      setSelectedBatch(null);
+      setSelectedBatches([]);
       setBatchSearchQuery("");
       setBatchStudents([]);
     }
@@ -677,25 +705,14 @@ const ExtraClassesPage = () => {
 
   // Get available students based on filter type
   const getAvailableStudents = useCallback((): Student[] => {
-    console.log("=== GET AVAILABLE STUDENTS ===");
-    console.log("studentFilterType:", studentFilterType);
-    console.log("selectedBatch:", selectedBatch?._id);
-    console.log("selectedCourse:", selectedCourse?._id);
-    console.log("batchStudents count:", batchStudents.length);
-    console.log("courseStudents count:", courseStudents.length);
-    console.log("allStudents count:", allStudents.length);
-    
-    if (studentFilterType === "batch" && selectedBatch) {
-      console.log("Returning batchStudents");
+    if (studentFilterType === "batch" && selectedBatches.length > 0) {
       return batchStudents;
     }
     if (studentFilterType === "course" && selectedCourse) {
-      console.log("Returning courseStudents");
       return courseStudents;
     }
-    console.log("Returning allStudents");
     return allStudents;
-  }, [studentFilterType, selectedBatch, batchStudents, selectedCourse, courseStudents, allStudents]);
+  }, [studentFilterType, selectedBatches.length, batchStudents, selectedCourse, courseStudents, allStudents]);
 
   // Trainer search function
   const searchTrainers = useCallback(() => {
@@ -824,9 +841,8 @@ const ExtraClassesPage = () => {
     setSelectAllStudents(false);
     setTrainerSearchQuery("");
     setStudentSearchQuery("");
-    // Reset filter state
     setStudentFilterType("all");
-    setSelectedBatch(null);
+    setSelectedBatches([]);
     setBatchSearchQuery("");
     setBatchStudents([]);
     setSelectedCourse(null);
@@ -843,10 +859,9 @@ const ExtraClassesPage = () => {
   };
 
   // Handle edit extra class
-  const handleEditExtraClass = (extraClass: ExtraClass) => {
+  const handleEditExtraClass = async (extraClass: ExtraClass) => {
     setSelectedExtraClass(extraClass);
     
-    // Pre-fill form with existing data
     const trainer = extraClass.trainer_id;
     if (trainer) {
       setSelectedTrainer({
@@ -876,6 +891,23 @@ const ExtraClassesPage = () => {
       trainerId: trainer?._id || trainer?.id || "",
       studentId: mappedStudents.map(s => s._id),
     });
+    
+    setStudentFilterType("all");
+    setSelectedCourse(null);
+    setCourseSearchQuery("");
+    setCourseStudents([]);
+    const batchIds = extraClass.batch_ids || [];
+    if (batchIds.length > 0 && allBatches.length > 0) {
+      const batches = allBatches.filter((b) => batchIds.includes(b._id));
+      setSelectedBatches(batches);
+      setBatchSearchQuery("");
+      const merged = await fetchStudentsFromBatches(batches);
+      setBatchStudents(merged);
+      setStudentFilterType("batch");
+    } else {
+      setSelectedBatches([]);
+      setBatchStudents([]);
+    }
     
     setOpenModal("edit");
   };
@@ -948,13 +980,14 @@ const ExtraClassesPage = () => {
       console.log("studentIds to send:", studentIds);
       console.log("form values.studentId:", values.studentId);
       
-      const payload = {
+      const payload: Record<string, unknown> = {
         date: values.date.toISOString(),
         start_time: values.startTime,
         end_time: values.endTime,
         trainer_id: values.trainerId,
         student_id: studentIds,
       };
+      payload.batch_ids = studentFilterType === "batch" ? selectedBatches.map((b) => b._id) : [];
 
       console.log("Submitting extra class:", payload);
       console.log("Student IDs being sent:", studentIds);
@@ -1393,15 +1426,15 @@ const ExtraClassesPage = () => {
                     {studentFilterType === "all" 
                       ? "Show all active registered students" 
                       : studentFilterType === "batch"
-                      ? "Filter students by a specific batch"
+                      ? "Filter students by one or more batches"
                       : "Filter students by a specific course"}
                   </FormDescription>
                 </div>
 
-                {/* Batch Selection - Only shown when batch filter is selected */}
+                {/* Batch Selection - Only shown when batch filter is selected (multi-select) */}
                 {studentFilterType === "batch" && (
                   <div className="flex flex-col space-y-2">
-                    <FormLabel>Select Batch</FormLabel>
+                    <FormLabel>Select Batches</FormLabel>
                     <Popover open={batchSearchOpen} onOpenChange={setBatchSearchOpen}>
                       <PopoverTrigger asChild>
                         <Button
@@ -1409,9 +1442,9 @@ const ExtraClassesPage = () => {
                           role="combobox"
                           className="w-full justify-between"
                         >
-                          {selectedBatch 
-                            ? selectedBatch.title
-                            : "Search and select a batch..."}
+                          {selectedBatches.length > 0
+                            ? `${selectedBatches.length} batch${selectedBatches.length === 1 ? "" : "es"} selected`
+                            : "Search and select batches..."}
                           <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                         </Button>
                       </PopoverTrigger>
@@ -1433,8 +1466,8 @@ const ExtraClassesPage = () => {
                                 >
                                   <Check
                                     className={`mr-2 h-4 w-4 ${
-                                      selectedBatch?._id === batch._id 
-                                        ? "opacity-100" 
+                                      selectedBatches.some((b) => b._id === batch._id)
+                                        ? "opacity-100"
                                         : "opacity-0"
                                     }`}
                                   />
@@ -1458,9 +1491,30 @@ const ExtraClassesPage = () => {
                         </Command>
                       </PopoverContent>
                     </Popover>
-                    {selectedBatch && (
-                      <Badge variant="secondary" className="w-fit">
-                        {batchStudents.length} students in this batch
+                    {selectedBatches.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedBatches.map((batch) => (
+                          <Badge
+                            key={batch._id}
+                            variant="secondary"
+                            className="pl-2 pr-1 py-1 gap-1"
+                          >
+                            {batch.title}
+                            <button
+                              type="button"
+                              onClick={() => handleBatchRemove(batch)}
+                              className="rounded-full hover:bg-muted p-0.5"
+                              aria-label={`Remove ${batch.title}`}
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                    {selectedBatches.length > 0 && (
+                      <Badge variant="outline" className="w-fit">
+                        {batchStudents.length} student{batchStudents.length === 1 ? "" : "s"} from selected batch{selectedBatches.length === 1 ? "" : "es"}
                       </Badge>
                     )}
                   </div>
@@ -1534,9 +1588,9 @@ const ExtraClassesPage = () => {
                 render={({ field }) => (
                   <FormItem className="flex flex-col">
                     <FormLabel>Students (Optional)</FormLabel>
-                    {studentFilterType === "batch" && !selectedBatch ? (
+                    {studentFilterType === "batch" && selectedBatches.length === 0 ? (
                       <div className="text-sm text-gray-500 p-4 border rounded-md bg-gray-50">
-                        Please select a batch first to see available students.
+                        Please select one or more batches to see suggested students.
                       </div>
                     ) : studentFilterType === "course" && !selectedCourse ? (
                       <div className="text-sm text-gray-500 p-4 border rounded-md bg-gray-50">
@@ -1570,7 +1624,7 @@ const ExtraClassesPage = () => {
                           <CommandList>
                             <CommandEmpty>
                               {studentFilterType === "batch" && batchStudents.length === 0
-                                ? "No students in this batch."
+                                ? (selectedBatches.length === 0 ? "Select batches first." : "No students in selected batches.")
                                 : studentFilterType === "course" && courseStudents.length === 0
                                 ? "No students enrolled in this course."
                                 : "No students found."}

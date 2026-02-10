@@ -9,6 +9,7 @@ import { IBatchSchedule } from "@/Types/Models.Types";
 import serviceResponse from "@/utils/serviceResponse";
 import logger from "@/utils/logger";
 import mongoose from "mongoose";
+import { isEnrollmentExpired } from "@/utils/enrollmentExpiration";
 
 class BatchRepository {
 
@@ -739,12 +740,14 @@ class BatchRepository {
         }
     }
 
-    // Get student schedules for next class calculation
+    // Get student schedules for next class calculation.
+    // Used by: Class Schedules page, Upcoming Classes page, and Dashboard. Expired/inactive
+    // enrollments are excluded so those users see no schedules and no upcoming classes.
     async getStudentSchedules(studentId: string) {
         try {
             console.log('getStudentSchedules repository called with studentId:', studentId);
             
-            // Get all enrollments for the student
+            // Get all enrollments for the student (paid only)
             const enrollments = await Enrollment.find({ 
                 student_id: studentId,
                 payment_status: 'paid'
@@ -752,17 +755,20 @@ class BatchRepository {
             
             console.log('Found enrollments for student:', enrollments.length);
             
-            if (enrollments.length === 0) {
-                return new serviceResponse(true, 200, "No enrollments found for student", {
+            // Exclude expired or inactive enrollments so expired users don't see schedules, upcoming classes, or meeting links
+            const activeEnrollments = enrollments.filter(
+                e => e.course_id && !isEnrollmentExpired(e) && e.status !== 'inactive'
+            );
+            
+            if (activeEnrollments.length === 0) {
+                return new serviceResponse(true, 200, "No active enrollments found for student", {
                     schedules: [],
                     totalCount: 0
                 });
             }
             
-            // Get course IDs from enrollments - filter out null course_id
-            const courseIds = enrollments
-                .filter(enrollment => enrollment.course_id)
-                .map(enrollment => enrollment.course_id);
+            // Get course IDs from active (non-expired) enrollments
+            const courseIds = activeEnrollments.map(e => (e.course_id as any)?._id ?? e.course_id);
             console.log('Course IDs from enrollments:', courseIds);
             
             if (courseIds.length === 0) {
@@ -834,7 +840,7 @@ class BatchRepository {
             const currentDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
             const currentTime = now.toTimeString().slice(0, 5); // HH:MM format
             
-            // Get all enrollments for the student
+            // Get all enrollments for the student (paid only)
             const enrollments = await Enrollment.find({ 
                 student_id: studentId,
                 payment_status: 'paid'
@@ -842,15 +848,20 @@ class BatchRepository {
             
             console.log('Found enrollments for student:', enrollments.length);
             
-            if (enrollments.length === 0) {
-                return new serviceResponse(true, 200, "No enrollments found for student", {
+            // Exclude expired or inactive enrollments so expired users don't see meeting links
+            const activeEnrollments = enrollments.filter(
+                e => e.course_id && !isEnrollmentExpired(e) && e.status !== 'inactive'
+            );
+            
+            if (activeEnrollments.length === 0) {
+                return new serviceResponse(true, 200, "No active enrollments found for student", {
                     upcomingMeetings: [],
                     totalCount: 0
                 });
             }
             
-            // Get course IDs from enrollments
-            const courseIds = enrollments.map(enrollment => enrollment.course_id);
+            // Get course IDs from active (non-expired) enrollments
+            const courseIds = activeEnrollments.map(e => (e.course_id as any)?._id ?? e.course_id);
             
             // Get live batches for these courses
             const liveBatches = await Batch.find({

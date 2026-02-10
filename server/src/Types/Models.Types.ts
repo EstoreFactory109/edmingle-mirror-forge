@@ -329,6 +329,7 @@ export interface IExtraClass extends Document {
     end_time: string; // HH:MM format (24-hour)
     trainer_id: ObjectId; // references profiles.id
     student_id: ObjectId[]; // Array of student ObjectIds, references profiles.id
+    batch_ids?: ObjectId[]; // Optional; batches used to suggest students (multi-batch selection)
     zoom_meeting_id?: string;
     zoom_meeting_password?: string;
     zoom_join_url?: string;

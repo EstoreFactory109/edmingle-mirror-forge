@@ -72,6 +72,13 @@ class ExtraClassController {
             return res.status(400).json(new asyncError(400, "student_id must be an array", []));
         }
 
+        // Validate batch_ids array if provided (optional; for multi-batch selection)
+        if (extraClassData.batch_ids !== undefined) {
+            if (!Array.isArray(extraClassData.batch_ids)) {
+                return res.status(400).json(new asyncError(400, "batch_ids must be an array", []));
+            }
+        }
+
         const createExtraClassResponse = await this.service.createExtraClass(userId, extraClassData);
         if (!createExtraClassResponse?.success) {
             logger.error("Extra class could not be created");
@@ -240,6 +247,11 @@ class ExtraClassController {
         if (extraClassData.student_id && !Array.isArray(extraClassData.student_id)) {
             logger.error("student_id must be an array");
             return res.status(400).json(new asyncError(400, "student_id must be an array", []));
+        }
+
+        // Validate batch_ids array if provided
+        if (extraClassData.batch_ids !== undefined && !Array.isArray(extraClassData.batch_ids)) {
+            return res.status(400).json(new asyncError(400, "batch_ids must be an array", []));
         }
 
         const updateExtraClassResponse = await this.service.updateExtraClass(id, extraClassData);
