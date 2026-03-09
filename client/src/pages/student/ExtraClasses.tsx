@@ -29,7 +29,10 @@ import {
 import SubBatchService, { SubBatch } from '@/services/SubBatchService';
 import {
   createISTDate,
-  getNowIST
+  getNowIST,
+  getCurrentISTTime,
+  getCurrentISTDayOfWeek,
+  createISTDateWithOffset
 } from '@/utils/istTimeUtils';
 
 // Unified interface for both SubBatch and ExtraClass display
@@ -141,10 +144,59 @@ const ExtraClasses = () => {
           return isEnrolled;
         });
 
+        // Helper to calculate the next upcoming class instance (in IST) from a list of schedules
+        const getNextScheduleInstance = (schedules: any[]): { date: Date; startTime: string; endTime?: string } | null => {
+          if (!Array.isArray(schedules) || schedules.length === 0) return null;
+
+          const now = new Date(); // Base date for calculations
+          const currentISTDayOfWeek = getCurrentISTDayOfWeek(); // Day of week in IST
+          const currentISTTime = getCurrentISTTime(); // Time in IST (HH:MM)
+
+          let best: { date: Date; startTime: string; endTime?: string } | null = null;
+
+          schedules.forEach((schedule: any) => {
+            const scheduleData = typeof schedule === 'object' && schedule !== null
+              ? schedule
+              : null;
+
+            if (!scheduleData || scheduleData.day_of_week === undefined || !scheduleData.start_time) {
+              return;
+            }
+
+            const scheduleDay = scheduleData.day_of_week;
+            const scheduleTime: string = scheduleData.start_time || '00:00';
+            const [hours, minutes] = scheduleTime.split(':').map(Number);
+
+            // Calculate days until this schedule day (in IST)
+            let daysUntil = scheduleDay - currentISTDayOfWeek;
+
+            // For current week: if the day has passed in IST, or it's today but time has passed in IST, move to next week
+            if (daysUntil < 0 || (daysUntil === 0 && scheduleTime <= currentISTTime)) {
+              daysUntil += 7;
+            }
+
+            // Create the class date in IST
+            const classDate = createISTDateWithOffset(now, daysUntil, hours, minutes);
+
+            if (!best || classDate.getTime() < best.date.getTime()) {
+              best = {
+                date: classDate,
+                startTime: scheduleData.start_time,
+                endTime: scheduleData.end_time
+              };
+            }
+          });
+
+          return best;
+        };
+
         // Format to unified structure
         return enrolledSubBatches.map((subBatch: SubBatch): UnifiedExtraClass => {
           const batch = subBatch.batchId as any;
           const schedules = Array.isArray(subBatch.schedule) ? subBatch.schedule : [];
+
+          // Calculate next upcoming class instance from schedules (for join button timing)
+          const nextInstance = getNextScheduleInstance(schedules);
           
           let courseName = 'Unknown Course';
           if (batch?.course_id) {
@@ -158,6 +210,9 @@ const ExtraClasses = () => {
             type: 'subbatch',
             displayTitle: batch?.title || 'Extra Batch',
             courseName: courseName,
+            date: nextInstance?.date,
+            startTime: nextInstance?.startTime,
+            endTime: nextInstance?.endTime,
             schedule: schedules,
             zoomJoinUrl: batch?.zoom_join_url,
             recordingUrl: batch?.zoom_meeting_recording_url,
@@ -280,22 +335,32 @@ const ExtraClasses = () => {
     return classDate >= today;
   };
 
-  // Helper function to check if meeting is within 15 minutes of starting (in IST)
+  // Helper function to check if meeting is within 15 minutes of starting or is ongoing (in IST)
   const canJoinMeeting = (classItem: UnifiedExtraClass) => {
     if (!classItem.date || !classItem.startTime) return false;
-    
+
     // Combine date and startTime to create full datetime in IST
-    // classItem.date is a Date object, we need to treat startTime as IST
     const baseDate = new Date(classItem.date);
-    const [hours, minutes] = classItem.startTime.split(':').map(Number);
-    
-    // Create the class date in IST
-    const classDate = createISTDate(baseDate, hours, minutes);
-    
+    const [startHours, startMinutes] = classItem.startTime.split(':').map(Number);
+
+    // Create the class start date in IST
+    const classStart = createISTDate(baseDate, startHours, startMinutes);
+
+    // If end time is available, calculate end time and allow joining while class is ongoing
     const nowIST = getNowIST(); // Current time in IST
-    const timeDiff = classDate.getTime() - nowIST.getTime();
+    if (classItem.endTime) {
+      const [endHours, endMinutes] = classItem.endTime.split(':').map(Number);
+      const classEnd = createISTDate(baseDate, endHours, endMinutes);
+
+      // Allow joining if current time is between start and end
+      if (nowIST >= classStart && nowIST <= classEnd) {
+        return true;
+      }
+    }
+
+    const timeDiff = classStart.getTime() - nowIST.getTime();
     const fifteenMinutesInMs = 15 * 60 * 1000; // 15 minutes in milliseconds
-    
+
     // Return true if meeting is within 15 minutes (and not in the past)
     return timeDiff >= 0 && timeDiff <= fifteenMinutesInMs;
   };
