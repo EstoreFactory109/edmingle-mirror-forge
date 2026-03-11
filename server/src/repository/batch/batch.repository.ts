@@ -778,20 +778,16 @@ class BatchRepository {
                 });
             }
             
-            // Get live batches for these courses - include both assigned and available batches
+            // Get live batches where the student is explicitly assigned
             const now = new Date();
             const studentBatches = await Batch.find({
                 course_id: { $in: courseIds },
-                $or: [
-                    { students: studentId }, // Student is explicitly assigned to this batch
-                    { students: { $exists: false } }, // Batch has no students assigned yet
-                    { students: { $size: 0 } } // Batch has empty students array
-                ],
+                students: studentId,
                 start_date: { $lte: now },
                 end_date: { $gte: now }
             }).populate('course_id', 'title description');
             
-            console.log('Found student batches (assigned + available):', studentBatches.length);
+            console.log('Found student batches (assigned):', studentBatches.length);
             
             if (studentBatches.length === 0) {
                 return new serviceResponse(true, 200, "No batches found for student", {
@@ -863,9 +859,10 @@ class BatchRepository {
             // Get course IDs from active (non-expired) enrollments
             const courseIds = activeEnrollments.map(e => (e.course_id as any)?._id ?? e.course_id);
             
-            // Get live batches for these courses
+            // Get live batches where the student is explicitly assigned
             const liveBatches = await Batch.find({
                 course_id: { $in: courseIds },
+                students: studentId,
                 start_date: { $lte: now },
                 end_date: { $gte: now }
             }).populate('course_id', 'title description');
