@@ -15,6 +15,7 @@ import RenewalPayment from '@/pages/RenewalPayment';
 import PaymentSuccess from '@/pages/PaymentSuccess';
 import PaymentFailure from '@/pages/PaymentFailure';
 import BatchSelection from '@/pages/BatchSelection';
+import PWAInstallPrompt from "./PWAInstallPrompt";
 
 
 
@@ -252,6 +253,7 @@ function App() {
         {/* Not Found Page */}
         <Route path="*" element={<NotFound />} />
       </Routes>
+      <PWAInstallPrompt />
     </>
   );
 }
