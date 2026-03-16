@@ -8,6 +8,7 @@ import { BookOpen, Award, Trophy, Calendar, Clock, Search, Users, ExternalLink, 
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 import {
   getCurrentISTTime,
   getCurrentISTDayOfWeek,
@@ -236,6 +237,7 @@ const Dashboard = () => {
           credentials: 'include', // Include cookies for authentication
           headers: {
             'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
           },
         });
 
@@ -321,6 +323,7 @@ const Dashboard = () => {
             credentials: 'include',
             headers: {
               'Content-Type': 'application/json',
+              ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
             },
           });
 

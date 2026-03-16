@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import BatchService, { Batch } from '@/services/BatchService';
 import { API_BASE_URL } from '@/lib/api-config';
 import { useAppSelector } from '@/store/hooks';
+import { getAccessToken } from '@/lib/utils';
 
 const BatchSelection = () => {
   const navigate = useNavigate();
@@ -93,6 +94,7 @@ const BatchSelection = () => {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         credentials: 'include'
       });

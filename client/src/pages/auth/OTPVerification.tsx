@@ -91,8 +91,9 @@ const OTPVerification = () => {
           // Dispatch to Redux store
           dispatch(loginSuccess(userData));
           
-          // Store in localStorage for persistence
+          // Store in localStorage for persistence (PWA reads token from here)
           localStorage.setItem('user', JSON.stringify(userData));
+          localStorage.setItem('authToken', userData.accessToken);
         }
         
         // Store mandatory info in localStorage for both signup types

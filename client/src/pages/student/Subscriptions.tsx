@@ -12,6 +12,7 @@ import { PaymentService, PaymentDetails } from '@/services/PaymentService';
 import { toast } from 'sonner';
 import { AlertCircle, Download, Calendar, CreditCard, CheckCircle, XCircle, Clock } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 
 interface EnrollmentData {
   id: string;
@@ -97,6 +98,7 @@ const Subscriptions = () => {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
       });
 
@@ -163,6 +165,7 @@ const Subscriptions = () => {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
       });
 
@@ -212,6 +215,7 @@ const Subscriptions = () => {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
       });
 

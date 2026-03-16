@@ -8,6 +8,7 @@ import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { API_BASE_URL } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 
 const Profile = () => {
   const { user } = useAuth();
@@ -39,6 +40,7 @@ const Profile = () => {
           credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
           },
         });
 
@@ -104,6 +106,7 @@ const Profile = () => {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         body: JSON.stringify({
           first_name: profileData.first_name,

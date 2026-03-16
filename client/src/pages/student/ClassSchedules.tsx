@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Calendar, Clock, Users, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 import {
   getCurrentISTTime,
   getCurrentISTDayOfWeek,
@@ -91,6 +92,7 @@ const ClassSchedules = () => {
           credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
           },
         });
 

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { format, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, addDays, addWeeks, addMonths } from 'date-fns';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 
 type ViewMode = 'Day' | 'Week' | 'Month' | 'Year';
 
@@ -106,7 +107,7 @@ export const usePaymentsData = (startDate: Date, endDate: Date, page: number = 1
   return useQuery({
     queryKey: ['payments', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd'), page, limit],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.payments.getAll}`;
       let url: string;
@@ -163,7 +164,7 @@ export const usePaymentStats = (startDate: Date, endDate: Date) => {
   return useQuery({
     queryKey: ['paymentStats', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd')],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.payments.getStats}`;
       let url: string;
@@ -215,7 +216,7 @@ export const usePaymentChartData = (startDate: Date, endDate: Date, groupBy: str
   return useQuery({
     queryKey: ['paymentChart', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd'), groupBy],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.payments.getChart}`;
       let url: string;
@@ -269,7 +270,7 @@ export const useAllPaymentsTest = () => {
   return useQuery({
     queryKey: ['allPaymentsTest'],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.payments.getAllNoFilter}`;
       const url = baseUrl; // No query params needed

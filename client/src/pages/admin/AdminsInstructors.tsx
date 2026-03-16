@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronDown, Search, Download, MoreVertical, UserPlus, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -110,7 +111,8 @@ const AdminsInstructors: React.FC = () => {
       const response = await fetch(url, {
         method: 'GET',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         credentials: 'include'
       });
@@ -233,7 +235,8 @@ const AdminsInstructors: React.FC = () => {
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.trainer.create}`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         credentials: 'include', // This ensures cookies are sent
         body: JSON.stringify({

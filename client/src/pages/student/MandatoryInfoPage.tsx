@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { User, Phone, Baby } from 'lucide-react';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 
 const MandatoryInfoPage = () => {
   const navigate = useNavigate();
@@ -193,6 +194,7 @@ const MandatoryInfoPage = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         credentials: 'include',
         body: JSON.stringify(requestBody)

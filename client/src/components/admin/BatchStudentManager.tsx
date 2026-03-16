@@ -13,6 +13,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { API_BASE_URL } from "@/lib/api-config";
+import { getAccessToken } from "@/lib/utils";
 
 interface BatchStudentManagerProps {
   batchId: string;
@@ -86,6 +87,7 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         credentials: 'include'
       });
@@ -135,6 +137,7 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         credentials: 'include'
       });
@@ -192,6 +195,7 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         credentials: 'include'
       });
@@ -216,6 +220,7 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         credentials: 'include',
         body: JSON.stringify({
@@ -257,6 +262,7 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         credentials: 'include'
       });
@@ -300,6 +306,7 @@ export const BatchStudentManager = ({ batchId, batchTitle, maxStudents, currentS
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         credentials: 'include',
         body: JSON.stringify({

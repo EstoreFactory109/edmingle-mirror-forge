@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 
 // Hook for fetching dashboard statistics
 export const useDashboardStats = () => {
   return useQuery({
     queryKey: ['dashboardStats'],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       const url = `${API_BASE_URL}${API_ENDPOINTS.dashboard.getStats}`;
 
       console.log('Fetching dashboard stats from:', url);
@@ -40,7 +41,7 @@ export const useRecentActivity = (limit: number = 10) => {
   return useQuery({
     queryKey: ['recentActivity', limit],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.dashboard.getRecentActivity}`;
       let url: string;

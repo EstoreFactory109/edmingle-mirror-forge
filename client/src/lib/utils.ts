@@ -18,25 +18,37 @@ export function formatDate(date: Date | string): string {
 }
 
 /**
- * Centralized fetch wrapper that ensures credentials are always included
- * @param url - The URL to fetch
- * @param options - Standard fetch options
- * @returns Promise with the fetch response
+ * Retrieve the JWT access token from localStorage.
+ * Works in PWA standalone mode where cookies are unavailable.
+ */
+export function getAccessToken(): string | null {
+  try {
+    const stored = localStorage.getItem('user');
+    if (stored) {
+      return JSON.parse(stored).accessToken || null;
+    }
+  } catch { /* ignore parse errors */ }
+  return null;
+}
+
+/**
+ * Centralized fetch wrapper that ensures credentials and Bearer token
+ * are always included. The Bearer header is critical for PWA standalone
+ * mode where cookies are not available.
  */
 export async function fetchWithCredentials(
   url: string, 
   options: RequestInit = {}
 ): Promise<Response> {
-  const defaultOptions: RequestInit = {
-    credentials: 'include', // Always include cookies and authentication credentials
-  };
+  const token = getAccessToken();
 
-  const mergedOptions = {
-    ...defaultOptions,
+  const mergedOptions: RequestInit = {
+    credentials: 'include',
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      ...options.headers,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers as Record<string, string>),
     },
   };
 
@@ -45,10 +57,6 @@ export async function fetchWithCredentials(
 
 /**
  * Convenient wrapper for JSON POST requests with credentials
- * @param url - The URL to post to
- * @param data - The data to send in the body
- * @param options - Additional fetch options
- * @returns Promise with the fetch response
  */
 export async function postJSON(
   url: string, 
@@ -63,11 +71,9 @@ export async function postJSON(
 }
 
 /**
- * Convenient wrapper for authenticated fetch requests
- * @param url - The URL to fetch
- * @param accessToken - The access token for authorization
- * @param options - Additional fetch options
- * @returns Promise with the fetch response
+ * Convenient wrapper for authenticated fetch requests.
+ * Prefer fetchWithCredentials() which auto-attaches the token.
+ * Use this only when you need to pass an explicit token.
  */
 export async function fetchWithAuth(
   url: string, 

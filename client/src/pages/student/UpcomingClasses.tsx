@@ -6,6 +6,7 @@ import { Calendar, Clock, Users, ExternalLink, Play, ArrowLeft, ChevronRight } f
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 import {
   getCurrentISTTime,
   getCurrentISTDayOfWeek,
@@ -139,6 +140,7 @@ const UpcomingClasses = () => {
           credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
           },
         });
 

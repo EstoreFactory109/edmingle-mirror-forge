@@ -126,8 +126,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Dispatch to Redux store
         dispatch(loginSuccess(userData));
         
-        // Store in localStorage for persistence
+        // Store in localStorage for persistence (PWA reads token from here)
         localStorage.setItem('user', JSON.stringify(userData));
+        localStorage.setItem('authToken', userData.accessToken);
         
         // Set local state
         setUser({ id: userData.userId, email: userData.email } as any);
@@ -216,6 +217,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(logoutAction());
         dispatch(clearAllNextTokens());
         localStorage.removeItem('user');
+        localStorage.removeItem('authToken');
         setUser(null);
         setUserRole(null);
         navigate('/auth/login');
@@ -225,6 +227,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dispatch(logoutAction());
         dispatch(clearAllNextTokens());
         localStorage.removeItem('user');
+        localStorage.removeItem('authToken');
         setUser(null);
         setUserRole(null);
         navigate('/auth/login');
@@ -235,6 +238,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       dispatch(logoutAction());
       dispatch(clearAllNextTokens());
       localStorage.removeItem('user');
+      localStorage.removeItem('authToken');
       setUser(null);
       setUserRole(null);
       navigate('/auth/login');

@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 
 // Hook for fetching enrollments data with pagination
 export const useEnrollmentsData = (startDate: Date, endDate: Date, page: number = 1, limit: number = 10, searchTerm?: string) => {
   return useQuery({
     queryKey: ['enrollments', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd'), page, limit, searchTerm || ''],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.enrollment.getAll}`;
       let url: string;
@@ -70,7 +71,7 @@ export const useEnrollmentStats = (startDate: Date, endDate: Date) => {
   return useQuery({
     queryKey: ['enrollmentStats', format(startDate, 'yyyy-MM-dd'), format(endDate, 'yyyy-MM-dd')],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.enrollment.getStats}`;
       let url: string;

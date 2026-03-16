@@ -77,11 +77,14 @@ export const fetchUsersPage = createAsyncThunk<
       }
         
       console.log('fetchUsersPage - URL:', url);
+
+      const token = state.user.user?.accessToken;
         
       const response = await fetch(url, {
         method: 'GET',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         credentials: 'include'
       });

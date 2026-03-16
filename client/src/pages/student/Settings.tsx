@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
+import { getAccessToken } from '@/lib/utils';
 import { useStudentProfile } from '@/hooks/useStudentProfile';
 import { toast } from '@/hooks/use-toast';
 import { FileText } from 'lucide-react';
@@ -354,7 +355,11 @@ const Settings = () => {
         console.log('Testing server connection...');
         const response = await fetch('/api/student/test', {
           method: 'GET',
-          credentials: 'include'
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
+          },
         });
         
         const data = await response.json();

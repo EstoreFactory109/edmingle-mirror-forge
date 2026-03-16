@@ -1,5 +1,5 @@
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
-import { fetchWithCredentials } from '@/lib/utils';
+import { fetchWithCredentials, getAccessToken } from '@/lib/utils';
 
 // Types for batch operations
 export interface Batch {
@@ -97,7 +97,7 @@ export interface ApiResponse<T> {
 
 class BatchService {
   private static getAuthHeaders(): HeadersInit {
-    const token = localStorage.getItem('authToken');
+    const token = getAccessToken();
     return {
       'Content-Type': 'application/json',
       ...(token && { Authorization: `Bearer ${token}` }),

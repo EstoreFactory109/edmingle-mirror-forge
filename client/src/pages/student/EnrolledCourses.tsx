@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 import { AlertCircle, CreditCard } from 'lucide-react';
 import { formatDescription } from '@/utils/formatUtils';
 
@@ -75,6 +76,7 @@ const EnrolledCourses = () => {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
       });
 

@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/hooks/use-toast';
 import { API_BASE_URL } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 
 const TrainerSettings = () => {
   const { user } = useAuth();
@@ -166,6 +167,10 @@ const TrainerSettings = () => {
       console.log('Testing server connection...');
       const response = await fetch('/api/trainer/test', {
         method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
+        },
         credentials: 'include',
       });
 

@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { Section, Material, CurriculumSection } from "@/types/curriculum";
 import { toast } from "sonner";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
+import { getAccessToken } from "@/lib/utils";
 
 export const useCurriculumSections = (curriculumId: string | undefined) => {
   const [sections, setSections] = useState<Section[]>([]);
@@ -26,6 +27,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
       });
 
@@ -40,6 +42,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
           credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
           },
         });
         if (cleanupResponse.ok) {
@@ -80,6 +83,7 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
               credentials: 'include',
               headers: {
                 'Content-Type': 'application/json',
+                ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
               },
             });
 

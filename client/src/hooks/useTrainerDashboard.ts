@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 
 // Hook for fetching trainer dashboard statistics
 export const useTrainerDashboardStats = () => {
   return useQuery({
     queryKey: ['trainerDashboardStats'],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       const url = `${API_BASE_URL}${API_ENDPOINTS.trainerDashboard.getStats}`;
 
       console.log('Fetching trainer dashboard stats from:', url);
@@ -40,7 +41,7 @@ export const useTrainerUpcomingClasses = (limit: number = 5) => {
   return useQuery({
     queryKey: ['trainerUpcomingClasses', limit],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.trainerDashboard.getUpcomingClasses}`;
       let url: string;
@@ -88,7 +89,7 @@ export const useTrainerRecentRecordings = (limit: number = 5) => {
   return useQuery({
     queryKey: ['trainerRecentRecordings', limit],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.trainerDashboard.getRecentRecordings}`;
       let url: string;
@@ -136,7 +137,7 @@ export const useTrainerStudentProgress = () => {
   return useQuery({
     queryKey: ['trainerStudentProgress'],
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       const url = `${API_BASE_URL}${API_ENDPOINTS.trainerDashboard.getStudentProgress}`;
 
       console.log('Fetching trainer student progress from:', url);

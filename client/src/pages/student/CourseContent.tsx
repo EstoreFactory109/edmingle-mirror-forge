@@ -301,6 +301,7 @@ const CourseContent = () => {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          ...(reduxUser?.accessToken ? { Authorization: `Bearer ${reduxUser.accessToken}` } : {}),
         },
       });
 

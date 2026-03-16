@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 
 // Hook for fetching all recordings (admin)
 export const useAllRecordings = (page: number = 1, limit: number = 10) => {
@@ -9,7 +10,7 @@ export const useAllRecordings = (page: number = 1, limit: number = 10) => {
     gcTime: 0, // Don't cache old data (React Query v5)
     refetchOnMount: true, // Refetch when component mounts
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.recording.getAll}`;
       let url: string;
@@ -62,7 +63,7 @@ export const useStudentRecordings = (page: number = 1, limit: number = 10) => {
     gcTime: 0, // Don't cache old data (React Query v5)
     refetchOnMount: true, // Refetch when component mounts
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.recording.getStudent}`;
       let url: string;
@@ -115,7 +116,7 @@ export const useTrainerRecordings = (page: number = 1, limit: number = 10) => {
     gcTime: 0, // Don't cache old data (React Query v5)
     refetchOnMount: true, // Refetch when component mounts
     queryFn: async () => {
-      const token = localStorage.getItem('authToken');
+      const token = getAccessToken();
       // Handle both relative and absolute URLs
       const baseUrl = `${API_BASE_URL}${API_ENDPOINTS.recording.getTrainer}`;
       let url: string;

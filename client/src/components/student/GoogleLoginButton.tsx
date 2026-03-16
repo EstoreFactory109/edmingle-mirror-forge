@@ -62,8 +62,9 @@ const GoogleLoginButton = () => {
                 // Dispatch to Redux store
                 dispatch(loginSuccess(userData));
                 
-                // Store in localStorage for persistence
+                // Store in localStorage for persistence (PWA reads token from here)
                 localStorage.setItem('user', JSON.stringify(userData));
+                localStorage.setItem('authToken', userData.accessToken);
                 
                 // Check if student has completed mandatory info
                 // For existing users signing in, redirect directly to student dashboard

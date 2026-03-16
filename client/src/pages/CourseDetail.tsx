@@ -15,6 +15,7 @@ import { RootState, AppDispatch } from '@/store/store';
 import { fetchAllCourses } from '@/store/slices/coursesSlice';
 import { createCheckoutUrl } from '@/utils/checkoutHelpers';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 import { 
   Clock, 
   Users, 
@@ -96,6 +97,7 @@ const CourseDetail = () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
           },
           credentials: 'include',
           body: JSON.stringify({
@@ -128,6 +130,7 @@ const CourseDetail = () => {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         },
         credentials: 'include'
       });

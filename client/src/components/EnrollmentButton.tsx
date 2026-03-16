@@ -7,6 +7,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { ShoppingCart, Loader2 } from 'lucide-react';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 
 interface EnrollmentButtonProps {
   courseId: string;
@@ -109,6 +110,7 @@ const EnrollmentButton: React.FC<EnrollmentButtonProps> = ({
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
           },
           credentials: 'include',
           body: JSON.stringify({
