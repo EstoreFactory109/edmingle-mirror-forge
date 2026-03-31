@@ -76,8 +76,8 @@ const Footer = () => {
             <h4 className="text-lg font-medium mb-4">Contact Us</h4>
             <ul className="space-y-2 text-gray-400">
               <li>Email: info@pregnancy101.com</li>
-              <li>Phone: +1 (123) 456-7890</li>
-              <li>Address: 123 Education Ave, Learning City, 12345</li>
+              <li>Phone: +91 9088 101 101</li>
+              <li>Address: 102, Safal Prelude, Opp. SPIPA, Corporate Road, Prahlad Nagar, Ahmedabad 380015</li>
             </ul>
           </div>
         </div>
