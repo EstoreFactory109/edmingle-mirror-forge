@@ -17,7 +17,7 @@ class BatchRepository {
         try {
             // Available email options
             const availableEmails = [
-                "vidhi@pregnancy101.in",
+                "support@pregnancy101.in",
                 "rita@pregnancy101.in", 
                 "info@pregnancy101.in"
             ];
@@ -116,7 +116,7 @@ class BatchRepository {
     async checkAvailableEmailForTheMeetingExcludingSchedule(startTime: Date, endTime: Date, dayOfWeek: number, excludeScheduleId: string) {
         try {
             const availableEmails = [
-                "vidhi@pregnancy101.in",
+                "support@pregnancy101.in",
                 "rita@pregnancy101.in", 
                 "info@pregnancy101.in"
             ];
@@ -1298,7 +1298,7 @@ class BatchRepository {
                 // Count email distribution
                 const emails = schedules.map(s => s.email);
                 const emailDistribution = {
-                    vidhi: emails.filter(e => e === 'vidhi@pregnancy101.in').length,
+                    vidhi: emails.filter(e => e === 'support@pregnancy101.in').length,
                     rita: emails.filter(e => e === 'rita@pregnancy101.in').length,
                     info: emails.filter(e => e === 'info@pregnancy101.in').length
                 };

@@ -1,6 +1,7 @@
 import 'dotenv/config'
 export const env = {
     port: process.env.PORT,
+    openaiApiKey: process.env.OPENAI_API_KEY,
     jwtSecret: process.env.JSON_WEB_TOKEN_SECRET,
     jwtNextTokenSecret: process.env.JSON_WEB_NEXTTOKEN_SECRET,
     mongoUri: process.env.MONGODB_URI,

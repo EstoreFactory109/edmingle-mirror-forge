@@ -26,7 +26,7 @@ describe('Email Selection with Buffer Logic', () => {
 
         // Mock conflicting schedules
         const mockConflictingSchedules = [
-            { emailforTheMeeting: 'vidhi@pregnancy101.in' },
+            { emailforTheMeeting: 'support@pregnancy101.in' },
             { emailforTheMeeting: 'rita@pregnancy101.in' }
         ];
 
@@ -79,7 +79,7 @@ describe('Email Selection with Buffer Logic', () => {
 
         // Mock all emails being used
         const mockConflictingSchedules = [
-            { emailforTheMeeting: 'vidhi@pregnancy101.in' },
+            { emailforTheMeeting: 'support@pregnancy101.in' },
             { emailforTheMeeting: 'rita@pregnancy101.in' },
             { emailforTheMeeting: 'info@pregnancy101.in' }
         ];

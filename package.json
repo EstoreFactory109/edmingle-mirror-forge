@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "cross-env DOTENV_CONFIG_PATH=server/.env tsx watch server/src/index.ts",
     "build": "tsup server/src/index.ts --out-dir server/dist --format esm",
-    "start": "DOTENV_CONFIG_PATH=server/.env node -r tsconfig-paths/register server/dist/index.js"
+    "start": "DOTENV_CONFIG_PATH=server/.env node -r tsconfig-paths/register server/dist/index.js",
+    "migrate:vidhi-to-support": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/migrate-vidhi-to-support-email.ts",
+    "migrate:vidhi-to-support:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/migrate-vidhi-to-support-email.ts --dry-run"
   },
   "keywords": [],
   "author": "",

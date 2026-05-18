@@ -17,7 +17,7 @@ class ExtraClassRepository {
         try {
             // Available email options
             const availableEmails = [
-                "vidhi@pregnancy101.in",
+                "support@pregnancy101.in",
                 "rita@pregnancy101.in", 
                 "info@pregnancy101.in"
             ];
