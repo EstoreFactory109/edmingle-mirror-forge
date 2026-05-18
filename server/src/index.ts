@@ -6,6 +6,7 @@ import { MaterialAutomationCleanupService } from "@/services/BackgroundAutomatio
 import { EnrollmentExpirationAutomationService } from "@/services/BackgroundAutomation/enrollmentExpirationAutomation.service"
 import { SubBatchReminderAutomationService } from "@/services/BackgroundAutomation/subBatchReminderAutomation.service"
 import { ExtraClassZoomAutomationService } from "@/services/BackgroundAutomation/extraClassZoomAutomation.service"
+import { ExpiryNotificationCronService } from "@/modules/expiryNotification/cron/expiryNotification.cron"
 
 const port = env.port || 4000;
 
@@ -55,5 +56,14 @@ app.listen(port,()=>{
         logger.info('Extra Class Zoom automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize Extra Class Zoom automation service: ${error}`);
+    }
+
+    // Start the subscription expiry WhatsApp reminder cron (3-day, 19:30 Asia/Kolkata)
+    try {
+        const expiryNotificationCron = ExpiryNotificationCronService.getInstance();
+        expiryNotificationCron.startAutomation();
+        logger.info('Subscription expiry notification cron initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize subscription expiry notification cron: ${error}`);
     }
 })

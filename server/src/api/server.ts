@@ -24,6 +24,7 @@ import dashboardRoutes from "@/routes/dashboard/dashboard.routes"
 import recordingRoutes from "@/routes/recording/recording.routes"
 import extraClassRoutes from "@/routes/extraClass/extraClass.routes"
 import aiRoutes from "@/routes/ai/ai.routes"
+import expiryNotificationTestRoutes from "@/modules/expiryNotification/routes/expiryNotificationTest.routes"
 
 const app = express();
 
@@ -74,6 +75,10 @@ app.use("/api/dashboard",dashboardRoutes);
 app.use("/api/recording",recordingRoutes);
 app.use("/api/extra-class",extraClassRoutes);
 app.use("/api/ai",aiRoutes);
+// Test endpoints — gated by EXPIRY_NOTIFICATION_TEST_ENABLED in production
+if (process.env.NODE_ENV !== 'production' || process.env.EXPIRY_NOTIFICATION_TEST_ENABLED === 'true') {
+  app.use("/api/test", expiryNotificationTestRoutes);
+}
 // Static routes (SPA) - must come after API routes
 app.use("/",staticRoutes);
 

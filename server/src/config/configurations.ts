@@ -24,7 +24,17 @@ export const env = {
     whatsappApiMessageOtpTemplateId: process.env.WHATSAPP_MESSAGE_OTP_TEMPLATE_ID,
     whatsappApiMessageRemainderTemplateId: process.env.WHATSAPP_MESSAGE_REMAINDER_TEMPLATE_ID,
     whatsappApiMessageCourseExpireRemainderTemplateId: process.env.WHATSAPP_MESSAGE_COURSE_EXPIRE_REMAINDER_TEMPLATE_ID,
-    whatsappApiMessageForgotPasswordTemplateId: process.env.FORGOT_PASSWORD_TEMPLATE_ID
+    whatsappApiMessageForgotPasswordTemplateId: process.env.FORGOT_PASSWORD_TEMPLATE_ID,
+
+    // Expiry-notification module (3-day WhatsApp reminder cron)
+    expiryNotificationProvider: process.env.EXPIRY_NOTIFICATION_PROVIDER,
+    expiryNotificationCron: process.env.EXPIRY_NOTIFICATION_CRON,
+    expiryNotificationTimezone: process.env.EXPIRY_NOTIFICATION_TZ,
+    expiryNotificationDaysBefore: process.env.EXPIRY_NOTIFICATION_DAYS_BEFORE,
+    expiryNotificationBatchSize: process.env.EXPIRY_NOTIFICATION_BATCH_SIZE,
+    expiryNotificationDisabled: process.env.EXPIRY_NOTIFICATION_DISABLED,
+    expiryNotificationTestEnabled: process.env.EXPIRY_NOTIFICATION_TEST_ENABLED,
+    expiryNotificationTestToken: process.env.EXPIRY_NOTIFICATION_TEST_TOKEN
 }
 
 export const razorpayConfig = {

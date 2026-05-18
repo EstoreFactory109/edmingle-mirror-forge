@@ -6,6 +6,11 @@ import Course from '@/models/Courses/course.model';
 import SendExpirationReminderService from '@/services/Whatsapp/sendExpirationReminder.service';
 import { checkAndUpdateExpiredEnrollments } from '@/utils/enrollmentExpiration';
 import logger from '@/utils/logger';
+import SubscriptionExpiryNotification from '@/models/ExpiryNotification/subscriptionExpiryNotification.model';
+import { expiryDateToKey } from '@/modules/expiryNotification/utils/dateRange';
+import { EXPIRY_NOTIFICATION_CONSTANTS } from '@/modules/expiryNotification/constants/expiryNotification.constants';
+
+const LEGACY_CRON_PROVIDER = 'legacy_2am_cron';
 
 class EnrollmentExpirationAutomationService {
     private static instance: EnrollmentExpirationAutomationService;
@@ -152,14 +157,35 @@ class EnrollmentExpirationAutomationService {
                         if (phoneNumber) {
                             // Format phone number: remove spaces, dashes, and ensure it starts with country code
                             let formattedPhone = phoneNumber.toString().replace(/[\s\-\(\)]/g, '');
-                            
+
                             // If phone doesn't start with country code, assume India (+91)
                             if (!formattedPhone.startsWith('91') && formattedPhone.length === 10) {
                                 formattedPhone = '91' + formattedPhone;
                             }
-                            
+
+                            // Cross-module dedup guard: the 3-day reminder is owned by the
+                            // modules/expiryNotification cron (19:30 Asia/Kolkata). This 2 AM
+                            // cron runs earlier in the day, so we (a) skip if that cron
+                            // already wrote a 'sent' row, and (b) write our own row after
+                            // sending so the 19:30 cron treats it as already-handled.
+                            // Use Asia/Kolkata tz to compute the date key so both crons agree.
+                            const expiryKey = expiryDateToKey(
+                                enrollment.expire_date as Date,
+                                EXPIRY_NOTIFICATION_CONSTANTS.DEFAULT_TIMEZONE
+                            );
+                            const notificationKey = `${String(student._id)}:${String(course?._id ?? '')}:${expiryKey}:${EXPIRY_NOTIFICATION_CONSTANTS.NOTIFICATION_TYPE_3D}`;
+
+                            const existingSent = await SubscriptionExpiryNotification.findOne({
+                                notification_key: notificationKey,
+                                sent_status: 'sent'
+                            }).lean();
+                            if (existingSent) {
+                                logger.info(`Skipping 3-day reminder for enrollment ${enrollment._id} — already sent (notification_id: ${existingSent._id})`);
+                                continue;
+                            }
+
                             logger.info(`Processing 3-day reminder for enrollment ${enrollment._id}, original phone: ${phoneNumber}, formatted phone: ${formattedPhone}`);
-                            
+
                             // Build payment link with enrollment and course details
                             const pricingPlan = enrollment.pricing_plan_id as any;
                             const paymentLink = this.buildRenewalPaymentLink(
@@ -171,8 +197,35 @@ class EnrollmentExpirationAutomationService {
                             );
 
                             logger.info(`Payment link generated: ${paymentLink}`);
-                            await SendExpirationReminderService.sendBulkReminders([formattedPhone], paymentLink);
+                            const sendResult = await SendExpirationReminderService.sendBulkReminders([formattedPhone], paymentLink);
                             logger.info(`Sent 3-day expiration reminder to ${formattedPhone} for enrollment ${enrollment._id}`);
+
+                            // Best-effort write to the shared log so the 18:15 cron skips this row.
+                            try {
+                                await SubscriptionExpiryNotification.updateOne(
+                                    { notification_key: notificationKey },
+                                    {
+                                        $setOnInsert: {
+                                            student_id: student._id,
+                                            course_id: course?._id,
+                                            enrollment_id: enrollment._id,
+                                            expiry_date: enrollment.expire_date,
+                                            notification_type: EXPIRY_NOTIFICATION_CONSTANTS.NOTIFICATION_TYPE_3D,
+                                            notification_key: notificationKey,
+                                            whatsapp_number: formattedPhone,
+                                            payment_link: paymentLink,
+                                            sent_status: sendResult?.success ? 'sent' : 'failed',
+                                            sent_at: sendResult?.success ? new Date() : undefined,
+                                            provider_name: LEGACY_CRON_PROVIDER,
+                                            retry_count: 1,
+                                            correlation_id: `${LEGACY_CRON_PROVIDER}_${enrollment._id}_${Date.now()}`
+                                        }
+                                    },
+                                    { upsert: true }
+                                );
+                            } catch (logErr: any) {
+                                logger.warn(`Could not record legacy 3-day reminder log for ${enrollment._id}: ${logErr?.message ?? logErr}`);
+                            }
                         } else {
                             logger.warn(`No phone number found for student in enrollment ${enrollment._id}. Student data: ${JSON.stringify(student)}`);
                         }
