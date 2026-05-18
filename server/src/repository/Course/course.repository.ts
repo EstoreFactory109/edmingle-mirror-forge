@@ -63,13 +63,11 @@ class CourseRepository{
         // For admins, query is empty {} to return ALL courses (including those with is_published: undefined, null, false, or true)
         let query: any = {};
         if (!isAdmin) {
-            // For non-admin users: show published courses that are not hidden
-            // Hidden courses are only visible to enrolled students (handled separately)
+            // For non-admin users: show published courses that are not hidden.
+            // $ne: true also covers null / missing / false, which $or with {hidden:false}
+            // and {$exists:false} alone would miss when hidden is stored as null.
             query.is_published = true;
-            query.$or = [
-                { hidden: false },
-                { hidden: { $exists: false } }
-            ];
+            query.hidden = { $ne: true };
         }
 
         let getCourses = [];
