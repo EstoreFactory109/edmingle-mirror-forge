@@ -376,7 +376,7 @@ const Dashboard = () => {
   // Show loading state while auth is loading
   if (authLoading) {
     return (
-      <div className="container p-6 max-w-6xl">
+      <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
         <div className="flex items-center justify-center h-64">
           <p>Loading...</p>
         </div>
@@ -387,7 +387,7 @@ const Dashboard = () => {
   // Show message if user is not authenticated (shouldn't happen due to layout protection)
   if (!user) {
     return (
-      <div className="container p-6 max-w-6xl">
+      <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
         <div className="flex items-center justify-center h-64">
           <p>Please log in to view your dashboard.</p>
         </div>
@@ -401,11 +401,11 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="container p-6 max-w-6xl">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-800">Welcome back, {firstName}!</h1>
+    <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-xl font-bold text-gray-800 break-words sm:text-2xl">Welcome back, {firstName}!</h1>
         <Button 
-          className="bg-edmingle-primary hover:bg-edmingle-dark text-white"
+          className="w-full shrink-0 bg-edmingle-primary hover:bg-edmingle-dark text-white sm:w-auto"
           onClick={() => navigate('/courses')}
         >
           <Search className="h-4 w-4 mr-2" />

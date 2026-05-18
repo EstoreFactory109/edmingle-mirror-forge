@@ -157,7 +157,7 @@ const Profile = () => {
   // Show loading state while fetching profile
   if (loading && !profileData.email) {
     return (
-      <div className="container p-6 max-w-6xl">
+      <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
         <div className="flex items-center justify-center h-64">
           <div className="text-gray-500">Loading profile...</div>
         </div>
@@ -166,10 +166,11 @@ const Profile = () => {
   }
 
   return (
-    <div className="container p-6 max-w-6xl">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">My Profile</h1>
+    <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-xl font-bold sm:text-2xl">My Profile</h1>
         <Button 
+          className="w-full sm:w-auto"
           onClick={isEditing ? handleSave : () => setIsEditing(true)} 
           disabled={loading}
         >

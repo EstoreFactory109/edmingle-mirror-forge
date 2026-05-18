@@ -201,12 +201,12 @@ const Settings = () => {
 
     return (
       <div>
-        <div className="bg-pregnancy101-primary h-48 rounded-md relative mb-16 overflow-hidden">
-          <Button variant="ghost" className="absolute right-4 top-4 text-white bg-black/20 hover:bg-black/30">
+        <div className="relative mb-20 h-32 overflow-hidden rounded-md bg-pregnancy101-primary sm:mb-16 sm:h-48">
+          <Button variant="ghost" className="absolute right-2 top-2 text-white bg-black/20 hover:bg-black/30 sm:right-4 sm:top-4">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 19l-4 1 1-4L17.4 4.6a2 2 0 0 1 2.8 0l.2.2a2 2 0 0 1 0 2.8L9 19Z"></path></svg>
           </Button>
           
-          <div className="absolute -bottom-12 left-8">
+          <div className="absolute -bottom-12 left-4 sm:left-8">
             <div className="relative">
               <Avatar className="h-24 w-24 ring-4 ring-white bg-gray-300">
                 <AvatarFallback className="text-2xl">
@@ -735,9 +735,9 @@ const Settings = () => {
 
     return (
       <div>
-        <div className="flex justify-between items-center mb-6">
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h3 className="text-lg font-medium">Payment History</h3>
-          <Button variant="outline" onClick={fetchPayments} size="sm">
+          <Button variant="outline" onClick={fetchPayments} size="sm" className="w-full sm:w-auto">
             Refresh
           </Button>
         </div>
@@ -851,11 +851,11 @@ const Settings = () => {
 
 
   return (
-    <div className="container p-6 max-w-6xl">
+    <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
       <h1 className="text-2xl font-bold mb-6">Settings</h1>
 
       <Tabs defaultValue="profile" value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="mb-6 border-b w-full justify-start rounded-none p-0 h-auto">
+        <TabsList className="mb-6 h-auto w-full justify-start overflow-x-auto rounded-none border-b p-0 flex-nowrap">
           <TabsTrigger 
             value="profile" 
             className={`px-4 py-2 border-b-2 data-[state=active]:border-pregnancy101-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}

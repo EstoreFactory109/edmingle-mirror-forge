@@ -187,7 +187,7 @@ const ClassSchedules = () => {
   const pastClasses = getPastClasses();
 
   return (
-    <div className="container p-6 max-w-6xl">
+    <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-800">Class Schedules</h1>
         <p className="text-gray-600">View your upcoming and past live classes</p>
@@ -226,7 +226,7 @@ const ClassSchedules = () => {
                 <CardContent className="p-6">
                   <div className="flex flex-col md:flex-row md:items-center justify-between">
                     <div className="flex-1 mb-4 md:mb-0">
-                      <div className="flex items-start justify-between mb-3">
+                      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <h3 className={`text-lg font-semibold ${
                           isUpcoming ? 'text-gray-800' : 'text-gray-600'
                         }`}>

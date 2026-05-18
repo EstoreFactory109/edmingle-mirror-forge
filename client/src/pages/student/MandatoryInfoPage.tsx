@@ -248,15 +248,15 @@ const MandatoryInfoPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
+    <div className="flex min-h-screen items-center justify-center overflow-x-hidden bg-gray-50 p-4 sm:p-6">
+      <div className="w-full min-w-0 max-w-md">
         <div className="text-center mb-8">
           <div className="flex justify-center mb-4">
             <div className="w-16 h-16 bg-edmingle-primary rounded-full flex items-center justify-center">
               <User className="w-8 h-8 text-white" />
             </div>
           </div>
-          <h1 className="text-3xl font-bold text-gray-800 mb-2">Complete Your Profile</h1>
+          <h1 className="text-2xl font-bold text-gray-800 mb-2 sm:text-3xl">Complete Your Profile</h1>
           <p className="text-gray-600">
             {fromGoogleSignup && !fromOTPVerification
               ? 'Please provide your phone number and pregnancy information to continue'

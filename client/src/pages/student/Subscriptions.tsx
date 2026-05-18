@@ -298,15 +298,15 @@ const Subscriptions = () => {
   };
 
   if (loading) {
-    return <div className="container p-6 max-w-6xl">Loading...</div>;
+    return <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">Loading...</div>;
   }
 
   return (
-    <div className="container p-6 max-w-6xl">
+    <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
       <h1 className="text-2xl font-bold mb-6 text-gray-800">Subscriptions & Payments</h1>
       
       <Tabs defaultValue="subscriptions" className="w-full">
-        <TabsList className="mb-6">
+        <TabsList className="mb-6 w-full flex-nowrap overflow-x-auto">
           <TabsTrigger value="subscriptions">My Subscriptions</TabsTrigger>
           <TabsTrigger value="payments" onClick={fetchPaymentHistory}>Payment History</TabsTrigger>
         </TabsList>
@@ -429,6 +429,7 @@ const Subscriptions = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent>
+                <div className="w-full overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -496,6 +497,7 @@ const Subscriptions = () => {
                     ))}
                   </TableBody>
                 </Table>
+                </div>
               </CardContent>
             </Card>
           )}

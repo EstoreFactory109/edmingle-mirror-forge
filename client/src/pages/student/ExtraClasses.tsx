@@ -435,7 +435,7 @@ const ExtraClasses = () => {
 
   if (loading) {
     return (
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto w-full max-w-6xl min-w-0 px-4 py-6 sm:py-8">
         <div className="flex items-center justify-center h-64">
           <div className="text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-pregnancy101-primary mx-auto mb-4"></div>
@@ -447,9 +447,9 @@ const ExtraClasses = () => {
   }
 
   return (
-    <div className="container mx-auto px-4 py-8">
+    <div className="container mx-auto w-full max-w-6xl min-w-0 px-4 py-6 sm:py-8">
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Extra Classes</h1>
+        <h1 className="text-2xl font-bold text-gray-900 mb-2 sm:text-3xl">Extra Classes</h1>
         <p className="text-gray-600">
           View all your extra classes, supplementary sessions, and their schedules
         </p>
@@ -470,6 +470,7 @@ const ExtraClasses = () => {
       ) : (
         <Card>
           <CardContent className="p-0">
+            <div className="w-full overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -603,13 +604,14 @@ const ExtraClasses = () => {
                 })}
               </TableBody>
             </Table>
+            </div>
           </CardContent>
         </Card>
       )}
 
       {/* Schedule/Details Popup Dialog */}
       <Dialog open={schedulePopupOpen} onOpenChange={setSchedulePopupOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {selectedClassForSchedule?.type === 'extraclass' ? 'Class Details' : 'Schedule Details'}
@@ -687,7 +689,7 @@ const ExtraClasses = () => {
 
       {/* Recording Dialog */}
       <Dialog open={recordingDialogOpen} onOpenChange={setRecordingDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Recording Details</DialogTitle>
             <DialogDescription>

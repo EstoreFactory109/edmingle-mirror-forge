@@ -107,9 +107,9 @@ const RecordingsTab: React.FC<RecordingsTabProps> = ({ courseId, batchId, batchI
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-xl font-semibold">Class Recordings</h2>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold sm:text-xl">Class Recordings</h2>
           <p className="text-gray-600 text-sm">
             {recordings.length} recording{recordings.length !== 1 ? 's' : ''} available
           </p>
@@ -124,6 +124,7 @@ const RecordingsTab: React.FC<RecordingsTabProps> = ({ courseId, batchId, batchI
           disabled={syncing}
           variant="outline"
           size="sm"
+          className="w-full shrink-0 sm:w-auto"
         >
           <RefreshCw className={`h-4 w-4 mr-2 ${syncing ? 'animate-spin' : ''}`} />
           {syncing ? 'Syncing...' : 'Refresh'}
@@ -143,10 +144,10 @@ const RecordingsTab: React.FC<RecordingsTabProps> = ({ courseId, batchId, batchI
           {recordings.map((recording) => (
             <Card key={recording._id} className="hover:shadow-md transition-shadow">
               <CardHeader className="pb-3">
-                <div className="flex justify-between items-start">
-                  <div className="flex-1">
-                    <CardTitle className="text-lg mb-1">{recording.batchName}</CardTitle>
-                    <div className="flex items-center gap-4 text-sm text-gray-600">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <CardTitle className="text-lg mb-1 break-words">{recording.batchName}</CardTitle>
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600 sm:gap-4">
                       <div className="flex items-center gap-1">
                         <Calendar className="h-4 w-4" />
                         {formatDate(recording.createdAt)}
@@ -163,8 +164,8 @@ const RecordingsTab: React.FC<RecordingsTabProps> = ({ courseId, batchId, batchI
                 </div>
               </CardHeader>
               <CardContent className="pt-0">
-                <div className="flex justify-between items-center">
-                  <div className="text-sm text-gray-600 flex-1">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 flex-1 text-sm text-gray-600">
                     {recording.expiresAt && (
                       <div className="bg-orange-50 border border-orange-200 rounded-md p-2 mb-3">
                         <div className="flex items-center gap-2 text-sm">
@@ -218,10 +219,11 @@ const RecordingsTab: React.FC<RecordingsTabProps> = ({ courseId, batchId, batchI
                       </div>
                     )}
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex w-full gap-2 sm:w-auto">
                     {recording.recordingLink && (
                       <Button
                         size="sm"
+                        className="w-full sm:w-auto"
                         onClick={() => window.open(recording.recordingLink, '_blank')}
                         title={recording.meetingPassword ? "You may need to enter the recording password to access this recording" : ""}
                       >

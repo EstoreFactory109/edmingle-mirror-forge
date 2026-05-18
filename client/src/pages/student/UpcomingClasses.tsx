@@ -172,7 +172,7 @@ const UpcomingClasses = () => {
   // Show loading state
   if (authLoading || loading) {
     return (
-      <div className="container p-6 max-w-6xl">
+      <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
         <div className="flex items-center justify-center h-64">
           <p>Loading upcoming classes...</p>
         </div>
@@ -183,7 +183,7 @@ const UpcomingClasses = () => {
   // Show message if user is not authenticated
   if (!user) {
     return (
-      <div className="container p-6 max-w-6xl">
+      <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
         <div className="flex items-center justify-center h-64">
           <p>Please log in to view your upcoming classes.</p>
         </div>
@@ -192,22 +192,22 @@ const UpcomingClasses = () => {
   }
 
   return (
-    <div className="container p-6 max-w-6xl">
+    <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
-        <div className="flex items-center">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
           <Button 
             variant="ghost" 
             size="sm"
             onClick={() => navigate('/student/dashboard')}
-            className="mr-4"
+            className="w-fit shrink-0 self-start"
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to Dashboard
           </Button>
-          <h1 className="text-2xl font-bold text-gray-800">Upcoming Live Classes</h1>
+          <h1 className="text-xl font-bold text-gray-800 break-words sm:text-2xl">Upcoming Live Classes</h1>
         </div>
-        <div className="text-sm text-gray-500">
+        <div className="shrink-0 text-sm text-gray-500">
           {upcomingClasses.length} upcoming classes
         </div>
       </div>

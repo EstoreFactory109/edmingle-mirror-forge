@@ -537,7 +537,7 @@ const CourseContent = () => {
   // Show expiration message immediately if expired
   if (isExpired) {
     return (
-      <div className="container max-w-7xl p-6">
+      <div className="container w-full max-w-7xl min-w-0 p-4 sm:p-6">
         <Card className="border-red-200 bg-red-50">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-red-800">
@@ -571,7 +571,7 @@ const CourseContent = () => {
 
   if (loading || sectionsLoading || enrollmentLoading) {
     return (
-      <div className="container max-w-7xl p-6">
+      <div className="container w-full max-w-7xl min-w-0 p-4 sm:p-6">
         <div className="flex flex-col space-y-4">
           <Skeleton className="h-12 w-3/4" />
           <Skeleton className="h-4 w-1/2" />
@@ -590,7 +590,7 @@ const CourseContent = () => {
 
   if (!course) {
     return (
-      <div className="container max-w-7xl p-6">
+      <div className="container w-full max-w-7xl min-w-0 p-4 sm:p-6">
         <div className="text-center py-12">
           <p className="text-lg text-gray-500">Course not found</p>
           <Button
@@ -609,16 +609,16 @@ const CourseContent = () => {
   const activeCurriculumName = curriculums.find(c => (c._id || c.id) === activeCurriculumId)?.name || 'Curriculum';
 
   return (
-    <div className="container max-w-7xl p-6">
+    <div className="container w-full max-w-7xl min-w-0 p-4 sm:p-6">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-800">{course?.title}</h1>
+        <h1 className="text-xl font-bold text-gray-800 break-words sm:text-2xl">{course?.title}</h1>
       </div>
 
       <div className="flex flex-col md:flex-row gap-6">
         {/* Main Content Area */}
         <div className="flex-grow w-full">
           <Tabs defaultValue={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="border-b w-full justify-start rounded-none p-0 h-auto">
+            <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-none border-b p-0 flex-nowrap">
               <TabsTrigger 
                 value="details" 
                 className="px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none"

@@ -82,7 +82,7 @@ const Recordings = () => {
 
   if (loading) {
     return (
-      <div className="container max-w-6xl p-6">
+      <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
         <div className="flex justify-between items-center mb-6">
           <Skeleton className="h-8 w-48" />
           <div className="flex gap-2">
@@ -101,7 +101,7 @@ const Recordings = () => {
 
   if (error) {
     return (
-      <div className="container max-w-6xl p-6">
+      <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
         <div className="text-center py-12">
           <p className="text-red-600 mb-4">
             Error loading recordings: {error instanceof Error ? error.message : 'An unknown error occurred'}
@@ -115,18 +115,18 @@ const Recordings = () => {
   }
 
   return (
-    <div className="container max-w-6xl p-6">
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">My Recordings</h1>
-          <p className="text-gray-600">
+    <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
+      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-gray-800 sm:text-2xl">My Recordings</h1>
+          <p className="text-gray-600 text-sm sm:text-base">
             Access all your class recordings from enrolled courses.
-            <span className="text-orange-600 text-sm ml-1">Recordings are available for 36 hours after the class.</span>
+            <span className="text-orange-600 text-sm ml-0 sm:ml-1 block sm:inline mt-1 sm:mt-0">Recordings are available for 36 hours after the class.</span>
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row shrink-0">
           <Select value={pageSize.toString()} onValueChange={handlePageSizeChange}>
-            <SelectTrigger className="w-40">
+            <SelectTrigger className="w-full sm:w-40">
               <SelectValue placeholder="Page Size" />
             </SelectTrigger>
             <SelectContent>
@@ -139,6 +139,7 @@ const Recordings = () => {
             onClick={() => refetch()}
             disabled={loading}
             variant="outline"
+            className="w-full sm:w-auto"
           >
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -161,10 +162,10 @@ const Recordings = () => {
             {recordings.map((recording) => (
               <Card key={recording._id} className="hover:shadow-md transition-shadow">
                       <CardHeader className="pb-3">
-                        <div className="flex justify-between items-start">
-                          <div className="flex-1">
-                      <CardTitle className="text-lg mb-1">{recording.courseName}</CardTitle>
-                            <div className="flex items-center gap-4 text-sm text-gray-600">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="min-w-0 flex-1">
+                      <CardTitle className="text-lg mb-1 break-words">{recording.courseName}</CardTitle>
+                            <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600 sm:gap-4">
                               <div className="flex items-center gap-1">
                                 <Calendar className="h-4 w-4" />
                           {format(new Date(recording.startDate), 'MMM dd, yyyy')}
@@ -255,11 +256,11 @@ const Recordings = () => {
       {totalPages > 1 && (
         <Card className="mt-6">
           <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-                        <div className="text-sm text-gray-600">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="text-sm text-gray-600 text-center sm:text-left">
                 Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, totalCount)} of {totalCount} recordings
                         </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2">
                             <Button
                   variant="outline"
                               size="sm"

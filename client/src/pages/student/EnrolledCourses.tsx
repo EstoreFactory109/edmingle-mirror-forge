@@ -256,11 +256,11 @@ const EnrolledCourses = () => {
   );
   
   return (
-    <div className="container p-6 max-w-6xl">
-      <h1 className="text-2xl font-bold mb-6">Enrolled Courses</h1>
+    <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
+      <h1 className="text-xl font-bold mb-6 sm:text-2xl">Enrolled Courses</h1>
       
       <Tabs defaultValue="enrolled" value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="mb-6 border-b w-full justify-start rounded-none p-0 h-auto">
+        <TabsList className="mb-6 h-auto w-full justify-start overflow-x-auto rounded-none border-b p-0 flex-nowrap">
           <TabsTrigger 
             value="enrolled" 
             className={`px-4 py-2 border-b-2 data-[state=active]:border-edmingle-primary border-transparent rounded-none data-[state=active]:bg-transparent data-[state=active]:shadow-none`}

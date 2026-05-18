@@ -119,7 +119,7 @@ export const MaterialSelectionDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+      <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-2xl flex-col overflow-hidden sm:w-full">
         <DialogHeader>
           <DialogTitle>Select a Material for {sectionName}</DialogTitle>
           <DialogDescription>
