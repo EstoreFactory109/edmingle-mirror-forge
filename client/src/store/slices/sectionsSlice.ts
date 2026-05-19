@@ -317,7 +317,13 @@ const sectionsSlice = createSlice({
       })
       .addCase(fetchSectionsByCurriculum.fulfilled, (state, action) => {
         state.loading = false;
-        state.sections = action.payload;
+        // Defensive: backend may occasionally return null entries (e.g. when
+        // a populated ref has been deleted) or a non-array payload on error.
+        // Strip anything that isn't a valid section object so the UI cannot
+        // crash on `section._id` access.
+        state.sections = Array.isArray(action.payload)
+          ? action.payload.filter((s): s is Section => !!s && typeof s === 'object' && !!s._id)
+          : [];
       })
       .addCase(fetchSectionsByCurriculum.rejected, (state, action) => {
         state.loading = false;
@@ -325,13 +331,15 @@ const sectionsSlice = createSlice({
       })
       // Create
       .addCase(createSection.fulfilled, (state, action) => {
+        if (!action.payload || !action.payload._id) return;
         state.sections.push(action.payload);
         // Sort sections by order
         state.sections.sort((a, b) => a.section_order - b.section_order);
       })
       // Update
       .addCase(updateSection.fulfilled, (state, action) => {
-        const index = state.sections.findIndex(s => s._id === action.payload._id);
+        if (!action.payload || !action.payload._id) return;
+        const index = state.sections.findIndex(s => s?._id === action.payload._id);
         if (index !== -1) {
           state.sections[index] = action.payload;
           // Re-sort if order changed
@@ -348,7 +356,8 @@ const sectionsSlice = createSlice({
       })
       .addCase(updateSectionAutomation.fulfilled, (state, action) => {
         state.loading = false;
-        const index = state.sections.findIndex(s => s._id === action.payload._id);
+        if (!action.payload || !action.payload._id) return;
+        const index = state.sections.findIndex(s => s?._id === action.payload._id);
         if (index !== -1) {
           state.sections[index] = action.payload;
         }
@@ -362,14 +371,16 @@ const sectionsSlice = createSlice({
       })
       // Delete
       .addCase(deleteSection.fulfilled, (state, action) => {
-        state.sections = state.sections.filter(s => s._id !== action.payload);
+        state.sections = state.sections.filter(s => s?._id !== action.payload);
         if (state.currentSection?._id === action.payload) {
           state.currentSection = null;
         }
       })
       // Reorder
       .addCase(reorderSections.fulfilled, (state, action) => {
-        state.sections = action.payload;
+        state.sections = Array.isArray(action.payload)
+          ? action.payload.filter((s): s is Section => !!s && typeof s === 'object' && !!s._id)
+          : [];
       });
   },
 });

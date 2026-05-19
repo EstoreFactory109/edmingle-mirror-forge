@@ -50,7 +50,12 @@ const SectionsPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { sections, loading, error } = useAppSelector((state) => state.sections);
+  const { sections: rawSections, loading, error } = useAppSelector((state) => state.sections);
+  // Belt-and-suspenders: never let a null/malformed entry from the store crash the list.
+  const sections = React.useMemo(
+    () => (Array.isArray(rawSections) ? rawSections.filter((s) => s && s._id) : []),
+    [rawSections],
+  );
   
   const curriculumName = searchParams.get('name') || 'Curriculum';
   const courseId = searchParams.get('courseId');
