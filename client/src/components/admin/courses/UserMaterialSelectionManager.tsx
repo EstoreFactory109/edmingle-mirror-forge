@@ -126,8 +126,23 @@ export const UserMaterialSelectionManager: React.FC<UserMaterialSelectionManager
 
       if (response.ok) {
         const result = await response.json();
-        if (result.status === 200 && result.data) {
-          setHistories(result.data);
+        if (result.status === 200 && Array.isArray(result.data)) {
+          // Defensive sanitisation: Mongoose populate returns `null` for
+          // userId / selections[].materialId when the referenced doc has
+          // been deleted. Strip those before they reach the render path.
+          const sanitised: UserHistory[] = result.data
+            .filter((h: any) => h && h.userId && h.userId._id)
+            .map((h: any) => ({
+              ...h,
+              selections: Array.isArray(h.selections)
+                ? h.selections.filter(
+                    (s: any) => s && s.materialId && s.materialId._id,
+                  )
+                : [],
+            }));
+          setHistories(sanitised);
+        } else {
+          setHistories([]);
         }
       } else {
         toast.error('Failed to load selection histories');
@@ -325,6 +340,9 @@ export const UserMaterialSelectionManager: React.FC<UserMaterialSelectionManager
           ) : (
             <div className="space-y-4">
               {histories.map((history) => {
+                // Guard: even though we sanitise on fetch, never let a
+                // missing user reference unmount the whole admin route.
+                if (!history?.userId?._id) return null;
                 const currentSelection = getCurrentSelection(history.userId._id);
                 const currentMaterial = currentSelection?.materialId;
                 
@@ -334,10 +352,10 @@ export const UserMaterialSelectionManager: React.FC<UserMaterialSelectionManager
                       <CardTitle className="flex items-center justify-between text-lg">
                         <div className="flex items-center gap-2">
                           <Users className="h-4 w-4" />
-                          {history.userId.first_name} {history.userId.last_name}
+                          {history.userId.first_name ?? ''} {history.userId.last_name ?? ''}
                         </div>
                         <Badge variant="secondary" className="text-xs">
-                          {history.userId.email}
+                          {history.userId.email ?? '—'}
                         </Badge>
                       </CardTitle>
                     </CardHeader>
@@ -354,10 +372,12 @@ export const UserMaterialSelectionManager: React.FC<UserMaterialSelectionManager
                               <Video className="h-4 w-4 text-green-600" />
                               <div>
                                 <p className="font-medium">
-                                  {currentMaterial.title || currentMaterial}
+                                  {typeof currentMaterial === 'object'
+                                    ? (currentMaterial.title ?? 'Untitled')
+                                    : String(currentMaterial)}
                                 </p>
                                 <p className="text-xs text-gray-500">
-                                  Selected on {format(new Date(currentSelection.selectedAt), 'MMM dd, yyyy')}
+                                  Selected on {currentSelection?.selectedAt ? format(new Date(currentSelection.selectedAt), 'MMM dd, yyyy') : '—'}
                                 </p>
                               </div>
                             </div>
@@ -405,14 +425,16 @@ export const UserMaterialSelectionManager: React.FC<UserMaterialSelectionManager
                                   <SelectValue placeholder="Select new material" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {materials.map((material) => (
-                                    <SelectItem 
-                                      key={material._id || material.id} 
-                                      value={material._id || material.id || ''}
-                                    >
-                                      {material.title}
-                                    </SelectItem>
-                                  ))}
+                                  {(materials || [])
+                                    .filter((material): material is Material => !!material && !!(material._id || material.id))
+                                    .map((material) => {
+                                      const value = material._id || material.id || '';
+                                      return (
+                                        <SelectItem key={value} value={value}>
+                                          {material.title ?? 'Untitled'}
+                                        </SelectItem>
+                                      );
+                                    })}
                                 </SelectContent>
                               </Select>
                               <Button
@@ -445,37 +467,40 @@ export const UserMaterialSelectionManager: React.FC<UserMaterialSelectionManager
                           Selection History ({history.selections.length})
                         </h4>
                         <div className="space-y-2">
-                          {history.selections.map((entry, index) => (
-                            <div
-                              key={index}
-                              className="flex items-center justify-between p-2 bg-gray-50 border rounded-lg"
-                            >
-                              <div className="flex items-center gap-3">
-                                <Video className="h-4 w-4 text-gray-500" />
-                                <div>
-                                  <p className="text-sm font-medium text-gray-700">
-                                    {entry.materialId.title}
-                                  </p>
-                                  <p className="text-xs text-gray-500">
-                                    Selected on {format(new Date(entry.selectedAt), 'MMM dd, yyyy')}
-                                  </p>
-                                </div>
-                              </div>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-red-500 hover:text-red-700 hover:bg-red-50"
-                                onClick={() => handleRemoveFromHistory(
-                                  history.userId._id,
-                                  entry.materialId._id
-                                )}
-                                disabled={processing}
-                                title="Remove from history to allow reselection"
+                          {history.selections.map((entry, index) => {
+                            if (!entry?.materialId?._id) return null;
+                            return (
+                              <div
+                                key={index}
+                                className="flex items-center justify-between p-2 bg-gray-50 border rounded-lg"
                               >
-                                <Trash2 className="h-3 w-3" />
-                              </Button>
-                            </div>
-                          ))}
+                                <div className="flex items-center gap-3">
+                                  <Video className="h-4 w-4 text-gray-500" />
+                                  <div>
+                                    <p className="text-sm font-medium text-gray-700">
+                                      {entry.materialId.title ?? 'Untitled'}
+                                    </p>
+                                    <p className="text-xs text-gray-500">
+                                      Selected on {entry.selectedAt ? format(new Date(entry.selectedAt), 'MMM dd, yyyy') : '—'}
+                                    </p>
+                                  </div>
+                                </div>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                                  onClick={() => handleRemoveFromHistory(
+                                    history.userId._id,
+                                    entry.materialId._id
+                                  )}
+                                  disabled={processing}
+                                  title="Remove from history to allow reselection"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     </CardContent>
