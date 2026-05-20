@@ -24,6 +24,7 @@ import dashboardRoutes from "@/routes/dashboard/dashboard.routes"
 import recordingRoutes from "@/routes/recording/recording.routes"
 import extraClassRoutes from "@/routes/extraClass/extraClass.routes"
 import aiRoutes from "@/routes/ai/ai.routes"
+import whatsappWebhookRoutes from "@/routes/whatsapp/whatsappWebhook.routes"
 
 const app = express();
 
@@ -50,8 +51,13 @@ const clientDistPath = path.join(repoRoot, "client", "dist");
 app.use(express.static(clientDistPath));
 
 app.use(cookieParser() as any);
-// Increased limits to support file uploads and large form data
-app.use(express.json({limit:"50mb"}));
+// Increased limits to support file uploads and large form data.
+// The verify callback stashes the raw body on req so /api/whatsapp/webhook can
+// HMAC-verify Meta's X-Hub-Signature-256 against APP_SECRET.
+app.use(express.json({
+    limit: "50mb",
+    verify: (req: any, _res, buf) => { req.rawBody = buf; }
+}));
 app.use(express.urlencoded({extended:true,limit:"50mb"}));
 
 
@@ -74,6 +80,7 @@ app.use("/api/dashboard",dashboardRoutes);
 app.use("/api/recording",recordingRoutes);
 app.use("/api/extra-class",extraClassRoutes);
 app.use("/api/ai",aiRoutes);
+app.use("/api/whatsapp",whatsappWebhookRoutes);
 // Static routes (SPA) - must come after API routes
 app.use("/",staticRoutes);
 
