@@ -317,10 +317,9 @@ const sectionsSlice = createSlice({
       })
       .addCase(fetchSectionsByCurriculum.fulfilled, (state, action) => {
         state.loading = false;
-        // Defensive: backend may occasionally return null entries (e.g. when
-        // a populated ref has been deleted) or a non-array payload on error.
-        // Strip anything that isn't a valid section object so the UI cannot
-        // crash on `section._id` access.
+        // Backend may return null entries (deleted populated refs) or a non-array
+        // payload on error. Filter to valid section objects so the UI can't crash
+        // on `section._id` access.
         state.sections = Array.isArray(action.payload)
           ? action.payload.filter((s): s is Section => !!s && typeof s === 'object' && !!s._id)
           : [];

@@ -127,9 +127,9 @@ export const UserMaterialSelectionManager: React.FC<UserMaterialSelectionManager
       if (response.ok) {
         const result = await response.json();
         if (result.status === 200 && Array.isArray(result.data)) {
-          // Defensive sanitisation: Mongoose populate returns `null` for
-          // userId / selections[].materialId when the referenced doc has
-          // been deleted. Strip those before they reach the render path.
+          // Mongoose populate returns `null` for userId / selections[].materialId
+          // when the referenced doc has been deleted. Strip those out so the
+          // render path never touches a null ref.
           const sanitised: UserHistory[] = result.data
             .filter((h: any) => h && h.userId && h.userId._id)
             .map((h: any) => ({
@@ -340,8 +340,6 @@ export const UserMaterialSelectionManager: React.FC<UserMaterialSelectionManager
           ) : (
             <div className="space-y-4">
               {histories.map((history) => {
-                // Guard: even though we sanitise on fetch, never let a
-                // missing user reference unmount the whole admin route.
                 if (!history?.userId?._id) return null;
                 const currentSelection = getCurrentSelection(history.userId._id);
                 const currentMaterial = currentSelection?.materialId;
