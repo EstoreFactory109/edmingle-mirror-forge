@@ -290,6 +290,52 @@ class AIService {
         return candidateMatch;
     }
 
+    // Schedules from the executor only carry day_of_week (0-6) + start/end time.
+    // The LLM is unreliable at converting day_of_week into an absolute date, so
+    // we compute the next occurrence deterministically here and attach it.
+    // After this, the LLM only has to *read* next_occurrence_date — not derive it.
+    private attachNextOccurrenceDates(rawData: unknown): unknown {
+        const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+        const { day: currentDow, nowMinutes } = this.getISTNow();
+        const todayISO = this.getISTTodayISO();
+        const today = this.parseISODate(todayISO);
+        if (!today) return rawData;
+
+        const enrich = (s: any) => {
+            if (!s || typeof s.day_of_week !== "number") return s;
+            const startMinutes = this.toMinutes(s.start_time || "");
+            const endMinutes = this.toMinutes(s.end_time || "");
+            let daysUntil = (s.day_of_week - currentDow + 7) % 7;
+            if (daysUntil === 0 && endMinutes !== null && nowMinutes >= endMinutes) {
+                // Today's class has ended — next occurrence is one week out.
+                daysUntil = 7;
+            }
+            const next = new Date(today);
+            next.setUTCDate(next.getUTCDate() + daysUntil);
+            const isOngoing =
+                daysUntil === 0 &&
+                startMinutes !== null &&
+                endMinutes !== null &&
+                startMinutes <= nowMinutes &&
+                nowMinutes <= endMinutes;
+            return {
+                ...s,
+                next_occurrence_date: this.formatISODate(next),
+                next_occurrence_day_name: dayNames[next.getUTCDay()],
+                days_until: daysUntil,
+                is_ongoing: isOngoing
+            };
+        };
+
+        const data = rawData as any;
+        if (!data || typeof data !== "object") return data;
+
+        const out: any = { ...data };
+        if (Array.isArray(data.schedules)) out.schedules = data.schedules.map(enrich);
+        if (Array.isArray(data.upcomingMeetings)) out.upcomingMeetings = data.upcomingMeetings.map(enrich);
+        return out;
+    }
+
     private async generateIntelligentResponse(
         question: string,
         interpretedQuestion: string,
@@ -304,6 +350,8 @@ class AIService {
         const currentTime = `${String(istNow.getUTCHours()).padStart(2, "0")}:${String(istNow.getUTCMinutes()).padStart(2, "0")}`;
         const currentDateStr = istNow.toISOString().split("T")[0];
 
+        const enrichedData = this.attachNextOccurrenceDates(rawData);
+
         const systemPrompt = `You are an intelligent student assistant for an education platform. Your job is to analyze the student's question and the fetched data, then provide an accurate, helpful answer.
 
 CONTEXT:
@@ -312,13 +360,17 @@ CONTEXT:
 - Current day: ${dayNames[currentDay]} (day_of_week index: ${currentDay})
 - Day mapping: 0=Sunday, 1=Monday, 2=Tuesday, 3=Wednesday, 4=Thursday, 5=Friday, 6=Saturday
 
-RULES FOR MEETING/CLASS QUERIES:
-- Compare schedule day_of_week and start_time/end_time with current day and time to determine status
-- If day_of_week matches today AND current time is between start_time and end_time -> status is "ongoing"
-- If day_of_week matches today AND current time is before start_time -> status is "upcoming_today"
-- If day_of_week is after today (or next week same day) -> status is "upcoming"
-- If day_of_week matches today AND current time is after end_time -> status is "completed_today"
-- If day_of_week is before today in current week -> status is "completed_this_week" (next occurrence is next week)
+DATE / DAY RULES — VERY IMPORTANT:
+- Every schedule entry already has these PRE-COMPUTED fields: next_occurrence_date (YYYY-MM-DD), next_occurrence_day_name, days_until, is_ongoing.
+- ALWAYS use next_occurrence_date and next_occurrence_day_name VERBATIM. NEVER derive a date yourself from day_of_week — you WILL get it wrong.
+- For "next class" / "upcoming class": pick the schedule with the smallest days_until and report its next_occurrence_date + next_occurrence_day_name.
+- For "today's class": pick the schedule where days_until == 0.
+- For "tomorrow's class": pick days_until == 1.
+
+STATUS RULES FOR MEETING/CLASS QUERIES:
+- If is_ongoing is true -> status "ongoing"
+- Else if days_until == 0 -> status "upcoming_today" (current time is before start_time) OR "completed_today" (after end_time)
+- Else -> status "upcoming"
 
 STRICT RULES FOR LINKS (VERY IMPORTANT - FOLLOW EXACTLY):
 - NEVER include zoom_join_url or any meeting link in the answer or relevant_data UNLESS the student's question contains words like "link", "join link", "meeting link", "class link", "zoom link", "URL", or "join".
@@ -340,7 +392,7 @@ Return JSON with keys: answer, relevant_data`;
                 student_question: question,
                 interpreted_question: interpretedQuestion,
                 matched_service: matchedService,
-                fetched_data: rawData
+                fetched_data: enrichedData
             }, 30000) as IntelligentResponseShape;
 
             const answer = typeof parsed.answer === "string" && parsed.answer.trim()
