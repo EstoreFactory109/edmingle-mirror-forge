@@ -92,7 +92,8 @@ class StudentService{
             last_name:updateVerificationStatusResponse.data.last_name,
             email:updateVerificationStatusResponse.data.email,
             role:updateVerificationStatusResponse.data.role,
-            userId:updateVerificationStatusResponse.data._id
+            userId:updateVerificationStatusResponse.data._id,
+            phone:updateVerificationStatusResponse.data.phone
         }
         return new serviceResponse(true,200,"Phone number verified successfully",dataToSend);
     }

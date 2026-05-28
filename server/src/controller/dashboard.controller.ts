@@ -4,8 +4,12 @@ import asyncHandler from "@/utils/asynchandler";
 import asyncResponse from "@/utils/asyncResponse";
 import asyncError from "@/utils/asyncError";
 import logger from "@/utils/logger";
+import axios from "axios";
 import DashboardService from "@/services/Dashboard/dashboard.service";
 import DashboardRepository from "@/repository/Dashboard/dashboard.repository";
+import PermanentZoomMeeting from "@/models/Meeting/permanent_zoom_meeting.model";
+import ZoomService from "@/services/zoom/zoom.service";
+import { env } from "@/config/configurations";
 
 class DashboardController {
     private repository = new DashboardRepository();
@@ -28,6 +32,44 @@ class DashboardController {
         const activityService = await this.service.getRecentActivity(Number(limit));
         
         return res.status(activityService.status).json(new asyncResponse(activityService.status, activityService.message, activityService.data));
+    });
+
+    // Get the permanent Demo Class meeting with fresh start_url for admin
+    getDemoClassMeeting = asyncHandler(async (req: Request, res: Response) => {
+        const meeting = await PermanentZoomMeeting.findOne({ is_active: true, topic: 'Demo Class' })
+            .select('topic join_url meeting_id status');
+
+        if (!meeting) {
+            return res.status(404).json(new asyncResponse(404, 'No active Demo Class meeting found', null));
+        }
+
+        // Fetch fresh start_url from Zoom API (contains a valid ZAK token for host auth)
+        let startUrl: string = meeting.join_url;
+        try {
+            const tokenResponse = await ZoomService.getAccessToken();
+            if (tokenResponse?.success && tokenResponse.data?.access_token) {
+                const zoomResponse = await axios.get(
+                    `${env.zoomBaseUri}/v2/meetings/${meeting.meeting_id}`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${tokenResponse.data.access_token}`,
+                            "Content-Type": "application/json",
+                        },
+                    }
+                );
+                startUrl = zoomResponse.data.start_url;
+            }
+        } catch (error: any) {
+            logger.error(`Failed to fetch fresh start_url from Zoom API: ${error.message}`);
+        }
+
+        return res.status(200).json(new asyncResponse(200, 'Demo Class meeting fetched', {
+            topic: meeting.topic,
+            meeting_id: meeting.meeting_id,
+            start_url: startUrl,
+            join_url: meeting.join_url,
+            status: meeting.status,
+        }));
     });
 }
 

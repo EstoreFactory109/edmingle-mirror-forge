@@ -71,8 +71,15 @@ class EnrollmentExpirationAutomationService {
             const oneDayLater = new Date(todayLocal);
             oneDayLater.setDate(oneDayLater.getDate() + 1);
             
-            // Get base URL for payment links (from environment or default)
-            const baseUrl = process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:8080';
+            // Base URL for renewal payment links sent over WhatsApp.
+            // Prefer CLIENT_BASE_URI (the env var actually used elsewhere in the codebase),
+            // then legacy fallbacks, then a hardcoded production URL — NEVER localhost,
+            // because the cron runs in production and a localhost link is a dead link to every user.
+            const baseUrl =
+                process.env.CLIENT_BASE_URI ||
+                process.env.FRONTEND_URL ||
+                process.env.CLIENT_URL ||
+                'https://app.pregnancy101.in';
             
             // Find enrollments expiring in 3 days (using local dates)
             const threeDaysStart = new Date(threeDaysLater.getFullYear(), threeDaysLater.getMonth(), threeDaysLater.getDate());

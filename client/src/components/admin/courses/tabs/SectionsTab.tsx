@@ -17,6 +17,16 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface Section {
   _id: string;
@@ -65,6 +75,8 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
   const [addSectionDialog, setAddSectionDialog] = useState(false);
   const [editSectionDialog, setEditSectionDialog] = useState(false);
   const [automateDialogOpen, setAutomateDialogOpen] = useState(false);
+  const [removeAutomationDialogOpen, setRemoveAutomationDialogOpen] = useState(false);
+  const [isRemovingAutomation, setIsRemovingAutomation] = useState(false);
   const [selectedSection, setSelectedSection] = useState<Section | null>(null);
   const [expandedSections, setExpandedSections] = useState<{ [key: string]: boolean }>({});
   const [automationPeriod, setAutomationPeriod] = useState<'days' | 'months'>('days');
@@ -354,6 +366,60 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
     }
     
     return months;
+  };
+
+  const handleRemoveAutomation = async () => {
+    if (!selectedSection || !user?.accessToken) {
+      toast.error("Authentication required");
+      return;
+    }
+
+    setIsRemovingAutomation(true);
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}${API_ENDPOINTS.curriculum.updateSectionAutomation}/${selectedSection._id}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${user.accessToken}`,
+          },
+          credentials: 'include',
+          body: JSON.stringify({ automation: false }),
+        }
+      );
+
+      const responseData = await response.json();
+
+      if (!response.ok) {
+        toast.error(responseData.message || "Failed to remove section automation");
+        return;
+      }
+
+      if (responseData.data) {
+        setSections(prevSections =>
+          prevSections.map(section =>
+            section._id === selectedSection._id
+              ? { ...section, ...responseData.data, automation: false }
+              : section
+          )
+        );
+      }
+
+      toast.success(`Automation removed from section "${selectedSection.name}"`);
+      setRemoveAutomationDialogOpen(false);
+      setAutomateDialogOpen(false);
+      setSelectedSection(null);
+
+      if (onUpdateSuccess) {
+        onUpdateSuccess();
+      }
+    } catch (error) {
+      console.error("Error removing section automation:", error);
+      toast.error("An error occurred while removing automation");
+    } finally {
+      setIsRemovingAutomation(false);
+    }
   };
 
   const handleAutomationSubmit = async () => {
@@ -781,13 +847,13 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="automatic_suggestions">Automatic Suggestions</SelectItem>
-                  <SelectItem value="video_schedules_for_trainers">Video Schedules for Trainers</SelectItem>
+                  <SelectItem value="video_schedules_for_trainers">Video Schedules</SelectItem>
                   <SelectItem value="monthly_schedule">Monthly Schedule</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
-            {/* Only show Period, Start Day, End Day fields if NOT Video Schedules for Trainers or Monthly Schedule */}
+            {/* Only show Period, Start Day, End Day fields if NOT Video Schedules or Monthly Schedule */}
             {automationType !== 'video_schedules_for_trainers' && automationType !== 'monthly_schedule' && (
               <>
                 {/* Period Dropdown */}
@@ -938,22 +1004,57 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
             )}
           </div>
 
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setAutomateDialogOpen(false);
-                setSelectedSection(null);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button onClick={handleAutomationSubmit}>
-              Configure Automation
-            </Button>
+          <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+            <div>
+              {selectedSection?.automation && (
+                <Button
+                  variant="destructive"
+                  onClick={() => setRemoveAutomationDialogOpen(true)}
+                >
+                  Remove Automation
+                </Button>
+              )}
+            </div>
+            <div className="flex gap-2 justify-end">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setAutomateDialogOpen(false);
+                  setSelectedSection(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button onClick={handleAutomationSubmit}>
+                Configure Automation
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={removeAutomationDialogOpen} onOpenChange={setRemoveAutomationDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove automation?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will turn off automation for &quot;{selectedSection?.name}&quot;, clear schedule settings,
+              student selections, and reset material visibility dates for this section. Materials will follow
+              normal display rules again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isRemovingAutomation}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleRemoveAutomation}
+              className="bg-red-500 hover:bg-red-600"
+              disabled={isRemovingAutomation}
+            >
+              {isRemovingAutomation ? 'Removing...' : 'Remove Automation'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

@@ -61,6 +61,13 @@ export class ExtraClassZoomAutomationService {
         });
         logger.info('Daily Extra Class Zoom links cleanup enabled - runs every day at 11 PM');
 
+        // Run daily at midnight to delete extra classes whose date has passed
+        cron.schedule('0 0 * * *', async () => {
+            logger.info('Running daily expired Extra Class cleanup...');
+            await this.deleteExpiredExtraClasses();
+        }, { timezone: 'Asia/Kolkata' });
+        logger.info('Extra Class expiration cleanup enabled - runs daily at midnight IST');
+
         this.isRunning = true;
         logger.info('Extra Class Zoom automation service started successfully');
     }
@@ -459,6 +466,26 @@ export class ExtraClassZoomAutomationService {
     public async manualTriggerClearZoomLinks(): Promise<void> {
         logger.info('Manual trigger: Clearing Zoom meeting links from extra classes...');
         await this.clearZoomMeetingLinks();
+    }
+
+    /**
+     * Delete extra classes whose date has passed.
+     */
+    private async deleteExpiredExtraClasses(): Promise<void> {
+        try {
+            const now = new Date();
+            now.setHours(0, 0, 0, 0);
+
+            const result = await ExtraClass.deleteMany({ date: { $lt: now } });
+
+            if (result.deletedCount > 0) {
+                logger.info(`Expired Extra Class cleanup: deleted ${result.deletedCount} extra class(es)`);
+            } else {
+                logger.info('Expired Extra Class cleanup: no expired extra classes found');
+            }
+        } catch (error: any) {
+            logger.error(`Error deleting expired extra classes: ${error.message}`);
+        }
     }
 
     /**

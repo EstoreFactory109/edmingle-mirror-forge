@@ -25,13 +25,14 @@ class CommonService{
             logger.error("Token could not be generated");
             return new serviceResponse<{accessToken:string | boolean}>(false,401,"Token could not be generated",{accessToken:false});
         }
-        return new serviceResponse<{accessToken:string|boolean,first_name:string,last_name:string,email:string,role:string,userId:string}>(true,200,"User logged in successfully",{
+        return new serviceResponse<{accessToken:string|boolean,first_name:string,last_name:string,email:string,role:string,userId:string,phone:string}>(true,200,"User logged in successfully",{
             accessToken:accessToken,
             first_name:userData.first_name,
             last_name:userData.last_name,
             email:userData.email,
             role:userData.role,
-            userId:userData.userId
+            userId:userData.userId,
+            phone:userData.phone
         })
     }
 

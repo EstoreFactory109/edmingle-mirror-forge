@@ -6,6 +6,7 @@ import { useAppDispatch } from '@/store/hooks';
 import { loginSuccess } from '@/store/slices/userSlice';
 import { Loader2 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
+import { popReturnTo } from '@/lib/authReturnTo';
 
 const GoogleLoginButton = () => {
     const navigate = useNavigate();
@@ -66,10 +67,15 @@ const GoogleLoginButton = () => {
                 localStorage.setItem('user', JSON.stringify(userData));
                 localStorage.setItem('authToken', userData.accessToken);
                 
-                // Check if student has completed mandatory info
-                // For existing users signing in, redirect directly to student dashboard
-                // Mandatory info check should only happen for new signups
-                navigate('/student/dashboard');
+                // Honour stashed returnTo (e.g. from RenewalPayment redirect through login).
+                const returnTo = popReturnTo();
+                if (returnTo) {
+                    navigate(returnTo);
+                } else {
+                    // Existing users signing in → student dashboard.
+                    // Mandatory info check should only happen for new signups.
+                    navigate('/student/dashboard');
+                }
             } else {
                 console.log("Login failed - response structure:", response.data);
                 alert('Login failed - check console for details');

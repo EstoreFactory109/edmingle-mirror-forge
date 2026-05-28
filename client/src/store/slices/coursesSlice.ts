@@ -6,7 +6,8 @@ import { setNextToken } from './nextTokenSlice';
 
 export interface Pricing {
   _id?: string;
-  duration: number; // 1-12 months
+  duration: number;
+  durationType?: 'daily' | 'weekly' | 'monthly';
   amount: number;
 }
 

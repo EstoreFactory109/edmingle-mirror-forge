@@ -15,27 +15,42 @@ class PaymentsService {
         this.repository = repository;
     }
 
-    createOrder = async (enrollment_id: string, student_id: string, user_id: string, amount: number, course_id?: string, pricing_plan_id?: string) => {
+    createOrder = async (
+        enrollment_id: string,
+        student_id: string,
+        user_id: string,
+        amount: number,
+        course_id?: string,
+        pricing_plan_id?: string,
+        pricing_duration?: number | string,
+        pricing_duration_type?: string
+    ) => {
         logger.info(`Creating Razorpay order with data: ${JSON.stringify({
             enrollment_id,
             student_id,
             user_id,
             amount,
             course_id,
-            pricing_plan_id
+            pricing_plan_id,
+            pricing_duration,
+            pricing_duration_type
         }, null, 2)}`);
-        
+
         const receiptId = generateReceiptId();
         const order = await this.razorpay.orders.create({
             amount: Math.round(Number(amount) * 100),
             currency: 'INR',
             receipt: receiptId,
-            notes: { 
-                enrollment_id, 
-                student_id, 
+            notes: {
+                enrollment_id,
+                student_id,
                 user_id,
                 course_id: course_id || '',
-                pricing_plan_id: pricing_plan_id || ''
+                pricing_plan_id: pricing_plan_id || '',
+                // The user-selected option from course.price[]. Backend uses these to
+                // compute the correct expire_date instead of always using course.price[0].
+                pricing_duration: pricing_duration !== undefined && pricing_duration !== null ? String(pricing_duration) : '',
+                pricing_duration_type: pricing_duration_type || ''
             }
         });
         

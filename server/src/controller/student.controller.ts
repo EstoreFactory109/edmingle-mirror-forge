@@ -80,7 +80,8 @@ class StudentController{
             last_name:verifyPhoneNumberResponse.data.last_name,
             email:verifyPhoneNumberResponse.data.email,
             role:verifyPhoneNumberResponse.data.role,
-            userId:verifyPhoneNumberResponse.data.userId
+            userId:verifyPhoneNumberResponse.data.userId,
+            phone:verifyPhoneNumberResponse.data.phone
         }
         return res.status(verifyPhoneNumberResponse.status)
         .cookie("accessToken",dataToSend.accessToken,options)

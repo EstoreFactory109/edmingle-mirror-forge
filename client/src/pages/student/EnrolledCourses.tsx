@@ -44,6 +44,8 @@ interface EnrolledCourse {
   status: string;
   expire_date?: string;
   isExpired?: boolean;
+  daysUntilExpiry?: number | null;
+  isExpiringSoon?: boolean;
   createdAt: string;
   completed: number;
   total: number;
@@ -90,8 +92,12 @@ const EnrolledCourses = () => {
           
           // Format courses data to match the interface
           const formattedCourses = enrollments.map((enrollment: any) => {
-            // Check if enrollment is expired
+            // Check if enrollment is expired, and how soon if not.
+            // daysUntilExpiry > 0 → still valid (N days left)
+            // daysUntilExpiry === 0 → expires today
+            // daysUntilExpiry < 0 → past expiry (covered by isExpired)
             let isExpired = false;
+            let daysUntilExpiry: number | null = null;
             if (enrollment.status === 'inactive' || enrollment.payment_status === 'unpaid') {
               isExpired = true;
             } else if (enrollment.expire_date) {
@@ -100,7 +106,12 @@ const EnrolledCourses = () => {
               const expireDateOnly = new Date(expireDate.getFullYear(), expireDate.getMonth(), expireDate.getDate());
               const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
               isExpired = expireDateOnly < todayOnly;
+              const MS_PER_DAY = 1000 * 60 * 60 * 24;
+              daysUntilExpiry = Math.round((expireDateOnly.getTime() - todayOnly.getTime()) / MS_PER_DAY);
             }
+            // Warning window: course is valid but expires within 7 days. Reminder cron
+            // fires at 3 days, so 7 days gives a useful buffer for users who want to renew early.
+            const isExpiringSoon = !isExpired && daysUntilExpiry !== null && daysUntilExpiry >= 0 && daysUntilExpiry <= 7;
 
             return {
               _id: enrollment._id,
@@ -111,6 +122,8 @@ const EnrolledCourses = () => {
               status: enrollment.status,
               expire_date: enrollment.expire_date,
               isExpired: isExpired,
+              daysUntilExpiry,
+              isExpiringSoon,
               createdAt: enrollment.createdAt,
               completed: 0, // We'll implement progress tracking later
               total: enrollment.course_id?.duration_hours || 1,
@@ -146,8 +159,27 @@ const EnrolledCourses = () => {
     navigate(`/student/courses/${courseId}`);
   };
 
-  const handleRenew = (courseId: string) => {
-    navigate(`/checkout?courseId=${courseId}&renew=true`);
+  const handleRenew = (course: EnrolledCourse) => {
+    // Go to /renew (RenewalPayment.tsx) — same URL shape the WhatsApp reminder cron
+    // produces. /checkout was the legacy path but expects an encrypted `data` blob
+    // that the renewal flow never produces, so it would fail with "No checkout data found".
+    const courseId = course.course_id?._id;
+    const studentId = (user as any)?.userId || (user as any)?.id;
+    if (!course._id || !courseId || !studentId) {
+      toast.error('Could not start renewal — missing enrollment data. Please contact support.');
+      return;
+    }
+    const params = new URLSearchParams({
+      enrollmentId: course._id,
+      courseId,
+      studentId,
+      renew: 'true'
+    });
+    const pricingPlanId = (course.pricing_plan_id as any)?._id || (course.pricing_plan_id as any) || '';
+    if (pricingPlanId && typeof pricingPlanId === 'string' && pricingPlanId.trim()) {
+      params.append('pricingPlanId', pricingPlanId);
+    }
+    navigate(`/renew?${params.toString()}`);
   };
   
   // Render course card
@@ -212,6 +244,20 @@ const EnrolledCourses = () => {
               Package Expired
             </div>
           )}
+
+          {/* Expiring soon warning — visible during the same window the reminder cron operates in.
+              Gives users a portal-side path to renew before expiry, instead of relying solely
+              on the WhatsApp reminder link. */}
+          {!course.isExpired && course.isExpiringSoon && (
+            <div className="my-2 px-3 py-1 bg-amber-50 border border-amber-200 text-amber-700 rounded-md text-sm inline-block flex items-center gap-1">
+              <AlertCircle className="h-4 w-4" />
+              {course.daysUntilExpiry === 0
+                ? 'Expires today'
+                : course.daysUntilExpiry === 1
+                  ? 'Expires tomorrow'
+                  : `Expires in ${course.daysUntilExpiry} days`}
+            </div>
+          )}
           
           {/* Course Description */}
           <p className="text-gray-600 text-sm mt-2 mb-3 whitespace-pre-line">
@@ -231,23 +277,35 @@ const EnrolledCourses = () => {
           </div>
           <Progress value={course.progress} className="h-1 mb-4" />
           
-          <div className="flex justify-center">
+          <div className="flex flex-col items-center gap-2">
             {course.isExpired ? (
-              <Button 
+              <Button
                 className="bg-orange-600 hover:bg-orange-700 text-white w-full md:w-56"
-                onClick={() => handleRenew(course.course_id._id)}
+                onClick={() => handleRenew(course)}
               >
                 <CreditCard className="h-4 w-4 mr-2" />
                 Renew Package
               </Button>
             ) : (
-              <Button 
-                disabled={course.payment_status === 'pending'}
-                className="bg-edmingle-primary hover:bg-red-600 w-full md:w-56 disabled:bg-gray-300 disabled:cursor-not-allowed"
-                onClick={() => course.payment_status !== 'pending' && !course.isExpired && handleStartLearning(course.course_id._id)}
-              >
-                {course.payment_status === 'pending' ? 'Complete Payment' : 'Start Learning'}
-              </Button>
+              <>
+                <Button
+                  disabled={course.payment_status === 'pending'}
+                  className="bg-edmingle-primary hover:bg-red-600 w-full md:w-56 disabled:bg-gray-300 disabled:cursor-not-allowed"
+                  onClick={() => course.payment_status !== 'pending' && !course.isExpired && handleStartLearning(course.course_id._id)}
+                >
+                  {course.payment_status === 'pending' ? 'Complete Payment' : 'Start Learning'}
+                </Button>
+                {course.isExpiringSoon && course.payment_status !== 'pending' && (
+                  <Button
+                    variant="outline"
+                    className="border-amber-400 text-amber-700 hover:bg-amber-50 w-full md:w-56"
+                    onClick={() => handleRenew(course)}
+                  >
+                    <CreditCard className="h-4 w-4 mr-2" />
+                    Renew Now
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </div>

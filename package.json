@@ -9,7 +9,9 @@
     "build": "tsup server/src/index.ts --out-dir server/dist --format esm",
     "start": "DOTENV_CONFIG_PATH=server/.env node -r tsconfig-paths/register server/dist/index.js",
     "migrate:vidhi-to-support": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/migrate-vidhi-to-support-email.ts",
-    "migrate:vidhi-to-support:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/migrate-vidhi-to-support-email.ts --dry-run"
+    "migrate:vidhi-to-support:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/migrate-vidhi-to-support-email.ts --dry-run",
+    "seed:permanent-zoom": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-permanent-zoom-meeting.ts",
+    "seed:permanent-zoom:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-permanent-zoom-meeting.ts --dry-run"
   },
   "keywords": [],
   "author": "",

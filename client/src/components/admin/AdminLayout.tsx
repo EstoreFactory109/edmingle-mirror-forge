@@ -3,6 +3,7 @@ import { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import Sidebar from './sidebar/Sidebar';
+import AiChatBubble from './ai/AiChatBubble';
 
 type AdminLayoutProps = {
   children: ReactNode;
@@ -31,6 +32,8 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
           {children}
         </main>
       </div>
+
+      <AiChatBubble />
     </div>
   );
 };

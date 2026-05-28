@@ -12,6 +12,12 @@
 import crypto from 'crypto';
 import AIService from '@/services/ai/ai.service';
 import aiRepository from '@/repository/ai/ai.repository';
+import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
+// Course is referenced via populate('course_id'); import ensures the model is registered
+// in scripts and any startup order where the webhook service loads before the course router.
+import '@/models/Courses/course.model';
+import Curriculum from '@/models/Curriculum/curriculum.model';
+import CurriculumSection from '@/models/Curriculum/curriculum_sections.model';
 import { sendTextMessage } from '@/services/Whatsapp/sendWhatsAppMessage.service';
 import logger from '@/utils/logger';
 
@@ -37,6 +43,446 @@ function isHelpRequest(text: string): boolean {
     if (/^(help|menu|start)[\s!.,?]*$/.test(t)) return true;
     if (/what (can|do) (you|u) (do|offer|help)/.test(t)) return true;
     return false;
+}
+
+// RENEWAL-SPECIFIC. Any message mentioning renew/renewal/resubscribe is treated
+// as a renewal question — even mixed phrasings like "how do I pay to renew" land here.
+function isRenewalQuestion(text: string): boolean {
+    const t = text.trim().toLowerCase();
+    if (!t) return false;
+    if (/\brenew(al|ing|s|ed)?\b/.test(t)) return true;
+    if (/\bresubscrib(e|ing|ed|tion)?\b/.test(t)) return true;
+    if (/\bextend\s+(my\s+)?(course|plan|subscription|membership|access|package|enrollment)\b/.test(t)) return true;
+    return false;
+}
+
+// PURCHASE-SPECIFIC. New course buying — "how to purchase", "how to enroll",
+// "I want to buy a course". Mutually exclusive with renewal (renewal runs first).
+function isPurchaseQuestion(text: string): boolean {
+    const t = text.trim().toLowerCase();
+    if (!t) return false;
+    if (/\bhow\s+(do|to|can|should|may|might)\s+(i\s+|we\s+|you\s+)?(purchase|buy|enroll|enrol|subscribe|join)\b/.test(t)) return true;
+    if (/\b(want\s+to|need\s+to|wish\s+to)\s+(purchase|buy|enroll|enrol|subscribe|join)\b/.test(t)) return true;
+    if (/\b(purchase|buy)\s+(a\s+|the\s+|new\s+)?(course|program|plan|package|subscription)\b/.test(t)) return true;
+    if (/\benroll(ing)?\s+(in|to|into|for)\s+(a\s+|the\s+)?course\b/.test(t)) return true;
+    return false;
+}
+
+// GENERIC payment question — only fires when neither renewal nor purchase matched.
+// "How to pay", "payment process", "how does payment work".
+function isGenericPaymentQuestion(text: string): boolean {
+    const t = text.trim().toLowerCase();
+    if (!t) return false;
+    if (/\bhow\s+(do|to|can|should|may|might)\s+(i\s+|we\s+|you\s+)?pay\b/.test(t)) return true;
+    if (/\bhow\s+to\s+make\s+(a\s+)?payment\b/.test(t)) return true;
+    if (/\b(want\s+to|need\s+to|wish\s+to)\s+pay\b/.test(t)) return true;
+    if (/\bpayment\s+(process|method|methods|options?|info|details|instructions)/.test(t)) return true;
+    if (/\bhow\s+does\s+(payment|the\s+payment)\s+work\b/.test(t)) return true;
+    if (/\bwhat('?s|\s+is)\s+the\s+payment\b/.test(t)) return true;
+    return false;
+}
+
+// Catches "how to join live class", "how to attend class", "where is my class link",
+// and similar phrasings about joining/attending sessions. Doesn't trigger on schedule
+// status queries (e.g. "when is my next class") — those go through normal AI.
+function isLiveClassQuestion(text: string): boolean {
+    const t = text.trim().toLowerCase();
+    if (!t) return false;
+    if (/\bhow\s+(do|to|can|should|may|might)\s+(i\s+|we\s+|you\s+)?(join|attend|enter)\s+(my\s+|the\s+|a\s+)?(live\s+)?(class|session|meeting|webinar)/.test(t)) return true;
+    if (/\b(want\s+to|need\s+to|wish\s+to)\s+(join|attend)\s+(my\s+|the\s+|a\s+)?(live\s+)?(class|session|meeting|webinar)/.test(t)) return true;
+    if (/\bhow\s+do\s+i\s+(get|find)\s+(the\s+)?(class|meeting|join)\s+link/.test(t)) return true;
+    if (/\b(live\s+class|live\s+session)\s+(link|join|info|details)/.test(t)) return true;
+    if (/\bwhere\s+(is|do\s+i\s+find)\s+(my\s+|the\s+)?(class|meeting|join)\s+(link|url)/.test(t)) return true;
+    return false;
+}
+
+interface CourseWithAutomation {
+    courseTitle: string;
+    courseType: 'live' | 'video' | 'unknown';
+    isExpired: boolean;
+    automationSections: Array<{
+        sectionName: string;
+        automationType: string | null;
+        period: string | null;
+        startDate: Date | null;
+        endDate: Date | null;
+    }>;
+}
+
+// For a renewal/access question we already fetch enrollments. This separate fetcher
+// also pulls course.types + curriculum sections so we can describe live vs video flow.
+async function fetchUserCoursesWithType(studentId: string): Promise<CourseWithAutomation[]> {
+    try {
+        const enrollments = await Enrollment.find({
+            student_id: studentId,
+            $or: [
+                { payment_status: 'paid' },
+                { payment_id: { $exists: true, $ne: null } }
+            ]
+        })
+        .populate('course_id', 'title types')
+        .lean();
+
+        if (!enrollments || enrollments.length === 0) return [];
+
+        const results: CourseWithAutomation[] = [];
+        const today = new Date();
+
+        for (const e of enrollments as any[]) {
+            const course = e.course_id;
+            if (!course) continue;
+
+            const courseType: 'live' | 'video' | 'unknown' =
+                course.types === 'live' || course.types === 'video' ? course.types : 'unknown';
+
+            // Determine expired same way as elsewhere: status flag or expire_date past.
+            let isExpired = false;
+            if (e.status === 'inactive' || e.payment_status === 'unpaid') isExpired = true;
+            if (e.expire_date) {
+                const exp = new Date(e.expire_date);
+                if (!isNaN(exp.getTime()) && exp.getTime() < today.getTime()) isExpired = true;
+            }
+
+            // For video courses, peek at curriculum sections to surface automation rules.
+            const automationSections: CourseWithAutomation['automationSections'] = [];
+            if (courseType === 'video') {
+                try {
+                    const curriculums = await Curriculum.find({ course_id: course._id }).select('_id').lean();
+                    const curriculumIds = curriculums.map((c: any) => c._id);
+                    if (curriculumIds.length > 0) {
+                        const sections = await CurriculumSection.find({
+                            curriculum_id: { $in: curriculumIds },
+                            automation: true
+                        })
+                        .select('name automation_type automation_period automation_start_date automation_end_date')
+                        .lean();
+                        for (const s of sections as any[]) {
+                            automationSections.push({
+                                sectionName: s.name || 'Unnamed section',
+                                automationType: s.automation_type || null,
+                                period: s.automation_period || null,
+                                startDate: s.automation_start_date ? new Date(s.automation_start_date) : null,
+                                endDate: s.automation_end_date ? new Date(s.automation_end_date) : null
+                            });
+                        }
+                    }
+                } catch (err: any) {
+                    logger.warn(`Could not fetch curriculum sections for course ${course._id}: ${err?.message ?? err}`);
+                }
+            }
+
+            results.push({
+                courseTitle: course.title || 'your course',
+                courseType,
+                isExpired,
+                automationSections
+            });
+        }
+
+        // De-duplicate by course title (a student could have multiple enrollments for the same course).
+        const seen = new Set<string>();
+        return results.filter(r => {
+            if (seen.has(r.courseTitle)) return false;
+            seen.add(r.courseTitle);
+            return true;
+        });
+    } catch (err: any) {
+        logger.error(`fetchUserCoursesWithType failed for student ${studentId}: ${err?.message ?? err}`);
+        return [];
+    }
+}
+
+function describeAutomation(automationType: string | null, period: string | null): string {
+    switch (automationType) {
+        case 'automatic_suggestions':
+            return "You'll see a set of material options for this section, and you can pick the one that's relevant for you. Once you select, that becomes your assigned material for that section.";
+        case 'video_schedules_for_trainers':
+            return "The trainer controls when each video in this section becomes available. Materials unlock on their schedule.";
+        case 'monthly_schedule':
+            return period === 'months'
+                ? "Materials are released gradually — one batch per month, starting from your enrollment date."
+                : "Materials are released gradually based on a scheduled drop, starting from your enrollment date.";
+        default:
+            return "Materials in this section have an automation rule — your trainer can clarify the exact timing.";
+    }
+}
+
+function buildLiveClassAnswer(firstName: string | null, courses: CourseWithAutomation[]): string {
+    const greeting = firstName ? `Hi ${firstName}!` : 'Hi!';
+
+    if (courses.length === 0) {
+        return [
+            greeting,
+            ``,
+            `I don't see any courses on your account yet. To join classes, you'll first need to enroll in a course at https://app.pregnancy101.in.`,
+            ``,
+            `Reply with "how to purchase a course" if you'd like step-by-step instructions.`
+        ].join('\n');
+    }
+
+    const liveCourses = courses.filter(c => c.courseType === 'live' && !c.isExpired);
+    const videoCourses = courses.filter(c => c.courseType === 'video' && !c.isExpired);
+    const expiredCourses = courses.filter(c => c.isExpired);
+    const unknownTypeCourses = courses.filter(c => c.courseType === 'unknown' && !c.isExpired);
+
+    const lines: string[] = [greeting, ``];
+
+    // LIVE block
+    if (liveCourses.length > 0) {
+        const courseList = liveCourses.map(c => `"${c.courseTitle}"`).join(', ');
+        lines.push(`For your live ${liveCourses.length === 1 ? 'course' : 'courses'} (${courseList}), there are two ways to join each session:`);
+        lines.push(``);
+        lines.push(`1. From the student portal — log in at https://app.pregnancy101.in/student/dashboard. When a class is starting (or already ongoing), a "Join" button appears next to it. Tap it to enter the Zoom session directly.`);
+        lines.push(``);
+        lines.push(`2. From the WhatsApp reminder — about 15 minutes before each class, I'll send you a reminder message here with a one-tap meeting link. Just tap that link.`);
+        lines.push(``);
+        lines.push(`Either path works — the meeting is the same.`);
+    }
+
+    // VIDEO block
+    if (videoCourses.length > 0) {
+        if (lines.length > 2) lines.push(``);
+        if (liveCourses.length > 0) {
+            lines.push(`──────`);
+            lines.push(``);
+        }
+        const list = videoCourses.map(c => `"${c.courseTitle}"`).join(', ');
+        const phrase = videoCourses.length === 1
+            ? 'is a recorded (video) course, not a live class — so there are no live sessions to join'
+            : 'are recorded (video) courses, not live classes — so there are no live sessions to join';
+        lines.push(`Your ${list} ${phrase}. Instead, you learn from the materials added to the course.`);
+        lines.push(``);
+        lines.push(`How to access your materials:`);
+        lines.push(`- Log in at https://app.pregnancy101.in/student/dashboard`);
+        lines.push(`- Open the course → you'll see sections with videos, documents, and assignments`);
+        lines.push(`- Work through them at your own pace`);
+
+        // Per-course automation rules so the student knows what to expect.
+        const coursesWithAutomation = videoCourses.filter(c => c.automationSections.length > 0);
+        if (coursesWithAutomation.length > 0) {
+            lines.push(``);
+            lines.push(`Important — content release rules for your course${coursesWithAutomation.length === 1 ? '' : 's'}:`);
+            for (const c of coursesWithAutomation) {
+                lines.push(``);
+                lines.push(`In "${c.courseTitle}":`);
+                // Group sections by automation_type so the user isn't reading the same line per section.
+                const byType = new Map<string, string[]>();
+                for (const s of c.automationSections) {
+                    const key = s.automationType || 'other';
+                    if (!byType.has(key)) byType.set(key, []);
+                    byType.get(key)!.push(s.sectionName);
+                }
+                for (const [type, sectionNames] of byType) {
+                    const sample = c.automationSections.find(s => (s.automationType || 'other') === type);
+                    const description = describeAutomation(type === 'other' ? null : type, sample?.period || null);
+                    const sectionList = sectionNames.slice(0, 4).map(n => `"${n}"`).join(', ');
+                    const overflow = sectionNames.length > 4 ? ` (and ${sectionNames.length - 4} more)` : '';
+                    lines.push(`  • Sections ${sectionList}${overflow}: ${description}`);
+                }
+            }
+        }
+    }
+
+    // Unknown-type fallback — should be rare; surface so user isn't silently confused.
+    if (unknownTypeCourses.length > 0) {
+        if (lines.length > 2) lines.push(``);
+        const list = unknownTypeCourses.map(c => `"${c.courseTitle}"`).join(', ');
+        lines.push(`I couldn't determine the format of ${list}. Please check the course page on the portal, or reply here and our team will clarify.`);
+    }
+
+    // If everything they have is expired, lead them toward renewal.
+    if (liveCourses.length === 0 && videoCourses.length === 0 && unknownTypeCourses.length === 0 && expiredCourses.length > 0) {
+        const list = expiredCourses.map(c => `"${c.courseTitle}"`).join(', ');
+        lines.push(`Your ${list} ${expiredCourses.length === 1 ? 'has' : 'have'} expired, so there are no live sessions or materials available right now.`);
+        lines.push(``);
+        lines.push(`To regain access, renew at https://app.pregnancy101.in/student/enrolled-courses — tap "Renew Package" next to your course. Then either the live or recorded experience will be available again, depending on the course type.`);
+    }
+
+    lines.push(``);
+    lines.push(`Anything else I can help with?`);
+    return lines.join('\n');
+}
+
+function buildPurchaseAnswer(firstName: string | null): string {
+    const greeting = firstName ? `Hi ${firstName}!` : 'Hi!';
+    return [
+        `${greeting} Here's how to purchase a course on our platform:`,
+        ``,
+        `1. Browse courses at https://app.pregnancy101.in`,
+        `2. Pick the course you're interested in and tap "Enroll Now"`,
+        `3. Sign in (or create a new account)`,
+        `4. On the checkout page, choose your package/duration`,
+        `5. Pay via UPI, debit/credit card, or netbanking through Razorpay`,
+        ``,
+        `Your enrollment activates immediately after successful payment, and you can start learning right away. I'll send you a confirmation here on WhatsApp.`,
+        ``,
+        `Anything else I can help with?`
+    ].join('\n');
+}
+
+function buildGenericPaymentAnswer(firstName: string | null): string {
+    const greeting = firstName ? `Hi ${firstName}!` : 'Hi!';
+    return [
+        `${greeting} Here's how payments work on our platform — there are two paths depending on what you're doing.`,
+        ``,
+        `BUYING A NEW COURSE:`,
+        `1. Browse courses at https://app.pregnancy101.in`,
+        `2. Pick a course and tap "Enroll Now"`,
+        `3. Sign in or create an account`,
+        `4. On the checkout page, choose your package/duration`,
+        `5. Pay via UPI, debit/credit card, or netbanking through Razorpay`,
+        ``,
+        `RENEWING AN EXISTING COURSE:`,
+        `- 3 days and 1 day before your course expires, I'll send you a WhatsApp reminder here with a one-tap renewal link. Just tap that link.`,
+        `- Or anytime within 7 days of expiry: open https://app.pregnancy101.in/student/enrolled-courses, find the course, and tap "Renew Now".`,
+        `- After expiry: same page, tap "Renew Package".`,
+        `- On the renewal page, choose how long to renew for and complete the payment.`,
+        ``,
+        `All payments are processed securely through Razorpay. After payment, your enrollment updates automatically and you'll get a confirmation here.`,
+        ``,
+        `Anything else I can help with?`
+    ].join('\n');
+}
+
+interface EnrollmentSummary {
+    courseTitle: string;
+    expireDate: Date | null;
+    daysUntilExpiry: number | null;
+    isExpired: boolean;
+}
+
+// Read enrollments relevant to a renewal question. Two groups:
+//   - Currently paid + active                            → "expiring soon" or "still valid"
+//   - Cron has already marked inactive due to expiry     → "expired" (was paid before)
+// The cron sets both status='inactive' AND payment_status='unpaid' on expiry, so a single
+// status filter would hide all post-cron expired enrollments — that's the wrong message for
+// a renewal question. We include both groups and let the summary builder categorise.
+async function fetchUserEnrollmentSummaries(studentId: string): Promise<EnrollmentSummary[]> {
+    try {
+        const enrollments = await Enrollment.find({
+            student_id: studentId,
+            $or: [
+                // Currently active + paid
+                { payment_status: 'paid' },
+                // Was paid before, now flipped to inactive/unpaid by the expiry cron
+                { payment_id: { $exists: true, $ne: null } }
+            ]
+        })
+        .populate('course_id', 'title')
+        .lean();
+
+        const today = new Date();
+        const todayMs = today.getTime();
+        const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
+        const summaries: EnrollmentSummary[] = enrollments.map((e: any) => {
+            const expireDate = e.expire_date ? new Date(e.expire_date) : null;
+            let daysUntilExpiry: number | null = null;
+            let isExpired = false;
+            // Cron-marked inactive enrollments are expired even if expire_date math
+            // disagrees (e.g., a missing expire_date on an old record).
+            if (e.status === 'inactive' || e.payment_status === 'unpaid') {
+                isExpired = true;
+            }
+            if (expireDate && !isNaN(expireDate.getTime())) {
+                const diffMs = expireDate.getTime() - todayMs;
+                daysUntilExpiry = Math.ceil(diffMs / MS_PER_DAY);
+                if (diffMs < 0) isExpired = true;
+            }
+            return {
+                courseTitle: e.course_id?.title || 'your course',
+                expireDate,
+                daysUntilExpiry,
+                isExpired
+            };
+        });
+
+        // Sort: expired first (most overdue at top), then soonest-expiring, then no-date last.
+        summaries.sort((a, b) => {
+            if (a.isExpired !== b.isExpired) return a.isExpired ? -1 : 1;
+            if (a.daysUntilExpiry === null) return 1;
+            if (b.daysUntilExpiry === null) return -1;
+            return a.daysUntilExpiry - b.daysUntilExpiry;
+        });
+        return summaries;
+    } catch (err: any) {
+        logger.error(`fetchUserEnrollmentSummaries failed for student ${studentId}: ${err?.message ?? err}`);
+        return [];
+    }
+}
+
+function fmtDate(d: Date | null): string {
+    if (!d) return 'soon';
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+const PORTAL_RENEW_URL = 'https://app.pregnancy101.in/student/enrolled-courses';
+
+function buildRenewalAnswer(firstName: string | null, summaries: EnrollmentSummary[]): string {
+    const greeting = firstName ? `Hi ${firstName}!` : 'Hi!';
+
+    if (summaries.length === 0) {
+        return [
+            greeting,
+            ``,
+            `I don't see any active courses on your account.`,
+            ``,
+            `If you'd like to enroll, visit https://app.pregnancy101.in and browse our courses. If you think this is an error, just reply here and our team will help.`
+        ].join('\n');
+    }
+
+    const expired = summaries.filter(s => s.isExpired);
+    const expiringSoon = summaries.filter(s => !s.isExpired && s.daysUntilExpiry !== null && s.daysUntilExpiry <= 3);
+    const stillValid = summaries.filter(s => !s.isExpired && (s.daysUntilExpiry === null || s.daysUntilExpiry > 3));
+
+    const lines: string[] = [greeting, ``];
+
+    if (expired.length > 0) {
+        const list = expired.map(e => `"${e.courseTitle}"`).join(', ');
+        const verb = expired.length === 1 ? 'has' : 'have';
+        lines.push(`Your ${list} ${verb} expired. To renew:`);
+        lines.push(`1. Open ${PORTAL_RENEW_URL}`);
+        lines.push(`2. Find the expired course and tap "Renew Package"`);
+        lines.push(`3. Complete payment via UPI, card, or netbanking on Razorpay`);
+        lines.push(``);
+        lines.push(`Your access will extend automatically once payment is confirmed, and I'll send you a confirmation here.`);
+    }
+
+    if (expiringSoon.length > 0) {
+        if (lines.length > 2) lines.push(``);
+        for (const e of expiringSoon) {
+            const d = e.daysUntilExpiry ?? 0;
+            const dayLabel = d === 0 ? 'today' : d === 1 ? 'tomorrow' : `${d} days from now`;
+            lines.push(`Your "${e.courseTitle}" expires on ${fmtDate(e.expireDate)} (${dayLabel}).`);
+        }
+        lines.push(``);
+        lines.push(`You'll receive a WhatsApp reminder with a one-tap renewal link shortly (we send reminders 3 days and 1 day before expiry). Just tap that link when it arrives — no need to do anything else.`);
+        lines.push(``);
+        lines.push(`To renew earlier, reply here with "renew now" and our team will send you a direct payment link.`);
+    }
+
+    if (stillValid.length > 0 && expired.length === 0 && expiringSoon.length === 0) {
+        for (const s of stillValid) {
+            if (s.expireDate && s.daysUntilExpiry !== null) {
+                lines.push(`Good news — your "${s.courseTitle}" is valid until ${fmtDate(s.expireDate)} (${s.daysUntilExpiry} days left). No need to renew yet.`);
+            } else {
+                lines.push(`Your "${s.courseTitle}" is currently active.`);
+            }
+        }
+        lines.push(``);
+        lines.push(`When your course is within 3 days of expiry, I'll automatically send you a WhatsApp reminder here with a one-tap renewal link.`);
+        lines.push(``);
+        lines.push(`If you'd like to renew early for any reason, reply with "renew now" and our team will arrange a payment link.`);
+    } else if (stillValid.length > 0) {
+        // Only mention still-valid courses in passing if they're not the lead story.
+        const otherList = stillValid.map(s => `"${s.courseTitle}" (valid until ${fmtDate(s.expireDate)})`).join(', ');
+        lines.push(``);
+        lines.push(`Your other ${stillValid.length === 1 ? 'course' : 'courses'} ${otherList} ${stillValid.length === 1 ? 'is' : 'are'} still valid — no action needed there yet.`);
+    }
+
+    lines.push(``);
+    lines.push(`Anything else I can help with?`);
+    return lines.join('\n');
 }
 
 function buildHelpReply(firstName: string | null): string {
@@ -163,6 +609,36 @@ async function handleSingleMessage(msg: ParsedInboundText): Promise<void> {
 
     if (!lookup.success || !lookup.data) {
         await sendTextMessage(msg.from, UNKNOWN_SENDER_REPLY);
+        return;
+    }
+
+    // Live-class question → course-type-aware reply (live vs recorded + automation rules).
+    // Checked before payment intents because "how to join class" doesn't overlap
+    // with renewal/purchase phrasings.
+    if (isLiveClassQuestion(msg.text)) {
+        const courses = await fetchUserCoursesWithType(lookup.data.studentId);
+        await sendTextMessage(msg.from, buildLiveClassAnswer(lookup.data.first_name, courses));
+        return;
+    }
+
+    // Renewal questions → enrollment-aware deterministic reply.
+    // Most specific intent → checked first so mixed phrasings like
+    // "how do I pay to renew" land here, not on the generic payment handler.
+    if (isRenewalQuestion(msg.text)) {
+        const summaries = await fetchUserEnrollmentSummaries(lookup.data.studentId);
+        await sendTextMessage(msg.from, buildRenewalAnswer(lookup.data.first_name, summaries));
+        return;
+    }
+
+    // Purchase questions → new-course-purchase instructions only.
+    if (isPurchaseQuestion(msg.text)) {
+        await sendTextMessage(msg.from, buildPurchaseAnswer(lookup.data.first_name));
+        return;
+    }
+
+    // Generic "how to pay" / "payment process" → combined answer covering both flows.
+    if (isGenericPaymentQuestion(msg.text)) {
+        await sendTextMessage(msg.from, buildGenericPaymentAnswer(lookup.data.first_name));
         return;
     }
 

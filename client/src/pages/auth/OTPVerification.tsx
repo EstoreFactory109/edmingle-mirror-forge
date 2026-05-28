@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { useAppDispatch } from '@/store/hooks';
 import { loginSuccess } from '@/store/slices/userSlice';
+import { popReturnTo } from '@/lib/authReturnTo';
 
 interface LocationState {
   email?: string;
@@ -108,7 +109,14 @@ const OTPVerification = () => {
         localStorage.removeItem('tempUserId');
         
         toast.success('Profile completed successfully!');
-        
+
+        // Honour stashed returnTo (set by RenewalPayment redirect through Login/Signup).
+        const returnTo = popReturnTo();
+        if (returnTo) {
+          navigate(returnTo);
+          return;
+        }
+
         // Role-based redirection (same for both signup types)
         if (data.data.role === 'admin') {
           navigate('/admin/dashboard');

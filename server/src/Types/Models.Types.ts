@@ -252,6 +252,37 @@ export interface IZoomMeeting extends Document{
     updatedAt?:Date;
 }
 
+/** Zoom type 3 — recurring meeting with no fixed time (persistent room). */
+export interface IPermanentZoomMeetingSettings {
+    join_before_host: boolean;
+    mute_upon_entry: boolean;
+    waiting_room: boolean;
+    private_meeting: boolean;
+    auto_recording: "none" | "local" | "cloud";
+}
+
+export interface IPermanentZoomMeeting extends Document {
+    _id: string;
+    uuid: string;
+    meeting_id: string;
+    host_id: string;
+    host_email: string;
+    topic: string;
+    type: number;
+    status?: string;
+    timezone: string;
+    agenda?: string;
+    join_url: string;
+    start_url: string;
+    password: string;
+    encrypted_password?: string;
+    settings: IPermanentZoomMeetingSettings;
+    zoom_created_at: Date;
+    is_active: boolean;
+    createdAt?: Date;
+    updatedAt?: Date;
+}
+
 export interface IAttendance extends Document {
     _id:string;
     user_id:string;

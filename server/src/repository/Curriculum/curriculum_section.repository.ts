@@ -166,6 +166,80 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
         }
     }
 
+    disableSectionAutomation = async (id: string, userId: string) => {
+        try {
+            const getUser = await User.findById(userId).select("role");
+            if (!getUser) {
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            if (getUser.role !== "admin" && getUser.role !== "trainer") {
+                logger.error("User is not authorized to disable automation");
+                return new serviceResponse<null>(false, 403, "User is not authorized to disable automation", null);
+            }
+
+            if (!Types.ObjectId.isValid(id)) {
+                logger.error("Invalid section ID format");
+                return new serviceResponse<null>(false, 400, "Invalid section ID format", null);
+            }
+
+            const section = await CurriculumSection.findByIdAndUpdate(
+                id,
+                {
+                    $set: { automation: false },
+                    $unset: {
+                        automation_period: "",
+                        automation_days: "",
+                        automation_months: "",
+                        automation_start_day: "",
+                        automation_end_day: "",
+                        automation_start_date: "",
+                        automation_end_date: "",
+                        automation_type: "",
+                        materialSelected: ""
+                    }
+                },
+                { new: true, runValidators: false }
+            )
+                .populate('curriculum_id', 'name course_id')
+                .populate('materials')
+                .populate({
+                    path: 'materialSelected.userId',
+                    model: 'Profile',
+                    select: 'first_name last_name email'
+                })
+                .populate({
+                    path: 'materialSelected.materialId',
+                    select: 'title type'
+                });
+
+            if (!section) {
+                logger.error(`Curriculum section not found with ID: ${id}`);
+                return new serviceResponse<null>(false, 404, "Curriculum section not found", null);
+            }
+
+            try {
+                const CurriculumMaterial = (await import('@/models/Curriculum/curriculum_materials.model')).default;
+                const updateResult = await CurriculumMaterial.updateMany(
+                    { section_id: new Types.ObjectId(id) },
+                    {
+                        $set: { automate: false, user_display_dates: [] },
+                        $unset: { schedule_date: "" }
+                    }
+                );
+                logger.info(`Disabled automation on section ${id}; reset ${updateResult.modifiedCount} material(s)`);
+            } catch (materialError: any) {
+                logger.error(`Error resetting materials after disabling automation: ${materialError.message}`);
+            }
+
+            logger.info(`Section automation disabled for ID: ${id}`);
+            return new serviceResponse<any>(true, 200, "Section automation removed successfully", section);
+        } catch (error: any) {
+            logger.error(`Error disabling section automation: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
     updateSectionAutomation = async (id: string, userId: string, automationData: any) => {
         try {
             // Log the received automation data for debugging
@@ -182,6 +256,10 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             if (!Types.ObjectId.isValid(id)) {
                 logger.error("Invalid section ID format");
                 return new serviceResponse<null>(false, 400, "Invalid section ID format", null);
+            }
+
+            if (automationData.automation === false) {
+                return await this.disableSectionAutomation(id, userId);
             }
 
             // Check if automation_type is 'video_schedules_for_trainers'

@@ -7,6 +7,7 @@ import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { loginStart, loginSuccess, loginFailure, logout as logoutAction } from '@/store/slices/userSlice';
 import { clearAllNextTokens } from '@/store/slices/nextTokenSlice';
+import { popReturnTo } from '@/lib/authReturnTo';
 
 type AuthContextType = {
   session: Session | null;
@@ -136,7 +137,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       toast.success('Signed in successfully!');
-      
+
+      // Honour a stashed returnTo (set by protected pages that bounced the user here).
+      const returnTo = popReturnTo();
+      if (returnTo) {
+        navigate(returnTo);
+        return;
+      }
+
       // Role-based redirection
       if (data.data.role === 'admin') {
         navigate('/admin/dashboard');

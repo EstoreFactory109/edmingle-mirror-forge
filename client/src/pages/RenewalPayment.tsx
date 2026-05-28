@@ -20,6 +20,12 @@ const loadScript = (src: string): Promise<boolean> => {
   });
 };
 
+interface PricingOption {
+  duration: number;
+  durationType: 'daily' | 'weekly' | 'monthly' | string;
+  amount: number;
+}
+
 interface RenewalData {
   enrollmentId: string;
   courseId: string;
@@ -27,6 +33,7 @@ interface RenewalData {
   studentId: string;
   courseTitle?: string;
   amount?: number;
+  pricingOptions?: PricingOption[];
 }
 
 declare global {
@@ -42,6 +49,7 @@ export default function RenewalPayment() {
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [renewalData, setRenewalData] = useState<RenewalData | null>(null);
+  const [selectedOptionIndex, setSelectedOptionIndex] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -64,8 +72,10 @@ export default function RenewalPayment() {
 
         // Check if user is authenticated
         if (!user) {
+          // Preserve the renewal URL so we can come back here after login.
+          const returnTo = window.location.pathname + window.location.search;
           toast.error('Please login to renew your course.');
-          navigate('/auth/login');
+          navigate(`/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
           return;
         }
 
@@ -119,20 +129,32 @@ export default function RenewalPayment() {
             const course = enrollment.course_id;
             const pricingPlan = enrollment.pricing_plan_id;
 
-            // Get amount from pricing plan or course pricing
-            let amount = 0;
-            if (pricingPlan && pricingPlan.price) {
-              amount = pricingPlan.price;
-            } else if (course?.price && Array.isArray(course.price) && course.price.length > 0) {
-              // Use the first pricing option from course
-              amount = course.price[0]?.amount || course.price[0]?.price || 0;
-            } else if (course?.price && typeof course.price === 'number') {
-              amount = course.price;
-            }
+            // Collect ALL available pricing options for the renewal page so the user
+            // can pick how long they want to renew for (1 month, 3 months, etc.).
+            // course.price is an embedded array of {duration, durationType, amount}.
+            const pricingOptions: PricingOption[] = Array.isArray(course?.price)
+              ? course.price.map((p: any) => ({
+                  duration: Number(p?.duration) || 1,
+                  durationType: String(p?.durationType || 'monthly'),
+                  amount: Number(p?.amount ?? p?.price ?? 0)
+                })).filter(p => p.amount > 0)
+              : [];
 
-            console.log('Calculated amount:', amount);
-            console.log('Pricing plan:', pricingPlan);
-            console.log('Course:', course);
+            // Sort ascending by amount so the cheapest appears first.
+            pricingOptions.sort((a, b) => a.amount - b.amount);
+
+            // Determine default selection: prefer the option matching the linked pricing plan,
+            // otherwise the first (cheapest).
+            let defaultIndex = 0;
+            if (pricingPlan?.price && pricingOptions.length > 0) {
+              const match = pricingOptions.findIndex(o => o.amount === Number(pricingPlan.price));
+              if (match >= 0) defaultIndex = match;
+            }
+            setSelectedOptionIndex(defaultIndex);
+
+            const initialAmount = pricingOptions.length > 0
+              ? pricingOptions[defaultIndex].amount
+              : (pricingPlan?.price || (typeof course?.price === 'number' ? course.price : 0));
 
             setRenewalData({
               enrollmentId,
@@ -140,7 +162,8 @@ export default function RenewalPayment() {
               pricingPlanId: pricingPlanId || undefined,
               studentId,
               courseTitle: course?.title || 'Course Renewal',
-              amount: amount
+              amount: initialAmount,
+              pricingOptions
             });
           } else {
             // Handle error response
@@ -196,6 +219,12 @@ export default function RenewalPayment() {
         }
       }
 
+      // Use the option the user selected (or the default if no selector rendered).
+      const selectedOption = renewalData.pricingOptions && renewalData.pricingOptions.length > 0
+        ? renewalData.pricingOptions[selectedOptionIndex]
+        : undefined;
+      const amountToCharge = selectedOption ? selectedOption.amount : (renewalData.amount || 0);
+
       // Create order through backend
       const orderResponse = await fetch(`${API_BASE_URL}${API_ENDPOINTS.payments.createOrder}`, {
         method: 'POST',
@@ -209,7 +238,10 @@ export default function RenewalPayment() {
           student_id: renewalData.studentId,
           pricing_plan_id: renewalData.pricingPlanId || undefined,
           course_id: renewalData.courseId,
-          amount: renewalData.amount || 0,
+          amount: amountToCharge,
+          // New: the option the user picked drives expire_date computation server-side.
+          pricing_duration: selectedOption?.duration,
+          pricing_duration_type: selectedOption?.durationType,
         }),
       });
 
@@ -407,37 +439,83 @@ export default function RenewalPayment() {
           <CardContent className="space-y-4">
             <div className="border-b pb-4">
               <h3 className="font-semibold text-lg">{renewalData.courseTitle || 'Course Renewal'}</h3>
-              <p className="text-sm text-gray-600 mt-1">Renewing your enrollment</p>
+              <p className="text-sm text-gray-600 mt-1">Choose how long you'd like to renew for.</p>
             </div>
 
-            <div className="space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="text-gray-600">Subtotal</span>
-                <span className="font-medium">₹{renewalData.amount || 0}</span>
+            {renewalData.pricingOptions && renewalData.pricingOptions.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-sm font-medium text-gray-700">Select a duration</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {renewalData.pricingOptions.map((opt, idx) => {
+                    const isSelected = idx === selectedOptionIndex;
+                    const unitLabel =
+                      opt.durationType === 'daily' ? (opt.duration === 1 ? 'day' : 'days')
+                      : opt.durationType === 'weekly' ? (opt.duration === 1 ? 'week' : 'weeks')
+                      : (opt.duration === 1 ? 'month' : 'months');
+                    return (
+                      <button
+                        key={`${opt.duration}-${opt.durationType}-${opt.amount}`}
+                        type="button"
+                        onClick={() => setSelectedOptionIndex(idx)}
+                        className={
+                          'text-left rounded-lg border p-3 transition ' +
+                          (isSelected
+                            ? 'border-edmingle-primary bg-pregnancy101-light/40 ring-1 ring-edmingle-primary'
+                            : 'border-gray-200 hover:border-gray-300 bg-white')
+                        }
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-gray-800">
+                            {opt.duration} {unitLabel}
+                          </span>
+                          <span className="text-edmingle-primary font-bold">
+                            ₹{opt.amount.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex justify-between items-center text-lg font-bold">
-                <span>Total</span>
-                <span className="text-edmingle-primary">₹{renewalData.amount || 0}</span>
-              </div>
-            </div>
+            )}
 
-            <div className="pt-4">
-              <Button
-                onClick={handlePayment}
-                disabled={loading || !renewalData.amount || renewalData.amount === 0}
-                className="w-full bg-edmingle-primary hover:bg-edmingle-dark"
-                size="lg"
-              >
-                {loading ? (
-                  <>Processing...</>
-                ) : (
-                  <>
-                    <CreditCard className="w-5 h-5 mr-2" />
-                    Pay ₹{renewalData.amount || 0}
-                  </>
-                )}
-              </Button>
-            </div>
+            {(() => {
+              const currentAmount = renewalData.pricingOptions && renewalData.pricingOptions.length > 0
+                ? renewalData.pricingOptions[selectedOptionIndex].amount
+                : (renewalData.amount || 0);
+              return (
+                <>
+                  <div className="space-y-2 pt-2 border-t">
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600">Subtotal</span>
+                      <span className="font-medium">₹{currentAmount.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-lg font-bold">
+                      <span>Total</span>
+                      <span className="text-edmingle-primary">₹{currentAmount.toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+
+                  <div className="pt-4">
+                    <Button
+                      onClick={handlePayment}
+                      disabled={loading || !currentAmount || currentAmount === 0}
+                      className="w-full bg-edmingle-primary hover:bg-edmingle-dark"
+                      size="lg"
+                    >
+                      {loading ? (
+                        <>Processing...</>
+                      ) : (
+                        <>
+                          <CreditCard className="w-5 h-5 mr-2" />
+                          Pay ₹{currentAmount.toLocaleString('en-IN')}
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </>
+              );
+            })()}
 
             <div className="text-center text-sm text-gray-500 pt-2">
               <p>Powered by Razorpay</p>

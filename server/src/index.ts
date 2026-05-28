@@ -6,6 +6,7 @@ import { MaterialAutomationCleanupService } from "@/services/BackgroundAutomatio
 import { EnrollmentExpirationAutomationService } from "@/services/BackgroundAutomation/enrollmentExpirationAutomation.service"
 import { SubBatchReminderAutomationService } from "@/services/BackgroundAutomation/subBatchReminderAutomation.service"
 import { ExtraClassZoomAutomationService } from "@/services/BackgroundAutomation/extraClassZoomAutomation.service"
+import { DemoClassReminderAutomationService } from "@/services/BackgroundAutomation/demoClassReminderAutomation.service"
 
 const port = env.port || 4000;
 
@@ -55,5 +56,14 @@ app.listen(port,()=>{
         logger.info('Extra Class Zoom automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize Extra Class Zoom automation service: ${error}`);
+    }
+
+    // Start the Demo Class reminder automation service (Thursday 3 PM)
+    try {
+        const demoClassReminderService = DemoClassReminderAutomationService.getInstance();
+        demoClassReminderService.startAutomation();
+        logger.info('Demo Class reminder automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize Demo Class reminder automation service: ${error}`);
     }
 })

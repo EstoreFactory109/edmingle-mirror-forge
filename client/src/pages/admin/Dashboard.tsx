@@ -1,11 +1,13 @@
 
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Users, BookOpen, GraduationCap, DollarSign } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Users, BookOpen, GraduationCap, DollarSign, Video, ExternalLink } from 'lucide-react';
 import QuickBatchActions from '@/components/admin/QuickBatchActions';
 import UpcomingClassCard from '@/components/admin/UpcomingClassCard';
 import ErrorBoundary from '@/components/ErrorBoundary';
-import { useDashboardStats, useRecentActivity } from '@/hooks/useDashboardData';
+import { useDashboardStats, useRecentActivity, useDemoClassMeeting } from '@/hooks/useDashboardData';
 
 const Dashboard = () => {
   console.log("Dashboard component rendering");
@@ -13,6 +15,7 @@ const Dashboard = () => {
   // Fetch dashboard data
   const { data: statsData, isLoading: statsLoading, error: statsError } = useDashboardStats();
   const { data: activityData, isLoading: activityLoading, error: activityError } = useRecentActivity(5);
+  const { data: demoClassData } = useDemoClassMeeting();
 
   // Format currency
   const formatCurrency = (amount: number) => {
@@ -38,6 +41,8 @@ const Dashboard = () => {
     
     return date.toLocaleDateString();
   };
+
+  const isThursday = new Date().getDay() === 4;
 
   return (
     <div className="p-6 space-y-6">
@@ -151,6 +156,37 @@ const Dashboard = () => {
       }>
         <UpcomingClassCard />
       </ErrorBoundary>
+
+      {/* Start Thursday Demo Class */}
+      {demoClassData && (
+        <Card className={`border ${isThursday ? 'border-blue-300 bg-blue-50/50' : 'border-gray-200'}`}>
+          <CardContent className="flex items-center justify-between py-4">
+            <div className="flex items-center gap-3">
+              <Video className={`h-5 w-5 ${isThursday ? 'text-blue-600' : 'text-gray-400'}`} />
+              <div>
+                <p className="font-medium text-sm">{demoClassData.topic}</p>
+                <p className="text-xs text-muted-foreground">Every Thursday at 7:00 PM</p>
+              </div>
+              <Badge variant={isThursday ? 'default' : 'secondary'} className={isThursday ? 'bg-green-500' : ''}>
+                {isThursday ? 'Today' : 'Thursday Only'}
+              </Badge>
+            </div>
+            <Button
+              disabled={!isThursday}
+              className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
+              onClick={() => {
+                if (demoClassData.start_url) {
+                  window.open(demoClassData.start_url, '_blank');
+                }
+              }}
+            >
+              <Video className="h-4 w-4 mr-2" />
+              Start Demo Class
+              <ExternalLink className="h-4 w-4 ml-2" />
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Quick Actions for Batches Missing Meetings */}
       <ErrorBoundary fallback={

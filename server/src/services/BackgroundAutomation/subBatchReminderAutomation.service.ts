@@ -36,6 +36,13 @@ export class SubBatchReminderAutomationService {
         });
         logger.info('SubBatch reminder automation enabled - runs every 15 minutes');
 
+        // Run daily at midnight to delete expired subBatches
+        cron.schedule('0 0 * * *', async () => {
+            logger.info('Running daily expired subBatch cleanup...');
+            await this.deleteExpiredSubBatches();
+        }, { timezone: 'Asia/Kolkata' });
+        logger.info('SubBatch expiration cleanup enabled - runs daily at midnight IST');
+
         this.isRunning = true;
         logger.info('SubBatch reminder automation service started successfully');
     }
@@ -215,6 +222,26 @@ export class SubBatchReminderAutomationService {
                 });
         } catch (error: any) {
             logger.error(`Error sending reminders to subBatch students: ${error.message}`);
+        }
+    }
+
+    /**
+     * Delete subBatches whose endDate has passed.
+     */
+    private async deleteExpiredSubBatches(): Promise<void> {
+        try {
+            const now = new Date();
+            now.setHours(0, 0, 0, 0);
+
+            const result = await SubBatch.deleteMany({ endDate: { $lt: now } });
+
+            if (result.deletedCount > 0) {
+                logger.info(`Expired subBatch cleanup: deleted ${result.deletedCount} subBatch(es)`);
+            } else {
+                logger.info('Expired subBatch cleanup: no expired subBatches found');
+            }
+        } catch (error: any) {
+            logger.error(`Error deleting expired subBatches: ${error.message}`);
         }
     }
 

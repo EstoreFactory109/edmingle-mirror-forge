@@ -8,57 +8,78 @@ import serviceResponse from '@/utils/serviceResponse';
 import logger from '@/utils/logger';
 import { checkAndUpdateExpiredEnrollments, isEnrollmentExpired } from '@/utils/enrollmentExpiration';
 
-// Utility function to calculate expire_date based on course pricing
+// Utility function to calculate expire_date based on course pricing or pricing plan
 export const calculateExpireDateFromPricing = (pricing: any, purchaseDate: Date = new Date()): Date | undefined => {
     try {
-        if (!pricing || !pricing.duration || !pricing.durationType) {
-            console.log('Missing pricing fields:', {
-                hasPricing: !!pricing,
-                duration: pricing?.duration,
-                durationType: pricing?.durationType
+        if (!pricing) return undefined;
+
+        let duration: number;
+        let unit: string;
+
+        // PricingPlan shape: expiry_duration + expiry_unit
+        if (pricing.expiry_duration && pricing.expiry_unit) {
+            duration = typeof pricing.expiry_duration === 'string'
+                ? parseInt(pricing.expiry_duration, 10)
+                : pricing.expiry_duration;
+            unit = String(pricing.expiry_unit).toLowerCase().trim();
+        }
+        // Course embedded pricing shape: duration + durationType
+        else if (pricing.duration && pricing.durationType) {
+            duration = typeof pricing.duration === 'string'
+                ? parseInt(pricing.duration, 10)
+                : pricing.duration;
+            // Normalize durationType → unit ('daily'→'days', 'weekly'→'weeks', 'monthly'→'months')
+            const dt = String(pricing.durationType).toLowerCase().trim();
+            if (dt === 'daily') unit = 'days';
+            else if (dt === 'weekly') unit = 'weeks';
+            else if (dt === 'monthly') unit = 'months';
+            else unit = dt;
+        } else {
+            logger.warn('calculateExpireDateFromPricing: missing fields', {
+                expiry_duration: pricing.expiry_duration,
+                expiry_unit: pricing.expiry_unit,
+                duration: pricing.duration,
+                durationType: pricing.durationType,
             });
             return undefined;
         }
 
-        const duration = typeof pricing.duration === 'string' 
-            ? parseInt(pricing.duration, 10) 
-            : pricing.duration;
-            
         if (isNaN(duration) || duration <= 0) {
-            console.log('Invalid duration:', duration);
+            logger.warn('calculateExpireDateFromPricing: invalid duration', { duration });
             return undefined;
         }
 
         const expireDate = new Date(purchaseDate);
-        const durationType = String(pricing.durationType).toLowerCase().trim();
 
-        console.log('Calculating expire_date:', { duration, durationType, purchaseDate });
-
-        switch (durationType) {
+        switch (unit) {
+            case 'days':
             case 'daily':
                 expireDate.setDate(expireDate.getDate() + duration);
                 break;
+            case 'weeks':
             case 'weekly':
                 expireDate.setDate(expireDate.getDate() + (duration * 7));
                 break;
+            case 'months':
             case 'monthly':
                 expireDate.setMonth(expireDate.getMonth() + duration);
                 break;
+            case 'years':
+                expireDate.setFullYear(expireDate.getFullYear() + duration);
+                break;
             default:
-                console.log('Unknown duration type:', durationType);
+                logger.warn('calculateExpireDateFromPricing: unknown unit', { unit });
                 return undefined;
         }
 
-        console.log('Calculated expire_date result:', expireDate);
+        logger.info(`Calculated expire_date: duration=${duration}, unit=${unit}, result=${expireDate.toISOString()}`);
         return expireDate;
     } catch (error) {
-        console.error('Error in calculateExpireDateFromPricing:', error);
         logger.error("Error calculating expire_date: " + error);
         return undefined;
     }
 };
 
-// Legacy function for pricing plans (if they exist)
 export const calculateExpireDate = calculateExpireDateFromPricing;
 
 class EnrollmentRepository {

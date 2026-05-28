@@ -24,6 +24,7 @@ import dashboardRoutes from "@/routes/dashboard/dashboard.routes"
 import recordingRoutes from "@/routes/recording/recording.routes"
 import extraClassRoutes from "@/routes/extraClass/extraClass.routes"
 import aiRoutes from "@/routes/ai/ai.routes"
+import adminAiRoutes from "@/routes/ai/adminAi.routes"
 import whatsappWebhookRoutes from "@/routes/whatsapp/whatsappWebhook.routes"
 
 const app = express();
@@ -80,6 +81,7 @@ app.use("/api/dashboard",dashboardRoutes);
 app.use("/api/recording",recordingRoutes);
 app.use("/api/extra-class",extraClassRoutes);
 app.use("/api/ai",aiRoutes);
+app.use("/api/ai",adminAiRoutes);
 app.use("/api/whatsapp",whatsappWebhookRoutes);
 // Static routes (SPA) - must come after API routes
 app.use("/",staticRoutes);

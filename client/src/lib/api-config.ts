@@ -153,6 +153,7 @@ export const API_ENDPOINTS = {
   dashboard: {
     getStats: '/dashboard/stats',
     getRecentActivity: '/dashboard/recent-activity',
+    getDemoClassMeeting: '/dashboard/demo-class-meeting',
   },
   recording: {
     getAll: '/recording/admin/all',

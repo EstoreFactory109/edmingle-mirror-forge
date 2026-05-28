@@ -57,3 +57,25 @@ export const formatDescriptionForHtml = (text?: string | null): string => {
     .trim();
 };
 
+/**
+ * Removes embedded price snippets from HTML (e.g. "₹ 2800 /mo") so pricing
+ * is only shown in the dedicated package selector, not duplicated in copy.
+ */
+export const removePricesFromHtml = (html?: string | null): string => {
+  if (!html) return '';
+
+  return html
+    .replace(/[₹$€£]\s*\d+[\d,]*/gi, '')
+    .replace(/\/\s*(mo|month|week|day|yr|year)\s*/gi, '')
+    .replace(/~~\s*[₹$€£]?\s*\d+[\d,]*\s*~~/gi, '')
+    .replace(/[₹$€£]?\s*\d+[\d,]*\s*-\s*[₹$€£]?\s*\d+[\d,]*/gi, '')
+    .replace(/(<br\s*\/?>){3,}/gi, '<br><br>')
+    .replace(/(<br\s*\/?>\s*){2,}/gi, '<br><br>')
+    .trim();
+};
+
+/** Course detail HTML: format line breaks and strip stray price text. */
+export const formatCourseContentHtml = (text?: string | null): string => {
+  return formatDescriptionForHtml(removePricesFromHtml(text));
+};
+

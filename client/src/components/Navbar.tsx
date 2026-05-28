@@ -149,9 +149,7 @@ const Navbar = () => {
                 {userRole === 'student' && (
                   <Link
                     to="/student/dashboard"
-                    className={`text-base font-medium ${
-                      isScrolled ? 'text-gray-800' : 'text-white'
-                    } hover:opacity-80`}
+                    className="text-base font-medium text-black hover:opacity-80"
                   >
                     Student Dashboard
                   </Link>

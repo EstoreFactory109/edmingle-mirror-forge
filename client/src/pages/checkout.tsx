@@ -6,7 +6,8 @@ import PayButton from '@/components/PayButton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
-import { API_BASE_URL } from '@/lib/api-config';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { getAccessToken } from '@/lib/utils';
 
 interface CheckoutData {
   amount: number;
@@ -24,6 +25,7 @@ const CheckoutPage = () => {
   const [checkoutData, setCheckoutData] = useState<CheckoutData | null>(null);
   const [enrollmentId, setEnrollmentId] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
+  const [userPhone, setUserPhone] = useState<string>('');
 
   useEffect(() => {
     // Check if user is authenticated
@@ -31,6 +33,11 @@ const CheckoutPage = () => {
       toast.error('Please login to continue with checkout');
       navigate('/auth/login');
       return;
+    }
+
+    // Set phone from store if available
+    if (user.phone) {
+      setUserPhone(user.phone);
     }
 
     // Generate enrollment ID (temporary ID for payment processing)
@@ -49,7 +56,7 @@ const CheckoutPage = () => {
       const parsedData = JSON.parse(decodedData) as CheckoutData;
 
       // Validate required fields
-      if (!parsedData.amount || !parsedData.title || !parsedData.email || !parsedData.phone) {
+      if (!parsedData.amount || !parsedData.title || !parsedData.email) {
         throw new Error('Invalid checkout data');
       }
 
@@ -61,6 +68,35 @@ const CheckoutPage = () => {
       navigate('/courses');
     }
   }, [user, searchParams, navigate]);
+
+  // Fetch phone from profile if not available in store
+  useEffect(() => {
+    if (user && !user.phone) {
+      const fetchPhone = async () => {
+        try {
+          const token = getAccessToken();
+          const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.student.profile}`, {
+            method: 'GET',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token && { Authorization: `Bearer ${token}` }),
+            },
+            credentials: 'include',
+          });
+          if (response.ok) {
+            const data = await response.json();
+            const profile = data.data || data;
+            if (profile?.phone) {
+              setUserPhone(profile.phone);
+            }
+          }
+        } catch (error) {
+          console.error('Error fetching profile:', error);
+        }
+      };
+      fetchPhone();
+    }
+  }, [user]);
 
   if (isLoading) {
     return (
@@ -109,16 +145,14 @@ const CheckoutPage = () => {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-600">Email:</span>
-                  <span className="font-medium">{checkoutData.email || user.email}</span>
+                  <span className="font-medium">{user.email}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Phone:</span>
-                  <span className="font-medium">{checkoutData.phone || user.phone}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Enrollment ID:</span>
-                  <span className="font-medium text-sm">{enrollmentId}</span>
-                </div>
+                {userPhone && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Phone:</span>
+                    <span className="font-medium">{userPhone}</span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -131,8 +165,8 @@ const CheckoutPage = () => {
                 amount={checkoutData.amount}
                 title={checkoutData.title}
                 userName={`${user.first_name} ${user.last_name}`}
-                userEmail={checkoutData.email || user.email}
-                userPhone={checkoutData.phone || user.phone}
+                userEmail={user.email}
+                userPhone={userPhone}
                 courseId={checkoutData.courseId}
                 pricingPlanId={checkoutData.pricingPlanId}
               />

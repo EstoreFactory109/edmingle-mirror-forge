@@ -83,3 +83,37 @@ export const useRecentActivity = (limit: number = 10) => {
     }
   });
 };
+
+// Hook for fetching the permanent Demo Class meeting (start URL for admin)
+export const useDemoClassMeeting = () => {
+  return useQuery({
+    queryKey: ['demoClassMeeting'],
+    queryFn: async () => {
+      const token = getAccessToken();
+      const url = `${API_BASE_URL}${API_ENDPOINTS.dashboard.getDemoClassMeeting}`;
+
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { 'Authorization': `Bearer ${token}` }),
+        },
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const data = await response.json();
+      return data.data as {
+        topic: string;
+        meeting_id: string;
+        start_url: string;
+        join_url: string;
+        status: string;
+      };
+    },
+    retry: false,
+  });
+};

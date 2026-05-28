@@ -64,6 +64,15 @@ const ExtraClasses = () => {
   const [recordingDialogOpen, setRecordingDialogOpen] = useState(false);
   const [selectedRecording, setSelectedRecording] = useState<{ url: string; password?: string; title?: string } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [demoClassJoinUrl, setDemoClassJoinUrl] = useState<string | null>(null);
+
+  // Check if it's Thursday and past 6:30 PM IST (server-independent IST check)
+  const isDemoClassJoinable = (): boolean => {
+    const nowISTDay = getCurrentISTDayOfWeek();
+    if (nowISTDay !== 4) return false; // Not Thursday
+    const nowISTTime = getCurrentISTTime(); // HH:MM in IST
+    return nowISTTime >= '18:30';
+  };
 
   useEffect(() => {
     if (user && reduxUser?.userId) {
@@ -85,6 +94,28 @@ const ExtraClasses = () => {
         fetchSubBatches(),
         fetchExtraClasses()
       ]);
+
+      // If student is enrolled in any subBatch, fetch the Demo Class join link
+      if (subBatchesResult.length > 0) {
+        try {
+          const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.dashboard.getDemoClassMeeting}`, {
+            method: 'GET',
+            headers: {
+              'Authorization': `Bearer ${reduxUser?.accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            credentials: 'include',
+          });
+          if (response.ok) {
+            const data = await response.json();
+            if (data.data?.join_url) {
+              setDemoClassJoinUrl(data.data.join_url);
+            }
+          }
+        } catch (error) {
+          console.error('Error fetching demo class meeting:', error);
+        }
+      }
 
       // Merge both results
       const allClasses = [...subBatchesResult, ...extraClassesResult];
@@ -165,13 +196,14 @@ const ExtraClasses = () => {
 
             const scheduleDay = scheduleData.day_of_week;
             const scheduleTime: string = scheduleData.start_time || '00:00';
+            const scheduleEndTime: string = scheduleData.end_time || scheduleTime;
             const [hours, minutes] = scheduleTime.split(':').map(Number);
 
             // Calculate days until this schedule day (in IST)
             let daysUntil = scheduleDay - currentISTDayOfWeek;
 
-            // For current week: if the day has passed in IST, or it's today but time has passed in IST, move to next week
-            if (daysUntil < 0 || (daysUntil === 0 && scheduleTime <= currentISTTime)) {
+            // Skip to next week only if the day has passed OR class has already ended today
+            if (daysUntil < 0 || (daysUntil === 0 && scheduleEndTime <= currentISTTime)) {
               daysUntil += 7;
             }
 
@@ -566,17 +598,21 @@ const ExtraClasses = () => {
                             size="sm"
                             className="bg-edmingle-primary hover:bg-edmingle-primary/90 text-white font-medium"
                             onClick={() => {
-                              // Get the join URL explicitly
                               const joinUrl = classItem.zoomJoinUrl;
-                              console.log('=== STUDENT JOIN BUTTON v2 ===');
-                              console.log('Opening URL:', joinUrl);
-                              console.log('URL contains /j/:', joinUrl?.includes('/j/'));
-                              console.log('URL contains /s/:', joinUrl?.includes('/s/'));
-                              
                               if (joinUrl) {
                                 window.open(joinUrl, '_blank');
                               }
                             }}
+                          >
+                            <Play className="h-4 w-4 mr-2" />
+                            Join Class
+                            <ExternalLink className="h-4 w-4 ml-2" />
+                          </Button>
+                        ) : classItem.type === 'subbatch' && !classItem.zoomJoinUrl && demoClassJoinUrl && isDemoClassJoinable() ? (
+                          <Button
+                            size="sm"
+                            className="bg-edmingle-primary hover:bg-edmingle-primary/90 text-white font-medium"
+                            onClick={() => window.open(demoClassJoinUrl, '_blank')}
                           >
                             <Play className="h-4 w-4 mr-2" />
                             Join Class

@@ -13,4 +13,7 @@ router.get('/stats', DashboardController.getDashboardStats);
 // Get recent activity
 router.get('/recent-activity', DashboardController.getRecentActivity);
 
+// Get permanent Demo Class meeting start URL (for admin to start the meeting)
+router.get('/demo-class-meeting', DashboardController.getDemoClassMeeting);
+
 export default router;
