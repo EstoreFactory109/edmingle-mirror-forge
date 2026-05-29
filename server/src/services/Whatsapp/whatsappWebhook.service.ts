@@ -88,14 +88,28 @@ function isGenericPaymentQuestion(text: string): boolean {
 // those have a day/time hint and are handled by the AI's existing recording resolver.
 // Narrows the user's intent within recording questions: are they asking
 // specifically about LIVE class recordings, RECORDED (video) courses, or both?
+//
+// "class/session/lecture" without a "video" / "course" qualifier indicates LIVE
+// (those words mean a live session in this domain). "course videos/materials" or
+// "video course" indicates RECORDED.
 function detectRecordingScope(text: string): 'live' | 'video' | 'both' {
     const t = text.trim().toLowerCase();
-    // Explicit mention of live → live-class recordings only.
-    if (/\b(live\s+class|live\s+session|live\s+lecture|live\s+recording|live\s+meeting|live\s+webinar)/.test(t)) return 'live';
-    // Explicit mention of recorded/video course → video courses only.
-    if (/\b(recorded\s+course|recorded\s+courses|video\s+course|video\s+courses|recorded\s+program|recorded\s+programme|pre-?recorded)/.test(t)) return 'video';
+
+    // LIVE signals
+    if (/\blive\s+(class|classes|session|sessions|lecture|lectures|recording|recordings|meeting|webinar|course|courses)/.test(t)) return 'live';
+    // "recording(s) of/for my/the class(es)/session(s)/lecture(s)/live"
+    if (/\brecording(s)?\s+(of|for)\s+(my\s+|the\s+|a\s+)?(class|classes|session|sessions|lecture|lectures|live)\b/.test(t)) return 'live';
+    // "my class(es)/session(s) recording(s)"
+    if (/\b(my|the)\s+(class|classes|session|sessions|lecture|lectures)\s+recording/.test(t)) return 'live';
+    // "rewatch my class/session/lecture"
+    if (/\b(rewatch|re-watch)\s+(my\s+|the\s+|a\s+)?(class|classes|session|sessions|lecture|lectures)/.test(t)) return 'live';
+
+    // VIDEO course signals
+    if (/\b(recorded\s+course|recorded\s+courses|video\s+course|video\s+courses|recorded\s+program|recorded\s+programme)/.test(t)) return 'video';
+    if (/\bpre-?recorded\s+(course|courses|video|videos|material|materials|content)/.test(t)) return 'video';
     if (/\bcourse\s+(video|videos|material|materials|content|lesson|module|library)/.test(t)) return 'video';
     if (/\b(my|the)\s+(course|programme|program)\s+(videos|materials|content)/.test(t)) return 'video';
+
     return 'both';
 }
 

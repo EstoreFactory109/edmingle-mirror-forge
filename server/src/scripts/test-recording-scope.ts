@@ -5,8 +5,12 @@
 
 function detectRecordingScope(text: string): 'live' | 'video' | 'both' {
     const t = text.trim().toLowerCase();
-    if (/\b(live\s+class|live\s+session|live\s+lecture|live\s+recording|live\s+meeting|live\s+webinar)/.test(t)) return 'live';
-    if (/\b(recorded\s+course|recorded\s+courses|video\s+course|video\s+courses|recorded\s+program|recorded\s+programme|pre-?recorded)/.test(t)) return 'video';
+    if (/\blive\s+(class|classes|session|sessions|lecture|lectures|recording|recordings|meeting|webinar|course|courses)/.test(t)) return 'live';
+    if (/\brecording(s)?\s+(of|for)\s+(my\s+|the\s+|a\s+)?(class|classes|session|sessions|lecture|lectures|live)\b/.test(t)) return 'live';
+    if (/\b(my|the)\s+(class|classes|session|sessions|lecture|lectures)\s+recording/.test(t)) return 'live';
+    if (/\b(rewatch|re-watch)\s+(my\s+|the\s+|a\s+)?(class|classes|session|sessions|lecture|lectures)/.test(t)) return 'live';
+    if (/\b(recorded\s+course|recorded\s+courses|video\s+course|video\s+courses|recorded\s+program|recorded\s+programme)/.test(t)) return 'video';
+    if (/\bpre-?recorded\s+(course|courses|video|videos|material|materials|content)/.test(t)) return 'video';
     if (/\bcourse\s+(video|videos|material|materials|content|lesson|module|library)/.test(t)) return 'video';
     if (/\b(my|the)\s+(course|programme|program)\s+(videos|materials|content)/.test(t)) return 'video';
     return 'both';
@@ -19,6 +23,14 @@ const cases: Array<{ input: string; expected: 'live' | 'video' | 'both' }> = [
     { input: 'recordings of my live session', expected: 'live' },
     { input: 'how to watch live lecture', expected: 'live' },
     { input: 'live recording', expected: 'live' },
+    // Regressions from production
+    { input: 'how to watch recorded videos for my live course', expected: 'live' },
+    { input: 'how to watch recording of my classes', expected: 'live' },
+    { input: 'recording of my class', expected: 'live' },
+    { input: 'my class recording', expected: 'live' },
+    { input: 'my session recordings', expected: 'live' },
+    { input: 'rewatch my class', expected: 'live' },
+    { input: 'how to rewatch my session', expected: 'live' },
 
     // VIDEO-specific
     { input: 'how to watch my recorded course videos', expected: 'video' },
