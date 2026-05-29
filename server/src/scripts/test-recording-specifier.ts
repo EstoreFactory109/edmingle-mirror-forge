@@ -8,7 +8,7 @@ function looksLikeRecordingSpecifier(text: string): boolean {
     const t = text.trim().toLowerCase();
     if (!t || t.length > 60) return false;
     if (/\brecording/.test(t)) return false;
-    if (!/\b(today|yesterday)\b/.test(t)) return false;
+    if (!/\b(today|yesterday)('?s){0,2}\b/.test(t)) return false;
     const hasTime = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b/.test(t) ||
                     /\b(morning|afternoon|evening|night)\b/.test(t);
     if (!hasTime) return false;
@@ -25,6 +25,11 @@ const cases: Array<{ input: string; expected: boolean }> = [
     { input: 'yesterday evening class', expected: true },
     { input: 'today afternoon session', expected: true },
     { input: "yesterday's 10 am class", expected: true },
+    // Possessive typos — regression from production
+    { input: "Yesterdays's 11:30 AM class", expected: true },  // user typed extra 's
+    { input: "Yesterdays 11:30 AM class", expected: true },    // missing apostrophe
+    { input: "todays morning class", expected: true },         // missing apostrophe
+    { input: "today's 9 PM", expected: true },
 
     // Should NOT enrich — already mentions "recording"
     { input: "yesterday's 9 PM recording", expected: false },

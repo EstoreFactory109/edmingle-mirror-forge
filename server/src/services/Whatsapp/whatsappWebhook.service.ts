@@ -133,8 +133,9 @@ function looksLikeRecordingSpecifier(text: string): boolean {
     if (!t || t.length > 60) return false;
     // Already mentions "recording" — no enrichment needed.
     if (/\brecording/.test(t)) return false;
-    // Must reference a day.
-    if (!/\b(today|yesterday)\b/.test(t)) return false;
+    // Must reference a day. Tolerant of possessive typos like "yesterday's",
+    // "yesterdays", or even "yesterdays's".
+    if (!/\b(today|yesterday)('?s){0,2}\b/.test(t)) return false;
     // Must reference a time or part of day.
     const hasTime = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b/.test(t) ||
                     /\b(morning|afternoon|evening|night)\b/.test(t);
