@@ -124,23 +124,31 @@ function hasSpecificRecordingHint(text: string): boolean {
     return false;
 }
 
+// True only when the user is asking HOW to watch recordings (steps/instructions),
+// NOT when requesting a specific recording be sent. The distinction:
+//   - "How to watch my class recording"          → how-to (this handler)
+//   - "Can you provide my class recording"       → request → AI's recording resolver
+//   - "Send me yesterday's recording"            → specific request → AI resolver
+// We require a clear "how" / "where" question prefix, plus recording/video context.
 function isRecordingHowQuestion(text: string): boolean {
     const t = text.trim().toLowerCase();
     if (!t) return false;
     // Specific request (with day/time) → defer to AI's resolveRecordingQuery.
     if (hasSpecificRecordingHint(t)) return false;
-    // Any mention of "rewatch" / "re-watch" implies looking at past content.
+    // "rewatch" always implies looking at past content — clear how-to intent.
     if (/\b(rewatch|re-watch)\b/.test(t)) return true;
-    // "how to watch/access/view recordings/videos/missed class"
-    if (/\bhow\s+(do|to|can|should|may|might)\s+(i\s+|we\s+|you\s+)?(watch|access|view|see|find|get)\b/.test(t)) {
-        if (/\b(recording|recordings|recorded|video|videos|missed\s+class|past\s+class|past\s+classes|past\s+session)/.test(t)) return true;
-    }
-    if (/\bwhere\s+(are|can\s+i\s+find|can\s+i\s+watch|do\s+i\s+find|to\s+watch)\s+(the\s+|my\s+|past\s+|recorded\s+)?(recording|recordings|video|videos)/.test(t)) return true;
-    if (/\b(how|where)\s+can\s+i\s+(see|watch|access|find)\s+(the\s+|my\s+|past\s+)?(class|classes|session|sessions|video|videos|recording|recordings)/.test(t)) return true;
-    // Catch typo-tolerant phrasings: any time "recording of my class(es)" appears,
-    // it's about live class recordings — even if the leading verb is misspelt.
-    if (/\brecording(s)?\s+of\s+(my\s+|the\s+|a\s+)?(class|classes|session|sessions|lecture|lectures|live\s+course)\b/.test(t)) return true;
-    if (/\b(my|the)\s+(class|classes|session|sessions|lecture|lectures)\s+recording(s)?\b/.test(t)) return true;
+
+    // Must have a clear HOW/WHERE phrasing. Without it, treat as a recording REQUEST
+    // (handled by the AI's resolver which can ask for specifics).
+    const isHowQuestion = /\bhow\s+(do|to|can|should|may|might|i|we|you)\b/.test(t) ||
+                          /\bwhere\s+(can|do|are|is|to)\b/.test(t) ||
+                          /\bhow\s+to\b/.test(t);
+    if (!isHowQuestion) return false;
+
+    // AND must mention recording / video / material context.
+    if (/\b(recording|recordings|recorded|video|videos|missed\s+class|past\s+class|past\s+classes|past\s+session)\b/.test(t)) return true;
+    if (/\b(class|classes|session|sessions|lecture|lectures)\s+(recording|recordings|video|videos)\b/.test(t)) return true;
+    if (/\b(course|programme|program)\s+(video|videos|material|materials|content)\b/.test(t)) return true;
     return false;
 }
 

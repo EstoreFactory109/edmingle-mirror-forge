@@ -17,24 +17,30 @@ function isRecordingHowQuestion(text: string): boolean {
     if (!t) return false;
     if (hasSpecificRecordingHint(t)) return false;
     if (/\b(rewatch|re-watch)\b/.test(t)) return true;
-    if (/\bhow\s+(do|to|can|should|may|might)\s+(i\s+|we\s+|you\s+)?(watch|access|view|see|find|get)\b/.test(t)) {
-        if (/\b(recording|recordings|recorded|video|videos|missed\s+class|past\s+class|past\s+classes|past\s+session)/.test(t)) return true;
-    }
-    if (/\bwhere\s+(are|can\s+i\s+find|can\s+i\s+watch|do\s+i\s+find|to\s+watch)\s+(the\s+|my\s+|past\s+|recorded\s+)?(recording|recordings|video|videos)/.test(t)) return true;
-    if (/\b(how|where)\s+can\s+i\s+(see|watch|access|find)\s+(the\s+|my\s+|past\s+)?(class|classes|session|sessions|video|videos|recording|recordings)/.test(t)) return true;
-    if (/\brecording(s)?\s+of\s+(my\s+|the\s+|a\s+)?(class|classes|session|sessions|lecture|lectures|live\s+course)\b/.test(t)) return true;
-    if (/\b(my|the)\s+(class|classes|session|sessions|lecture|lectures)\s+recording(s)?\b/.test(t)) return true;
+    const isHowQuestion = /\bhow\s+(do|to|can|should|may|might|i|we|you)\b/.test(t) ||
+                          /\bwhere\s+(can|do|are|is|to)\b/.test(t) ||
+                          /\bhow\s+to\b/.test(t);
+    if (!isHowQuestion) return false;
+    if (/\b(recording|recordings|recorded|video|videos|missed\s+class|past\s+class|past\s+classes|past\s+session)\b/.test(t)) return true;
+    if (/\b(class|classes|session|sessions|lecture|lectures)\s+(recording|recordings|video|videos)\b/.test(t)) return true;
+    if (/\b(course|programme|program)\s+(video|videos|material|materials|content)\b/.test(t)) return true;
     return false;
 }
 
 const cases: Array<{ input: string; expected: boolean }> = [
-    // SHOULD trigger — typo + generic phrasings that name "class recording" but no time
-    { input: 'How to what recording of my classes', expected: true },     // typo: "what" instead of "watch"
-    { input: 'recording of my classes', expected: true },
-    { input: 'recording of my class', expected: true },
-    { input: 'my class recording', expected: true },
-    { input: 'my session recording', expected: true },
-    { input: 'recording of my live course', expected: true },
+    // SHOULD trigger — has clear "how to" prefix + recording context
+    { input: 'How to what recording of my classes', expected: true },     // typo "what" — still has "how to" + "recording"
+    { input: 'How to watch my recordings of my classes', expected: true },
+    { input: 'How to watch videos of my recorded courses', expected: true },
+    { input: 'How to watch the videos', expected: true },
+
+    // Should NOT trigger — these are REQUESTS, not how-to questions → AI resolver handles them
+    { input: 'Can you provide me the recording of my classes', expected: false },
+    { input: 'Send me the recording of my class', expected: false },
+    { input: 'Give me my class recording', expected: false },
+    { input: 'I want the recording of my class', expected: false },
+    { input: 'recording of my classes', expected: false },               // bare phrase — let AI ask "which one"
+    { input: 'my class recording', expected: false },
     // SHOULD trigger
     { input: 'How to watch recorded videos', expected: true },
     { input: 'how to watch recordings', expected: true },
