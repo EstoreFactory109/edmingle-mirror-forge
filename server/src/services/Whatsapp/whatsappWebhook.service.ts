@@ -640,18 +640,20 @@ function buildRecordingAnswer(
 }
 
 // Demo class is held every Thursday for students in a SubBatch — completely
-// separate from the regular live courses. Catches "how to join thursday class",
-// "demo class", "how to attend demo".
+// separate from the regular live courses. Catches any question about joining/
+// attending a class that mentions "thursday" OR "demo".
 function isDemoClassQuestion(text: string): boolean {
     const t = text.trim().toLowerCase();
     if (!t) return false;
-    // Explicit demo mention.
+
+    // Explicit demo mention always wins.
     if (/\bdemo\s+(class|session|lecture|live|meeting)/.test(t)) return true;
     if (/\b(how|where)\s+(do\s+i|to|can\s+i)\s+(join|attend|enter|find|get)\s+(my\s+|the\s+|a\s+)?demo/.test(t)) return true;
-    // Thursday in any class/join context.
-    if (/\bthursday\s+(class|session|live|demo|meeting)/.test(t)) return true;
-    if (/\b(how|where)\s+(do\s+i|to|can\s+i)\s+(join|attend|enter|find|get)\s+(my\s+|the\s+|a\s+)?(thursday)\b/.test(t)) return true;
-    if (/\bjoin\s+(my\s+|the\s+|a\s+)?thursday\b/.test(t)) return true;
+
+    // Any message that mentions Thursday in the context of a class/session belongs
+    // to the demo handler — there are no regular live classes on Thursday.
+    if (/\bthursday\b/.test(t) && /\b(class|session|live|demo|meeting|webinar|lecture)\b/.test(t)) return true;
+    if (/\b(join|attend|enter)\s+(my\s+|the\s+|a\s+)?thursday\b/.test(t)) return true;
     return false;
 }
 

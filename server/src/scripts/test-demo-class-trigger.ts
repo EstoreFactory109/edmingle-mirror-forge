@@ -9,9 +9,8 @@ function isDemoClassQuestion(text: string): boolean {
     if (!t) return false;
     if (/\bdemo\s+(class|session|lecture|live|meeting)/.test(t)) return true;
     if (/\b(how|where)\s+(do\s+i|to|can\s+i)\s+(join|attend|enter|find|get)\s+(my\s+|the\s+|a\s+)?demo/.test(t)) return true;
-    if (/\bthursday\s+(class|session|live|demo|meeting)/.test(t)) return true;
-    if (/\b(how|where)\s+(do\s+i|to|can\s+i)\s+(join|attend|enter|find|get)\s+(my\s+|the\s+|a\s+)?(thursday)\b/.test(t)) return true;
-    if (/\bjoin\s+(my\s+|the\s+|a\s+)?thursday\b/.test(t)) return true;
+    if (/\bthursday\b/.test(t) && /\b(class|session|live|demo|meeting|webinar|lecture)\b/.test(t)) return true;
+    if (/\b(join|attend|enter)\s+(my\s+|the\s+|a\s+)?thursday\b/.test(t)) return true;
     return false;
 }
 
@@ -45,6 +44,12 @@ const cases: Array<{ input: string; expected: 'demo' | 'live' | 'none' }> = [
     { input: 'demo class details', expected: 'demo' },
     { input: 'join my thursday session', expected: 'demo' },
     { input: 'thursday class', expected: 'demo' },
+    // Regression from production
+    { input: 'how to join class on thursday', expected: 'demo' },
+    { input: 'how to join class on thursday ?', expected: 'demo' },
+    { input: 'is there a class on thursday', expected: 'demo' },
+    { input: 'how can I attend the class on thursday', expected: 'demo' },
+    { input: 'how do I join the class on thursday', expected: 'demo' },
 
     // LIVE — generic live class join
     { input: 'how to join live class', expected: 'live' },
