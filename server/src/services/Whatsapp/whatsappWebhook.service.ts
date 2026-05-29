@@ -18,6 +18,7 @@ import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.mode
 import '@/models/Courses/course.model';
 import Curriculum from '@/models/Curriculum/curriculum.model';
 import CurriculumSection from '@/models/Curriculum/curriculum_sections.model';
+import SubBatch from '@/models/Courses/subBatch.model';
 import { sendTextMessage } from '@/services/Whatsapp/sendWhatsAppMessage.service';
 import logger from '@/utils/logger';
 
@@ -85,6 +86,19 @@ function isGenericPaymentQuestion(text: string): boolean {
 // Catches "how to watch recordings / recorded videos / missed class". Does NOT
 // match specific recording requests like "send me today's morning recording" —
 // those have a day/time hint and are handled by the AI's existing recording resolver.
+// Narrows the user's intent within recording questions: are they asking
+// specifically about LIVE class recordings, RECORDED (video) courses, or both?
+function detectRecordingScope(text: string): 'live' | 'video' | 'both' {
+    const t = text.trim().toLowerCase();
+    // Explicit mention of live → live-class recordings only.
+    if (/\b(live\s+class|live\s+session|live\s+lecture|live\s+recording|live\s+meeting|live\s+webinar)/.test(t)) return 'live';
+    // Explicit mention of recorded/video course → video courses only.
+    if (/\b(recorded\s+course|recorded\s+courses|video\s+course|video\s+courses|recorded\s+program|recorded\s+programme|pre-?recorded)/.test(t)) return 'video';
+    if (/\bcourse\s+(video|videos|material|materials|content|lesson|module|library)/.test(t)) return 'video';
+    if (/\b(my|the)\s+(course|programme|program)\s+(videos|materials|content)/.test(t)) return 'video';
+    return 'both';
+}
+
 function isRecordingHowQuestion(text: string): boolean {
     const t = text.trim().toLowerCase();
     if (!t) return false;
@@ -99,76 +113,206 @@ function isRecordingHowQuestion(text: string): boolean {
     return false;
 }
 
-function buildRecordingAnswer(firstName: string | null, courses: CourseWithAutomation[]): string {
-    const greeting = firstName ? `Hi ${firstName}!` : 'Hi!';
+// Renders the live-class-recordings flow (Flow 1).
+function renderLiveFlow(lines: string[]): void {
+    lines.push(`FOR LIVE CLASS RECORDINGS (past live sessions):`);
+    lines.push(``);
+    lines.push(`1. From the student portal — open https://app.pregnancy101.in/student/recordings. All your class recordings appear there, organised by date and batch.`);
+    lines.push(``);
+    lines.push(`2. Ask me here — just tell me WHICH recording you need. I need at least:`);
+    lines.push(`   • Which day: "today" or "yesterday"`);
+    lines.push(`   • Time of day: a specific time ("9 PM", "10 AM") OR part of day ("morning", "afternoon", "evening", "night")`);
+    lines.push(``);
+    lines.push(`   Example phrasings I understand:`);
+    lines.push(`     - "today morning class recording"`);
+    lines.push(`     - "yesterday 9 PM recording"`);
+    lines.push(`     - "today 10 AM recording"`);
+    lines.push(``);
+    lines.push(`IMPORTANT: Live class recordings are available for ONLY 36 HOURS after the class ends. After that, the link expires and the recording is no longer accessible — even from the portal. So watch them soon!`);
+}
 
+// Renders the recorded-(video)-course flow (Flow 2).
+function renderVideoFlow(lines: string[]): void {
+    lines.push(`FOR RECORDED (VIDEO) COURSES:`);
+    lines.push(``);
+    lines.push(`The videos are already in the portal as part of the course materials.`);
+    lines.push(``);
+    lines.push(`How to access:`);
+    lines.push(`- Log in at https://app.pregnancy101.in/student/dashboard`);
+    lines.push(`- Open the course → browse the sections → tap any video to watch`);
+    lines.push(`- These videos do NOT expire — you can rewatch as many times as you like during your enrollment period.`);
+}
+
+// Renders the per-course automation rules section for the user's video courses.
+function renderAutomationRules(lines: string[], videoCourses: CourseWithAutomation[]): void {
+    const coursesWithAutomation = videoCourses.filter(c => c.automationSections.length > 0);
+    if (coursesWithAutomation.length === 0) return;
+    lines.push(``);
+    lines.push(`Content release rules for your recorded course${coursesWithAutomation.length === 1 ? '' : 's'}:`);
+    for (const c of coursesWithAutomation) {
+        lines.push(``);
+        lines.push(`In "${c.courseTitle}":`);
+        const byType = new Map<string, string[]>();
+        for (const s of c.automationSections) {
+            const key = s.automationType || 'other';
+            if (!byType.has(key)) byType.set(key, []);
+            byType.get(key)!.push(s.sectionName);
+        }
+        for (const [type, sectionNames] of byType) {
+            const sample = c.automationSections.find(s => (s.automationType || 'other') === type);
+            const description = describeAutomation(type === 'other' ? null : type, sample?.period || null);
+            const sectionList = sectionNames.slice(0, 4).map(n => `"${n}"`).join(', ');
+            const overflow = sectionNames.length > 4 ? ` (and ${sectionNames.length - 4} more)` : '';
+            lines.push(`  • Sections ${sectionList}${overflow}: ${description}`);
+        }
+    }
+}
+
+// Scope tells us which flow(s) to render based on what the user explicitly asked
+// about. 'both' is the default for generic "how to watch recordings" questions;
+// 'live' / 'video' fire when the user names the type ("live class recordings",
+// "video course materials").
+function buildRecordingAnswer(
+    _firstName: string | null,
+    courses: CourseWithAutomation[],
+    scope: 'live' | 'video' | 'both'
+): string {
     const liveCourses = courses.filter(c => c.courseType === 'live' && !c.isExpired);
     const videoCourses = courses.filter(c => c.courseType === 'video' && !c.isExpired);
     const expiredCourses = courses.filter(c => c.isExpired);
 
-    if (liveCourses.length === 0 && videoCourses.length === 0) {
-        if (expiredCourses.length > 0) {
-            const list = expiredCourses.map(c => `"${c.courseTitle}"`).join(', ');
-            return [
-                greeting,
-                ``,
-                `Your ${list} ${expiredCourses.length === 1 ? 'has' : 'have'} expired, so the recordings are no longer accessible.`,
-                ``,
-                `Renew at https://app.pregnancy101.in/student/enrolled-courses to restore access.`,
-                ``,
-                `Anything else I can help with?`
-            ].join('\n');
-        }
-        return [
-            greeting,
-            ``,
-            `I don't see any courses on your account yet. Enroll first at https://app.pregnancy101.in and then I can help you with recordings.`
-        ].join('\n');
-    }
+    const lines: string[] = [];
 
-    const lines: string[] = [greeting, ``];
-
-    // LIVE block — class recordings expire after 36h. Two ways to get them.
-    if (liveCourses.length > 0) {
-        const courseList = liveCourses.map(c => `"${c.courseTitle}"`).join(', ');
-        lines.push(`For your live ${liveCourses.length === 1 ? 'course' : 'courses'} (${courseList}), here are two ways to watch a recording:`);
-        lines.push(``);
-        lines.push(`1. From the student portal — open https://app.pregnancy101.in/student/recordings. All your class recordings appear there, organised by date and batch.`);
-        lines.push(``);
-        lines.push(`2. Ask me here — just tell me WHICH recording you need. I need at least:`);
-        lines.push(`   • Which day: "today" or "yesterday"`);
-        lines.push(`   • Time of day: a specific time ("9 PM", "10 AM") OR part of day ("morning", "afternoon", "evening", "night")`);
-        lines.push(``);
-        lines.push(`   Example phrasings I understand:`);
-        lines.push(`     - "today morning class recording"`);
-        lines.push(`     - "yesterday 9 PM recording"`);
-        lines.push(`     - "today 10 AM recording"`);
-        lines.push(``);
-        lines.push(`IMPORTANT: Class recordings are available for ONLY 36 HOURS after the class ends. After that, the link expires and the recording is no longer accessible — even from the portal. So watch them soon!`);
-    }
-
-    // VIDEO block — pre-recorded course, all videos in portal, no 36h rule.
-    if (videoCourses.length > 0) {
-        if (lines.length > 2) {
+    if (scope === 'live') {
+        renderLiveFlow(lines);
+        // If the user asked about live but doesn't currently own one, gently flag it.
+        if (liveCourses.length === 0) {
             lines.push(``);
             lines.push(`──────`);
             lines.push(``);
+            if (videoCourses.length > 0) {
+                const list = videoCourses.map(c => `"${c.courseTitle}"`).join(', ');
+                lines.push(`Heads-up: your current ${videoCourses.length === 1 ? 'course' : 'courses'} ${list} ${videoCourses.length === 1 ? 'is a recorded (video) course' : 'are recorded (video) courses'}, not a live course — so the live-recording flow above doesn't apply to you right now. Ask me "how to watch my course videos" for instructions on accessing those.`);
+            } else if (expiredCourses.length > 0) {
+                const list = expiredCourses.map(c => `"${c.courseTitle}"`).join(', ');
+                lines.push(`Heads-up: your ${list} ${expiredCourses.length === 1 ? 'has' : 'have'} expired, so the recording links are no longer accessible. Renew at https://app.pregnancy101.in/student/enrolled-courses to restore access.`);
+            } else {
+                lines.push(`Heads-up: I don't see any courses on your account yet. Enroll first at https://app.pregnancy101.in.`);
+            }
+        } else {
+            lines.push(``);
+            lines.push(`──────`);
+            lines.push(``);
+            lines.push(`YOUR LIVE COURSES:`);
+            for (const c of liveCourses) lines.push(`- "${c.courseTitle}"`);
         }
-        const list = videoCourses.map(c => `"${c.courseTitle}"`).join(', ');
-        const phrase = videoCourses.length === 1
-            ? 'is a recorded (video) course — all its videos are already in the portal as part of the course materials'
-            : 'are recorded (video) courses — all their videos are already in the portal as part of the course materials';
-        lines.push(`Your ${list} ${phrase}. You don't need to do anything special — just open the course and watch.`);
+    } else if (scope === 'video') {
+        renderVideoFlow(lines);
+        if (videoCourses.length === 0) {
+            lines.push(``);
+            lines.push(`──────`);
+            lines.push(``);
+            if (liveCourses.length > 0) {
+                const list = liveCourses.map(c => `"${c.courseTitle}"`).join(', ');
+                lines.push(`Heads-up: your current ${liveCourses.length === 1 ? 'course' : 'courses'} ${list} ${liveCourses.length === 1 ? 'is a live course' : 'are live courses'}, not a recorded course — so the flow above doesn't apply to you right now. Ask me "how to watch live class recordings" instead.`);
+            } else if (expiredCourses.length > 0) {
+                const list = expiredCourses.map(c => `"${c.courseTitle}"`).join(', ');
+                lines.push(`Heads-up: your ${list} ${expiredCourses.length === 1 ? 'has' : 'have'} expired, so the materials are no longer accessible. Renew at https://app.pregnancy101.in/student/enrolled-courses to restore access.`);
+            } else {
+                lines.push(`Heads-up: I don't see any courses on your account yet. Enroll first at https://app.pregnancy101.in.`);
+            }
+        } else {
+            lines.push(``);
+            lines.push(`──────`);
+            lines.push(``);
+            lines.push(`YOUR RECORDED COURSES:`);
+            for (const c of videoCourses) lines.push(`- "${c.courseTitle}"`);
+            renderAutomationRules(lines, videoCourses);
+        }
+    } else {
+        // Generic question → both flows + personalised footer.
+        lines.push(`There are two ways to watch recorded content, depending on the type of course you're enrolled in:`);
         lines.push(``);
-        lines.push(`How to access:`);
-        lines.push(`- Log in at https://app.pregnancy101.in/student/dashboard`);
-        lines.push(`- Open the course → browse the sections → tap any video to watch`);
-        lines.push(`- These videos do NOT expire — you can rewatch as many times as you like during your enrollment period.`);
+        renderLiveFlow(lines);
+        lines.push(``);
+        lines.push(`──────`);
+        lines.push(``);
+        renderVideoFlow(lines);
+
+        if (liveCourses.length > 0 || videoCourses.length > 0) {
+            lines.push(``);
+            lines.push(`──────`);
+            lines.push(``);
+            lines.push(`YOUR COURSES:`);
+            for (const c of liveCourses) lines.push(`- "${c.courseTitle}" — live course (use Flow 1 above for recordings)`);
+            for (const c of videoCourses) lines.push(`- "${c.courseTitle}" — recorded course (use Flow 2 above)`);
+            renderAutomationRules(lines, videoCourses);
+        } else if (expiredCourses.length > 0) {
+            lines.push(``);
+            lines.push(`──────`);
+            lines.push(``);
+            const list = expiredCourses.map(c => `"${c.courseTitle}"`).join(', ');
+            lines.push(`Note: your ${list} ${expiredCourses.length === 1 ? 'has' : 'have'} expired, so neither flow above is currently available for you. Renew at https://app.pregnancy101.in/student/enrolled-courses to restore access.`);
+        }
     }
 
     lines.push(``);
     lines.push(`Anything else I can help with?`);
     return lines.join('\n');
+}
+
+// Demo class is held every Thursday for students in a SubBatch — completely
+// separate from the regular live courses. Catches "how to join thursday class",
+// "demo class", "how to attend demo".
+function isDemoClassQuestion(text: string): boolean {
+    const t = text.trim().toLowerCase();
+    if (!t) return false;
+    // Explicit demo mention.
+    if (/\bdemo\s+(class|session|lecture|live|meeting)/.test(t)) return true;
+    if (/\b(how|where)\s+(do\s+i|to|can\s+i)\s+(join|attend|enter|find|get)\s+(my\s+|the\s+|a\s+)?demo/.test(t)) return true;
+    // Thursday in any class/join context.
+    if (/\bthursday\s+(class|session|live|demo|meeting)/.test(t)) return true;
+    if (/\b(how|where)\s+(do\s+i|to|can\s+i)\s+(join|attend|enter|find|get)\s+(my\s+|the\s+|a\s+)?(thursday)\b/.test(t)) return true;
+    if (/\bjoin\s+(my\s+|the\s+|a\s+)?thursday\b/.test(t)) return true;
+    return false;
+}
+
+// Check whether the user is currently in any active sub-batch (today's date
+// falls between its startDate and endDate, and they're in its studentId array).
+async function isStudentInActiveSubBatch(studentId: string): Promise<boolean> {
+    try {
+        const now = new Date();
+        const count = await SubBatch.countDocuments({
+            studentId: studentId,
+            startDate: { $lte: now },
+            endDate: { $gte: now }
+        });
+        return count > 0;
+    } catch (err: any) {
+        logger.error(`SubBatch lookup failed for student ${studentId}: ${err?.message ?? err}`);
+        return false;
+    }
+}
+
+function buildDemoClassAnswer(_firstName: string | null, inSubBatch: boolean): string {
+    if (inSubBatch) {
+        return [
+            `Your demo class is held every Thursday. Here are two ways to join:`,
+            ``,
+            `1. From WhatsApp — I'll send you a reminder message here twice on Thursday: once 30 minutes before the class starts and again 15 minutes before. Each reminder has a one-tap join link — just tap it.`,
+            ``,
+            `2. From the student portal — open https://app.pregnancy101.in/student/extra-class. The join link for your upcoming demo class is available there as well.`,
+            ``,
+            `See you in class! Anything else I can help with?`
+        ].join('\n');
+    }
+    return [
+        `You don't currently have a demo class scheduled — demo classes are reserved for students who've been added to a sub-batch.`,
+        ``,
+        `If you'd like to attend, please reach out to our support team and they'll get you set up.`,
+        ``,
+        `Anything else I can help with?`
+    ].join('\n');
 }
 
 // Catches "how to join live class", "how to attend class", "where is my class link",
@@ -296,14 +440,14 @@ function describeAutomation(automationType: string | null, period: string | null
     }
 }
 
-function buildLiveClassAnswer(firstName: string | null, courses: CourseWithAutomation[]): string {
-    const greeting = firstName ? `Hi ${firstName}!` : 'Hi!';
-
+// Focused on the question literally asked: "how to join live class".
+// If user has live courses → full join instructions.
+// If user has only recorded courses → brief redirect (no automation breakdown here).
+// If user has both → live instructions + brief note about the recorded ones.
+function buildLiveClassAnswer(_firstName: string | null, courses: CourseWithAutomation[]): string {
     if (courses.length === 0) {
         return [
-            greeting,
-            ``,
-            `I don't see any courses on your account yet. To join classes, you'll first need to enroll in a course at https://app.pregnancy101.in.`,
+            `I don't see any courses on your account yet. To join classes, you'll first need to enroll at https://app.pregnancy101.in.`,
             ``,
             `Reply with "how to purchase a course" if you'd like step-by-step instructions.`
         ].join('\n');
@@ -314,9 +458,8 @@ function buildLiveClassAnswer(firstName: string | null, courses: CourseWithAutom
     const expiredCourses = courses.filter(c => c.isExpired);
     const unknownTypeCourses = courses.filter(c => c.courseType === 'unknown' && !c.isExpired);
 
-    const lines: string[] = [greeting, ``];
+    const lines: string[] = [];
 
-    // LIVE block
     if (liveCourses.length > 0) {
         const courseList = liveCourses.map(c => `"${c.courseTitle}"`).join(', ');
         lines.push(`For your live ${liveCourses.length === 1 ? 'course' : 'courses'} (${courseList}), there are two ways to join each session:`);
@@ -326,65 +469,30 @@ function buildLiveClassAnswer(firstName: string | null, courses: CourseWithAutom
         lines.push(`2. From the WhatsApp reminder — about 15 minutes before each class, I'll send you a reminder message here with a one-tap meeting link. Just tap that link.`);
         lines.push(``);
         lines.push(`Either path works — the meeting is the same.`);
-    }
 
-    // VIDEO block
-    if (videoCourses.length > 0) {
-        if (lines.length > 2) lines.push(``);
-        if (liveCourses.length > 0) {
-            lines.push(`──────`);
+        // If they ALSO have video courses, give a one-line acknowledgement so they
+        // don't wonder why those aren't mentioned. No automation breakdown here —
+        // that belongs to the recording/material question.
+        if (videoCourses.length > 0) {
+            const list = videoCourses.map(c => `"${c.courseTitle}"`).join(', ');
             lines.push(``);
+            lines.push(`Note: your ${list} ${videoCourses.length === 1 ? 'is a recorded course' : 'are recorded courses'} with no live sessions — for those, just open the portal and watch the materials. Ask me "how to watch recorded videos" for full details.`);
         }
+    } else if (videoCourses.length > 0) {
+        // Only recorded courses. Keep this BRIEF — the user asked about live class.
         const list = videoCourses.map(c => `"${c.courseTitle}"`).join(', ');
-        const phrase = videoCourses.length === 1
-            ? 'is a recorded (video) course, not a live class — so there are no live sessions to join'
-            : 'are recorded (video) courses, not live classes — so there are no live sessions to join';
-        lines.push(`Your ${list} ${phrase}. Instead, you learn from the materials added to the course.`);
+        const verb = videoCourses.length === 1 ? 'is a recorded course' : 'are recorded courses';
+        lines.push(`You don't have any live courses on your account right now. Your ${list} ${verb}, so there are no live sessions to attend.`);
         lines.push(``);
-        lines.push(`How to access your materials:`);
-        lines.push(`- Log in at https://app.pregnancy101.in/student/dashboard`);
-        lines.push(`- Open the course → you'll see sections with videos, documents, and assignments`);
-        lines.push(`- Work through them at your own pace`);
-
-        // Per-course automation rules so the student knows what to expect.
-        const coursesWithAutomation = videoCourses.filter(c => c.automationSections.length > 0);
-        if (coursesWithAutomation.length > 0) {
-            lines.push(``);
-            lines.push(`Important — content release rules for your course${coursesWithAutomation.length === 1 ? '' : 's'}:`);
-            for (const c of coursesWithAutomation) {
-                lines.push(``);
-                lines.push(`In "${c.courseTitle}":`);
-                // Group sections by automation_type so the user isn't reading the same line per section.
-                const byType = new Map<string, string[]>();
-                for (const s of c.automationSections) {
-                    const key = s.automationType || 'other';
-                    if (!byType.has(key)) byType.set(key, []);
-                    byType.get(key)!.push(s.sectionName);
-                }
-                for (const [type, sectionNames] of byType) {
-                    const sample = c.automationSections.find(s => (s.automationType || 'other') === type);
-                    const description = describeAutomation(type === 'other' ? null : type, sample?.period || null);
-                    const sectionList = sectionNames.slice(0, 4).map(n => `"${n}"`).join(', ');
-                    const overflow = sectionNames.length > 4 ? ` (and ${sectionNames.length - 4} more)` : '';
-                    lines.push(`  • Sections ${sectionList}${overflow}: ${description}`);
-                }
-            }
-        }
-    }
-
-    // Unknown-type fallback — should be rare; surface so user isn't silently confused.
-    if (unknownTypeCourses.length > 0) {
-        if (lines.length > 2) lines.push(``);
+        lines.push(`To learn from your courses, log in at https://app.pregnancy101.in/student/dashboard and open the course. Ask me "how to watch recorded videos" if you want the full details on materials and release rules.`);
+    } else if (unknownTypeCourses.length > 0) {
         const list = unknownTypeCourses.map(c => `"${c.courseTitle}"`).join(', ');
         lines.push(`I couldn't determine the format of ${list}. Please check the course page on the portal, or reply here and our team will clarify.`);
-    }
-
-    // If everything they have is expired, lead them toward renewal.
-    if (liveCourses.length === 0 && videoCourses.length === 0 && unknownTypeCourses.length === 0 && expiredCourses.length > 0) {
+    } else if (expiredCourses.length > 0) {
         const list = expiredCourses.map(c => `"${c.courseTitle}"`).join(', ');
         lines.push(`Your ${list} ${expiredCourses.length === 1 ? 'has' : 'have'} expired, so there are no live sessions or materials available right now.`);
         lines.push(``);
-        lines.push(`To regain access, renew at https://app.pregnancy101.in/student/enrolled-courses — tap "Renew Package" next to your course. Then either the live or recorded experience will be available again, depending on the course type.`);
+        lines.push(`To regain access, renew at https://app.pregnancy101.in/student/enrolled-courses — tap "Renew Package" next to your course.`);
     }
 
     lines.push(``);
@@ -392,10 +500,9 @@ function buildLiveClassAnswer(firstName: string | null, courses: CourseWithAutom
     return lines.join('\n');
 }
 
-function buildPurchaseAnswer(firstName: string | null): string {
-    const greeting = firstName ? `Hi ${firstName}!` : 'Hi!';
+function buildPurchaseAnswer(_firstName: string | null): string {
     return [
-        `${greeting} Here's how to purchase a course on our platform:`,
+        `Here's how to purchase a course on our platform:`,
         ``,
         `1. Browse courses at https://app.pregnancy101.in`,
         `2. Pick the course you're interested in and tap "Enroll Now"`,
@@ -409,10 +516,9 @@ function buildPurchaseAnswer(firstName: string | null): string {
     ].join('\n');
 }
 
-function buildGenericPaymentAnswer(firstName: string | null): string {
-    const greeting = firstName ? `Hi ${firstName}!` : 'Hi!';
+function buildGenericPaymentAnswer(_firstName: string | null): string {
     return [
-        `${greeting} Here's how payments work on our platform — there are two paths depending on what you're doing.`,
+        `Here's how payments work on our platform — there are two paths depending on what you're doing.`,
         ``,
         `BUYING A NEW COURSE:`,
         `1. Browse courses at https://app.pregnancy101.in`,
@@ -507,13 +613,9 @@ function fmtDate(d: Date | null): string {
 
 const PORTAL_RENEW_URL = 'https://app.pregnancy101.in/student/enrolled-courses';
 
-function buildRenewalAnswer(firstName: string | null, summaries: EnrollmentSummary[]): string {
-    const greeting = firstName ? `Hi ${firstName}!` : 'Hi!';
-
+function buildRenewalAnswer(_firstName: string | null, summaries: EnrollmentSummary[]): string {
     if (summaries.length === 0) {
         return [
-            greeting,
-            ``,
             `I don't see any active courses on your account.`,
             ``,
             `If you'd like to enroll, visit https://app.pregnancy101.in and browse our courses. If you think this is an error, just reply here and our team will help.`
@@ -524,7 +626,7 @@ function buildRenewalAnswer(firstName: string | null, summaries: EnrollmentSumma
     const expiringSoon = summaries.filter(s => !s.isExpired && s.daysUntilExpiry !== null && s.daysUntilExpiry <= 3);
     const stillValid = summaries.filter(s => !s.isExpired && (s.daysUntilExpiry === null || s.daysUntilExpiry > 3));
 
-    const lines: string[] = [greeting, ``];
+    const lines: string[] = [];
 
     if (expired.length > 0) {
         const list = expired.map(e => `"${e.courseTitle}"`).join(', ');
@@ -538,7 +640,7 @@ function buildRenewalAnswer(firstName: string | null, summaries: EnrollmentSumma
     }
 
     if (expiringSoon.length > 0) {
-        if (lines.length > 2) lines.push(``);
+        if (lines.length > 0) lines.push(``);
         for (const e of expiringSoon) {
             const d = e.daysUntilExpiry ?? 0;
             const dayLabel = d === 0 ? 'today' : d === 1 ? 'tomorrow' : `${d} days from now`;
@@ -581,16 +683,28 @@ function buildHelpReply(firstName: string | null): string {
         '',
         "Here's what I can help you with — just ask in plain English:",
         '',
-        '- Class schedule: "When is my next class?", "My classes next week"',
-        '- Meeting links: "Send me today\'s class link"',
-        '- Recordings: "Yesterday evening recording", "Today\'s morning class recording"',
-        '- Enrollment status: "Are my courses still active?"',
-        '- Payment history: "Show my recent payments"',
-        '- Course content: "What materials do I have?"',
-        '- Extra classes: "Any extra sessions this week?"',
-        '- Profile: "Show my profile"',
+        'How-to questions (I answer instantly):',
+        '- "How to join live class?" — how to attend your live sessions',
+        '- "How to join thursday class?" / "demo class" — demo class join info',
+        '- "How to watch recorded videos?" — accessing recordings and course materials',
+        '- "How to make a payment?" — overview of buying and renewing',
+        '- "How to renew my course?" — renewal options + your current status',
+        '- "How to purchase a course?" — new course purchase steps',
         '',
-        "You can write in any language — I'll figure it out. What would you like to know?"
+        'Class schedule:',
+        '- "When is my next class?"',
+        '- "What are my classes this week?"',
+        '- "Send me today\'s class link" — works when a class is starting soon',
+        '',
+        'Recordings (live class only, available for 36 hours):',
+        '- "Today morning class recording"',
+        '- "Yesterday 9 PM recording"',
+        '',
+        'Enrollment & payments:',
+        '- "Are my courses still active?"',
+        '- "Show my recent payments"',
+        '',
+        "You can write in any language. What would you like to know?"
     ].join('\n');
 }
 
@@ -706,7 +820,16 @@ async function handleSingleMessage(msg: ParsedInboundText): Promise<void> {
     // (recording) rather than the live-join handler.
     if (isRecordingHowQuestion(msg.text)) {
         const courses = await fetchUserCoursesWithType(lookup.data.studentId);
-        await sendTextMessage(msg.from, buildRecordingAnswer(lookup.data.first_name, courses));
+        const scope = detectRecordingScope(msg.text);
+        await sendTextMessage(msg.from, buildRecordingAnswer(lookup.data.first_name, courses, scope));
+        return;
+    }
+
+    // Demo / Thursday class → SubBatch-based handler. Must run before isLiveClassQuestion
+    // because "how to join thursday class" matches BOTH but demo is more specific.
+    if (isDemoClassQuestion(msg.text)) {
+        const inSubBatch = await isStudentInActiveSubBatch(lookup.data.studentId);
+        await sendTextMessage(msg.from, buildDemoClassAnswer(lookup.data.first_name, inSubBatch));
         return;
     }
 
