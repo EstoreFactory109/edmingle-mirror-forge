@@ -1056,6 +1056,52 @@ function buildRenewalAnswer(_firstName: string | null, summaries: EnrollmentSumm
     return lines.join('\n');
 }
 
+// Catches small-talk, personal questions, jokes, weather, off-topic chatter.
+// Returns a polite redirect introducing Pmate's scope rather than burning OpenAI
+// tokens for a vague "I'm a program" answer.
+function isOutOfScopeQuestion(text: string): boolean {
+    const t = text.trim().toLowerCase();
+    if (!t) return false;
+
+    // Pleasantries about the bot itself.
+    if (/\bhow\s+(are\s+you|r\s+u|you\s+doing|is\s+life|are\s+u)\b/.test(t)) return true;
+    if (/\bwhat'?s\s+up\b|\bwhat\s+is\s+up\b|\bsup\b/.test(t)) return true;
+    if (/\b(who|what)\s+are\s+you\b/.test(t)) return true;
+    if (/\bwhere\s+are\s+you\s+from\b/.test(t)) return true;
+    if (/\bwhat'?s?\s+your\s+(name|age)\b/.test(t)) return true;
+    if (/\bare\s+you\s+(human|real|a\s+bot|an?\s+ai|a\s+person)\b/.test(t)) return true;
+
+    // Pure thanks / acknowledgements.
+    if (/^(thanks?|thank\s+you|ty|thx|ok|okay|cool|nice|great|good|got\s+it|alright|fine|noted)[\s!.,?]*$/.test(t)) return true;
+    if (/\b(you'?re|youre)\s+(great|awesome|nice|the\s+best|cool)\b/.test(t)) return true;
+
+    // Common off-topic / personal questions.
+    if (/\btell\s+me\s+(a\s+)?(joke|story|riddle|poem)\b/.test(t)) return true;
+    if (/\b(weather|news|stock|football|cricket|movie|song|recipe|gossip)\b/.test(t)) return true;
+    if (/\b(your\s+favourite|your\s+favorite|favorite\s+(color|food|movie))\b/.test(t)) return true;
+    if (/\bdo\s+you\s+(like|love|enjoy|hate|prefer)\b/.test(t)) return true;
+    if (/\b(can\s+you|will\s+you)\s+(date|marry|kiss|hug|love)\b/.test(t)) return true;
+    if (/^\s*(lol|lmao|haha|hehe|ok\s+thanks)[\s!.,?]*$/.test(t)) return true;
+
+    return false;
+}
+
+function buildOutOfScopeReply(): string {
+    return [
+        `I'm Pmate, your Pregnancy101 assistant — I can only help with things related to your courses on this platform.`,
+        ``,
+        `Here's what I can do:`,
+        `- Class schedule, join links, and live class info`,
+        `- Demo class on Thursdays (for sub-batch students)`,
+        `- Recordings — fetch any class recording by day/date`,
+        `- Recorded course materials and content release rules`,
+        `- Payments, renewals, and purchases`,
+        `- Enrollment status`,
+        ``,
+        `What would you like help with?`
+    ].join('\n');
+}
+
 function buildHelpReply(firstName: string | null): string {
     const greeting = firstName ? `Hi ${firstName}!` : 'Hi!';
     return [
@@ -1192,6 +1238,13 @@ async function handleSingleMessage(msg: ParsedInboundText): Promise<void> {
 
     if (!lookup.success || !lookup.data) {
         await sendTextMessage(msg.from, UNKNOWN_SENDER_REPLY);
+        return;
+    }
+
+    // Out-of-scope small talk / off-topic — polite redirect identifying Pmate
+    // and listing supported domains. Routed early to skip OpenAI for chit-chat.
+    if (isOutOfScopeQuestion(msg.text)) {
+        await sendTextMessage(msg.from, buildOutOfScopeReply());
         return;
     }
 
