@@ -82,6 +82,95 @@ function isGenericPaymentQuestion(text: string): boolean {
     return false;
 }
 
+// Catches "how to watch recordings / recorded videos / missed class". Does NOT
+// match specific recording requests like "send me today's morning recording" —
+// those have a day/time hint and are handled by the AI's existing recording resolver.
+function isRecordingHowQuestion(text: string): boolean {
+    const t = text.trim().toLowerCase();
+    if (!t) return false;
+    // Any mention of "rewatch" / "re-watch" implies looking at past content.
+    if (/\b(rewatch|re-watch)\b/.test(t)) return true;
+    // "how to watch/access/view recordings/videos/missed class"
+    if (/\bhow\s+(do|to|can|should|may|might)\s+(i\s+|we\s+|you\s+)?(watch|access|view|see|find|get)\b/.test(t)) {
+        if (/\b(recording|recordings|recorded|video|videos|missed\s+class|past\s+class|past\s+classes|past\s+session)/.test(t)) return true;
+    }
+    if (/\bwhere\s+(are|can\s+i\s+find|can\s+i\s+watch|do\s+i\s+find|to\s+watch)\s+(the\s+|my\s+|past\s+|recorded\s+)?(recording|recordings|video|videos)/.test(t)) return true;
+    if (/\b(how|where)\s+can\s+i\s+(see|watch|access|find)\s+(the\s+|my\s+|past\s+)?(class|classes|session|sessions|video|videos|recording|recordings)/.test(t)) return true;
+    return false;
+}
+
+function buildRecordingAnswer(firstName: string | null, courses: CourseWithAutomation[]): string {
+    const greeting = firstName ? `Hi ${firstName}!` : 'Hi!';
+
+    const liveCourses = courses.filter(c => c.courseType === 'live' && !c.isExpired);
+    const videoCourses = courses.filter(c => c.courseType === 'video' && !c.isExpired);
+    const expiredCourses = courses.filter(c => c.isExpired);
+
+    if (liveCourses.length === 0 && videoCourses.length === 0) {
+        if (expiredCourses.length > 0) {
+            const list = expiredCourses.map(c => `"${c.courseTitle}"`).join(', ');
+            return [
+                greeting,
+                ``,
+                `Your ${list} ${expiredCourses.length === 1 ? 'has' : 'have'} expired, so the recordings are no longer accessible.`,
+                ``,
+                `Renew at https://app.pregnancy101.in/student/enrolled-courses to restore access.`,
+                ``,
+                `Anything else I can help with?`
+            ].join('\n');
+        }
+        return [
+            greeting,
+            ``,
+            `I don't see any courses on your account yet. Enroll first at https://app.pregnancy101.in and then I can help you with recordings.`
+        ].join('\n');
+    }
+
+    const lines: string[] = [greeting, ``];
+
+    // LIVE block — class recordings expire after 36h. Two ways to get them.
+    if (liveCourses.length > 0) {
+        const courseList = liveCourses.map(c => `"${c.courseTitle}"`).join(', ');
+        lines.push(`For your live ${liveCourses.length === 1 ? 'course' : 'courses'} (${courseList}), here are two ways to watch a recording:`);
+        lines.push(``);
+        lines.push(`1. From the student portal — open https://app.pregnancy101.in/student/recordings. All your class recordings appear there, organised by date and batch.`);
+        lines.push(``);
+        lines.push(`2. Ask me here — just tell me WHICH recording you need. I need at least:`);
+        lines.push(`   • Which day: "today" or "yesterday"`);
+        lines.push(`   • Time of day: a specific time ("9 PM", "10 AM") OR part of day ("morning", "afternoon", "evening", "night")`);
+        lines.push(``);
+        lines.push(`   Example phrasings I understand:`);
+        lines.push(`     - "today morning class recording"`);
+        lines.push(`     - "yesterday 9 PM recording"`);
+        lines.push(`     - "today 10 AM recording"`);
+        lines.push(``);
+        lines.push(`IMPORTANT: Class recordings are available for ONLY 36 HOURS after the class ends. After that, the link expires and the recording is no longer accessible — even from the portal. So watch them soon!`);
+    }
+
+    // VIDEO block — pre-recorded course, all videos in portal, no 36h rule.
+    if (videoCourses.length > 0) {
+        if (lines.length > 2) {
+            lines.push(``);
+            lines.push(`──────`);
+            lines.push(``);
+        }
+        const list = videoCourses.map(c => `"${c.courseTitle}"`).join(', ');
+        const phrase = videoCourses.length === 1
+            ? 'is a recorded (video) course — all its videos are already in the portal as part of the course materials'
+            : 'are recorded (video) courses — all their videos are already in the portal as part of the course materials';
+        lines.push(`Your ${list} ${phrase}. You don't need to do anything special — just open the course and watch.`);
+        lines.push(``);
+        lines.push(`How to access:`);
+        lines.push(`- Log in at https://app.pregnancy101.in/student/dashboard`);
+        lines.push(`- Open the course → browse the sections → tap any video to watch`);
+        lines.push(`- These videos do NOT expire — you can rewatch as many times as you like during your enrollment period.`);
+    }
+
+    lines.push(``);
+    lines.push(`Anything else I can help with?`);
+    return lines.join('\n');
+}
+
 // Catches "how to join live class", "how to attend class", "where is my class link",
 // and similar phrasings about joining/attending sessions. Doesn't trigger on schedule
 // status queries (e.g. "when is my next class") — those go through normal AI.
@@ -609,6 +698,15 @@ async function handleSingleMessage(msg: ParsedInboundText): Promise<void> {
 
     if (!lookup.success || !lookup.data) {
         await sendTextMessage(msg.from, UNKNOWN_SENDER_REPLY);
+        return;
+    }
+
+    // "How to watch recordings" → course-type-aware reply.
+    // Checked before live-class question so "how to watch missed class" lands here
+    // (recording) rather than the live-join handler.
+    if (isRecordingHowQuestion(msg.text)) {
+        const courses = await fetchUserCoursesWithType(lookup.data.studentId);
+        await sendTextMessage(msg.from, buildRecordingAnswer(lookup.data.first_name, courses));
         return;
     }
 
