@@ -124,6 +124,26 @@ function hasSpecificRecordingHint(text: string): boolean {
     return false;
 }
 
+// User likely replying to the AI's "please tell me which class recording you need"
+// prompt with a bare day+time specifier (e.g. "today morning class", "yesterday 9 PM").
+// We can't rely on conversation memory yet, so we detect the shape heuristically
+// and prepend "recording of" so the AI classifier picks the recordings service.
+function looksLikeRecordingSpecifier(text: string): boolean {
+    const t = text.trim().toLowerCase();
+    if (!t || t.length > 60) return false;
+    // Already mentions "recording" — no enrichment needed.
+    if (/\brecording/.test(t)) return false;
+    // Must reference a day.
+    if (!/\b(today|yesterday)\b/.test(t)) return false;
+    // Must reference a time or part of day.
+    const hasTime = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b/.test(t) ||
+                    /\b(morning|afternoon|evening|night)\b/.test(t);
+    if (!hasTime) return false;
+    // Avoid catching schedule-style questions like "When is my class today at 9 PM".
+    if (/^\s*(when|what|is|are|do|does|why|how|tell|show)\b/.test(t)) return false;
+    return true;
+}
+
 // True only when the user is asking HOW to watch recordings (steps/instructions),
 // NOT when requesting a specific recording be sent. The distinction:
 //   - "How to watch my class recording"          → how-to (this handler)
@@ -902,7 +922,18 @@ async function handleSingleMessage(msg: ParsedInboundText): Promise<void> {
         return;
     }
 
-    const askResult = await aiService.askStudent(lookup.data.phone, msg.text);
+    // Bare day+time replies (e.g. "yesterday 9 PM", "today morning class") are
+    // almost always follow-ups to the AI's "please tell me which recording you
+    // need" prompt. Prepend "recording of" so the classifier picks the recordings
+    // service and resolveRecordingQuery returns the actual link.
+    const questionForAi = looksLikeRecordingSpecifier(msg.text)
+        ? `recording of ${msg.text}`
+        : msg.text;
+    if (questionForAi !== msg.text) {
+        logger.info(`Enriched recording specifier "${msg.text}" → "${questionForAi}"`);
+    }
+
+    const askResult = await aiService.askStudent(lookup.data.phone, questionForAi);
     const replyText = askResult.data?.answer?.trim() || GENERIC_FAILURE_REPLY;
 
     const sendResult = await sendTextMessage(msg.from, replyText);
