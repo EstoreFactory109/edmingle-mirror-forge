@@ -19,6 +19,14 @@ import '@/models/Courses/course.model';
 import Curriculum from '@/models/Curriculum/curriculum.model';
 import CurriculumSection from '@/models/Curriculum/curriculum_sections.model';
 import SubBatch from '@/models/Courses/subBatch.model';
+// Recording repo populates Batch → schedule, trainer_id, course_id. These imports
+// ensure those models are registered before any populate runs.
+import '@/models/Courses/batches.model';
+import '@/models/Courses/batch_schedules';
+import '@/models/Profile/profile.model';
+import RecordingRepository from '@/repository/Recording/recording.repository';
+
+const recordingRepository = new RecordingRepository();
 import { sendTextMessage } from '@/services/Whatsapp/sendWhatsAppMessage.service';
 import logger from '@/utils/logger';
 
@@ -200,6 +208,202 @@ function parseDateReferenceFromText(text: string): Date | null {
         }
     }
     return null;
+}
+
+// Builds an IST calendar-day string (YYYY-MM-DD) from any Date.
+function toISTDateKey(d: Date): string {
+    const ms = d.getTime() + 5.5 * 60 * 60 * 1000;
+    return new Date(ms).toISOString().slice(0, 10);
+}
+
+function toISTDow(d: Date): number {
+    const ms = d.getTime() + 5.5 * 60 * 60 * 1000;
+    return new Date(ms).getUTCDay();
+}
+
+// Parses a time hint out of the message. Returns minutes-of-day for an exact time
+// (e.g. "11:30 AM" → 690) or null. Also returns the part-of-day if mentioned.
+function parseTimeHint(text: string): { exactMinutes: number | null; partOfDay: 'morning' | 'afternoon' | 'evening' | 'night' | null } {
+    const t = text.toLowerCase();
+    // Tolerates separators like ":" or ";" (typo) before the minutes — "11;00 AM".
+    const timeMatch = t.match(/\b(\d{1,2})\s*[:;.]?\s*(\d{2})?\s*(am|pm)\b/);
+    let exactMinutes: number | null = null;
+    if (timeMatch) {
+        let hour = parseInt(timeMatch[1], 10);
+        const minutes = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
+        const meridiem = timeMatch[3];
+        if (meridiem === 'pm' && hour < 12) hour += 12;
+        if (meridiem === 'am' && hour === 12) hour = 0;
+        if (hour >= 0 && hour <= 23 && minutes >= 0 && minutes <= 59) {
+            exactMinutes = hour * 60 + minutes;
+        }
+    }
+    let partOfDay: 'morning' | 'afternoon' | 'evening' | 'night' | null = null;
+    if (/\bmorning\b/.test(t)) partOfDay = 'morning';
+    else if (/\bafternoon\b/.test(t)) partOfDay = 'afternoon';
+    else if (/\bevening\b/.test(t)) partOfDay = 'evening';
+    else if (/\bnight\b/.test(t)) partOfDay = 'night';
+    return { exactMinutes, partOfDay };
+}
+
+// Extracts start_time minutes from "Tuesday 11:30 AM - 12:30 PM" style strings.
+function parseBatchTimingMinutes(s: string | null | undefined): number | null {
+    if (!s) return null;
+    const m = String(s).toLowerCase().match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/);
+    if (!m) return null;
+    let hour = parseInt(m[1], 10);
+    const mins = m[2] ? parseInt(m[2], 10) : 0;
+    if (m[3] === 'pm' && hour < 12) hour += 12;
+    if (m[3] === 'am' && hour === 12) hour = 0;
+    return hour * 60 + mins;
+}
+
+// In-IST part-of-day classifier (300 min = 5 AM, 720 = noon, 1020 = 5 PM, 1260 = 9 PM)
+function classifyPartOfDay(minutes: number): 'morning' | 'afternoon' | 'evening' | 'night' {
+    if (minutes >= 300 && minutes < 720) return 'morning';
+    if (minutes >= 720 && minutes < 1020) return 'afternoon';
+    if (minutes >= 1020 && minutes < 1260) return 'evening';
+    return 'night';
+}
+
+interface MatchedRecording {
+    courseName: string;
+    batchName: string;
+    batchTiming: string;
+    recordingLink: string;
+    recordedAt: Date;
+    expiresAt: Date | null;
+    classMinutes: number | null;
+    dateKey: string;       // IST calendar day of recordedAt — used for exact-date match
+    batchDow: number | null; // day-of-week the BATCH meets (parsed from batchTiming)
+}
+
+// "Tuesday 11:30 AM - 12:30 PM" → 2 (Tuesday)
+function parseBatchTimingDow(s: string | null | undefined): number | null {
+    if (!s) return null;
+    const m = String(s).toLowerCase().match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/);
+    if (!m) return null;
+    const names = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    return names.indexOf(m[1]);
+}
+
+// Find recordings for a student that match the user's date+time reference.
+// Strategy:
+//   1. Exact-date match first (against IST calendar day).
+//   2. If no exact match, fall back to weekday match.
+//   3. Further filter by exact time (within ±90 min) or part-of-day when provided.
+async function findStudentRecordingsForRef(
+    studentId: string,
+    targetDate: Date,
+    timeHint: { exactMinutes: number | null; partOfDay: 'morning' | 'afternoon' | 'evening' | 'night' | null }
+): Promise<{ matches: MatchedRecording[]; matchedByWeekdayFallback: boolean }> {
+    try {
+        // Large page size to cover the user's entire active library.
+        const result = await recordingRepository.getStudentRecordings(studentId, 1, 200);
+        if (!result.success || !result.data) {
+            return { matches: [], matchedByWeekdayFallback: false };
+        }
+        const raw: any[] = (result.data as any)?.recordings || [];
+        const summaries: MatchedRecording[] = raw
+            .filter((r: any) => !!r?.recordingLink)
+            .map((r: any) => {
+                const recordedAt = new Date(r.recordedAt);
+                const classMinutes = parseBatchTimingMinutes(r.batchTiming);
+                return {
+                    courseName: String(r.courseName || 'N/A'),
+                    batchName: String(r.batchName || 'N/A'),
+                    batchTiming: String(r.batchTiming || ''),
+                    recordingLink: String(r.recordingLink),
+                    recordedAt,
+                    expiresAt: r.expiresAt ? new Date(r.expiresAt) : null,
+                    classMinutes,
+                    dateKey: !isNaN(recordedAt.getTime()) ? toISTDateKey(recordedAt) : '',
+                    batchDow: parseBatchTimingDow(r.batchTiming)
+                };
+            });
+
+        // Match strategy:
+        // 1. Exact date — recording uploaded on the user's named date (works for
+        //    "today" / "yesterday" cases where the recording was made same day).
+        // 2. Batch-weekday — the BATCH's scheduled day matches the user's weekday.
+        //    This is what people actually mean when they say "Tuesday's class".
+        // 3. Recording-day-of-week fallback for legacy recordings without schedule.
+        const targetKey = toISTDateKey(targetDate);
+        const targetDow = toISTDow(targetDate);
+        let candidates = summaries.filter(s => s.dateKey === targetKey);
+        let matchedByWeekdayFallback = false;
+        if (candidates.length === 0) {
+            const byBatchDow = summaries.filter(s => s.batchDow !== null && s.batchDow === targetDow);
+            if (byBatchDow.length > 0) {
+                candidates = byBatchDow;
+                matchedByWeekdayFallback = true;
+            } else {
+                candidates = summaries.filter(s => toISTDow(s.recordedAt) === targetDow);
+                matchedByWeekdayFallback = candidates.length > 0;
+            }
+        }
+        if (candidates.length === 0) return { matches: [], matchedByWeekdayFallback: false };
+
+        // Refine by time hint when supplied.
+        if (timeHint.exactMinutes !== null) {
+            const exactly = candidates.filter(c => c.classMinutes !== null && Math.abs(c.classMinutes - timeHint.exactMinutes!) <= 90);
+            if (exactly.length > 0) candidates = exactly;
+        } else if (timeHint.partOfDay) {
+            const pod = candidates.filter(c => c.classMinutes !== null && classifyPartOfDay(c.classMinutes) === timeHint.partOfDay);
+            if (pod.length > 0) candidates = pod;
+        }
+        return { matches: candidates, matchedByWeekdayFallback };
+    } catch (err: any) {
+        logger.error(`findStudentRecordingsForRef threw: ${err?.message ?? err}`);
+        return { matches: [], matchedByWeekdayFallback: false };
+    }
+}
+
+function fmtIstDate(d: Date): string {
+    return d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+}
+
+function buildRecordingMissReply(originalMessage: string): string {
+    return [
+        `I couldn't find that recording in your library. It may have expired, or there was no recorded class at that time.`,
+        ``,
+        `You can check all available recordings at https://app.pregnancy101.in/student/recordings, or rephrase your request — for example:`,
+        `  - "today morning class"`,
+        `  - "yesterday 9 PM"`,
+        `  - "Tuesday 11:30 AM class"`,
+        ``,
+        `If you still need help, please contact our support team.`
+    ].join('\n');
+}
+
+function buildRecordingHitReply(matches: MatchedRecording[], byWeekdayFallback: boolean): string {
+    if (matches.length === 1) {
+        const m = matches[0];
+        const lines: string[] = [];
+        if (byWeekdayFallback) {
+            lines.push(`Found your recording from your ${m.batchTiming || 'class'} batch (uploaded ${fmtIstDate(m.recordedAt)}):`);
+        } else {
+            lines.push(`Here's your recording for "${m.courseName}" (${m.batchName})${m.batchTiming ? `, ${m.batchTiming}` : ''}, recorded on ${fmtIstDate(m.recordedAt)}:`);
+        }
+        lines.push(``, m.recordingLink);
+        if (m.expiresAt) {
+            lines.push(``);
+            lines.push(`Note: This link expires on ${fmtIstDate(m.expiresAt)}.`);
+        }
+        return lines.join('\n');
+    }
+    // Multiple matches → ask user to disambiguate.
+    const top = matches.slice(0, 5);
+    const list = top.map((m, i) =>
+        `${i + 1}. "${m.courseName}" — ${fmtIstDate(m.recordedAt)}${m.batchTiming ? ` (${m.batchTiming})` : ''}`
+    ).join('\n');
+    return [
+        `I found ${matches.length} recordings matching that. Could you be a bit more specific (date or time)?`,
+        ``,
+        list,
+        ``,
+        `Or check the full list at https://app.pregnancy101.in/student/recordings.`
+    ].join('\n');
 }
 
 interface RecordingDateResolution {
@@ -1037,28 +1241,35 @@ async function handleSingleMessage(msg: ParsedInboundText): Promise<void> {
         return;
     }
 
-    // Resolve date references in the message (today/yesterday/weekday/N days ago/
-    // "May 28"/etc.) so recording lookups in any phrasing route correctly.
-    //   - today/yesterday → enrich with "recording of" + normalised anchor, pass to AI
-    //   - older than yesterday → reply with 36h-expiry message (no AI hop)
-    //   - future date → reply that the class hasn't happened yet
-    //   - none / mentions "recording" already → pass through to AI as-is
-    const dateRef = resolveRecordingDateRef(msg.text);
-    let questionForAi = msg.text;
-    if (dateRef.kind === 'expired') {
-        await sendTextMessage(msg.from, EXPIRED_RECORDING_REPLY);
+    // Resolve any date reference in the message (today / yesterday / weekday /
+    // N days ago / "May 28" / "2026-05-26" / DD/MM/YYYY etc.) and use it to
+    // look up recordings in the database. The DB's expires_at field is the truth
+    // about availability — never refuse based on a guessed 36-hour rule.
+    const parsedDate = parseDateReferenceFromText(msg.text);
+    const isFutureOnly = parsedDate && parsedDate.getTime() > Date.now() + 24 * 60 * 60 * 1000;
+    const looksLikeRecordingRequest = parsedDate !== null
+        && !/\brecording/i.test(msg.text)
+        && !/^\s*(when|what|is|are|do|does|why|how|tell|show)\b/i.test(msg.text)
+        && msg.text.trim().length <= 100;
+
+    if (looksLikeRecordingRequest && !isFutureOnly && parsedDate) {
+        const timeHint = parseTimeHint(msg.text);
+        const { matches, matchedByWeekdayFallback } = await findStudentRecordingsForRef(
+            lookup.data.studentId, parsedDate, timeHint
+        );
+        if (matches.length > 0) {
+            await sendTextMessage(msg.from, buildRecordingHitReply(matches, matchedByWeekdayFallback));
+        } else {
+            await sendTextMessage(msg.from, buildRecordingMissReply(msg.text));
+        }
         return;
     }
-    if (dateRef.kind === 'future') {
+    if (looksLikeRecordingRequest && isFutureOnly) {
         await sendTextMessage(msg.from, FUTURE_RECORDING_REPLY);
         return;
     }
-    if (dateRef.enrichedText) {
-        questionForAi = dateRef.enrichedText;
-        logger.info(`Enriched recording specifier "${msg.text}" → "${questionForAi}"`);
-    }
 
-    const askResult = await aiService.askStudent(lookup.data.phone, questionForAi);
+    const askResult = await aiService.askStudent(lookup.data.phone, msg.text);
     const replyText = askResult.data?.answer?.trim() || GENERIC_FAILURE_REPLY;
 
     const sendResult = await sendTextMessage(msg.from, replyText);
