@@ -113,9 +113,22 @@ function detectRecordingScope(text: string): 'live' | 'video' | 'both' {
     return 'both';
 }
 
+// Has the user already named a SPECIFIC recording (day + time/part of day)?
+// If so, this is a fetch-this-specific-one request — let AI's resolveRecordingQuery
+// answer, not our generic how-to handler.
+function hasSpecificRecordingHint(text: string): boolean {
+    const t = text.toLowerCase();
+    if (/\btoday\b|\byesterday\b/.test(t)) return true;
+    if (/\b(morning|afternoon|evening|night)\b/.test(t)) return true;
+    if (/\b\d{1,2}(:\d{2})?\s*(am|pm)\b/.test(t)) return true;
+    return false;
+}
+
 function isRecordingHowQuestion(text: string): boolean {
     const t = text.trim().toLowerCase();
     if (!t) return false;
+    // Specific request (with day/time) → defer to AI's resolveRecordingQuery.
+    if (hasSpecificRecordingHint(t)) return false;
     // Any mention of "rewatch" / "re-watch" implies looking at past content.
     if (/\b(rewatch|re-watch)\b/.test(t)) return true;
     // "how to watch/access/view recordings/videos/missed class"
@@ -124,6 +137,10 @@ function isRecordingHowQuestion(text: string): boolean {
     }
     if (/\bwhere\s+(are|can\s+i\s+find|can\s+i\s+watch|do\s+i\s+find|to\s+watch)\s+(the\s+|my\s+|past\s+|recorded\s+)?(recording|recordings|video|videos)/.test(t)) return true;
     if (/\b(how|where)\s+can\s+i\s+(see|watch|access|find)\s+(the\s+|my\s+|past\s+)?(class|classes|session|sessions|video|videos|recording|recordings)/.test(t)) return true;
+    // Catch typo-tolerant phrasings: any time "recording of my class(es)" appears,
+    // it's about live class recordings — even if the leading verb is misspelt.
+    if (/\brecording(s)?\s+of\s+(my\s+|the\s+|a\s+)?(class|classes|session|sessions|lecture|lectures|live\s+course)\b/.test(t)) return true;
+    if (/\b(my|the)\s+(class|classes|session|sessions|lecture|lectures)\s+recording(s)?\b/.test(t)) return true;
     return false;
 }
 
