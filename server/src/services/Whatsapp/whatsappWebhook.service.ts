@@ -124,26 +124,140 @@ function hasSpecificRecordingHint(text: string): boolean {
     return false;
 }
 
-// User likely replying to the AI's "please tell me which class recording you need"
-// prompt with a bare day+time specifier (e.g. "today morning class", "yesterday 9 PM").
-// We can't rely on conversation memory yet, so we detect the shape heuristically
-// and prepend "recording of" so the AI classifier picks the recordings service.
-function looksLikeRecordingSpecifier(text: string): boolean {
+// Parses any date reference out of a user message and returns the absolute date
+// in IST. Handles: today, yesterday, day before yesterday, weekday names with
+// possessive variants ("Tuesday's"), "N days ago", "May 28" / "28 May" / "28th May",
+// ISO "2026-05-28", DD/MM/YYYY. Returns null when no date reference found.
+function parseDateReferenceFromText(text: string): Date | null {
     const t = text.trim().toLowerCase();
-    if (!t || t.length > 60) return false;
-    // Already mentions "recording" — no enrichment needed.
-    if (/\brecording/.test(t)) return false;
-    // Must reference a day. Tolerant of possessive typos like "yesterday's",
-    // "yesterdays", or even "yesterdays's".
-    if (!/\b(today|yesterday)('?s){0,2}\b/.test(t)) return false;
-    // Must reference a time or part of day.
-    const hasTime = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b/.test(t) ||
-                    /\b(morning|afternoon|evening|night)\b/.test(t);
-    if (!hasTime) return false;
-    // Avoid catching schedule-style questions like "When is my class today at 9 PM".
-    if (/^\s*(when|what|is|are|do|does|why|how|tell|show)\b/.test(t)) return false;
-    return true;
+    const now = new Date();
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const ist = new Date(now.getTime() + istOffset);
+    const today = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()));
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    if (/\bday\s+before\s+yesterday\b/.test(t)) return new Date(today.getTime() - 2 * dayMs);
+    if (/\byesterday('?s){0,2}\b/.test(t)) return new Date(today.getTime() - dayMs);
+    if (/\btoday('?s){0,2}\b/.test(t)) return today;
+
+    const daysAgoMatch = t.match(/\b(\d{1,2})\s+days?\s+ago\b/);
+    if (daysAgoMatch) {
+        const n = parseInt(daysAgoMatch[1], 10);
+        if (n >= 0 && n <= 31) return new Date(today.getTime() - n * dayMs);
+    }
+
+    // Weekday name → most recent past occurrence (or today if today is that weekday).
+    const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const weekdayMatch = t.match(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)('?s){0,2}\b/);
+    if (weekdayMatch) {
+        const userDow = DAY_NAMES.indexOf(weekdayMatch[1]);
+        const todayDow = today.getUTCDay();
+        let diff = todayDow - userDow;
+        if (diff < 0) diff += 7;
+        return new Date(today.getTime() - diff * dayMs);
+    }
+
+    // Month name + day (in either order). E.g., "May 28", "28 May", "28th May 2026".
+    const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+    const ABBR = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    for (let i = 0; i < MONTHS.length; i++) {
+        // Negative lookahead `(?![:\d])` prevents the day-digit from greedily matching
+        // a leading time like "11" in "11:30 AM" when scanning "May 11:30 AM".
+        const pat1 = new RegExp(`\\b(${MONTHS[i]}|${ABBR[i]})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?![:\\d])(?:[,\\s]+(\\d{4}))?\\b`);
+        const pat2 = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MONTHS[i]}|${ABBR[i]})(?:[,\\s]+(\\d{4}))?\\b`);
+        // Try "DD Month" first — when both forms appear ("29 May 11:30"), the user
+        // almost always intends the leading day, not the time-prefix digit.
+        const m2 = t.match(pat2);
+        const m1 = !m2 ? t.match(pat1) : null;
+        const m = m2 || m1;
+        if (m) {
+            const day = parseInt(m1 ? m[2] : m[1], 10);
+            const yearStr = m[3];
+            const year = yearStr ? parseInt(yearStr, 10) : today.getUTCFullYear();
+            if (day >= 1 && day <= 31) {
+                const d = new Date(Date.UTC(year, i, day));
+                if (!isNaN(d.getTime())) return d;
+            }
+        }
+    }
+
+    // ISO 2026-05-28
+    const iso = t.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
+    if (iso) {
+        const d = new Date(Date.UTC(parseInt(iso[1]), parseInt(iso[2]) - 1, parseInt(iso[3])));
+        if (!isNaN(d.getTime())) return d;
+    }
+
+    // DD/MM/YYYY (India-localised assumption)
+    const slash = t.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/);
+    if (slash) {
+        const day = parseInt(slash[1], 10);
+        const month = parseInt(slash[2], 10) - 1;
+        const year = parseInt(slash[3], 10);
+        if (day >= 1 && day <= 31 && month >= 0 && month <= 11) {
+            const d = new Date(Date.UTC(year, month, day));
+            if (!isNaN(d.getTime())) return d;
+        }
+    }
+    return null;
 }
+
+interface RecordingDateResolution {
+    kind: 'today' | 'yesterday' | 'expired' | 'future' | 'none';
+    enrichedText?: string;
+}
+
+// Decides what to do with a message that names a date for a recording lookup:
+//   today / yesterday → enrich with that anchor + "recording of" prefix
+//   older → too old (>36h), reply with expired-window message
+//   future → no recording yet
+//   none  → no recognisable date, continue normal flow
+const DAY_PATTERN = /\b(today|yesterday|day\s+before\s+yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)('?s){0,2}\b/i;
+
+function resolveRecordingDateRef(text: string): RecordingDateResolution {
+    if (!text || text.trim().length === 0 || text.trim().length > 100) return { kind: 'none' };
+    // Avoid catching schedule-style questions or how-to questions — those route elsewhere.
+    if (/^\s*(when|what|is|are|do|does|why|how|tell|show)\b/i.test(text)) return { kind: 'none' };
+    // Already mentions "recording" — no need to enrich, fall through to AI as-is.
+    if (/\brecording/i.test(text)) return { kind: 'none' };
+
+    const date = parseDateReferenceFromText(text);
+    if (!date) return { kind: 'none' };
+
+    const now = new Date();
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const ist = new Date(now.getTime() + istOffset);
+    const today = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()));
+    const dayMs = 24 * 60 * 60 * 1000;
+    const diffDays = Math.round((date.getTime() - today.getTime()) / dayMs);
+
+    if (diffDays === 0) {
+        const newText = DAY_PATTERN.test(text) ? text.replace(DAY_PATTERN, 'today') : text;
+        return { kind: 'today', enrichedText: `recording of ${newText}` };
+    }
+    if (diffDays === -1) {
+        const newText = DAY_PATTERN.test(text) ? text.replace(DAY_PATTERN, 'yesterday') : text;
+        return { kind: 'yesterday', enrichedText: `recording of ${newText}` };
+    }
+    if (diffDays < -1) return { kind: 'expired' };
+    return { kind: 'future' };
+}
+
+const EXPIRED_RECORDING_REPLY = [
+    "That recording is no longer accessible. Live class recordings are available for only 36 HOURS after the class ends, so anything older than yesterday has already expired.",
+    "",
+    "If you need a class from today or yesterday, just tell me — for example:",
+    "  - \"today morning class\"",
+    "  - \"yesterday 9 PM\"",
+    "",
+    "For an older recording, please contact our support team."
+].join('\n');
+
+const FUTURE_RECORDING_REPLY = [
+    "That class hasn't happened yet, so there's no recording available.",
+    "",
+    "I can fetch recordings from today or yesterday. Once your class is over, it'll appear in the portal at https://app.pregnancy101.in/student/recordings and you can ask me for it within 36 hours."
+].join('\n');
 
 // True only when the user is asking HOW to watch recordings (steps/instructions),
 // NOT when requesting a specific recording be sent. The distinction:
@@ -923,14 +1037,24 @@ async function handleSingleMessage(msg: ParsedInboundText): Promise<void> {
         return;
     }
 
-    // Bare day+time replies (e.g. "yesterday 9 PM", "today morning class") are
-    // almost always follow-ups to the AI's "please tell me which recording you
-    // need" prompt. Prepend "recording of" so the classifier picks the recordings
-    // service and resolveRecordingQuery returns the actual link.
-    const questionForAi = looksLikeRecordingSpecifier(msg.text)
-        ? `recording of ${msg.text}`
-        : msg.text;
-    if (questionForAi !== msg.text) {
+    // Resolve date references in the message (today/yesterday/weekday/N days ago/
+    // "May 28"/etc.) so recording lookups in any phrasing route correctly.
+    //   - today/yesterday → enrich with "recording of" + normalised anchor, pass to AI
+    //   - older than yesterday → reply with 36h-expiry message (no AI hop)
+    //   - future date → reply that the class hasn't happened yet
+    //   - none / mentions "recording" already → pass through to AI as-is
+    const dateRef = resolveRecordingDateRef(msg.text);
+    let questionForAi = msg.text;
+    if (dateRef.kind === 'expired') {
+        await sendTextMessage(msg.from, EXPIRED_RECORDING_REPLY);
+        return;
+    }
+    if (dateRef.kind === 'future') {
+        await sendTextMessage(msg.from, FUTURE_RECORDING_REPLY);
+        return;
+    }
+    if (dateRef.enrichedText) {
+        questionForAi = dateRef.enrichedText;
         logger.info(`Enriched recording specifier "${msg.text}" → "${questionForAi}"`);
     }
 
