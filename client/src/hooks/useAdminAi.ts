@@ -206,9 +206,15 @@ export function useAdminAi() {
     async (messageId: string, formValues: Record<string, string>, formData: FormData) => {
       updateMessage(messageId, { formSubmitted: true });
 
-      const mergedParams = { ...formData.providedParams };
+      const normalizeKey = (label: string) =>
+        label.toLowerCase().replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_");
+
+      const mergedParams: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(formData.providedParams)) {
+        if (v !== undefined && v !== "") mergedParams[normalizeKey(k)] = v;
+      }
       for (const field of formData.fieldSchema) {
-        const key = field.label.toLowerCase().replace(/[^a-z0-9]/g, "_");
+        const key = normalizeKey(field.label);
         const val = formValues[field.label];
         if (val !== undefined && val !== "") {
           mergedParams[key] = field.type === "number" ? Number(val) : val;
@@ -232,7 +238,17 @@ export function useAdminAi() {
       try {
         const res = await fetchWithCredentials(`${API_BASE_URL}/ai/admin/ask`, {
           method: "POST",
-          body: JSON.stringify({ question: fullQuestion }),
+          body: JSON.stringify({
+            question: fullQuestion,
+            form_context: formData.endpointKey
+              ? {
+                  provided_params: mergedParams,
+                  endpoint_key: formData.endpointKey,
+                  operation: formData.operation,
+                  matched_service: formData.matchedService,
+                }
+              : undefined,
+          }),
         });
 
         const json = await res.json();

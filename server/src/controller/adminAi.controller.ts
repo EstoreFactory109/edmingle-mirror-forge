@@ -3,8 +3,8 @@ import asyncHandler from "@/utils/asynchandler";
 import asyncError from "@/utils/asyncError";
 import asyncResponse from "@/utils/asyncResponse";
 import adminAiService from "@/services/ai/adminAi.service";
-import Course from "@/models/Courses/course.model";
 import Profile from "@/models/Profile/profile.model";
+import { searchCourses } from "@/services/ai/nameResolver";
 import logger from "@/utils/logger";
 import "@/Types/requests.d";
 
@@ -34,12 +34,20 @@ class AdminAIController {
             return res.status(403).json(new asyncError(403, "Only admins can use the AI assistant.", []));
         }
 
-        const { question } = req.body as { question?: string };
+        const { question, form_context } = req.body as {
+            question?: string;
+            form_context?: {
+                provided_params?: Record<string, unknown>;
+                endpoint_key?: string;
+                operation?: string;
+                matched_service?: string;
+            };
+        };
         if (!question || typeof question !== "string") {
             return res.status(400).json(new asyncError(400, "Question is required.", []));
         }
 
-        const result = await adminAiService.askAdmin(question, userDetails.userId);
+        const result = await adminAiService.askAdmin(question, userDetails.userId, form_context);
         if (!result.success) {
             return res.status(result.status).json(new asyncError(result.status, result.message, []));
         }
@@ -98,18 +106,7 @@ class AdminAIController {
         const q = String(req.query.q || "").trim();
 
         if (entity === "course") {
-            const filter: Record<string, unknown> = {};
-            if (q) filter.title = { $regex: q, $options: "i" };
-            const courses = await Course.find(filter)
-                .select("title status duration")
-                .sort({ createdAt: -1 })
-                .limit(15)
-                .lean();
-            const results = courses.map((c: any) => ({
-                id: c._id.toString(),
-                label: c.title,
-                meta: c.status || "",
-            }));
+            const results = await searchCourses(q, 15);
             return res.status(200).json(new asyncResponse(200, "OK", { results }));
         }
 

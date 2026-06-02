@@ -145,6 +145,11 @@ class AdminServiceExecutor {
             { field: "student_id", nameKeys: ["student_name", "student_email", "student_phone"], resolver: (n) => resolveUser(n, "student") },
         ],
 
+        "Enrollment Lifecycle Management::updateEnrollment": [
+            { field: "student_id", nameKeys: ["student_name", "student_email", "student_phone"], resolver: (n) => resolveUser(n, "student") },
+            { field: "course_id", nameKeys: ["course_name", "course_title"], resolver: resolveCourse },
+        ],
+
         "Learner and User Management::updateStudent": [{ field: "id", nameKeys: ["student_name", "student_email", "student_phone", "name", "email"], resolver: (n) => resolveUser(n, "student") }],
         "Learner and User Management::deleteStudent": [{ field: "id", nameKeys: ["student_name", "student_email", "student_phone", "name", "email"], resolver: (n) => resolveUser(n, "student") }],
         "Trainer and Admin User Management::updateTrainer": [{ field: "id", nameKeys: ["trainer_name", "trainer_email", "trainer_phone", "name", "email"], resolver: (n) => resolveUser(n, "trainer") }],
@@ -210,19 +215,34 @@ class AdminServiceExecutor {
                 resolved[rule.field] = result.id;
                 logger.info(`Resolved "${nameVal}" → ${result.id} (${result.label}) for field ${rule.field}`);
             } else if (result.reason === "ambiguous") {
+                const entityLabel =
+                    rule.field === "course_id" ? "courses"
+                    : rule.field === "student_id" ? "students"
+                    : rule.field === "id" ? "records"
+                    : "matches";
+                const note =
+                    rule.field === "course_id"
+                        ? `Multiple courses match "${nameVal}". Please pick the correct course:`
+                        : rule.field === "student_id"
+                            ? `Multiple students match "${nameVal}". Please pick one:`
+                            : `Multiple ${entityLabel} found for "${nameVal}". Please pick one:`;
                 return {
                     params: resolved,
                     error: {
                         success: false,
                         data: null,
-                        note: `Multiple matches found for "${nameVal}". Please pick one:`,
+                        note,
                         disambiguation: { field: rule.field, candidates: result.candidates },
                     },
                 };
             } else {
+                const note =
+                    rule.field === "course_id" && result.message.includes("not found")
+                        ? `No course matched "${nameVal}". Pick the closest course below or rephrase with the exact title:`
+                        : result.message;
                 return {
                     params: resolved,
-                    error: { success: false, data: null, note: result.message },
+                    error: { success: false, data: null, note },
                 };
             }
         }
@@ -1037,6 +1057,98 @@ class AdminServiceExecutor {
             "Enrollment Lifecycle Management::stats": async () => {
                 const res = await enrollmentRepo.getEnrollmentStats();
                 return { success: res.success, data: res.data };
+            },
+            "Enrollment Lifecycle Management::updateEnrollment": async (p) => {
+                const status = p.status ? String(p.status) : "";
+                const paymentStatus = p.payment_status ? String(p.payment_status) : "";
+                const expireDate = p.expire_date ? String(p.expire_date) : "";
+
+                if (!status && !paymentStatus && !expireDate) {
+                    return {
+                        success: false,
+                        data: null,
+                        note: "Provide at least one field to update: Status, Payment Status, or Expire Date.",
+                    };
+                }
+
+                let enrollmentId = String(p.id || "");
+                if (!enrollmentId) {
+                    const studentId = String(p.student_id || "");
+                    const courseId = String(p.course_id || "");
+                    if (!studentId || !courseId) {
+                        return { success: false, data: null, note: "Student and course are required to identify the enrollment." };
+                    }
+
+                    const enrollments = await Enrollment.find({
+                        student_id: new Types.ObjectId(studentId),
+                        course_id: new Types.ObjectId(courseId),
+                    })
+                        .sort({ createdAt: -1 })
+                        .lean();
+
+                    if (!enrollments.length) {
+                        return {
+                            success: false,
+                            data: null,
+                            note: "No enrollment found for this student in the selected course.",
+                        };
+                    }
+
+                    if (enrollments.length > 1) {
+                        const studentDoc = await Profile.findById(studentId).select("first_name last_name email").lean();
+                        const courseDoc = await Course.findById(courseId).select("title").lean();
+                        const studentLabel = studentDoc
+                            ? `${(studentDoc as any).first_name} ${(studentDoc as any).last_name}`
+                            : studentId;
+                        const courseLabel = courseDoc ? (courseDoc as any).title : courseId;
+
+                        return {
+                            success: false,
+                            data: null,
+                            note: `Multiple enrollments found for ${studentLabel} in "${courseLabel}". Please pick one:`,
+                            disambiguation: {
+                                field: "id",
+                                candidates: enrollments.map((e: any) => ({
+                                    id: e._id.toString(),
+                                    label: `${studentLabel} — ${courseLabel}`,
+                                    meta: `Status: ${e.status}, Payment: ${e.payment_status}, Created: ${e.createdAt ? new Date(e.createdAt).toISOString().split("T")[0] : "N/A"}`,
+                                })),
+                            },
+                        };
+                    }
+
+                    enrollmentId = enrollments[0]._id.toString();
+                }
+
+                if (status) {
+                    const res = await enrollmentRepo.updateEnrollmentStatus(enrollmentId, status);
+                    if (!res.success) {
+                        return { success: false, data: null, note: res.message || "Failed to update status." };
+                    }
+                }
+                if (paymentStatus) {
+                    const res = await enrollmentRepo.updatePaymentStatus(enrollmentId, paymentStatus);
+                    if (!res.success) {
+                        return { success: false, data: null, note: res.message || "Failed to update payment status." };
+                    }
+                }
+                if (expireDate) {
+                    const res = await enrollmentRepo.updateExpireDate(enrollmentId, expireDate);
+                    if (!res.success) {
+                        return { success: false, data: null, note: res.message || "Failed to update expire date." };
+                    }
+                }
+
+                const updated = await Enrollment.findById(enrollmentId)
+                    .populate("student_id", "first_name last_name email")
+                    .populate("course_id", "title")
+                    .lean();
+
+                return {
+                    success: true,
+                    data: { enrollment: updated },
+                    note: "Enrollment updated successfully.",
+                };
             },
             "Enrollment Lifecycle Management::updateStatus": async (p) => {
                 const id = String(p.id || p._id || p.enrollmentId || "");

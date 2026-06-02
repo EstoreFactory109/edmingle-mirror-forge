@@ -332,7 +332,11 @@ CRITICAL material schedule date rules:
 - "set schedule date" / "set visibility date" / "configure schedule date" / "set material schedule" → Material Management (endpoint: setScheduleDate)
 - When user mentions "schedule date" or "visibility date" for materials, always use Material Management::setScheduleDate, NOT Material Management::update or Section Automation and Drip.
 - "set monthly schedule date" / "set display date for student" / "monthly schedule for student" → Material Management (endpoint: setMonthlyScheduleDate)
-- When user mentions "monthly schedule" for a student or per-student dates, always use Material Management::setMonthlyScheduleDate.`;
+- When user mentions "monthly schedule" for a student or per-student dates, always use Material Management::setMonthlyScheduleDate.
+
+CRITICAL enrollment edit rules:
+- "edit enrollment" / "update enrollment" / "change enrollment status or payment" → Enrollment Lifecycle Management (endpoint: updateEnrollment)
+- NOT Manual Enrollment (that is only for creating new enrollments).`;
         const parsed = (await this.callOpenAIJSON(systemPrompt, {
             instruction:
                 "Return JSON with key exact_match containing: service_name, confidence (0 to 1), reason.",
@@ -576,6 +580,15 @@ CRITICAL material schedule date rules:
                 { label: "Expire Date", type: "date", placeholder: "YYYY-MM-DD", optional: true },
             ],
         },
+        "Enrollment Lifecycle Management": {
+            updateEnrollment: [
+                { label: "Student Name", type: "search:student", placeholder: "Search student by name, email, or phone" },
+                { label: "Course Name", type: "search:course", placeholder: "Search for a course by name" },
+                { label: "Status", type: "select:pending,active,completed,cancelled,suspended,inactive", placeholder: "Select status", optional: true },
+                { label: "Payment Status", type: "select:pending,paid,failed,refunded,unpaid", placeholder: "Select payment status", optional: true },
+                { label: "Expire Date", type: "date", placeholder: "YYYY-MM-DD", optional: true },
+            ],
+        },
     };
 
     private getRequiredFieldsForService(serviceName: string, endpointKey: string): { label: string; type: string; placeholder?: string; optional?: boolean; showWhen?: { field: string; value: string | string[] } }[] {
@@ -692,6 +705,12 @@ STRICT RULES:
   - Trainers can be identified by name, email, OR phone number.
   - Use the correct param key: name → trainer_name, email → trainer_email, phone → trainer_phone.
   - CRITICAL: When updating a trainer's name, a name alone is NOT a reliable identifier. Ask for the trainer's email as the unique identifier instead.
+- For "Enrollment Lifecycle Management":
+  - "edit enrollment" / "update enrollment" / "change enrollment status/payment/expiry" → endpoint_key: "updateEnrollment"
+  - Requires student (name/email/phone) AND course name to identify which enrollment to edit.
+  - Editable fields (same as admin edit popup): status, payment_status, expire_date.
+  - If the admin only says "edit enrollment" without student/course, mark Student Name and Course Name as missing.
+  - If student and course are known but no field to update is given, mark Status, Payment Status, and Expire Date as missing (clarification_needed=true).
 - Only list a field in missing_required_fields if it is TRULY not mentioned anywhere in the question.
 
 Return JSON with keys:
@@ -795,6 +814,7 @@ RULES:
             updateStudent: "updated student info for",
             updateTrainer: "updated trainer info for",
             changeTrainerPassword: "changed password for",
+            updateEnrollment: "updated enrollment for",
         };
         const verb = opVerbs[operation] || `completed ${operation} on`;
 
@@ -888,6 +908,98 @@ RULES:
 
     private needsUserTypeClarification(question: string): boolean {
         return this.looksLikeProfileUpdate(question) && !this.hasUserRoleHint(question);
+    }
+
+    private paramValue(params: Record<string, unknown>, ...keys: string[]): string {
+        for (const k of keys) {
+            const v = params[k];
+            if (v !== undefined && v !== null && String(v).trim() !== "") return String(v).trim();
+        }
+        return "";
+    }
+
+    private labelToParamKey(label: string): string {
+        return label.toLowerCase().replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+    }
+
+    private parseDetailsFromQuestion(question: string): Record<string, unknown> {
+        const match = question.match(/\.\s*Details:\s*(.+)$/is);
+        if (!match) return {};
+
+        const params: Record<string, unknown> = {};
+        const pairs = match[1].split(/,\s*(?=[A-Za-z][^:]*:)/);
+        for (const pair of pairs) {
+            const colonIdx = pair.indexOf(":");
+            if (colonIdx < 0) continue;
+            const label = pair.slice(0, colonIdx).trim();
+            const value = pair.slice(colonIdx + 1).trim();
+            if (!label || !value) continue;
+            params[this.labelToParamKey(label)] = value;
+        }
+        return params;
+    }
+
+    private mergeExtractedParams(
+        ...sources: Array<Record<string, unknown> | undefined>
+    ): Record<string, unknown> {
+        const merged: Record<string, unknown> = {};
+        for (const src of sources) {
+            if (!src) continue;
+            for (const [key, value] of Object.entries(src)) {
+                if (value === undefined || value === "") continue;
+                const normKey = this.labelToParamKey(key);
+                let normVal = value;
+                if (normKey === "status" || normKey === "payment_status") {
+                    normVal = String(value).trim().toLowerCase();
+                }
+                merged[normKey] = normVal;
+            }
+        }
+        return merged;
+    }
+
+    private hasEnrollmentIdentifiers(params: Record<string, unknown>): boolean {
+        const hasStudent = !!this.paramValue(
+            params,
+            "student_name",
+            "student_email",
+            "student_phone",
+        );
+        const hasCourse = !!this.paramValue(params, "course_name", "course_title");
+        return hasStudent && hasCourse;
+    }
+
+    private hasEnrollmentUpdateFields(params: Record<string, unknown>): boolean {
+        return !!(
+            this.paramValue(params, "status")
+            || this.paramValue(params, "payment_status")
+            || this.paramValue(params, "expire_date")
+        );
+    }
+
+    private evaluateEnrollmentEditClarification(extracted: ExtractedAction): void {
+        if (extracted.endpoint_key !== "updateEnrollment") return;
+
+        if (this.hasEnrollmentIdentifiers(extracted.params) && this.hasEnrollmentUpdateFields(extracted.params)) {
+            extracted.clarification_needed = false;
+            extracted.missing_required_fields = [];
+            return;
+        }
+
+        extracted.clarification_needed = true;
+        if (!this.hasEnrollmentIdentifiers(extracted.params)) {
+            for (const label of ["Student Name", "Course Name"]) {
+                if (!extracted.missing_required_fields.includes(label)) {
+                    extracted.missing_required_fields.push(label);
+                }
+            }
+        } else if (!this.hasEnrollmentUpdateFields(extracted.params)) {
+            for (const label of ["Status", "Payment Status", "Expire Date"]) {
+                if (!extracted.missing_required_fields.includes(label)) {
+                    extracted.missing_required_fields.push(label);
+                }
+            }
+        }
     }
 
     private static readonly EXCLUDED_SERVICES = new Set([
@@ -1256,7 +1368,16 @@ RULES:
         }
     };
 
-    askAdmin = async (question: string, adminId: string) => {
+    askAdmin = async (
+        question: string,
+        adminId: string,
+        formContext?: {
+            provided_params?: Record<string, unknown>;
+            endpoint_key?: string;
+            operation?: string;
+            matched_service?: string;
+        },
+    ) => {
         try {
             const normalized = question.trim();
             if (!normalized) {
@@ -1314,19 +1435,50 @@ RULES:
                 });
             }
 
-            const classifyRes = await this.classifyAdminQuestion(normalized);
-            if (!classifyRes.success || !classifyRes.data.exact_match) {
-                return new serviceResponse<AskResponse>(false, 422, "Could not determine the service.", {
-                    type: "answer",
-                    question: normalized,
-                    interpreted_question: classifyRes.data.interpreted_question,
-                    matched_service: "",
-                    answer: "I couldn't understand what you're asking. Could you please rephrase?",
-                    relevant_data: null,
-                });
-            }
+            let exact_match: MatchResult;
+            let interpreted_question = normalized;
 
-            const { exact_match, interpreted_question } = classifyRes.data;
+            if (formContext?.matched_service && formContext?.endpoint_key) {
+                const catalog = await this.loadCatalog();
+                const svc = catalog.services.find((s) => s.service_name === formContext.matched_service);
+                if (svc) {
+                    exact_match = {
+                        service_name: svc.service_name,
+                        description: svc.description,
+                        confidence: 1,
+                        reason: "Form continuation",
+                        endpoints: svc.endpoints,
+                    };
+                } else {
+                    const classifyRes = await this.classifyAdminQuestion(normalized);
+                    if (!classifyRes.success || !classifyRes.data.exact_match) {
+                        return new serviceResponse<AskResponse>(false, 422, "Could not determine the service.", {
+                            type: "answer",
+                            question: normalized,
+                            interpreted_question: classifyRes.data.interpreted_question,
+                            matched_service: "",
+                            answer: "I couldn't understand what you're asking. Could you please rephrase?",
+                            relevant_data: null,
+                        });
+                    }
+                    exact_match = classifyRes.data.exact_match;
+                    interpreted_question = classifyRes.data.interpreted_question;
+                }
+            } else {
+                const classifyRes = await this.classifyAdminQuestion(normalized);
+                if (!classifyRes.success || !classifyRes.data.exact_match) {
+                    return new serviceResponse<AskResponse>(false, 422, "Could not determine the service.", {
+                        type: "answer",
+                        question: normalized,
+                        interpreted_question: classifyRes.data.interpreted_question,
+                        matched_service: "",
+                        answer: "I couldn't understand what you're asking. Could you please rephrase?",
+                        relevant_data: null,
+                    });
+                }
+                exact_match = classifyRes.data.exact_match;
+                interpreted_question = classifyRes.data.interpreted_question;
+            }
 
             if (!exact_match.endpoints || Object.keys(exact_match.endpoints).length === 0) {
                 return new serviceResponse<AskResponse>(true, 200, "Service matched but has no API endpoints.", {
@@ -1339,11 +1491,22 @@ RULES:
                 });
             }
 
-            const extracted = await this.extractActionParameters(
+            let extracted = await this.extractActionParameters(
                 normalized,
                 interpreted_question,
                 exact_match,
             );
+
+            if (formContext?.endpoint_key) extracted.endpoint_key = formContext.endpoint_key;
+            if (formContext?.operation) extracted.operation = formContext.operation;
+
+            extracted.params = this.mergeExtractedParams(
+                extracted.params,
+                this.parseDetailsFromQuestion(normalized),
+                formContext?.provided_params,
+            );
+
+            this.evaluateEnrollmentEditClarification(extracted);
 
             if (extracted.clarification_needed) {
                 const allFields = this.getRequiredFieldsForService(
@@ -1390,11 +1553,25 @@ RULES:
 
                 const missingRequired = fieldSchema.filter((f) => !f.value && !f.optional && isFieldVisible(f));
                 const missingAll = fieldSchema.filter((f) => !f.value);
+                const isEnrollmentEditCheck = extracted.endpoint_key === "updateEnrollment";
 
                 if (missingRequired.length === 0) {
-                    extracted.clarification_needed = false;
-                } else {
-                    const visibleMissingLabels = missingRequired.map((f) => f.label);
+                    if (isEnrollmentEditCheck) {
+                        if (
+                            this.hasEnrollmentIdentifiers(extracted.params)
+                            && this.hasEnrollmentUpdateFields(extracted.params)
+                        ) {
+                            extracted.clarification_needed = false;
+                        }
+                    } else {
+                        extracted.clarification_needed = false;
+                    }
+                }
+
+                if (extracted.clarification_needed) {
+                    const visibleMissingLabels = isEnrollmentEditCheck
+                        ? extracted.missing_required_fields
+                        : missingRequired.map((f) => f.label);
 
                     let formMessage = `Please provide the missing fields: ${visibleMissingLabels.join(", ")}.`;
                     if (extracted.endpoint_key === "setScheduleDate") {
@@ -1409,9 +1586,13 @@ RULES:
                             ? `Set the monthly schedule for a student in section "${secName}". Select a student and start date:`
                             : `Set the monthly schedule. Select a student and start date:`;
                     }
+                    if (extracted.endpoint_key === "updateEnrollment") {
+                        formMessage = "Update the enrollment below. Student and course identify which enrollment to edit:";
+                    }
 
                     const isCreateOp = extracted.operation === "create" || extracted.endpoint_key.startsWith("create");
-                    const formFields = isCreateOp ? missingAll : missingRequired;
+                    const isEnrollmentEdit = extracted.endpoint_key === "updateEnrollment";
+                    const formFields = isCreateOp || isEnrollmentEdit ? fieldSchema : missingRequired;
 
                     return new serviceResponse<AskResponse>(true, 200, "Clarification needed.", {
                         type: "clarification",

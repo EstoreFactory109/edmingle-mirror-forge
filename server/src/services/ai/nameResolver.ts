@@ -9,13 +9,123 @@ import CurriculumMaterial from "@/models/Curriculum/curriculum_materials.model";
 import Profile from "@/models/Profile/profile.model";
 import logger from "@/utils/logger";
 
+export type ResolveCandidate = { id: string; label: string; meta?: string };
+
 export type ResolveResult =
     | { resolved: true; id: string; label: string }
     | { resolved: false; reason: "not_found"; message: string }
-    | { resolved: false; reason: "ambiguous"; candidates: { id: string; label: string }[] };
+    | { resolved: false; reason: "ambiguous"; candidates: ResolveCandidate[] };
 
 function escapeRegex(s: string): string {
     return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Lowercase, collapse spaces, treat hyphens/dashes as spaces for fuzzy title match. */
+function normalizeForMatch(s: string): string {
+    return s
+        .toLowerCase()
+        .replace(/[\u2013\u2014\-_/]/g, " ")
+        .replace(/[^\w\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function buildFlexibleTitleRegex(query: string): string {
+    const tokens = normalizeForMatch(query).split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return escapeRegex(query.trim());
+    return tokens.map((t) => escapeRegex(t)).join("[\\s\\-_–—]*");
+}
+
+type ScoredDoc = { _id: Types.ObjectId; title?: string; name?: string; status?: string };
+
+function scoreTitleMatch(query: string, title: string): number {
+    const nq = normalizeForMatch(query);
+    const nt = normalizeForMatch(title);
+    if (!nq || !nt) return 0;
+    if (nt === nq) return 1000;
+    if (nt.includes(nq) || nq.includes(nt)) return 500;
+
+    const queryTokens = nq.split(/\s+/).filter(Boolean);
+    const titleTokens = nt.split(/\s+/).filter(Boolean);
+    if (queryTokens.length === 0) return 0;
+
+    let matched = 0;
+    for (const qt of queryTokens) {
+        if (titleTokens.some((tt) => tt === qt || tt.includes(qt) || qt.includes(tt))) matched++;
+    }
+    return Math.round((matched / queryTokens.length) * 350);
+}
+
+async function fuzzyTitleSearch(
+    model: any,
+    titleField: string,
+    query: string,
+    scopeFilter: Record<string, unknown> = {},
+    entityLabel = "course",
+): Promise<ResolveResult> {
+    const flexiblePattern = buildFlexibleTitleRegex(query);
+    const flexibleFilter = {
+        ...scopeFilter,
+        [titleField]: { $regex: flexiblePattern, $options: "i" },
+    };
+    const flexibleMatches = await model.find(flexibleFilter).select(`_id ${titleField} status`).limit(15).lean();
+
+    if (flexibleMatches.length === 1) {
+        const m = flexibleMatches[0] as ScoredDoc;
+        return {
+            resolved: true,
+            id: m._id.toString(),
+            label: String(m[titleField as keyof ScoredDoc] || m._id),
+        };
+    }
+    if (flexibleMatches.length > 1) {
+        return {
+            resolved: false,
+            reason: "ambiguous",
+            candidates: flexibleMatches.map((m: ScoredDoc) => ({
+                id: m._id.toString(),
+                label: String(m[titleField as keyof ScoredDoc] || m._id),
+                meta: m.status ? String(m.status) : undefined,
+            })),
+        };
+    }
+
+    const allDocs = await model.find(scopeFilter).select(`_id ${titleField} status`).limit(500).lean();
+    const scored = (allDocs as ScoredDoc[])
+        .map((doc) => ({
+            doc,
+            score: scoreTitleMatch(query, String(doc[titleField as keyof ScoredDoc] || "")),
+        }))
+        .filter((x) => x.score >= 120)
+        .sort((a, b) => b.score - a.score);
+
+    if (scored.length === 0) {
+        return {
+            resolved: false,
+            reason: "not_found",
+            message: `No ${entityLabel} matching "${query}" was found. Try the exact course title or pick from suggestions.`,
+        };
+    }
+
+    if (scored.length === 1 || (scored[0].score >= 400 && scored[0].score - (scored[1]?.score ?? 0) >= 80)) {
+        const top = scored[0].doc;
+        return {
+            resolved: true,
+            id: top._id.toString(),
+            label: String(top[titleField as keyof ScoredDoc] || top._id),
+        };
+    }
+
+    const topCandidates = scored.slice(0, 10);
+    return {
+        resolved: false,
+        reason: "ambiguous",
+        candidates: topCandidates.map(({ doc }) => ({
+            id: doc._id.toString(),
+            label: String(doc[titleField as keyof ScoredDoc] || doc._id),
+            meta: doc.status ? String(doc.status) : undefined,
+        })),
+    };
 }
 
 async function findByTitle(
@@ -112,7 +222,60 @@ export async function resolveCourse(nameOrId: string): Promise<ResolveResult> {
         if (doc) return { resolved: true, id: doc._id.toString(), label: doc.title };
         return { resolved: false, reason: "not_found", message: `No course found with ID "${nameOrId}".` };
     }
-    return findByTitle(Course, "title", nameOrId);
+
+    const trimmed = nameOrId.trim();
+    const standard = await findByTitle(Course, "title", trimmed);
+    if (standard.resolved) return standard;
+    if (standard.reason === "ambiguous") {
+        const withMeta = await Course.find({
+            title: { $regex: escapeRegex(trimmed), $options: "i" },
+        })
+            .select("_id title status")
+            .limit(10)
+            .lean();
+        return {
+            resolved: false,
+            reason: "ambiguous",
+            candidates: withMeta.map((c: any) => ({
+                id: c._id.toString(),
+                label: c.title,
+                meta: c.status || undefined,
+            })),
+        };
+    }
+
+    return fuzzyTitleSearch(Course, "title", trimmed, {}, "course");
+}
+
+/** Course picker / autocomplete — uses the same fuzzy matching as resolveCourse. */
+export async function searchCourses(query: string, limit = 15): Promise<ResolveCandidate[]> {
+    const trimmed = query.trim();
+    if (!trimmed) {
+        const courses = await Course.find({})
+            .select("_id title status")
+            .sort({ createdAt: -1 })
+            .limit(limit)
+            .lean();
+        return courses.map((c: any) => ({
+            id: c._id.toString(),
+            label: c.title,
+            meta: c.status || "",
+        }));
+    }
+
+    const result = await resolveCourse(trimmed);
+    if (result.resolved) {
+        const doc = await Course.findById(result.id).select("title status").lean();
+        return [{
+            id: result.id,
+            label: result.label,
+            meta: doc ? String((doc as any).status || "") : "",
+        }];
+    }
+    if (result.reason === "ambiguous") {
+        return result.candidates.slice(0, limit);
+    }
+    return [];
 }
 
 export async function resolveBatch(nameOrId: string, courseId?: string): Promise<ResolveResult> {

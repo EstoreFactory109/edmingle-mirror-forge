@@ -356,6 +356,7 @@ const adminPortalServicesConfig = {
       endpoints: {
         list: { method: "GET", path: "/api/enrollment/admin/all" },
         stats: { method: "GET", path: "/api/enrollment/admin/stats" },
+        updateEnrollment: { method: "PATCH", path: "/api/enrollment/:id/status" },
         updateStatus: { method: "PATCH", path: "/api/enrollment/:id/status" },
         updatePaymentStatus: { method: "PATCH", path: "/api/enrollment/:id/payment-status" },
         expire: { method: "PATCH", path: "/api/enrollment/:id/expire" },
@@ -365,7 +366,7 @@ const adminPortalServicesConfig = {
         triggerExpirationCheck: { method: "POST", path: "/api/enrollment/admin/trigger-expiration-check" },
       },
       description:
-        "View, edit status/payment/expiry, expire, and delete enrollments from admin reports. Supports manual trigger of enrollment expiration background job.",
+        "View, edit enrollment status/payment/expiry (by student and course), expire, and delete enrollments from admin reports. Supports manual trigger of enrollment expiration background job.",
     },
     {
       service_name: "Payments Admin and Razorpay",
