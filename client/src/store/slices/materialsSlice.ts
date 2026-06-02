@@ -111,6 +111,10 @@ export const createMaterial = createAsyncThunk<
     content?: string;
     is_required?: boolean;
     material_order?: number;
+    display?: 'all' | 'trainer' | 'student' | 'none';
+    automate?: boolean;
+    schedule_date?: string;
+    user_display_dates?: Array<{ user_id: string; display_date: string }>;
   },
   { state: RootState }
 >(
@@ -157,6 +161,7 @@ export const updateMaterial = createAsyncThunk<
     display?: 'all' | 'trainer' | 'student' | 'none';
     automate?: boolean;
     schedule_date?: string;
+    user_display_dates?: Array<{ user_id: string; display_date: string }>;
   },
   { state: RootState }
 >(

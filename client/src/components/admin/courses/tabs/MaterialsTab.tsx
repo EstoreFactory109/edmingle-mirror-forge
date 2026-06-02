@@ -290,10 +290,14 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
         // Get current user_display_dates or initialize empty array
         const currentUserDisplayDates = selectedMaterial.user_display_dates || [];
         
-        // Find if user already has an entry
-        const existingIndex = currentUserDisplayDates.findIndex(
-          (entry: any) => String(entry.user_id) === selectedStudentId
-        );
+        // Find if user already has an entry (handle populated objects and raw strings)
+        const existingIndex = currentUserDisplayDates.findIndex((entry: any) => {
+          if (!entry.user_id) return false;
+          const entryUserId = typeof entry.user_id === 'object' && entry.user_id._id
+            ? String(entry.user_id._id)
+            : String(entry.user_id);
+          return entryUserId === selectedStudentId;
+        });
         
         const newUserDisplayEntry = {
           user_id: selectedStudentId,

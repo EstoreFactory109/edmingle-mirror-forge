@@ -1,15 +1,140 @@
-import { useState } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Bot, Send, X } from "lucide-react";
+import { Bot, Send, X, Search, Loader2 } from "lucide-react";
+import { API_BASE_URL } from "@/lib/api-config";
+import { fetchWithCredentials } from "@/lib/utils";
 import type { ChatMessage, FormData } from "@/hooks/useAdminAi";
+
+interface SearchResult {
+  id: string;
+  label: string;
+  meta?: string;
+}
 
 interface AiFormCardProps {
   message: ChatMessage;
   onSubmit: (messageId: string, values: Record<string, string>, formData: FormData) => void;
   onCancel: (messageId: string) => void;
   disabled?: boolean;
+}
+
+function SearchField({
+  entity,
+  placeholder,
+  value,
+  onChange,
+  preferMetaValue,
+  disabled,
+}: {
+  entity: string;
+  placeholder?: string;
+  value: string;
+  onChange: (val: string) => void;
+  preferMetaValue?: boolean;
+  disabled?: boolean;
+}) {
+  const [query, setQuery] = useState(value);
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [isOpen, setIsOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const doSearch = useCallback(
+    async (q: string) => {
+      setLoading(true);
+      try {
+        const res = await fetchWithCredentials(
+          `${API_BASE_URL}/ai/admin/search?entity=${entity}&q=${encodeURIComponent(q)}`
+        );
+        const json = await res.json();
+        if (json.data?.results) {
+          setResults(json.data.results);
+        }
+      } catch {
+        setResults([]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [entity]
+  );
+
+  useEffect(() => {
+    doSearch("");
+  }, [doSearch]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleInputChange = (val: string) => {
+    setQuery(val);
+    onChange(val);
+    setIsOpen(true);
+
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => doSearch(val), 300);
+  };
+
+  const handleSelect = (item: SearchResult) => {
+    setQuery(item.label);
+    const chosen = preferMetaValue && item.meta ? item.meta : item.label;
+    onChange(chosen);
+    setIsOpen(false);
+  };
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative">
+        <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
+        <Input
+          type="text"
+          className="h-8 text-xs pl-7 pr-7"
+          placeholder={placeholder}
+          value={query}
+          onChange={(e) => handleInputChange(e.target.value)}
+          onFocus={() => setIsOpen(true)}
+          disabled={disabled}
+        />
+        {loading && (
+          <Loader2 className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 animate-spin text-muted-foreground" />
+        )}
+      </div>
+
+      {isOpen && results.length > 0 && (
+        <div className="absolute z-50 mt-1 w-full max-h-40 overflow-y-auto rounded-md border bg-popover shadow-md">
+          {results.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="w-full text-left px-2.5 py-1.5 text-xs hover:bg-accent hover:text-accent-foreground flex items-center justify-between"
+              onClick={() => handleSelect(item)}
+            >
+              <span className="truncate font-medium">{item.label}</span>
+              {item.meta && (
+                <span className="text-[10px] text-muted-foreground ml-2 shrink-0">{item.meta}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {isOpen && !loading && results.length === 0 && query.length > 0 && (
+        <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-md px-2.5 py-2 text-xs text-muted-foreground">
+          No results found
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function AiFormCard({ message, onSubmit, onCancel, disabled }: AiFormCardProps) {
@@ -85,7 +210,16 @@ export default function AiFormCard({ message, onSubmit, onCancel, disabled }: Ai
               <Label className="text-xs font-medium text-foreground">
                 {field.label} {!field.optional && <span className="text-red-500">*</span>}
               </Label>
-              {field.type === "textarea" ? (
+              {field.type.startsWith("search:") ? (
+                <SearchField
+                  entity={field.type.slice(7)}
+                  placeholder={field.placeholder}
+                  value={values[field.label] || ""}
+                  onChange={(val) => handleChange(field.label, val)}
+                  preferMetaValue={field.label.toLowerCase().includes("email")}
+                  disabled={disabled}
+                />
+              ) : field.type === "textarea" ? (
                 <textarea
                   className="w-full min-h-[60px] rounded-md border bg-background px-2.5 py-1.5 text-xs outline-none focus:ring-1 focus:ring-primary resize-y"
                   placeholder={field.placeholder}

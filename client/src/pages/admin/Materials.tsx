@@ -224,6 +224,11 @@ const MaterialsPage: React.FC = () => {
 
       await dispatch(createMaterial(materialData)).unwrap();
       
+      // Re-fetch all materials to pick up cascaded date changes from monthly_schedule
+      if (sectionId) {
+        await dispatch(fetchMaterialsBySection(sectionId)).unwrap();
+      }
+      
       toast.success('Material created successfully');
       setAddMaterialDialog(false);
       setMaterialVisibilityDate(undefined);
@@ -277,10 +282,14 @@ const MaterialsPage: React.FC = () => {
         const currentMaterial = materials.find(m => m._id === selectedMaterial.id) as any;
         const currentUserDisplayDates = currentMaterial?.user_display_dates || [];
         
-        // Find if user already has an entry
-        const existingIndex = currentUserDisplayDates.findIndex(
-          (entry: any) => String(entry.user_id) === selectedStudentId
-        );
+        // Find if user already has an entry (handle populated objects and raw strings)
+        const existingIndex = currentUserDisplayDates.findIndex((entry: any) => {
+          if (!entry.user_id) return false;
+          const entryUserId = typeof entry.user_id === 'object' && entry.user_id._id
+            ? String(entry.user_id._id)
+            : String(entry.user_id);
+          return entryUserId === selectedStudentId;
+        });
         
         const newUserDisplayEntry = {
           user_id: selectedStudentId,
@@ -311,6 +320,11 @@ const MaterialsPage: React.FC = () => {
       }
 
       await dispatch(updateMaterial(updateData)).unwrap();
+      
+      // Re-fetch all materials to pick up cascaded date changes from monthly_schedule
+      if (sectionId) {
+        await dispatch(fetchMaterialsBySection(sectionId)).unwrap();
+      }
       
       toast.success('Material updated successfully');
       setEditMaterialDialog(false);

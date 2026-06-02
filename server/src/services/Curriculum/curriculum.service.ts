@@ -304,14 +304,14 @@ class CurriculumService {
     }
 
     // Material Services
-    createMaterialService = async (userId: string,section_id: string, title: string, type?: string, description?: string, url?: string, content?: string, is_required?: boolean, material_order?: number, display: string = 'all', automate?: boolean, schedule_date?: Date) => {
+    createMaterialService = async (userId: string,section_id: string, title: string, type?: string, description?: string, url?: string, content?: string, is_required?: boolean, material_order?: number, display: string = 'all', automate?: boolean, schedule_date?: Date, user_display_dates?: any[]) => {
         try {
             if (!section_id || !title) {
                 logger.error("Section ID and title are required");
                 return new serviceResponse<null>(false, 400, "Section ID and title are required", null);
             }
 
-            return await this.materialRepository.createMaterial(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_date);
+            return await this.materialRepository.createMaterial(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_date, user_display_dates);
         } catch (error: any) {
             logger.error(`Error in createMaterialService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);

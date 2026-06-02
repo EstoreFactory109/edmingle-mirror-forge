@@ -117,6 +117,7 @@ type ExecutionResult = {
     answer: string;
     relevant_data: Record<string, unknown> | null;
     next_steps?: NextStep[];
+    auto_next_prompt?: string;
     disambiguation?: {
         field: string;
         candidates: { id: string; label: string }[];
@@ -307,6 +308,13 @@ class AdminAIService {
 
         const systemPrompt = `You are a strict service router for an admin portal. Choose exactly one best service for the admin's question.
 
+CRITICAL role synonym rules:
+- "student", "user", "client", "learner" → Learner and User Management
+- "teacher", "trainer", "guide", "instructor" → Trainer and Admin User Management
+- Example: "edit the client's email" → Learner and User Management
+- Example: "change teacher password" → Trainer and Admin User Management
+- If the question is about changing email/phone/name/password but does NOT mention student/trainer/user/client/teacher/guide/instructor, do NOT guess — the system will ask the admin to pick student or trainer first.
+
 CRITICAL disambiguation rules for hierarchical entities:
 - "Create/add a CURRICULUM for/in a course" → Curriculum Management
 - "Create/add a SECTION in/for a curriculum" → Section Management (NOT Curriculum Management)
@@ -322,7 +330,9 @@ CRITICAL automation rules:
 
 CRITICAL material schedule date rules:
 - "set schedule date" / "set visibility date" / "configure schedule date" / "set material schedule" → Material Management (endpoint: setScheduleDate)
-- When user mentions "schedule date" or "visibility date" for materials, always use Material Management::setScheduleDate, NOT Material Management::update or Section Automation and Drip.`;
+- When user mentions "schedule date" or "visibility date" for materials, always use Material Management::setScheduleDate, NOT Material Management::update or Section Automation and Drip.
+- "set monthly schedule date" / "set display date for student" / "monthly schedule for student" → Material Management (endpoint: setMonthlyScheduleDate)
+- When user mentions "monthly schedule" for a student or per-student dates, always use Material Management::setMonthlyScheduleDate.`;
         const parsed = (await this.callOpenAIJSON(systemPrompt, {
             instruction:
                 "Return JSON with key exact_match containing: service_name, confidence (0 to 1), reason.",
@@ -465,6 +475,13 @@ CRITICAL material schedule date rules:
                 { label: "Section Name", type: "text", placeholder: "e.g. Introduction" },
                 { label: "Schedule Date", type: "date", placeholder: "YYYY-MM-DD" },
             ],
+            setMonthlyScheduleDate: [
+                { label: "Student Name", type: "text", placeholder: "e.g. John Doe or john@example.com" },
+                { label: "Course Name", type: "text", placeholder: "e.g. Advanced React" },
+                { label: "Curriculum Name", type: "text", placeholder: "e.g. React Curriculum" },
+                { label: "Section Name", type: "text", placeholder: "e.g. Introduction" },
+                { label: "Display Date", type: "date", placeholder: "YYYY-MM-DD" },
+            ],
         },
         "Section Automation and Drip": {
             updateAutomation: [
@@ -519,11 +536,30 @@ CRITICAL material schedule date rules:
                 { label: "First Name", type: "text", placeholder: "e.g. John" },
                 { label: "Email", type: "text", placeholder: "e.g. john@example.com" },
             ],
+            updateStudent: [
+                { label: "Student Email", type: "search:student", placeholder: "Enter student email to identify" },
+                { label: "First Name", type: "text", placeholder: "New first name", optional: true },
+                { label: "Last Name", type: "text", placeholder: "New last name", optional: true },
+                { label: "New Email", type: "text", placeholder: "New email address", optional: true },
+                { label: "Phone", type: "text", placeholder: "New phone number", optional: true },
+            ],
         },
         "Trainer and Admin User Management": {
             createTrainer: [
                 { label: "First Name", type: "text", placeholder: "e.g. Dr. Smith" },
                 { label: "Email", type: "text", placeholder: "e.g. smith@example.com" },
+            ],
+            updateTrainer: [
+                { label: "Trainer Email", type: "text", placeholder: "Enter trainer email to identify" },
+                { label: "First Name", type: "text", placeholder: "New first name", optional: true },
+                { label: "Last Name", type: "text", placeholder: "New last name", optional: true },
+                { label: "New Email", type: "text", placeholder: "New email address", optional: true },
+                { label: "Phone", type: "text", placeholder: "New phone number", optional: true },
+                { label: "New Password", type: "text", placeholder: "New password (min 8 chars)", optional: true },
+            ],
+            changeTrainerPassword: [
+                { label: "Trainer Email", type: "text", placeholder: "Enter trainer email to identify" },
+                { label: "New Password", type: "text", placeholder: "New password (min 8 chars)" },
             ],
             createAdmin: [
                 { label: "First Name", type: "text", placeholder: "e.g. Admin" },
@@ -533,8 +569,11 @@ CRITICAL material schedule date rules:
         },
         "Manual Enrollment": {
             createEnrollment: [
-                { label: "Student Name", type: "text", placeholder: "e.g. John Doe or john@example.com" },
-                { label: "Course Name", type: "text", placeholder: "e.g. Advanced React" },
+                { label: "Student Name", type: "search:student", placeholder: "Search student by name or email" },
+                { label: "Course Name", type: "search:course", placeholder: "Search for a course by name" },
+                { label: "Status", type: "select:pending,active,completed,cancelled,suspended,inactive", placeholder: "Select status" },
+                { label: "Payment Status", type: "select:pending,paid,failed,refunded,unpaid", placeholder: "Select payment status" },
+                { label: "Expire Date", type: "date", placeholder: "YYYY-MM-DD", optional: true },
             ],
         },
     };
@@ -607,6 +646,52 @@ STRICT RULES:
   - Extract schedule_date as YYYY-MM-DD format
   - Extract material_name and parent context (section_name, curriculum_name, course_name) if provided
   - When user says "set schedule date for materials in section X", extract section_name and prompt for material name and date via endpoint_key: "setScheduleDate"
+- For "Material Management" when setting monthly schedule dates (per-student display dates):
+  - "set monthly schedule" / "set display date for student X" / "set monthly schedule date" → endpoint_key: "setMonthlyScheduleDate"
+  - Extract student_name ONLY if a REAL person name or email is explicitly given (e.g. "for John Doe", "for john@email.com"). Generic phrases like "for a student", "for another student", "for student" are NOT student names — leave student_name empty and mark it as missing.
+  - Extract section_name, course_name, curriculum_name, display_date from context
+  - Only the FIRST material's date needs to be set; subsequent materials are auto-scheduled monthly.
+  - This is different from setScheduleDate — setMonthlyScheduleDate is per-student, setScheduleDate is per-material.
+- ROLE SYNONYMS (use these to decide which service to route to):
+  - "student", "user", "client", "learner" → Learner and User Management
+  - "teacher", "trainer", "guide", "instructor" → Trainer and Admin User Management
+  Example: "change the email of a client" → Learner and User Management::updateStudent
+  Example: "update teacher phone" → Trainer and Admin User Management::updateTrainer
+  - If the prompt changes email/phone/name/password but does NOT say student OR trainer (or synonyms), list "User Type" in missing_required_fields and set clarification_needed=true. Do NOT default to student or trainer.
+  - When "User Type: student" or "user_type: student" appears in the question, route to Learner and User Management::updateStudent.
+  - When "User Type: trainer" or "user_type: trainer" appears, route to Trainer and Admin User Management::updateTrainer.
+- For "Learner and User Management":
+  - "edit student" / "update student info" / "change student email/phone/name" / "edit user" / "update client" → endpoint_key: "updateStudent"
+  - Extract student_name (or student_email) to identify which student. Then extract the new values (first_name, last_name, new_email, phone).
+  - Student Name is required to identify the student. At least one field to update must be provided or clarified.
+  - IMPORTANT pattern: "change email from X to Y" / "change email of X to Y" / "update email from X to Y":
+    X is the OLD email that IDENTIFIES the student → set student_name = X (or student_email = X)
+    Y is the NEW email value → set new_email = Y
+    In this case Student Name IS provided (via the old email), so do NOT mark it as missing.
+  - Similarly for phone: "change phone from X to Y" / "change phone of X to Y":
+    X is the OLD phone that IDENTIFIES the student → set student_phone = X
+    Y is the NEW phone value → set phone = Y
+    In this case Student Name IS provided (via the old phone), so do NOT mark it as missing.
+  - Users can be identified by name, email, OR phone number. All three are valid identifiers.
+  - IMPORTANT: Use the correct param key based on the type of identifier:
+    - Name → student_name
+    - Email → student_email
+    - Phone number (digits only) → student_phone
+    Do NOT put a phone number in student_name or an email in student_name. Use the specific key.
+  - CRITICAL: When the user wants to update name/first_name/last_name, a name alone is NOT a reliable identifier (it could match multiple people or be confused with the new value). In this case, you MUST ask for the student's email as the unique identifier. Set student_email as missing and clarification_needed=true. Example: "change name of Ankan to Ankit" → extract first_name="Ankit", but mark Student Name as missing and ask for email to identify the student.
+- For "Trainer and Admin User Management":
+  - "edit trainer" / "update trainer info" / "change trainer email/phone/name" → endpoint_key: "updateTrainer"
+  - "change trainer password" / "reset trainer password" → endpoint_key: "changeTrainerPassword"
+  - Extract trainer_name (or trainer_email) to identify which trainer. Then extract the new values (first_name, last_name, new_email, phone, new_password).
+  - Trainer Name is required to identify the trainer.
+  - IMPORTANT pattern: "change email from X to Y" / "change email of X to Y":
+    X = old email identifying the trainer → set trainer_name = X (or trainer_email = X)
+    Y = new email → set new_email = Y
+    In this case Trainer Name IS provided, so do NOT mark it as missing.
+  - Similarly for phone: "change phone from X to Y" → trainer_phone = X, phone = Y
+  - Trainers can be identified by name, email, OR phone number.
+  - Use the correct param key: name → trainer_name, email → trainer_email, phone → trainer_phone.
+  - CRITICAL: When updating a trainer's name, a name alone is NOT a reliable identifier. Ask for the trainer's email as the unique identifier instead.
 - Only list a field in missing_required_fields if it is TRULY not mentioned anywhere in the question.
 
 Return JSON with keys:
@@ -696,8 +781,8 @@ RULES:
         result: unknown,
     ): string {
         const rd = result && typeof result === "object" ? result as Record<string, any> : {};
-        const inner = rd.course || rd.curriculum || rd.batch || rd.section || rd;
-        const name = this.extractName([inner, params], ["title", "name", "first_name"], "");
+        const inner = rd.course || rd.curriculum || rd.batch || rd.section || rd.student || rd.trainer || rd;
+        const name = this.extractName([inner, params], ["title", "name", "first_name", "student_name", "trainer_name"], "");
         const entity = serviceName.replace(/ Management| and Drip/g, "").trim().toLowerCase();
 
         const opVerbs: Record<string, string> = {
@@ -705,7 +790,11 @@ RULES:
             updateAutomation: "enabled automation on",
             disableAutomation: "disabled automation on",
             setScheduleDate: "set the schedule date for",
+            setMonthlyScheduleDate: "set the monthly schedule for",
             createEnrollment: "enrolled", createStudent: "created",
+            updateStudent: "updated student info for",
+            updateTrainer: "updated trainer info for",
+            changeTrainerPassword: "changed password for",
         };
         const verb = opVerbs[operation] || `completed ${operation} on`;
 
@@ -778,6 +867,29 @@ RULES:
         return words.every((w) => vagueSingleWords.has(w));
     }
 
+    private static readonly STUDENT_ROLE_PATTERN = /\b(students?|learners?|users?|clients?)\b/i;
+    private static readonly TRAINER_ROLE_PATTERN = /\b(trainers?|teachers?|guides?|instructors?)\b/i;
+
+    private looksLikeProfileUpdate(question: string): boolean {
+        const lower = question.toLowerCase();
+        const hasUpdateVerb = /\b(change|update|edit|modify|set|reset)\b/.test(lower);
+        const hasProfileField = /\b(email|e-mail|phone|password|name|first\s*name|last\s*name)\b/.test(lower);
+        const isOtherEntity = /\b(course|batch|curriculum|section|material|schedule|enrollment|automation)\b/.test(lower);
+        return hasUpdateVerb && hasProfileField && !isOtherEntity;
+    }
+
+    private hasUserRoleHint(question: string): boolean {
+        if (AdminAIService.STUDENT_ROLE_PATTERN.test(question)) return true;
+        if (AdminAIService.TRAINER_ROLE_PATTERN.test(question)) return true;
+        const lower = question.toLowerCase();
+        if (/\buser\s*type\s*:\s*student\b/.test(lower) || /\buser\s*type\s*:\s*trainer\b/.test(lower)) return true;
+        return false;
+    }
+
+    private needsUserTypeClarification(question: string): boolean {
+        return this.looksLikeProfileUpdate(question) && !this.hasUserRoleHint(question);
+    }
+
     private static readonly EXCLUDED_SERVICES = new Set([
         "Admin Access Guard",
         "Admin Authentication",
@@ -838,7 +950,7 @@ RULES:
 
     private getNextSteps(serviceName: string, operation: string, params: Record<string, unknown>, result: unknown): NextStep[] {
         const resultData = result && typeof result === "object" ? result as Record<string, any> : {};
-        const innerData = resultData.course || resultData.curriculum || resultData.batch || resultData.section || resultData;
+        const innerData = resultData.course || resultData.curriculum || resultData.batch || resultData.section || resultData.student || resultData.trainer || resultData;
         const steps: NextStep[] = [];
 
         if (serviceName === "Course Management" && operation === "create") {
@@ -908,6 +1020,12 @@ RULES:
                     });
                 }
             }
+            if (autoType === "monthly_schedule" && secTitle) {
+                steps.push({
+                    label: "Set monthly schedule for a student",
+                    prompt: `Set monthly schedule date in section "${secTitle}"${ctx}`,
+                });
+            }
             if (secTitle) {
                 steps.push({
                     label: "Add a material",
@@ -944,9 +1062,10 @@ RULES:
         }
 
         if (serviceName === "Material Management" && operation === "setScheduleDate") {
-            const secName = String(params.section_name || "");
-            const courseName = String(params.course_name || "");
-            const currName = String(params.curriculum_name || "");
+            const ctx = resultData?._ctx || {};
+            const secName = String(ctx.section_name || params.section_name || "");
+            const courseName = String(ctx.course_name || params.course_name || "");
+            const currName = String(ctx.curriculum_name || params.curriculum_name || "");
             const pending: string[] = Array.isArray(resultData?.pending_materials) ? resultData.pending_materials : [];
 
             if (pending.length > 0 && secName) {
@@ -971,6 +1090,25 @@ RULES:
                     prompt: `Add a material to section "${secName}"`,
                 });
             }
+        }
+
+        if (serviceName === "Material Management" && operation === "setMonthlyScheduleDate") {
+            const ctx = resultData?._ctx || {};
+            const secName = String(ctx.section_name || params.section_name || "");
+            const courseName = String(ctx.course_name || params.course_name || "");
+            const currName = String(ctx.curriculum_name || params.curriculum_name || "");
+            const extraCtx = courseName && currName ? ` in course "${courseName}", curriculum "${currName}"` : "";
+
+            if (secName) {
+                steps.push({
+                    label: "Set date for another student",
+                    prompt: `Set monthly schedule date in section "${secName}"${extraCtx}`,
+                });
+            }
+            steps.push({
+                label: "Disable automation",
+                prompt: secName ? `Disable automation on section "${secName}"` : "Disable automation on this section",
+            });
         }
 
         if (serviceName === "Material Management" && operation === "update") {
@@ -1022,10 +1160,28 @@ RULES:
             });
         }
 
+        if (serviceName === "Learner and User Management" && operation === "updateStudent") {
+            steps.push({
+                label: "Enroll this student",
+                prompt: `Enroll student "${String(params.student_name || params.first_name || "the student")}" in a course`,
+            });
+        }
+
+        if (serviceName === "Trainer and Admin User Management" && operation === "updateTrainer") {
+            steps.push({
+                label: "Change trainer password",
+                prompt: `Change password for trainer "${String(params.trainer_name || params.first_name || "")}"`,
+            });
+        }
+
         if (serviceName === "Manual Enrollment" && operation === "createEnrollment") {
             steps.push({
                 label: "Add to a batch",
                 prompt: `Add the enrolled student to a batch`,
+            });
+            steps.push({
+                label: "Enroll another student",
+                prompt: `Enroll a student in a course`,
             });
         }
 
@@ -1141,6 +1297,23 @@ RULES:
                 });
             }
 
+            if (this.needsUserTypeClarification(normalized)) {
+                return new serviceResponse<AskResponse>(true, 200, "Clarification needed.", {
+                    type: "clarification",
+                    question: normalized,
+                    interpreted_question: normalized,
+                    matched_service: "",
+                    message: "Should this change apply to a student or a trainer? Select the user type:",
+                    missing_fields: ["User Type"],
+                    field_schema: [
+                        { label: "User Type", type: "select:student,trainer", placeholder: "Select user type" },
+                    ],
+                    provided_params: {},
+                    endpoint_key: "",
+                    operation: "update",
+                });
+            }
+
             const classifyRes = await this.classifyAdminQuestion(normalized);
             if (!classifyRes.success || !classifyRes.data.exact_match) {
                 return new serviceResponse<AskResponse>(false, 422, "Could not determine the service.", {
@@ -1178,11 +1351,29 @@ RULES:
                     extracted.endpoint_key,
                 );
 
+                const ALIAS_KEYS: Record<string, string[]> = {
+                    student_name: ["student_email", "student_phone", "email"],
+                    student_email: ["student_name", "student_phone", "email"],
+                    trainer_name: ["trainer_email", "trainer_phone", "email"],
+                    trainer_email: ["trainer_name", "trainer_phone", "email"],
+                    course_name: ["course_title"],
+                };
+
                 const fieldSchema = allFields.map((f) => {
                     const paramKey = f.label.toLowerCase().replace(/[^a-z0-9]/g, "_");
-                    const existingValue = extracted.params[paramKey]
+                    let existingValue = extracted.params[paramKey]
                         ?? extracted.params[f.label]
                         ?? extracted.params[f.label.toLowerCase()];
+
+                    if ((existingValue === undefined || existingValue === "") && ALIAS_KEYS[paramKey]) {
+                        for (const alias of ALIAS_KEYS[paramKey]) {
+                            if (extracted.params[alias] !== undefined && extracted.params[alias] !== "") {
+                                existingValue = extracted.params[alias];
+                                break;
+                            }
+                        }
+                    }
+
                     return {
                         ...f,
                         value: existingValue !== undefined && existingValue !== "" ? String(existingValue) : undefined,
@@ -1204,14 +1395,32 @@ RULES:
                     extracted.clarification_needed = false;
                 } else {
                     const visibleMissingLabels = missingRequired.map((f) => f.label);
+
+                    let formMessage = `Please provide the missing fields: ${visibleMissingLabels.join(", ")}.`;
+                    if (extracted.endpoint_key === "setScheduleDate") {
+                        const matName = String(extracted.params.material_name || extracted.params.name || extracted.params.title || "");
+                        if (matName) {
+                            formMessage = `Set the visibility date for material "${matName}":`;
+                        }
+                    }
+                    if (extracted.endpoint_key === "setMonthlyScheduleDate") {
+                        const secName = String(extracted.params.section_name || "");
+                        formMessage = secName
+                            ? `Set the monthly schedule for a student in section "${secName}". Select a student and start date:`
+                            : `Set the monthly schedule. Select a student and start date:`;
+                    }
+
+                    const isCreateOp = extracted.operation === "create" || extracted.endpoint_key.startsWith("create");
+                    const formFields = isCreateOp ? missingAll : missingRequired;
+
                     return new serviceResponse<AskResponse>(true, 200, "Clarification needed.", {
                         type: "clarification",
                         question: normalized,
                         interpreted_question,
                         matched_service: exact_match.service_name,
-                        message: `Please provide the missing fields: ${visibleMissingLabels.join(", ")}.`,
+                        message: formMessage,
                         missing_fields: visibleMissingLabels,
-                        field_schema: missingAll,
+                        field_schema: formFields,
                         provided_params: extracted.params,
                         endpoint_key: extracted.endpoint_key,
                         operation: extracted.operation,
@@ -1402,6 +1611,47 @@ RULES:
                 execResult.data,
             );
 
+            let autoNextPrompt: string | undefined;
+            const rd = execResult.data && typeof execResult.data === "object" ? execResult.data as Record<string, any> : {};
+
+            if (plan.endpointKey === "setScheduleDate") {
+                const pending: string[] = Array.isArray(rd.pending_materials) ? rd.pending_materials : [];
+                if (pending.length > 0) {
+                    const ctx = rd._ctx || {};
+                    const secName = String(ctx.section_name || plan.params.section_name || "");
+                    const courseName = String(ctx.course_name || plan.params.course_name || "");
+                    const currName = String(ctx.curriculum_name || plan.params.curriculum_name || "");
+                    const extraCtx = courseName && currName ? ` in course "${courseName}", curriculum "${currName}"` : "";
+                    autoNextPrompt = `Set schedule date for material "${pending[0]}" in section "${secName}"${extraCtx}`;
+                }
+            }
+
+            if (plan.endpointKey === "updateAutomation") {
+                const autoType = String(rd.automation_type || plan.params.automation_type || "");
+                if (autoType === "video_schedules_for_trainers") {
+                    const materials: any[] = Array.isArray(rd.materials) ? rd.materials : [];
+                    if (materials.length > 0) {
+                        const firstMat = typeof materials[0] === "object" ? (materials[0].title || materials[0].name) : String(materials[0]);
+                        if (firstMat) {
+                            const secName = String(plan.params.section_name || rd.name || "");
+                            const courseName = String(plan.params.course_name || "");
+                            const currName = String(plan.params.curriculum_name || "");
+                            const ctx = courseName && currName ? ` in course "${courseName}", curriculum "${currName}"` : "";
+                            autoNextPrompt = `Set schedule date for material "${firstMat}" in section "${secName}"${ctx}`;
+                        }
+                    }
+                }
+                if (autoType === "monthly_schedule") {
+                    const secName = String(plan.params.section_name || rd.name || "");
+                    const courseName = String(plan.params.course_name || "");
+                    const currName = String(plan.params.curriculum_name || "");
+                    const ctx = courseName && currName ? ` in course "${courseName}", curriculum "${currName}"` : "";
+                    if (secName) {
+                        autoNextPrompt = `Set monthly schedule date in section "${secName}"${ctx}`;
+                    }
+                }
+            }
+
             return new serviceResponse<ExecutionResult>(true, 200, "Action executed.", {
                 question: "",
                 matched_service: plan.serviceName,
@@ -1411,6 +1661,7 @@ RULES:
                     ? (execResult.data as Record<string, unknown>)
                     : null,
                 next_steps: nextSteps.length > 0 ? nextSteps : undefined,
+                auto_next_prompt: autoNextPrompt,
             });
         } catch (error) {
             logger.error(`executeAction failed: ${error}`);

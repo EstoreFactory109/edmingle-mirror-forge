@@ -3,6 +3,8 @@ import asyncHandler from "@/utils/asynchandler";
 import asyncError from "@/utils/asyncError";
 import asyncResponse from "@/utils/asyncResponse";
 import adminAiService from "@/services/ai/adminAi.service";
+import Course from "@/models/Courses/course.model";
+import Profile from "@/models/Profile/profile.model";
 import logger from "@/utils/logger";
 import "@/Types/requests.d";
 
@@ -84,6 +86,56 @@ class AdminAIController {
             return res.status(result.status).json(new asyncResponse(result.status, result.message, result.data));
         }
         return res.status(result.status).json(new asyncResponse(result.status, result.message, result.data));
+    });
+
+    search = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userDetails = req.User;
+        if (!userDetails || userDetails.role !== "admin") {
+            return res.status(403).json(new asyncError(403, "Only admins can use the AI assistant.", []));
+        }
+
+        const entity = String(req.query.entity || "");
+        const q = String(req.query.q || "").trim();
+
+        if (entity === "course") {
+            const filter: Record<string, unknown> = {};
+            if (q) filter.title = { $regex: q, $options: "i" };
+            const courses = await Course.find(filter)
+                .select("title status duration")
+                .sort({ createdAt: -1 })
+                .limit(15)
+                .lean();
+            const results = courses.map((c: any) => ({
+                id: c._id.toString(),
+                label: c.title,
+                meta: c.status || "",
+            }));
+            return res.status(200).json(new asyncResponse(200, "OK", { results }));
+        }
+
+        if (entity === "student") {
+            const filter: Record<string, unknown> = { role: "student" };
+            if (q) {
+                filter.$or = [
+                    { first_name: { $regex: q, $options: "i" } },
+                    { last_name: { $regex: q, $options: "i" } },
+                    { email: { $regex: q, $options: "i" } },
+                ];
+            }
+            const students = await Profile.find(filter)
+                .select("first_name last_name email")
+                .sort({ createdAt: -1 })
+                .limit(15)
+                .lean();
+            const results = students.map((s: any) => ({
+                id: s._id.toString(),
+                label: `${s.first_name} ${s.last_name}`,
+                meta: s.email,
+            }));
+            return res.status(200).json(new asyncResponse(200, "OK", { results }));
+        }
+
+        return res.status(400).json(new asyncError(400, "Unsupported entity type. Use 'course' or 'student'.", []));
     });
 }
 

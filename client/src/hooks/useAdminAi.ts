@@ -66,6 +66,7 @@ export function useAdminAi() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const pendingAutoPromptRef = useRef<string | null>(null);
 
   const addMessage = useCallback((msg: Omit<ChatMessage, "id" | "timestamp">) => {
     const full: ChatMessage = { ...msg, id: nextId(), timestamp: new Date() };
@@ -112,7 +113,9 @@ export function useAdminAi() {
         matchedService: data?.matched_service,
       });
 
-      if (data?.next_steps && data.next_steps.length > 0) {
+      if (data?.auto_next_prompt) {
+        pendingAutoPromptRef.current = data.auto_next_prompt;
+      } else if (data?.next_steps && data.next_steps.length > 0) {
         addMessage({
           type: "next_steps",
           content: "What would you like to do next?",
@@ -285,6 +288,13 @@ export function useAdminAi() {
     [addMessage, updateMessage],
   );
 
+  const processAutoPrompt = useCallback(() => {
+    const prompt = pendingAutoPromptRef.current;
+    if (!prompt) return;
+    pendingAutoPromptRef.current = null;
+    setTimeout(() => sendMessage(prompt), 300);
+  }, [sendMessage]);
+
   const confirmAction = useCallback(
     async (messageId: string, actionId: string) => {
       updateMessage(messageId, { actionStatus: "executing" });
@@ -308,9 +318,10 @@ export function useAdminAi() {
         });
       } finally {
         setIsLoading(false);
+        processAutoPrompt();
       }
     },
-    [addMessage, updateMessage, handleExecutionResponse],
+    [addMessage, updateMessage, handleExecutionResponse, processAutoPrompt],
   );
 
   const selectDisambiguation = useCallback(
@@ -349,9 +360,10 @@ export function useAdminAi() {
         });
       } finally {
         setIsLoading(false);
+        processAutoPrompt();
       }
     },
-    [addMessage, updateMessage, handleExecutionResponse],
+    [addMessage, updateMessage, handleExecutionResponse, processAutoPrompt],
   );
 
   const cancelAction = useCallback(

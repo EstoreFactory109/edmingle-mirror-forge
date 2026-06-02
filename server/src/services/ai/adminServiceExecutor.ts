@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import Course from "@/models/Courses/course.model";
 import Profile from "@/models/Profile/profile.model";
 import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
@@ -113,33 +114,42 @@ class AdminServiceExecutor {
             { field: "section_id", nameKeys: ["section_name"], resolver: resolveSection, scopeField: "curriculum_id" },
             { field: "id", nameKeys: ["material_name", "material_title", "name", "title"], resolver: resolveMaterial, scopeField: "section_id" },
         ],
+        "Material Management::setMonthlyScheduleDate":  [
+            { field: "course_id", nameKeys: ["course_name", "course_title"], resolver: resolveCourse },
+            { field: "curriculum_id", nameKeys: ["curriculum_name"], resolver: resolveCurriculum, scopeField: "course_id" },
+            { field: "section_id", nameKeys: ["section_name"], resolver: resolveSection, scopeField: "curriculum_id" },
+            { field: "student_id", nameKeys: ["student_name", "student_email"], resolver: (n) => resolveUser(n, "student") },
+        ],
         "Material Management::delete":  [{ field: "id", nameKeys: ["material_name", "material_title", "name", "title"], resolver: resolveMaterial }],
 
-        "Batch Management::byCourse":   [{ field: "courseId", nameKeys: ["course_name", "course_title"], resolver: resolveCourse }],
+        "Batch Management::byCourse":   [{ field: "course_id", nameKeys: ["course_name", "course_title"], resolver: resolveCourse }],
         "Batch Management::create":     [{ field: "course_id", nameKeys: ["course_name", "course_title"], resolver: resolveCourse }],
         "Batch Management::update":     [{ field: "id", nameKeys: ["batch_name", "batch_title", "name", "title"], resolver: resolveBatch }],
         "Batch Management::delete":     [{ field: "id", nameKeys: ["batch_name", "batch_title", "name", "title"], resolver: resolveBatch }],
 
-        "Batch Student Assignment::availableStudents": [{ field: "courseId", nameKeys: ["course_name", "course_title"], resolver: resolveCourse }],
+        "Batch Student Assignment::availableStudents": [{ field: "course_id", nameKeys: ["course_name", "course_title"], resolver: resolveCourse }],
         "Batch Student Assignment::addOrRemoveStudents": [{ field: "id", nameKeys: ["batch_name", "batch_title"], resolver: resolveBatch }],
 
-        "Batch Schedule Management::byBatch": [{ field: "batchId", nameKeys: ["batch_name", "batch_title"], resolver: resolveBatch }],
+        "Batch Schedule Management::byBatch": [{ field: "batch_id", nameKeys: ["batch_name", "batch_title"], resolver: resolveBatch }],
         "Batch Schedule Management::create":  [{ field: "batch_id", nameKeys: ["batch_name", "batch_title"], resolver: resolveBatch }],
         "Batch Schedule Management::update":  [{ field: "id", nameKeys: ["schedule_name"], resolver: (n) => resolveSchedule(n) }],
         "Batch Schedule Management::delete":  [{ field: "id", nameKeys: ["schedule_name"], resolver: (n) => resolveSchedule(n) }],
 
-        "Sub-Batch Management::byBatch": [{ field: "batchId", nameKeys: ["batch_name", "batch_title"], resolver: resolveBatch }],
+        "Sub-Batch Management::byBatch": [{ field: "batch_id", nameKeys: ["batch_name", "batch_title"], resolver: resolveBatch }],
         "Sub-Batch Management::create":  [{ field: "batch_id", nameKeys: ["batch_name", "batch_title"], resolver: resolveBatch }],
         "Sub-Batch Management::update":  [{ field: "id", nameKeys: ["sub_batch_name", "name", "title"], resolver: resolveBatch }],
         "Sub-Batch Management::delete":  [{ field: "id", nameKeys: ["sub_batch_name", "name", "title"], resolver: resolveBatch }],
 
         "Manual Enrollment::createEnrollment": [
-            { field: "courseId", nameKeys: ["course_name", "course_title"], resolver: resolveCourse },
-            { field: "studentId", nameKeys: ["student_name", "student_email"], resolver: (n) => resolveUser(n, "student") },
+            { field: "course_id", nameKeys: ["course_name", "course_title"], resolver: resolveCourse },
+            { field: "student_id", nameKeys: ["student_name", "student_email", "student_phone"], resolver: (n) => resolveUser(n, "student") },
         ],
 
-        "Learner and User Management::deleteStudent": [{ field: "id", nameKeys: ["student_name", "student_email", "name", "email"], resolver: (n) => resolveUser(n, "student") }],
-        "Trainer and Admin User Management::deleteTrainer": [{ field: "id", nameKeys: ["trainer_name", "trainer_email", "name", "email"], resolver: (n) => resolveUser(n, "trainer") }],
+        "Learner and User Management::updateStudent": [{ field: "id", nameKeys: ["student_name", "student_email", "student_phone", "name", "email"], resolver: (n) => resolveUser(n, "student") }],
+        "Learner and User Management::deleteStudent": [{ field: "id", nameKeys: ["student_name", "student_email", "student_phone", "name", "email"], resolver: (n) => resolveUser(n, "student") }],
+        "Trainer and Admin User Management::updateTrainer": [{ field: "id", nameKeys: ["trainer_name", "trainer_email", "trainer_phone", "name", "email"], resolver: (n) => resolveUser(n, "trainer") }],
+        "Trainer and Admin User Management::changeTrainerPassword": [{ field: "id", nameKeys: ["trainer_name", "trainer_email", "trainer_phone", "name", "email"], resolver: (n) => resolveUser(n, "trainer") }],
+        "Trainer and Admin User Management::deleteTrainer": [{ field: "id", nameKeys: ["trainer_name", "trainer_email", "trainer_phone", "name", "email"], resolver: (n) => resolveUser(n, "trainer") }],
     };
 
     private static getDaysFromDayRange(startDay: string, endDay: string): string[] {
@@ -564,10 +574,104 @@ class AdminServiceExecutor {
                 const title = res.data && typeof res.data === "object" ? (res.data as any).title : "";
                 return {
                     success: true,
-                    data: { title, schedule_date: d.toISOString(), pending_materials: pendingMaterials },
+                    data: {
+                        title,
+                        schedule_date: d.toISOString(),
+                        pending_materials: pendingMaterials,
+                        _ctx: {
+                            section_name: String(p.section_name || ""),
+                            course_name: String(p.course_name || ""),
+                            curriculum_name: String(p.curriculum_name || ""),
+                        },
+                    },
                     note: res.message,
                 };
             },
+            "Material Management::setMonthlyScheduleDate": async (p, aid) => {
+                const sectionId = String(p.section_id || "");
+                const studentId = String(p.student_id || "");
+                const displayDateStr = String(p.display_date || "");
+
+                if (!sectionId) return { success: false, data: null, note: "Section ID is required." };
+                if (!studentId) return { success: false, data: null, note: "Student is required." };
+                if (!displayDateStr) return { success: false, data: null, note: "Display Date is required." };
+
+                const displayDate = new Date(displayDateStr);
+                if (isNaN(displayDate.getTime())) {
+                    return { success: false, data: null, note: "Invalid date format. Use YYYY-MM-DD." };
+                }
+                displayDate.setHours(0, 0, 0, 0);
+
+                const CurriculumMaterial = (await import("@/models/Curriculum/curriculum_materials.model")).default;
+                const allMats = await CurriculumMaterial.find({ section_id: new Types.ObjectId(sectionId) })
+                    .sort({ material_order: 1 })
+                    .lean();
+
+                if (!allMats || allMats.length === 0) {
+                    return { success: false, data: null, note: "No materials found in this section." };
+                }
+
+                const firstMat = allMats[0];
+                const firstMatId = firstMat._id.toString();
+
+                const currentUDD = Array.isArray(firstMat.user_display_dates) ? firstMat.user_display_dates : [];
+                const existingIdx = currentUDD.findIndex(
+                    (e: any) => e.user_id && e.user_id.toString() === studentId,
+                );
+
+                const newEntry = { user_id: new Types.ObjectId(studentId), display_date: displayDate };
+
+                if (existingIdx >= 0) {
+                    currentUDD[existingIdx] = newEntry as any;
+                } else {
+                    currentUDD.push(newEntry as any);
+                }
+
+                const placeholderDate = new Date();
+                placeholderDate.setFullYear(placeholderDate.getFullYear() + 10);
+
+                await CurriculumMaterial.findByIdAndUpdate(firstMatId, {
+                    $set: { user_display_dates: currentUDD, automate: true, schedule_date: placeholderDate },
+                });
+
+                try {
+                    const { adjustSubsequentMaterials } = await import("@/services/Enrollment/monthlyScheduleAutomation.service");
+                    await adjustSubsequentMaterials(firstMatId, studentId, displayDate);
+                } catch (e: any) {
+                    logger.warn(`[setMonthlyScheduleDate] cascade failed: ${e.message}`);
+                }
+
+                const studentDoc = await Profile.findById(studentId).select("first_name last_name email").lean();
+                const studentLabel = studentDoc
+                    ? `${(studentDoc as any).first_name} ${(studentDoc as any).last_name}`
+                    : studentId;
+
+                const studentsAlreadySet = new Set<string>();
+                for (const mat of allMats) {
+                    const udd = Array.isArray(mat.user_display_dates) ? mat.user_display_dates : [];
+                    for (const e of udd as any[]) {
+                        if (e.user_id) studentsAlreadySet.add(e.user_id.toString());
+                    }
+                }
+                studentsAlreadySet.add(studentId);
+
+                return {
+                    success: true,
+                    data: {
+                        student_name: studentLabel,
+                        first_material: (firstMat as any).title,
+                        display_date: displayDate.toISOString(),
+                        total_materials: allMats.length,
+                        _ctx: {
+                            section_name: String(p.section_name || ""),
+                            course_name: String(p.course_name || ""),
+                            curriculum_name: String(p.curriculum_name || ""),
+                        },
+                    },
+                    note: `Monthly schedule set for ${studentLabel} starting ${displayDate.toISOString().split("T")[0]}. All ${allMats.length} material(s) scheduled automatically.`,
+                };
+            },
+
             "Material Management::delete": async (p) => {
                 const id = String(p.id || p._id || "");
                 if (!id) return { success: false, data: null, note: "Material ID is required." };
@@ -767,6 +871,35 @@ class AdminServiceExecutor {
                     ? { success: true, data: { student: { _id: student._id, first_name: firstName, last_name: lastName, email } } }
                     : { success: false, data: null, note: "Could not create student." };
             },
+            "Learner and User Management::updateStudent": async (p) => {
+                const id = String(p.id || p._id || p.studentId || "");
+                if (!id) return { success: false, data: null, note: "Student ID is required." };
+
+                const updateData: Record<string, string> = {};
+                if (p.first_name) updateData.first_name = String(p.first_name);
+                if (p.last_name) updateData.last_name = String(p.last_name);
+                if (p.new_email) updateData.email = String(p.new_email);
+                if (p.phone) updateData.phone = String(p.phone);
+
+                if (Object.keys(updateData).length === 0) {
+                    return { success: false, data: null, note: "No fields to update. Provide at least one of: First Name, Last Name, New Email, Phone." };
+                }
+
+                if (updateData.email) {
+                    const existing = await Profile.findOne({ email: updateData.email, _id: { $ne: id } });
+                    if (existing) return { success: false, data: null, note: `Email "${updateData.email}" is already in use by another account.` };
+                }
+
+                const updated = await Profile.findOneAndUpdate(
+                    { _id: id, role: "student" },
+                    { $set: updateData },
+                    { new: true, runValidators: true },
+                ).select("first_name last_name email phone").lean();
+
+                return updated
+                    ? { success: true, data: { student: updated }, note: `Student profile updated successfully.` }
+                    : { success: false, data: null, note: "Student not found." };
+            },
             "Learner and User Management::deleteStudent": async (p) => {
                 const id = String(p.id || p._id || p.studentId || "");
                 if (!id) return { success: false, data: null, note: "Student ID is required." };
@@ -791,6 +924,60 @@ class AdminServiceExecutor {
                 return trainer
                     ? { success: true, data: { trainer: { _id: trainer._id, first_name: firstName, last_name: lastName, email } } }
                     : { success: false, data: null, note: "Could not create trainer." };
+            },
+            "Trainer and Admin User Management::updateTrainer": async (p) => {
+                const id = String(p.id || p._id || "");
+                if (!id) return { success: false, data: null, note: "Trainer ID is required." };
+
+                const updateData: Record<string, string> = {};
+                if (p.first_name) updateData.first_name = String(p.first_name);
+                if (p.last_name) updateData.last_name = String(p.last_name);
+                if (p.new_email) updateData.email = String(p.new_email);
+                if (p.phone) updateData.phone = String(p.phone);
+
+                const rawPassword = p.new_password ? String(p.new_password) : "";
+                if (rawPassword) {
+                    if (rawPassword.length < 8) return { success: false, data: null, note: "Password must be at least 8 characters long." };
+                    updateData.password = await bcrypt.hash(rawPassword, 10);
+                }
+
+                if (Object.keys(updateData).length === 0) {
+                    return { success: false, data: null, note: "No fields to update. Provide at least one of: First Name, Last Name, New Email, Phone, New Password." };
+                }
+
+                if (updateData.email) {
+                    const existing = await Profile.findOne({ email: updateData.email, _id: { $ne: id } });
+                    if (existing) return { success: false, data: null, note: `Email "${updateData.email}" is already in use by another account.` };
+                }
+
+                const updated = await Profile.findOneAndUpdate(
+                    { _id: id, role: "trainer" },
+                    { $set: updateData },
+                    { new: true, runValidators: true },
+                ).select("first_name last_name email phone").lean();
+
+                return updated
+                    ? { success: true, data: { trainer: updated }, note: `Trainer profile updated successfully.` }
+                    : { success: false, data: null, note: "Trainer not found." };
+            },
+            "Trainer and Admin User Management::changeTrainerPassword": async (p) => {
+                const id = String(p.id || p._id || "");
+                if (!id) return { success: false, data: null, note: "Trainer ID is required." };
+
+                const newPassword = String(p.new_password || p.password || "");
+                if (!newPassword) return { success: false, data: null, note: "New Password is required." };
+                if (newPassword.length < 8) return { success: false, data: null, note: "Password must be at least 8 characters long." };
+
+                const hashedPassword = await bcrypt.hash(newPassword, 10);
+                const updated = await Profile.findOneAndUpdate(
+                    { _id: id, role: "trainer" },
+                    { $set: { password: hashedPassword } },
+                    { new: true },
+                ).select("first_name last_name email").lean();
+
+                return updated
+                    ? { success: true, data: { trainer: updated }, note: `Password changed for trainer ${(updated as any).first_name} ${(updated as any).last_name}.` }
+                    : { success: false, data: null, note: "Trainer not found." };
             },
             "Trainer and Admin User Management::deleteTrainer": async (p) => {
                 const id = String(p.id || p._id || "");
@@ -818,8 +1005,8 @@ class AdminServiceExecutor {
 
             // ── Manual Enrollment ──────────────────────────────────────────
             "Manual Enrollment::createEnrollment": async (p) => {
-                const studentId = String(p.studentId || p.student_id || "");
-                const courseId = String(p.courseId || p.course_id || "");
+                const studentId = String(p.student_id || p.studentId || "");
+                const courseId = String(p.course_id || p.courseId || "");
                 if (!studentId || !courseId) return { success: false, data: null, note: "studentId and courseId are required." };
                 const enrollmentData: Record<string, unknown> = {
                     student_id: new Types.ObjectId(studentId),
@@ -827,7 +1014,7 @@ class AdminServiceExecutor {
                     status: String(p.status || "active"),
                     payment_status: String(p.payment_status || "paid"),
                 };
-                if (p.batchId || p.batch_id) enrollmentData.batch_id = new Types.ObjectId(String(p.batchId || p.batch_id));
+                if (p.pricing_plan_id) enrollmentData.pricing_plan_id = new Types.ObjectId(String(p.pricing_plan_id));
                 if (p.expire_date) enrollmentData.expire_date = new Date(String(p.expire_date));
                 const enrollment = await Enrollment.create(enrollmentData);
                 if (enrollment) {

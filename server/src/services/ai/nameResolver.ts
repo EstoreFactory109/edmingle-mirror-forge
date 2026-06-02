@@ -187,6 +187,14 @@ export async function resolveUser(nameOrEmail: string, role?: "student" | "train
         return { resolved: false, reason: "not_found", message: `No ${role || "user"} found with email "${trimmed}".` };
     }
 
+    if (/^\+?\d[\d\s\-()]{5,}$/.test(trimmed)) {
+        const digits = trimmed.replace(/\D/g, "");
+        const doc = await Profile.findOne({ ...roleFilter, phone: { $regex: digits, $options: "i" } })
+            .select("_id first_name last_name email phone").lean();
+        if (doc) return { resolved: true, id: doc._id.toString(), label: `${(doc as any).first_name} ${(doc as any).last_name} (${(doc as any).phone})` };
+        return { resolved: false, reason: "not_found", message: `No ${role || "user"} found with phone "${trimmed}".` };
+    }
+
     const nameParts = trimmed.split(/\s+/);
     let nameFilter: Record<string, unknown>;
     if (nameParts.length >= 2) {

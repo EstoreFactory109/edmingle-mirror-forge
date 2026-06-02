@@ -152,11 +152,12 @@ const adminPortalServicesConfig = {
         create: { method: "POST", path: "/api/curriculum/materials-curriculum" },
         update: { method: "PUT", path: "/api/curriculum/update-materials/:id" },
         setScheduleDate: { method: "PUT", path: "/api/curriculum/update-materials/:id" },
+        setMonthlyScheduleDate: { method: "PUT", path: "/api/curriculum/update-materials/:id" },
         delete: { method: "DELETE", path: "/api/curriculum/delete-materials" },
         reorder: { method: "GET", path: "/api/curriculum/reorder-materials" },
       },
       description:
-        "Add and manage learning materials (video, document, assignment, etc.) within sections. Use setScheduleDate to set visibility dates on materials for video schedule automation.",
+        "Add and manage learning materials (video, document, assignment, etc.) within sections. Use setScheduleDate for video schedule automation visibility dates. Use setMonthlyScheduleDate to set per-student display dates for monthly schedule automation (only the first material needs a date; subsequent materials auto-cascade monthly).",
     },
     {
       service_name: "Admin Material Selection Overrides",
@@ -303,12 +304,13 @@ const adminPortalServicesConfig = {
       ],
       endpoints: {
         createStudent: { method: "POST", path: "/api/student/create-student" },
+        updateStudent: { method: "PUT", path: "/api/student/profile" },
         deleteStudent: { method: "DELETE", path: "/api/student/:id" },
         bulkDeleteStudents: { method: "DELETE", path: "/api/student/bulk/delete" },
         updateStudentProfile: { method: "PUT", path: "/api/student/profile" },
       },
       description:
-        "Create learners from admin, view learner details, delete single or bulk students, and inspect enrollments and payments on learner detail pages.",
+        "Create learners from admin, view learner details, edit student info (name, email, phone), delete single or bulk students, and inspect enrollments and payments on learner detail pages.",
     },
     {
       service_name: "Trainer and Admin User Management",
@@ -321,11 +323,13 @@ const adminPortalServicesConfig = {
       ],
       endpoints: {
         createTrainer: { method: "POST", path: "/api/trainer/create-trainer" },
+        updateTrainer: { method: "PUT", path: "/api/trainer/profile" },
+        changeTrainerPassword: { method: "POST", path: "/api/trainer/change-password" },
         deleteTrainer: { method: "DELETE", path: "/api/trainer/:id" },
         createAdmin: { method: "POST", path: "/api/admin/create-admin" },
       },
       description:
-        "Create trainers and admins, list staff, delete trainers, and view trainer course assignments.",
+        "Create trainers and admins, list staff, edit trainer info (name, email, phone, password), delete trainers, and view trainer course assignments.",
     },
     {
       service_name: "Manual Enrollment",
