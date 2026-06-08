@@ -158,7 +158,9 @@ export interface ICurriculumMaterial extends Document{
     material_order:number;
     display:'all' | 'trainer' | 'student' | 'none';
     automate:boolean; // Whether automation is enabled for this material
-    schedule_date?:Date; // Schedule date (required when automate is true)
+    schedule_type?:'date' | 'day'; // 'date' = fixed date (48h window), 'day' = recurring weekday(s)
+    schedule_date?:Date; // Schedule date (required when automate is true and schedule_type is 'date')
+    schedule_days?:string[]; // IST weekdays for day-wise automation (e.g. ['monday', 'thursday'])
     automation_type?:AutomationType; // Type of automation
     user_display_dates?:IUserDisplayDate[]; // Array of user-specific display dates
     createdAt?:Date;

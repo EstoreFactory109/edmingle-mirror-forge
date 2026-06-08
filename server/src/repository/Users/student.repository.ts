@@ -12,35 +12,56 @@ import bcrypt from "bcryptjs";
 class StudentRepository implements IStudentRepository {
 
     createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string, pregnancy_stage: string, trimester?: string, createdByAdmin: boolean = false) => {
-        const hashedPassword = await bcrypt.hash(password, 10);
+        try {
+            const hashedPassword = await bcrypt.hash(password, 10);
 
-        const profileData: any = {
-            first_name,
-            last_name,
-            email,
-            phone,
-            role,
-            pregnancy_stage,
-            password: hashedPassword,
-            status: role === 'student' ? 'Not-Enrolled' : undefined,
-            // If created by admin, set verified to true since admin has verified the user
-            // Otherwise, set to false and require OTP verification
-            verified: role === 'student' ? createdByAdmin : undefined
-        };
+            const profileData: any = {
+                first_name,
+                last_name,
+                email,
+                phone,
+                role,
+                pregnancy_stage,
+                password: hashedPassword,
+                status: role === 'student' ? 'Not-Enrolled' : undefined,
+                // If created by admin, set verified to true since admin has verified the user
+                // Otherwise, set to false and require OTP verification
+                verified: role === 'student' ? createdByAdmin : undefined
+            };
 
-        // Only add trimester if pregnancy_stage is "Pregnant"
-        if (pregnancy_stage === 'Pregnant' && trimester) {
-            profileData.trimester = trimester;
+            // Only add trimester if pregnancy_stage is "Pregnant"
+            if (pregnancy_stage === 'Pregnant' && trimester) {
+                profileData.trimester = trimester;
+            }
+
+            const profile = await Profile.create(profileData)
+
+            if (!profile) {
+                logger.error("Profile could not be created");
+                return new serviceResponse<null>(false, 400, "Profile could not be created", null);
+            }
+
+            return new serviceResponse<null>(true, 200, "Student created successfully", null);
+        } catch (error: any) {
+            // Duplicate key error (email or phone already registered)
+            if (error?.code === 11000) {
+                const duplicateField = Object.keys(error.keyPattern || error.keyValue || {})[0];
+                const fieldLabel = duplicateField === 'phone' ? 'phone number' : (duplicateField || 'account');
+                logger.error(`Duplicate ${fieldLabel} during signup: ${error.message}`);
+                return new serviceResponse<null>(false, 409, `An account with this ${fieldLabel} already exists`, null);
+            }
+
+            // Mongoose validation error (e.g. name too short, missing required field)
+            if (error?.name === 'ValidationError') {
+                const firstError = Object.values(error.errors || {})[0] as any;
+                const message = firstError?.message || "Invalid signup details";
+                logger.error(`Validation error during signup: ${error.message}`);
+                return new serviceResponse<null>(false, 400, message, null);
+            }
+
+            logger.error(`Error creating user: ${error?.message || error}`);
+            return new serviceResponse<null>(false, 500, "Failed to create account", null);
         }
-
-        const profile = await Profile.create(profileData)
-
-        if (!profile) {
-            logger.error("Profile could not be created");
-            return new serviceResponse<null>(false, 400, "Profile could not be created", null);
-        }
-
-        return new serviceResponse<null>(true, 200, "Student created successfully", null);
     }
 
     loginUser = async (email: string, password: string) => {

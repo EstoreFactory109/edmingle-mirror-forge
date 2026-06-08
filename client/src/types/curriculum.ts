@@ -18,7 +18,9 @@ export interface Material {
   section_id: string;
   display: 'all' | 'trainer' | 'student' | 'none';
   automate: boolean;
+  schedule_type?: 'date' | 'day'; // 'date' = fixed date (48h window), 'day' = recurring weekday(s)
   schedule_date?: string;
+  schedule_days?: string[]; // IST weekdays for day-wise automation (e.g. ['monday', 'thursday'])
   user_display_dates?: UserDisplayDate[];
   // Format for frontend usage
   order?: number;

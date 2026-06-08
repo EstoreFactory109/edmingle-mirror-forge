@@ -31,6 +31,7 @@ import {
   File
 } from 'lucide-react';
 import { isYoutubeUrl, getYoutubeEmbedUrl } from '@/utils/videoUtils';
+import { isScheduleDateActiveIST, isDayScheduleActiveIST } from '@/utils/istTimeUtils';
 import { formatDescription } from '@/utils/formatUtils';
 import VideoPlayerModal from '@/components/ui/VideoPlayerModal';
 
@@ -201,17 +202,9 @@ const TrainerCourseDetail = () => {
 
   // Filter sections and materials for trainer visibility
   // Show sections with display === 'trainer' or display === 'all'
-  const currentDate = new Date();
-  // Set time to midnight for date comparison
-  const today = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
-  
   const filteredSections = sections
     .filter(section => {
-      const isVisible = section.display === 'trainer' || section.display === 'all';
-      if (!isVisible) {
-        console.log('Section filtered out (display):', section.name, 'display:', section.display);
-      }
-      return isVisible;
+      return section.display === 'trainer' || section.display === 'all';
     })
     .map(section => {
       const filteredMaterials = section.materials.filter(
@@ -219,7 +212,6 @@ const TrainerCourseDetail = () => {
           // First check display visibility
           const isDisplayVisible = material.display === 'trainer' || material.display === 'all';
           if (!isDisplayVisible) {
-            console.log('Material filtered out (display):', material.title, 'display:', material.display);
             return false;
           }
 
@@ -230,28 +222,20 @@ const TrainerCourseDetail = () => {
             return true;
           }
 
-          // If material has automation enabled, check if schedule date has passed
+          // If material has automation enabled, check its schedule (IST-based,
+          // consistent regardless of local timezone):
+          // - day-wise: visible every scheduled IST weekday, midnight to midnight
+          // - date-wise: visible inside the 48-hour window from IST midnight of
+          //   the scheduled day, then disappears again
           if (material.automate === true) {
-            if (material.schedule_date) {
-              const scheduleDate = new Date(material.schedule_date);
-              const scheduleDateOnly = new Date(scheduleDate.getFullYear(), scheduleDate.getMonth(), scheduleDate.getDate());
-              
-              // Compare dates: show material if schedule date is today or in the past
-              // This means once the visibility date has passed, it should always be visible
-              if (scheduleDateOnly.getTime() <= today.getTime()) {
-                // Material is automated and schedule date has passed - show it
-                console.log('Material shown (automation):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
-                return true;
-              } else {
-                // Material is automated but schedule date hasn't arrived yet - hide it
-                console.log('Material filtered out (automation - future date):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
-                return false;
-              }
-            } else {
+            if (material.schedule_type === 'day') {
+              return isDayScheduleActiveIST(material.schedule_days);
+            }
+            if (!material.schedule_date) {
               // Material has automation but no schedule_date - hide it
-              console.log('Material filtered out (automation without date):', material.title);
               return false;
             }
+            return isScheduleDateActiveIST(material.schedule_date);
           }
 
           // Material doesn't have automation (automate is false or undefined) - show based on display settings

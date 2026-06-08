@@ -17,7 +17,9 @@ export interface Material {
   createdAt?: string;
   updatedAt?: string;
   automate?: boolean;
+  schedule_type?: 'date' | 'day'; // 'date' = fixed date (48h window), 'day' = recurring weekday(s)
   schedule_date?: string;
+  schedule_days?: string[]; // IST weekdays for day-wise automation
   display?: 'all' | 'trainer' | 'student' | 'none';
   user_display_dates?: Array<{
     user_id: string | {_id: string, first_name?: string, last_name?: string, email?: string};

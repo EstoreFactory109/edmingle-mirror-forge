@@ -3,6 +3,7 @@ import Curriculum from "@/models/Curriculum/curriculum.model";
 import CurriculumSection from "@/models/Curriculum/curriculum_sections.model";
 import CurriculumMaterial from "@/models/Curriculum/curriculum_materials.model";
 import { Types } from "mongoose";
+import { addMonthsIST } from "@/utils/istDateUtils";
 
 /**
  * Service to schedule materials for monthly_schedule automation type
@@ -79,24 +80,19 @@ export const scheduleMonthlyMaterials = async (
 
                 logger.info(`[Monthly Schedule] Processing ${materials.length} material(s) for section ${section._id}`);
 
-                // Schedule each material
+                // Build all updates first, then write them in a single bulkWrite so a
+                // mid-loop failure can't leave the section with partially assigned dates
+                const bulkOps: any[] = [];
+
                 for (let i = 0; i < materials.length; i++) {
                     const material = materials[i];
-                    
-                    // Calculate display date
+
+                    // Calculate display date (IST calendar, at IST midnight)
                     // First material: enrollment date (immediate)
                     // Subsequent materials: enrollment date + i months
-                    const displayDate = new Date(enrollmentDate);
-                    if (i > 0) {
-                        // Add i months to the enrollment date
-                        // This preserves the day of month (e.g., Nov 5 -> Dec 5 -> Jan 5)
-                        displayDate.setMonth(displayDate.getMonth() + i);
-                        // Reset time to start of day for consistency
-                        displayDate.setHours(0, 0, 0, 0);
-                    } else {
-                        // For first material, use enrollment date with time reset to start of day
-                        displayDate.setHours(0, 0, 0, 0);
-                    }
+                    // Day of month is preserved (e.g., Nov 5 -> Dec 5 -> Jan 5) and
+                    // clamped to the target month's length (Jan 31 -> Feb 28/29)
+                    const displayDate = addMonthsIST(enrollmentDate, i);
 
                     // Initialize user_display_dates if it doesn't exist
                     const userDisplayDates = material.user_display_dates || [];
@@ -114,24 +110,28 @@ export const scheduleMonthlyMaterials = async (
                     if (existingIndex >= 0) {
                         // Update existing entry
                         userDisplayDates[existingIndex] = userDisplayEntry;
-                        logger.info(`[Monthly Schedule] Updated display date for material ${material._id}, user ${userId}, date: ${displayDate.toISOString()}`);
+                        logger.info(`[Monthly Schedule] Updating display date for material ${material._id}, user ${userId}, date: ${displayDate.toISOString()}`);
                     } else {
                         // Add new entry
                         userDisplayDates.push(userDisplayEntry);
-                        logger.info(`[Monthly Schedule] Added display date for material ${material._id}, user ${userId}, date: ${displayDate.toISOString()}`);
+                        logger.info(`[Monthly Schedule] Adding display date for material ${material._id}, user ${userId}, date: ${displayDate.toISOString()}`);
                     }
 
-                    // Update the material with user_display_dates and set automate to true
-                    await CurriculumMaterial.findByIdAndUpdate(
-                        material._id,
-                        { 
-                            $set: { 
-                                user_display_dates: userDisplayDates,
-                                automate: true
-                            } 
-                        },
-                        { new: true }
-                    );
+                    bulkOps.push({
+                        updateOne: {
+                            filter: { _id: material._id },
+                            update: {
+                                $set: {
+                                    user_display_dates: userDisplayDates,
+                                    automate: true
+                                }
+                            }
+                        }
+                    });
+                }
+
+                if (bulkOps.length > 0) {
+                    await CurriculumMaterial.bulkWrite(bulkOps, { ordered: true });
                 }
 
                 logger.info(`[Monthly Schedule] Completed scheduling for section ${section._id}`);
@@ -229,18 +229,16 @@ export const adjustSubsequentMaterials = async (
 
         logger.info(`[Monthly Schedule Adjust] Adjusting ${subsequentMaterials.length} subsequent material(s)`);
 
-        // Reset time to start of day for consistency
-        const baseDate = new Date(newDisplayDate);
-        baseDate.setHours(0, 0, 0, 0);
+        // Build all updates first, then write them in a single bulkWrite so a
+        // mid-loop failure can't leave the cascade partially applied
+        const bulkOps: any[] = [];
 
-        // Update each subsequent material
         for (let i = 0; i < subsequentMaterials.length; i++) {
             const subsequentMaterial = subsequentMaterials[i];
-            
+
             // Calculate new display date: base date + (i + 1) months
-            const adjustedDate = new Date(baseDate);
-            adjustedDate.setMonth(adjustedDate.getMonth() + (i + 1));
-            adjustedDate.setHours(0, 0, 0, 0);
+            // (IST calendar, at IST midnight, day clamped to target month's length)
+            const adjustedDate = addMonthsIST(newDisplayDate, i + 1);
 
             // Get or initialize user_display_dates
             const userDisplayDates = subsequentMaterial.user_display_dates || [];
@@ -258,24 +256,28 @@ export const adjustSubsequentMaterials = async (
             if (existingIndex >= 0) {
                 // Update existing entry
                 userDisplayDates[existingIndex] = userDisplayEntry;
-                logger.info(`[Monthly Schedule Adjust] Updated display date for material ${subsequentMaterial._id}, user ${userId}, date: ${adjustedDate.toISOString()}`);
+                logger.info(`[Monthly Schedule Adjust] Updating display date for material ${subsequentMaterial._id}, user ${userId}, date: ${adjustedDate.toISOString()}`);
             } else {
                 // Add new entry
                 userDisplayDates.push(userDisplayEntry);
-                logger.info(`[Monthly Schedule Adjust] Added display date for material ${subsequentMaterial._id}, user ${userId}, date: ${adjustedDate.toISOString()}`);
+                logger.info(`[Monthly Schedule Adjust] Adding display date for material ${subsequentMaterial._id}, user ${userId}, date: ${adjustedDate.toISOString()}`);
             }
 
-            // Update the material with user_display_dates and set automate to true
-            await CurriculumMaterial.findByIdAndUpdate(
-                subsequentMaterial._id,
-                { 
-                    $set: { 
-                        user_display_dates: userDisplayDates,
-                        automate: true
-                    } 
-                },
-                { new: true }
-            );
+            bulkOps.push({
+                updateOne: {
+                    filter: { _id: subsequentMaterial._id },
+                    update: {
+                        $set: {
+                            user_display_dates: userDisplayDates,
+                            automate: true
+                        }
+                    }
+                }
+            });
+        }
+
+        if (bulkOps.length > 0) {
+            await CurriculumMaterial.bulkWrite(bulkOps, { ordered: true });
         }
 
         logger.info(`[Monthly Schedule Adjust] Completed adjustment for material ${materialId}, user ${userId}`);

@@ -6,6 +6,7 @@ import CurriculumService from "@/services/Curriculum/curriculum.service";
 import logger from "@/utils/logger";
 import "@/Types/requests.d";
 import { filterByDisplay, shouldShowItem, filterCurriculumHierarchy } from "@/utils/displayFilter";
+import { parseScheduleDate } from "@/utils/istDateUtils";
 
 class CurriculumController {
     private service = new CurriculumService();
@@ -38,7 +39,8 @@ class CurriculumController {
     getCurriculumById = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const { id } = req.params;
         const userRole = req.User?.role || 'student'; // Default to student if no role
-        
+        const userId = req.User?.userId; // Needed for per-user schedule visibility
+
         if (!id) {
             logger.error("Curriculum ID is required");
             return res.status(400).json(new asyncError(400, "Curriculum ID is required", []));
@@ -51,7 +53,7 @@ class CurriculumController {
         }
 
         // Apply display filtering based on user role
-        const filteredCurriculum = filterCurriculumHierarchy(getCurriculumResponse.data, userRole);
+        const filteredCurriculum = filterCurriculumHierarchy(getCurriculumResponse.data, userRole, userId);
         
         return res.status(getCurriculumResponse.status).json(new asyncResponse(getCurriculumResponse.status, getCurriculumResponse.message, filteredCurriculum));
     });
@@ -66,7 +68,7 @@ class CurriculumController {
         }
 
         // Use the new filtered service method for better performance
-        const getCurriculumsResponse = await this.service.getCurriculumsByCourseIdForUserService(course_id, userRole);
+        const getCurriculumsResponse = await this.service.getCurriculumsByCourseIdForUserService(course_id, userRole, req.User?.userId);
         if (!getCurriculumsResponse?.success) {
             logger.error("Curriculums could not be retrieved");
             return res.status(getCurriculumsResponse.status).json(new asyncError(getCurriculumsResponse.status, getCurriculumsResponse.message, []));
@@ -304,14 +306,14 @@ class CurriculumController {
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
 
-        const { section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_date, user_display_dates } = req.body;
-        
+        const { section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_type, schedule_date, schedule_days, user_display_dates } = req.body;
+
         if (!section_id || !title) {
             logger.error("Section ID and title are required");
             return res.status(400).json(new asyncError(400, "Section ID and title are required", []));
         }
 
-        const createMaterialResponse = await this.service.createMaterialService(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_date ? new Date(schedule_date) : undefined, user_display_dates);
+        const createMaterialResponse = await this.service.createMaterialService(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, parseScheduleDate(schedule_date), user_display_dates, schedule_type, schedule_days);
         if (!createMaterialResponse?.success) {
             logger.error("Material could not be created");
             return res.status(createMaterialResponse.status).json(new asyncError(createMaterialResponse.status, createMaterialResponse.message, []));
@@ -346,14 +348,15 @@ class CurriculumController {
     getMaterialsBySectionId = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const { section_id } = req.params;
         const userRole = req.User?.role || 'student'; // Default to student if no role
-        
+        const userId = req.User?.userId; // Needed for per-user schedule visibility
+
         if (!section_id) {
             logger.error("Section ID is required");
             return res.status(400).json(new asyncError(400, "Section ID is required", []));
         }
 
         // Use the new filtered service method for better performance
-        const getMaterialsResponse = await this.service.getMaterialsBySectionIdForUserService(section_id, userRole);
+        const getMaterialsResponse = await this.service.getMaterialsBySectionIdForUserService(section_id, userRole, userId);
         if (!getMaterialsResponse?.success) {
             logger.error("Materials could not be retrieved");
             return res.status(getMaterialsResponse.status).json(new asyncError(getMaterialsResponse.status, getMaterialsResponse.message, []));
@@ -377,9 +380,9 @@ class CurriculumController {
             return res.status(400).json(new asyncError(400, "Material ID is required", []));
         }
 
-        // Convert schedule_date string to Date if provided
+        // Convert schedule_date string to Date if provided (date-only strings are anchored to IST midnight)
         if (updateData.schedule_date && typeof updateData.schedule_date === 'string') {
-            updateData.schedule_date = new Date(updateData.schedule_date);
+            updateData.schedule_date = parseScheduleDate(updateData.schedule_date);
         }
 
         const updateMaterialResponse = await this.service.updateMaterialService(id, userId, updateData);

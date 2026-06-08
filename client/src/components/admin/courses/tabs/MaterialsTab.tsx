@@ -19,6 +19,19 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 
+/**
+ * Convert a stored schedule/display date (anchored to IST midnight) into a local
+ * Date for the calendar picker, preserving the intended IST calendar day so it
+ * displays and round-trips correctly for admins in any timezone.
+ */
+const istDateToLocalPickerDate = (value: string | Date): Date => {
+  const date = new Date(value);
+  const year = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric' }));
+  const month = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', month: 'numeric' }));
+  const day = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', day: 'numeric' }));
+  return new Date(year, month - 1, day);
+};
+
 interface Material {
   _id: string;
   id: string;
@@ -33,7 +46,9 @@ interface Material {
   display: 'all' | 'trainer' | 'student' | 'none';
   created_at: string;
   automate?: boolean;
+  schedule_type?: 'date' | 'day'; // 'date' = fixed date (48h window), 'day' = recurring weekday(s)
   schedule_date?: string;
+  schedule_days?: string[]; // IST weekdays for day-wise automation
   user_display_dates?: Array<{user_id: string, display_date: string | Date}>;
 }
 
@@ -207,17 +222,20 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
     try {
       const materialData: any = { ...data };
       
-      // If section has video schedules automation, include automate and schedule_date
+      // If section has video schedules automation, include automate and schedule_date.
+      // Date-only string preserves the picked calendar day; server anchors it to IST midnight.
+      // (Day-wise scheduling is managed from the Materials page.)
       if (hasVideoSchedulesAutomation && materialVisibilityDate) {
         materialData.automate = true;
-        materialData.schedule_date = materialVisibilityDate.toISOString();
+        materialData.schedule_type = 'date';
+        materialData.schedule_date = format(materialVisibilityDate, 'yyyy-MM-dd');
       }
 
       // If monthly_schedule, include user_display_dates
       if (hasMonthlyScheduleAutomation && selectedStudentId && studentDisplayDate) {
         materialData.user_display_dates = [{
           user_id: selectedStudentId,
-          display_date: studentDisplayDate.toISOString()
+          display_date: format(studentDisplayDate, 'yyyy-MM-dd')
         }];
       }
 
@@ -275,9 +293,15 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
       }
     }
 
+    // Whether the material being edited uses a day-wise (recurring weekday) schedule.
+    // Day-wise schedules are managed from the Materials page - this tab must not
+    // overwrite or require a date for them.
+    const isDayWiseMaterial = selectedMaterial.schedule_type === 'day';
+
     // Validate material visibility date if material has automation or section has video schedules automation
     // But skip validation if section has monthly_schedule automation (field is hidden)
-    if ((editingMaterialHasAutomation || hasVideoSchedulesAutomation) && !hasMonthlyScheduleAutomation && !editMaterialVisibilityDate) {
+    // or the material uses a day-wise schedule (no date needed)
+    if ((editingMaterialHasAutomation || hasVideoSchedulesAutomation) && !hasMonthlyScheduleAutomation && !isDayWiseMaterial && !editMaterialVisibilityDate) {
       toast.error("Please select a material visibility date");
       return;
     }
@@ -317,14 +341,19 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
         updateData.user_display_dates = updatedUserDisplayDates;
       }
 
-      // If material has automation or section has video schedules automation, include automate and schedule_date
-      if (editingMaterialHasAutomation || (hasVideoSchedulesAutomation && editMaterialVisibilityDate)) {
-        updateData.automate = true;
-        updateData.schedule_date = editMaterialVisibilityDate.toISOString();
-      } else if (editingMaterialHasAutomation && !editMaterialVisibilityDate) {
-        // If editing a material that had automation but user removes the date, disable automation
-        updateData.automate = false;
-        updateData.schedule_date = undefined;
+      // If material has automation or section has video schedules automation, include automate and schedule_date.
+      // Skipped for monthly_schedule sections (they use user_display_dates) and for
+      // day-wise materials (their weekday schedule is managed from the Materials page).
+      if (!isMonthlySchedule && !isDayWiseMaterial) {
+        if ((editingMaterialHasAutomation || hasVideoSchedulesAutomation) && editMaterialVisibilityDate) {
+          updateData.automate = true;
+          updateData.schedule_type = 'date';
+          // Date-only string preserves the picked calendar day; server anchors it to IST midnight
+          updateData.schedule_date = format(editMaterialVisibilityDate, 'yyyy-MM-dd');
+        } else if (editingMaterialHasAutomation && !editMaterialVisibilityDate) {
+          // If editing a material that had automation but user removes the date, disable automation
+          updateData.automate = false;
+        }
       }
 
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.updateMaterial}/${selectedMaterial._id}`, {
@@ -470,7 +499,7 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
     // Set automation fields if material has automation
     const hasAutomation = material.automate === true;
     setEditingMaterialHasAutomation(hasAutomation);
-    setEditMaterialVisibilityDate(material.schedule_date ? new Date(material.schedule_date) : undefined);
+    setEditMaterialVisibilityDate(material.schedule_date ? istDateToLocalPickerDate(material.schedule_date) : undefined);
     
     // Check if section has monthly_schedule automation
     const materialSection = sections.find(s => s._id === material.section_id);

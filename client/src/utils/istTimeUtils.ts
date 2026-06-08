@@ -106,6 +106,77 @@ export const hasISTTimePassedToday = (timeString: string): boolean => {
 };
 
 /**
+ * Comparable number (YYYYMMDD) of a date's calendar day in IST
+ */
+export const getISTDateNumber = (date: Date): number => {
+  const year = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric' }));
+  const month = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', month: 'numeric' }));
+  const day = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', day: 'numeric' }));
+  return year * 10000 + month * 100 + day;
+};
+
+/**
+ * True when a schedule/display date's IST calendar day is today or earlier (in IST).
+ * Used for material visibility so the unlock moment is IST midnight for every
+ * student regardless of their local timezone.
+ * Invalid dates are treated as NOT arrived (material stays hidden).
+ */
+export const hasScheduleDateArrivedIST = (dateInput: Date | string): boolean => {
+  const parsed = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (isNaN(parsed.getTime())) return false;
+  return getISTDateNumber(parsed) <= getISTDateNumber(new Date());
+};
+
+/**
+ * How long a scheduled (fixed-date) material stays visible after it unlocks.
+ * E.g. scheduled June 3 -> visible June 3 00:00 IST through June 5 00:00 IST
+ * (shown on June 3 and June 4, gone at the midnight that starts June 5).
+ * Must match SCHEDULE_VISIBILITY_WINDOW_HOURS on the server.
+ */
+export const SCHEDULE_VISIBILITY_WINDOW_HOURS = 48;
+
+/**
+ * IST midnight (as an absolute instant) of the given date's IST calendar day
+ */
+const getISTMidnightMs = (date: Date): number => {
+  const year = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric' }));
+  const month = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', month: 'numeric' }));
+  const day = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', day: 'numeric' }));
+  return new Date(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T00:00:00+05:30`).getTime();
+};
+
+/**
+ * True when now is inside the schedule date's visibility window: from IST
+ * midnight of the scheduled day until SCHEDULE_VISIBILITY_WINDOW_HOURS later.
+ * Used for fixed-date video schedules only - monthly per-student schedules
+ * stay visible once unlocked (see hasScheduleDateArrivedIST).
+ * Invalid dates are treated as NOT active (material stays hidden).
+ */
+export const isScheduleDateActiveIST = (dateInput: Date | string): boolean => {
+  const parsed = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (isNaN(parsed.getTime())) return false;
+  const startMs = getISTMidnightMs(parsed);
+  const endMs = startMs + SCHEDULE_VISIBILITY_WINDOW_HOURS * 60 * 60 * 1000;
+  const nowMs = Date.now();
+  return nowMs >= startMs && nowMs < endMs;
+};
+
+/**
+ * True when today (in IST) is one of the scheduled weekdays.
+ * A day-wise material is visible from IST midnight of a matching weekday until
+ * the next IST midnight (i.e. only on that day), every week.
+ * Empty/invalid day lists are treated as NOT active (material stays hidden).
+ * Must match isDayScheduleActive on the server.
+ */
+export const isDayScheduleActiveIST = (scheduleDays: string[] | undefined | null): boolean => {
+  if (!Array.isArray(scheduleDays) || scheduleDays.length === 0) return false;
+  const todayName = new Date()
+    .toLocaleString('en-US', { timeZone: 'Asia/Kolkata', weekday: 'long' })
+    .toLowerCase();
+  return scheduleDays.some((day) => typeof day === 'string' && day.toLowerCase() === todayName);
+};
+
+/**
  * Format a Date object to display in user's local timezone
  * (Use this for display purposes only, not for calculations)
  */

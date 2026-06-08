@@ -21,6 +21,7 @@ import {
     type ResolveResult,
 } from "./nameResolver";
 import logger from "@/utils/logger";
+import { parseScheduleDate } from "@/utils/istDateUtils";
 import { Types } from "mongoose";
 
 export type ExecutionResult = {
@@ -521,8 +522,8 @@ class AdminServiceExecutor {
                 let automate: boolean | undefined;
                 let scheduleDate: Date | undefined;
                 if (p.schedule_date) {
-                    const d = new Date(String(p.schedule_date));
-                    if (!isNaN(d.getTime())) {
+                    const d = parseScheduleDate(String(p.schedule_date));
+                    if (d) {
                         scheduleDate = d;
                         automate = true;
                     }
@@ -550,8 +551,8 @@ class AdminServiceExecutor {
                     if (!skipKeys.has(k) && v !== undefined) updateData[k] = v;
                 }
                 if (updateData.schedule_date) {
-                    const d = new Date(String(updateData.schedule_date));
-                    if (isNaN(d.getTime())) {
+                    const d = parseScheduleDate(String(updateData.schedule_date));
+                    if (!d) {
                         return { success: false, data: null, note: "Invalid schedule date format. Use YYYY-MM-DD." };
                     }
                     updateData.schedule_date = d;
@@ -565,8 +566,8 @@ class AdminServiceExecutor {
                 if (!id) return { success: false, data: null, note: "Material ID is required." };
                 const scheduleDate = String(p.schedule_date || "");
                 if (!scheduleDate) return { success: false, data: null, note: "Schedule Date is required." };
-                const d = new Date(scheduleDate);
-                if (isNaN(d.getTime())) {
+                const d = parseScheduleDate(scheduleDate);
+                if (!d) {
                     return { success: false, data: null, note: "Invalid schedule date format. Use YYYY-MM-DD." };
                 }
                 const res = await materialRepo.updateMaterial(id, aid, { schedule_date: d, automate: true });
@@ -616,11 +617,11 @@ class AdminServiceExecutor {
                 if (!studentId) return { success: false, data: null, note: "Student is required." };
                 if (!displayDateStr) return { success: false, data: null, note: "Display Date is required." };
 
-                const displayDate = new Date(displayDateStr);
-                if (isNaN(displayDate.getTime())) {
+                // parseScheduleDate anchors date-only strings to IST midnight
+                const displayDate = parseScheduleDate(displayDateStr);
+                if (!displayDate) {
                     return { success: false, data: null, note: "Invalid date format. Use YYYY-MM-DD." };
                 }
-                displayDate.setHours(0, 0, 0, 0);
 
                 const CurriculumMaterial = (await import("@/models/Curriculum/curriculum_materials.model")).default;
                 const allMats = await CurriculumMaterial.find({ section_id: new Types.ObjectId(sectionId) })

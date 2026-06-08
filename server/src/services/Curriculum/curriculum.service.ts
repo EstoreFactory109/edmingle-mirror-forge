@@ -3,7 +3,7 @@ import CurriculumSectionRepository from "@/repository/Curriculum/curriculum_sect
 import CurriculumMaterialRepository from "@/repository/Curriculum/curriculum_material.repository";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
-import { filterByDisplay, filterCurriculumHierarchy } from "@/utils/displayFilter";
+import { filterByDisplay, filterCurriculumHierarchy, filterMaterialsBySchedule } from "@/utils/displayFilter";
 
 class CurriculumService {
     private curriculumRepository: CurriculumRepository;
@@ -60,7 +60,7 @@ class CurriculumService {
     }
 
     // New method for role-based curriculum filtering
-    getCurriculumsByCourseIdForUserService = async (course_id: string, userRole: string = 'student') => {
+    getCurriculumsByCourseIdForUserService = async (course_id: string, userRole: string = 'student', userId?: string | null) => {
         try {
             if (!course_id) {
                 logger.error("Course ID is required");
@@ -72,9 +72,9 @@ class CurriculumService {
                 return curriculumsResponse;
             }
 
-            // Apply display filtering to each curriculum and its sections/materials
-            const filteredCurriculums = curriculumsResponse.data.map((curriculum: any) => 
-                filterCurriculumHierarchy(curriculum, userRole)
+            // Apply display + schedule filtering to each curriculum and its sections/materials
+            const filteredCurriculums = curriculumsResponse.data.map((curriculum: any) =>
+                filterCurriculumHierarchy(curriculum, userRole, userId)
             ).filter((curriculum: any) => curriculum !== null); // Remove null curriculums
             
             return new serviceResponse<any>(true, 200, "Filtered curriculums retrieved successfully", filteredCurriculums);
@@ -304,14 +304,14 @@ class CurriculumService {
     }
 
     // Material Services
-    createMaterialService = async (userId: string,section_id: string, title: string, type?: string, description?: string, url?: string, content?: string, is_required?: boolean, material_order?: number, display: string = 'all', automate?: boolean, schedule_date?: Date, user_display_dates?: any[]) => {
+    createMaterialService = async (userId: string,section_id: string, title: string, type?: string, description?: string, url?: string, content?: string, is_required?: boolean, material_order?: number, display: string = 'all', automate?: boolean, schedule_date?: Date, user_display_dates?: any[], schedule_type?: string, schedule_days?: string[]) => {
         try {
             if (!section_id || !title) {
                 logger.error("Section ID and title are required");
                 return new serviceResponse<null>(false, 400, "Section ID and title are required", null);
             }
 
-            return await this.materialRepository.createMaterial(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_date, user_display_dates);
+            return await this.materialRepository.createMaterial(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_date, user_display_dates, schedule_type, schedule_days);
         } catch (error: any) {
             logger.error(`Error in createMaterialService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
@@ -347,7 +347,7 @@ class CurriculumService {
     }
 
     // New method for role-based material filtering
-    getMaterialsBySectionIdForUserService = async (section_id: string, userRole: string = 'student') => {
+    getMaterialsBySectionIdForUserService = async (section_id: string, userRole: string = 'student', userId?: string | null) => {
         try {
             if (!section_id) {
                 logger.error("Section ID is required");
@@ -361,8 +361,17 @@ class CurriculumService {
 
             // Apply display filtering based on user role
             const filteredMaterials = filterByDisplay(materialsResponse.data, userRole);
-            
-            return new serviceResponse<any>(true, 200, "Filtered materials retrieved successfully", filteredMaterials);
+
+            // For students, also enforce schedule/automation visibility server-side
+            // so future materials are never sent to the client
+            let scheduleFilteredMaterials = filteredMaterials;
+            if (userRole !== 'admin' && userRole !== 'trainer') {
+                const sectionResponse = await this.sectionRepository.getSectionById(section_id);
+                const section = sectionResponse?.success ? sectionResponse.data : null;
+                scheduleFilteredMaterials = filterMaterialsBySchedule(filteredMaterials, section, userRole, userId);
+            }
+
+            return new serviceResponse<any>(true, 200, "Filtered materials retrieved successfully", scheduleFilteredMaterials);
         } catch (error: any) {
             logger.error(`Error in getMaterialsBySectionIdForUserService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);

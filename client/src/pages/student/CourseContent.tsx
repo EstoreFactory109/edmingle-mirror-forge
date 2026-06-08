@@ -26,7 +26,10 @@ import {
   getCurrentISTTime,
   getCurrentISTDayOfWeek,
   createISTDateWithOffset,
-  getNowIST
+  getNowIST,
+  hasScheduleDateArrivedIST,
+  isScheduleDateActiveIST,
+  isDayScheduleActiveIST
 } from '@/utils/istTimeUtils';
 
 const CourseContent = () => {
@@ -99,17 +102,11 @@ const CourseContent = () => {
   
   // Filter sections and materials for student visibility
   // Show sections with display === 'student' or display === 'all'
-  const currentDate = new Date();
-  // Set time to midnight for date comparison
-  const today = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
-  
+  // NOTE: the server also enforces schedule visibility and never sends future
+  // materials to students; this client-side filter is a UX safety net only.
   const filteredSections = sections
     .filter(section => {
-      const isVisible = section.display === 'student' || section.display === 'all';
-      if (!isVisible) {
-        console.log('Section filtered out (display):', section.name, 'display:', section.display);
-      }
-      return isVisible;
+      return section.display === 'student' || section.display === 'all';
     })
     .map(section => {
       const filteredMaterials = section.materials.filter(
@@ -117,7 +114,6 @@ const CourseContent = () => {
           // First check display visibility
           const isDisplayVisible = material.display === 'student' || material.display === 'all';
           if (!isDisplayVisible) {
-            console.log('Material filtered out (display):', material.title, 'display:', material.display);
             return false;
           }
 
@@ -129,28 +125,20 @@ const CourseContent = () => {
             return true;
           }
 
-          // If material has automation enabled, check if schedule date has passed
+          // If material has automation enabled, check its schedule (IST-based,
+          // consistent for every student regardless of local timezone):
+          // - day-wise: visible every scheduled IST weekday, midnight to midnight
+          // - date-wise: visible inside the 48-hour window from IST midnight of
+          //   the scheduled day, then disappears again
           if (material.automate === true) {
-            if (material.schedule_date) {
-              const scheduleDate = new Date(material.schedule_date);
-              const scheduleDateOnly = new Date(scheduleDate.getFullYear(), scheduleDate.getMonth(), scheduleDate.getDate());
-              
-              // Compare dates: show material if schedule date is today or in the past
-              // This means once the visibility date has passed, it should always be visible
-              if (scheduleDateOnly.getTime() <= today.getTime()) {
-                // Material is automated and schedule date has passed - show it
-                console.log('Material shown (automation):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
-                return true;
-              } else {
-                // Material is automated but schedule date hasn't arrived yet - hide it
-                console.log('Material filtered out (automation - future date):', material.title, 'schedule_date:', material.schedule_date, 'current date:', today);
-                return false;
-              }
-            } else {
+            if (material.schedule_type === 'day') {
+              return isDayScheduleActiveIST(material.schedule_days);
+            }
+            if (!material.schedule_date) {
               // Material has automation but no schedule_date - hide it
-              console.log('Material filtered out (automation without date):', material.title);
               return false;
             }
+            return isScheduleDateActiveIST(material.schedule_date);
           }
 
           // Material doesn't have automation (automate is false or undefined) - show based on display settings
@@ -1107,56 +1095,37 @@ const CourseContent = () => {
                                 }
 
                                 // If monthly_schedule automation, filter materials based on user_display_dates
+                                // (server already enforces this; client check is a UX safety net)
                                 if (isMonthlySchedule && section.materials && section.materials.length > 0) {
-                                  const currentDate = new Date();
-                                  currentDate.setHours(0, 0, 0, 0); // Reset time to start of day for comparison
-                                  
                                   const visibleMaterials = section.materials.filter((material) => {
                                     // If material has user_display_dates, check if current user has a valid display date
                                     if (material.user_display_dates && material.user_display_dates.length > 0 && (reduxUser?.userId || user?.id)) {
                                       const userId = String(reduxUser?.userId || user?.id);
-                                      
+
                                       // Find user's display date entry
                                       // Handle both populated (object) and unpopulated (string/ObjectId) user_id
                                       const userDisplayEntry = material.user_display_dates.find((entry: any) => {
                                         if (!entry.user_id) return false;
-                                        
+
                                         // If user_id is populated (object), extract _id
                                         if (typeof entry.user_id === 'object' && entry.user_id._id) {
                                           return String(entry.user_id._id) === userId;
                                         }
-                                        
+
                                         // If user_id is a string or ObjectId
                                         return String(entry.user_id) === userId;
                                       });
-                                      
-                                      if (userDisplayEntry) {
-                                        const displayDate = new Date(userDisplayEntry.display_date);
-                                        displayDate.setHours(0, 0, 0, 0);
-                                        
-                                        // Show material if display_date is less than or equal to current date
-                                        // For first material, this should be true on enrollment day
-                                        const isVisible = displayDate.getTime() <= currentDate.getTime();
-                                        
-                                        // Debug logging (can be removed later)
-                                        if (material.material_order === 1) {
-                                          console.log('[Monthly Schedule] First material visibility check:', {
-                                            materialId: material.id,
-                                            materialTitle: material.title,
-                                            displayDate: displayDate.toISOString(),
-                                            currentDate: currentDate.toISOString(),
-                                            isVisible,
-                                            userDisplayEntry
-                                          });
-                                        }
-                                        
-                                        return isVisible;
+
+                                      if (userDisplayEntry && userDisplayEntry.display_date) {
+                                        // Show material once display_date has arrived (compared by
+                                        // IST calendar day, consistent across student timezones)
+                                        return hasScheduleDateArrivedIST(userDisplayEntry.display_date);
                                       }
-                                      
+
                                       // If user doesn't have a display date entry, hide the material
                                       return false;
                                     }
-                                    
+
                                     // If no user_display_dates, hide the material (shouldn't happen for monthly_schedule)
                                     return false;
                                   });

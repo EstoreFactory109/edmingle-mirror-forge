@@ -128,7 +128,7 @@ class CourseController{
             console.log("Applying display filtering to curriculums for role:", userRole);
             const curriculumsToFilter = getCourseByIdResponse.data.course.curriculums as any[];
             const filteredCurriculums = curriculumsToFilter
-                .map(curriculum => filterCurriculumHierarchy(curriculum, userRole))
+                .map(curriculum => filterCurriculumHierarchy(curriculum, userRole, userId))
                 .filter(curriculum => curriculum !== null); // Remove null results (hidden curriculums)
             
             console.log("Original curriculums count:", curriculumsToFilter.length);

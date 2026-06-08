@@ -1,6 +1,7 @@
 import 'dotenv/config'
-import express from "express";
+import express, { Request, Response, NextFunction } from "express";
 import cors from "cors"
+import logger from "@/utils/logger"
 import cookieParser from "cookie-parser"
 import dbConnect from "@/config/dbConnect";
 import path from "path";
@@ -90,6 +91,20 @@ app.use("/",staticRoutes);
 app.use((req, res) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in https://accounts.google.com https://alrtbnysrhbxyhznuils.supabase.co https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co https://accounts.google.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: blob: https: http:; frame-src 'self' https://accounts.google.com https://api.razorpay.com https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
   res.status(404).json({ error: 'Route not found' });
+});
+
+// Global error handler — must be registered last (after all routes and the 404
+// handler). Without this, an unhandled error falls through to Express's default
+// handler, which responds with an HTML error page. API clients then fail trying
+// to JSON.parse the "<!DOCTYPE ..." body. Always respond with JSON instead.
+app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  const status = err?.status || err?.statusCode || 500;
+  const message = status === 500 ? "Internal server error" : (err?.message || "Internal server error");
+  logger.error(`Unhandled error: ${err?.stack || err?.message || err}`);
+  if (res.headersSent) {
+    return;
+  }
+  res.status(status).json({ status, message, error: err?.error || [] });
 });
 
 dbConnect();

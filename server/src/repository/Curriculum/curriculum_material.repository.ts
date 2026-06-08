@@ -5,10 +5,11 @@ import CurriculumMaterial from "@/models/Curriculum/curriculum_materials.model";
 import CurriculumSection from "@/models/Curriculum/curriculum_sections.model";
 import { Types } from "mongoose";
 import User from "@/models/Profile/profile.model";
+import { parseScheduleDate, sanitizeScheduleDays } from "@/utils/istDateUtils";
 
 class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
 
-    createMaterial = async (userId: string,section_id: string, title: string, type: string = 'other', description?: string, url?: string, content?: string, is_required: boolean = false, material_order: number = 0, display: string = 'all', automate?: boolean, schedule_date?: Date, user_display_dates?: any[]) => {
+    createMaterial = async (userId: string,section_id: string, title: string, type: string = 'other', description?: string, url?: string, content?: string, is_required: boolean = false, material_order: number = 0, display: string = 'all', automate?: boolean, schedule_date?: Date, user_display_dates?: any[], schedule_type?: string, schedule_days?: string[]) => {
         try {
             const getUser = await User.findById(userId).select("role");
             if(!getUser){
@@ -45,10 +46,19 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 material_order = lastMaterial ? lastMaterial.material_order + 1 : 1;
             }
 
+            // Normalize day-wise schedule fields
+            // 'date' (default) = fixed calendar date, 'day' = recurring IST weekday(s)
+            const materialScheduleType = schedule_type === 'day' ? 'day' : 'date';
+            const materialScheduleDays = materialScheduleType === 'day' ? sanitizeScheduleDays(schedule_days) : [];
+            if (automate === true && materialScheduleType === 'day' && materialScheduleDays.length === 0) {
+                logger.error("Day-wise automation requires at least one valid weekday");
+                return new serviceResponse<null>(false, 400, "At least one valid weekday is required for day-wise scheduling", null);
+            }
+
             // If section has monthly_schedule automation, set automate to true
             let shouldAutomate = automate !== undefined ? automate : false;
             let materialScheduleDate = schedule_date || undefined;
-            
+
             if (section.automation && section.automation_type === 'monthly_schedule') {
                 shouldAutomate = true;
                 // For monthly_schedule, we don't need schedule_date (we use user_display_dates instead)
@@ -61,12 +71,15 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
             }
 
             // Prepare user_display_dates for monthly_schedule
+            // (date-only strings are anchored to IST midnight by parseScheduleDate)
             let processedUserDisplayDates: any[] = [];
             if (user_display_dates && Array.isArray(user_display_dates) && user_display_dates.length > 0) {
-                processedUserDisplayDates = user_display_dates.map((entry: any) => ({
-                    user_id: new Types.ObjectId(typeof entry.user_id === 'string' ? entry.user_id : entry.user_id._id || entry.user_id),
-                    display_date: entry.display_date instanceof Date ? entry.display_date : new Date(entry.display_date)
-                }));
+                processedUserDisplayDates = user_display_dates
+                    .map((entry: any) => ({
+                        user_id: new Types.ObjectId(typeof entry.user_id === 'string' ? entry.user_id : entry.user_id._id || entry.user_id),
+                        display_date: parseScheduleDate(entry.display_date)
+                    }))
+                    .filter((entry: any) => entry.display_date !== undefined);
             }
 
             const material = await CurriculumMaterial.create({
@@ -80,7 +93,9 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 material_order,
                 display,
                 automate: shouldAutomate,
+                schedule_type: materialScheduleType,
                 schedule_date: materialScheduleDate,
+                schedule_days: materialScheduleDays,
                 user_display_dates: processedUserDisplayDates
             });
 
@@ -182,6 +197,21 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 }
             }
 
+            // Normalize day-wise schedule fields if provided
+            if (updateData.schedule_type !== undefined) {
+                updateData.schedule_type = updateData.schedule_type === 'day' ? 'day' : 'date';
+            }
+            if (updateData.schedule_days !== undefined) {
+                updateData.schedule_days = sanitizeScheduleDays(updateData.schedule_days);
+            }
+            if (updateData.schedule_type === 'day') {
+                const daysAfterUpdate = updateData.schedule_days !== undefined ? updateData.schedule_days : undefined;
+                if (daysAfterUpdate !== undefined && daysAfterUpdate.length === 0) {
+                    logger.error("Day-wise automation requires at least one valid weekday");
+                    return new serviceResponse<null>(false, 400, "At least one valid weekday is required for day-wise scheduling", null);
+                }
+            }
+
             // Get the material before update to compare user_display_dates
             const oldMaterial = await CurriculumMaterial.findById(id);
             if (!oldMaterial) {
@@ -214,24 +244,23 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 // Find which user's date changed by comparing with old data
                 for (const newEntry of userDisplayDatesToUpdate) {
                     if (!newEntry.user_id || !newEntry.display_date) continue;
-                    
+
                     const userId = extractUserId(newEntry.user_id);
-                    
-                    const newDate = newEntry.display_date instanceof Date 
-                        ? newEntry.display_date 
-                        : new Date(newEntry.display_date);
-                    
+
+                    const newDate = parseScheduleDate(newEntry.display_date);
+                    if (!newDate) continue;
+
                     // Find the old entry for this user
                     const oldEntry = oldUserDisplayDates.find((entry: any) => {
                         if (!entry.user_id) return false;
                         return extractUserId(entry.user_id) === userId;
                     });
-                    
+
                     // Check if date changed (or if it's a new entry)
-                    const dateChanged = !oldEntry || 
-                        (oldEntry.display_date && 
+                    const dateChanged = !oldEntry ||
+                        (oldEntry.display_date &&
                          new Date(oldEntry.display_date).getTime() !== newDate.getTime());
-                    
+
                     if (dateChanged) {
                         userIdForAdjustment = userId;
                         newDisplayDateForAdjustment = newDate;
@@ -253,7 +282,9 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 return new serviceResponse<null>(false, 404, "Curriculum material not found", null);
             }
 
-            // Now update user_display_dates properly using array update
+            // Now update user_display_dates by merging incoming entries into the
+            // current array and writing it once (a single atomic update per material,
+            // instead of one round trip per entry)
             if (userDisplayDatesToUpdate && Array.isArray(userDisplayDatesToUpdate)) {
                 // Helper to normalize user_id to string regardless of format
                 const extractUid = (uid: any): string => {
@@ -262,61 +293,48 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                     return uid.toString();
                 };
 
-                // Re-fetch current state to avoid stale index issues
+                // Re-fetch current state to merge against the latest data
                 const freshMaterial = await CurriculumMaterial.findById(id);
-                let currentUserDisplayDates = freshMaterial?.user_display_dates || [];
-                
-                // Update or add each entry
+                const mergedEntries: any[] = (freshMaterial?.user_display_dates || []).map((entry: any) => ({
+                    user_id: entry.user_id,
+                    display_date: entry.display_date
+                }));
+
                 for (const newEntry of userDisplayDatesToUpdate) {
                     if (!newEntry.user_id || !newEntry.display_date) continue;
-                    
+
                     const userId = extractUid(newEntry.user_id);
-                    
-                    // Find existing index in fresh data
-                    const existingIndex = currentUserDisplayDates.findIndex((entry: any) => {
+                    const displayDate = parseScheduleDate(newEntry.display_date);
+                    if (!displayDate) {
+                        logger.warn(`[Monthly Schedule] Skipping invalid display date for material ${id}, user ${userId}`);
+                        continue;
+                    }
+
+                    const userDisplayEntry = {
+                        user_id: new Types.ObjectId(userId),
+                        display_date: displayDate
+                    };
+
+                    const existingIndex = mergedEntries.findIndex((entry: any) => {
                         if (!entry.user_id) return false;
                         return extractUid(entry.user_id) === userId;
                     });
-                    
-                    const userDisplayEntry = {
-                        user_id: new Types.ObjectId(userId),
-                        display_date: newEntry.display_date instanceof Date 
-                            ? newEntry.display_date 
-                            : new Date(newEntry.display_date)
-                    };
-                    
+
                     if (existingIndex >= 0) {
-                        // Update existing entry using $set with array index
-                        await CurriculumMaterial.findByIdAndUpdate(
-                            id,
-                            {
-                                $set: {
-                                    [`user_display_dates.${existingIndex}.user_id`]: userDisplayEntry.user_id,
-                                    [`user_display_dates.${existingIndex}.display_date`]: userDisplayEntry.display_date
-                                }
-                            },
-                            { new: true }
-                        );
+                        mergedEntries[existingIndex] = userDisplayEntry;
                         logger.info(`[Monthly Schedule] Updated existing display date for material ${id}, user ${userId}`);
                     } else {
-                        // Add new entry
-                        await CurriculumMaterial.findByIdAndUpdate(
-                            id,
-                            {
-                                $push: {
-                                    user_display_dates: userDisplayEntry
-                                }
-                            },
-                            { new: true }
-                        );
+                        mergedEntries.push(userDisplayEntry);
                         logger.info(`[Monthly Schedule] Added new display date for material ${id}, user ${userId}`);
                     }
-
-                    // Re-fetch after each update to keep indexes accurate
-                    const updatedMat = await CurriculumMaterial.findById(id);
-                    currentUserDisplayDates = updatedMat?.user_display_dates || [];
                 }
-                
+
+                await CurriculumMaterial.findByIdAndUpdate(
+                    id,
+                    { $set: { user_display_dates: mergedEntries } },
+                    { new: true, runValidators: true }
+                );
+
                 // Re-fetch the material to get updated user_display_dates
                 material = await CurriculumMaterial.findById(id)
                     .populate('section_id', 'name curriculum_id')

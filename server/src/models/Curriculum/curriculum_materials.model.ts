@@ -80,21 +80,51 @@ const curriculumMaterialSchema: Schema<ICurriculumMaterial> = new Schema({
         required: true,
         default: false
     },
+    schedule_type: {
+        // 'date' = fixed calendar date (visible for the 48h window starting that day)
+        // 'day'  = recurring weekday(s) (visible every matching weekday, midnight to midnight IST)
+        type: String,
+        enum: ['date', 'day'],
+        required: false,
+        default: 'date'
+    },
     schedule_date: {
         type: Date,
         required: function(this: any) {
-            return this.automate === true;
+            // Only date-type automation needs a schedule_date;
+            // day-type automation uses schedule_days instead
+            return this.automate === true && this.schedule_type !== 'day';
         },
         default: undefined,
         validate: {
             validator: function(this: any, value: Date) {
-                // If automate is true, schedule_date must be provided
-                if (this.automate && !value) {
+                // If automate is true (and not day-wise), schedule_date must be provided
+                if (this.automate && this.schedule_type !== 'day' && !value) {
                     return false;
                 }
                 return true;
             },
             message: 'schedule_date is required when automate is true'
+        }
+    },
+    schedule_days: {
+        // Weekdays (IST) on which a day-wise scheduled material is visible
+        type: [String],
+        required: false,
+        default: [],
+        validate: {
+            validator: function(this: any, value: string[]) {
+                const validDays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+                if (value && value.some((day: string) => !validDays.includes(day))) {
+                    return false;
+                }
+                // Day-wise automation needs at least one weekday
+                if (this.automate && this.schedule_type === 'day' && (!value || value.length === 0)) {
+                    return false;
+                }
+                return true;
+            },
+            message: 'schedule_days must contain valid weekday names and at least one day is required for day-wise automation'
         }
     },
     user_display_dates: {
