@@ -227,10 +227,11 @@ export interface IPaymentTransaction extends Document{
     status:string;
     payment_method:string;
     transaction_id?:string;
+    razorpay_order_id?:string; // links the transaction to its Razorpay order
     payment_date:Date;
     createdAt?:Date;
     updatedAt?:Date;
-    
+
     // Instance methods
     markCompleted(transactionId?: string): Promise<IPaymentTransaction>;
     markFailed(): Promise<IPaymentTransaction>;

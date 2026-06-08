@@ -35,6 +35,10 @@ const paymentTransactionSchema = new Schema<IPaymentTransaction>({
         unique: true,
         sparse: true // Allows multiple null values
     },
+    razorpay_order_id: {
+        type: String,
+        required: false // Links this transaction to its Razorpay order for reliable lookup
+    },
     payment_date: {
         type: Date,
         required: true,
@@ -50,6 +54,7 @@ paymentTransactionSchema.index({ user_id: 1 });
 paymentTransactionSchema.index({ status: 1 });
 paymentTransactionSchema.index({ payment_method: 1 });
 paymentTransactionSchema.index({ transaction_id: 1 });
+paymentTransactionSchema.index({ razorpay_order_id: 1 });
 paymentTransactionSchema.index({ payment_date: -1 });
 paymentTransactionSchema.index({ user_id: 1, status: 1 });
 paymentTransactionSchema.index({ user_id: 1, payment_date: -1 });

@@ -164,13 +164,19 @@ export default function PayButton({
             });
             
             console.log('Verification response:', verify); // Debug log
-            
+
             // Check if payment was verified (data is returned as array from controller)
-            const isVerified = verify.status === 200 && verify.data?.[0]?.verified === true;
-            
+            const result0 = verify.data?.[0];
+            const isVerified = verify.status === 200 && result0?.verified === true;
+            // Payment captured, but enrollment couldn't be set up yet — access is pending.
+            const manualReview = result0?.manualReview === true;
+
             if (isVerified) {
+              if (manualReview) {
+                console.warn('Payment captured but enrollment is pending manual review:', verify.message);
+              }
               if (onSuccess) {
-                onSuccess(verify.data?.[0]?.paymentId || response.razorpay_payment_id);
+                onSuccess(result0?.paymentId || response.razorpay_payment_id);
               } else {
                 // Navigate to success page with details
                 const params = new URLSearchParams({
@@ -181,6 +187,9 @@ export default function PayButton({
                 });
                 if (courseId) {
                   params.append('courseId', courseId);
+                }
+                if (manualReview) {
+                  params.append('manualReview', '1');
                 }
                 navigate(`/payment/success?${params.toString()}`);
               }

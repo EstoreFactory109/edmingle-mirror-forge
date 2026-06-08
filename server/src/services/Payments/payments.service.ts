@@ -5,6 +5,9 @@ import PaymentsRepository from "@/repository/Payments/payments.repository";
 import serviceResponse from "@/utils/serviceResponse";
 import logger from "@/utils/logger";
 import crypto from "crypto";
+import mongoose from "mongoose";
+import Course from "@/models/Courses/course.model";
+import PricingPlan from "@/models/Payments/pricing_plans.model";
 import { env } from "@/config/configurations";
 
 class PaymentsService {
@@ -13,6 +16,60 @@ class PaymentsService {
 
     constructor(repository: PaymentsRepository) {
         this.repository = repository;
+    }
+
+    // Resolve the authoritative price (in rupees) from the database for the
+    // requested course/plan, so we never trust a client-supplied amount.
+    // Returns null when no price can be resolved (caller then fails open and
+    // logs, to avoid blocking unusual/legacy configurations).
+    private resolveExpectedAmount = async (
+        course_id?: string,
+        pricing_plan_id?: string,
+        pricing_duration?: number | string,
+        pricing_duration_type?: string
+    ): Promise<number | null> => {
+        try {
+            // 1) pricing_plan_id may reference a PricingPlan document.
+            if (pricing_plan_id && mongoose.Types.ObjectId.isValid(pricing_plan_id)) {
+                const plan = await PricingPlan.findById(pricing_plan_id);
+                if (plan && typeof plan.price === 'number') {
+                    return plan.price;
+                }
+            }
+
+            if (course_id && mongoose.Types.ObjectId.isValid(course_id)) {
+                const course = await Course.findById(course_id);
+                if (course && Array.isArray(course.price) && course.price.length > 0) {
+                    // 2) pricing_plan_id may reference a course.price[] subdocument _id.
+                    if (pricing_plan_id) {
+                        const byId = course.price.find((p: any) => p._id?.toString() === pricing_plan_id);
+                        if (byId && typeof byId.amount === 'number') {
+                            return byId.amount;
+                        }
+                    }
+
+                    // 3) match by the selected duration + durationType.
+                    if (pricing_duration !== undefined && pricing_duration !== null && pricing_duration !== '') {
+                        const dur = Number(pricing_duration);
+                        const byDuration = course.price.find((p: any) =>
+                            Number(p.duration) === dur &&
+                            (!pricing_duration_type || p.durationType === pricing_duration_type)
+                        );
+                        if (byDuration && typeof byDuration.amount === 'number') {
+                            return byDuration.amount;
+                        }
+                    }
+
+                    // 4) single-price course: unambiguous.
+                    if (course.price.length === 1 && typeof course.price[0].amount === 'number') {
+                        return course.price[0].amount;
+                    }
+                }
+            }
+        } catch (error) {
+            logger.error(`resolveExpectedAmount failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        return null;
     }
 
     createOrder = async (
@@ -36,9 +93,30 @@ class PaymentsService {
             pricing_duration_type
         }, null, 2)}`);
 
+        // Never trust the client-supplied amount. Resolve the real price from the
+        // database; if it resolves and disagrees with what the client sent, reject.
+        // If it can't be resolved, fall open (log) so unusual configs aren't blocked.
+        const expectedAmount = await this.resolveExpectedAmount(course_id, pricing_plan_id, pricing_duration, pricing_duration_type);
+        let chargeAmount = Number(amount);
+        if (expectedAmount !== null) {
+            if (!Number.isFinite(chargeAmount) || Math.abs(chargeAmount - expectedAmount) > 0.01) {
+                logger.error(`Amount mismatch on createOrder: client sent ${amount}, DB price is ${expectedAmount} (course=${course_id}, plan=${pricing_plan_id}). Rejecting.`);
+                return new serviceResponse(false, 400, "Payment amount does not match the course price. Please refresh the page and try again.", null);
+            }
+            // Use the authoritative DB price for the actual charge.
+            chargeAmount = expectedAmount;
+        } else {
+            logger.warn(`Could not resolve expected price for amount validation (course=${course_id}, plan=${pricing_plan_id}); proceeding with client amount ${amount}.`);
+        }
+
+        if (!Number.isFinite(chargeAmount) || chargeAmount <= 0) {
+            logger.error(`Invalid charge amount ${chargeAmount} for order (course=${course_id}, plan=${pricing_plan_id}).`);
+            return new serviceResponse(false, 400, "Invalid payment amount.", null);
+        }
+
         const receiptId = generateReceiptId();
         const order = await this.razorpay.orders.create({
-            amount: Math.round(Number(amount) * 100),
+            amount: Math.round(chargeAmount * 100),
             currency: 'INR',
             receipt: receiptId,
             notes: {
@@ -56,7 +134,7 @@ class PaymentsService {
         
         logger.info(`Razorpay order created with ID: ${order.id}`);
 
-        const paymentDetails = await this.repository.createPayment(enrollment_id, student_id, Number(amount), "INR", "razorpay", "pending", order.id, user_id);
+        const paymentDetails = await this.repository.createPayment(enrollment_id, student_id, chargeAmount, "INR", "razorpay", "pending", order.id, user_id);
         if (paymentDetails.success === false) {
             logger.error("Failed to create payment");
             return new serviceResponse(false, 500, "Failed to create payment", null);
@@ -76,20 +154,30 @@ class PaymentsService {
         const hmac = crypto.createHmac('sha256', env.razorpayKeySecret as string);
         hmac.update(`${razorpay_order_id}|${razorpay_payment_id}`);
         const expected = hmac.digest('hex');
-        const isValid = expected === razorpay_signature;
+
+        // Constant-time comparison to avoid leaking signature info via timing.
+        let isValid = false;
+        try {
+            const expectedBuf = Buffer.from(expected, 'hex');
+            const providedBuf = Buffer.from(razorpay_signature, 'hex');
+            isValid = expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf);
+        } catch {
+            isValid = false;
+        }
 
         const checkValidAndUpdate = await this.repository.checkValidAndUpdate(razorpay_order_id,razorpay_payment_id,isValid,user_id);
 
         if(checkValidAndUpdate.success === false){
             logger.error("Failed to verify payment");
-            return new serviceResponse(false, 500, "Failed to verify payment", { verified: false });
+            return new serviceResponse(checkValidAndUpdate.success, checkValidAndUpdate.status, checkValidAndUpdate.message, { verified: false });
         }
 
         // Get the payment ID from the response
         const paymentId = checkValidAndUpdate.data?.paymentId || checkValidAndUpdate.data?.enrollmentId || null;
-        
-        return new serviceResponse(true, 200, "Payment verified successfully", { 
+
+        return new serviceResponse(true, 200, checkValidAndUpdate.message, {
             verified: true,
+            manualReview: checkValidAndUpdate.data?.manualReview || false,
             paymentId: paymentId || razorpay_payment_id,
             enrollmentId: checkValidAndUpdate.data?.enrollmentId || null
         });

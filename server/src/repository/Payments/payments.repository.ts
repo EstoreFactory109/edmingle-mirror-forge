@@ -224,6 +224,7 @@ class PaymentsRepository{
             currency: 'INR',
             status: 'pending',
             payment_method: 'razorpay',
+            razorpay_order_id: razorpay_order_id,
          });
 
          if(!txn){
@@ -248,17 +249,29 @@ class PaymentsRepository{
             logger.info(`verifyPayment called again for already-completed payment ${payment._id}; returning idempotent response.`);
             return new serviceResponse(true, 200, "Payment verified successfully (idempotent replay).", {
                 verified: true,
+                manualReview: false,
                 enrollmentId: (payment as any).enrollment_id ? String((payment as any).enrollment_id) : null,
                 paymentId: payment._id.toString()
             });
         }
 
-        const txn = await PaymentTransaction.findOne({
-            user_id: String(user_id),
-            amount: payment.amount,
+        // Prefer the reliable lookup by Razorpay order id. Fall back to the
+        // legacy (user_id, amount) match for transactions created before the
+        // razorpay_order_id field existed.
+        let txn = await PaymentTransaction.findOne({
+            razorpay_order_id: razorpay_order_id,
             status: 'pending',
             payment_method: 'razorpay'
           }).sort({ createdAt: -1 });
+
+          if(!txn){
+            txn = await PaymentTransaction.findOne({
+              user_id: String(user_id),
+              amount: payment.amount,
+              status: 'pending',
+              payment_method: 'razorpay'
+            }).sort({ createdAt: -1 });
+          }
 
           if(!txn){
             logger.error("Transaction not found");
@@ -274,6 +287,7 @@ class PaymentsRepository{
           
           // Payment is valid - create enrollment record if enrollment data exists
           let enrollmentId: any = null;
+          let enrollmentFailed = false; // set if enrollment creation/update threw after capture
           try {
             // Get the order details from Razorpay to extract enrollment info from notes
             const order = await this.razorpay.orders.fetch(razorpay_order_id);
@@ -760,17 +774,33 @@ class PaymentsRepository{
               }
             }
           } catch (enrollmentError) {
+            enrollmentFailed = true;
             logger.error("Failed to create enrollment record: " + (enrollmentError instanceof Error ? enrollmentError.message : String(enrollmentError)));
-            // Continue with payment completion even if enrollment creation fails
-            // This ensures payment is still marked as successful
+            // We still mark the payment completed below (the money WAS captured), but
+            // we flag manualReview so the client doesn't show a clean success and ops
+            // can grant access manually.
           }
-          
-          // mark successful
+
+          // mark successful — the payment was captured by Razorpay regardless of
+          // whether the enrollment side-effect succeeded.
           await payment.markCompleted(razorpay_payment_id, razorpay_order_id);
           await txn.markCompleted(razorpay_payment_id);
-          
-          return new serviceResponse(true, 200, "Payment verified successfully", { 
-            verified: true, 
+
+          // If enrollment creation threw, the customer paid but has no access yet.
+          // Surface this so it isn't reported as a clean success.
+          if (enrollmentFailed) {
+            logger.error(`MANUAL REVIEW REQUIRED: payment ${razorpay_payment_id} (order ${razorpay_order_id}) captured but enrollment could not be created. Grant access manually.`);
+            return new serviceResponse(true, 200, "Payment received, but your enrollment is still being set up. Please contact support if you don't get access shortly.", {
+              verified: true,
+              manualReview: true,
+              enrollmentId: enrollmentId ? enrollmentId.toString() : null,
+              paymentId: payment._id.toString()
+            });
+          }
+
+          return new serviceResponse(true, 200, "Payment verified successfully", {
+            verified: true,
+            manualReview: false,
             enrollmentId: enrollmentId ? enrollmentId.toString() : null,
             paymentId: payment._id.toString()
           });
