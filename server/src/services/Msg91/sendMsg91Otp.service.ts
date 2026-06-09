@@ -1,0 +1,135 @@
+import { env } from "@/config/configurations";
+import axios from "axios";
+import serviceResponse from "@/utils/serviceResponse";
+import logger from "@/utils/logger";
+
+/**
+ * MSG91 WhatsApp Business API sender.
+ *
+ * Delivers approved WhatsApp templates via MSG91. This is a DELIVERY channel
+ * only — any OTP is still generated and verified against our own database.
+ *
+ * - sendMsg91WaTemplate(): generic template sender (body variables + optional button).
+ * - sendMsg91Otp(): convenience wrapper for "Authentication" OTP templates, where the
+ *   OTP value is injected into both the body variable and the copy-code button.
+ *
+ * Requires MSG91_AUTH_KEY, MSG91_WA_INTEGRATED_NUMBER and a template name.
+ */
+const MSG91_TIMEOUT_MS = 10000;
+
+interface Msg91WaTemplateOptions {
+    // Ordered body variable values -> body_1, body_2, ...
+    bodyValues?: string[];
+    // Value for a single copy-code / URL button -> button_1 (used by Authentication templates).
+    buttonValue?: string;
+}
+
+function normalizeMobile(phoneNumber: string): string {
+    // MSG91 expects country code + number, digits only (e.g. 919876543210).
+    const digits = (phoneNumber || "").replace(/\D/g, "");
+    // Bare 10-digit Indian numbers get the 91 country code prepended.
+    if (digits.length === 10) {
+        return `91${digits}`;
+    }
+    return digits;
+}
+
+function buildComponents(options: Msg91WaTemplateOptions): Record<string, any> {
+    const components: Record<string, any> = {};
+    (options.bodyValues || []).forEach((value, idx) => {
+        components[`body_${idx + 1}`] = { type: "text", value };
+    });
+    if (options.buttonValue !== undefined) {
+        components.button_1 = { subtype: "url", type: "text", value: options.buttonValue };
+    }
+    return components;
+}
+
+/**
+ * Sends any approved MSG91 WhatsApp template.
+ *
+ * @param phoneNumber  recipient phone number (any format; normalized internally)
+ * @param templateName approved MSG91 WhatsApp template name
+ * @param options      body variable values and optional button value
+ */
+export async function sendMsg91WaTemplate(
+    phoneNumber: string,
+    templateName: string | undefined,
+    options: Msg91WaTemplateOptions = {}
+) {
+    try {
+        if (!env.msg91AuthKey || !env.msg91WaIntegratedNumber || !templateName) {
+            logger.error("MSG91 WhatsApp not configured (missing MSG91_AUTH_KEY, MSG91_WA_INTEGRATED_NUMBER or template name) — cannot send message");
+            return new serviceResponse(false, 500, "MSG91 WhatsApp not configured", null);
+        }
+
+        const mobile = normalizeMobile(phoneNumber);
+        if (!mobile) {
+            logger.error("MSG91 WhatsApp send skipped — invalid phone number");
+            return new serviceResponse(false, 400, "Invalid phone number for MSG91", null);
+        }
+
+        const response = await axios.post(
+            env.msg91WaBaseUri as string,
+            {
+                integrated_number: env.msg91WaIntegratedNumber,
+                content_type: "template",
+                payload: {
+                    messaging_product: "whatsapp",
+                    type: "template",
+                    template: {
+                        name: templateName,
+                        language: {
+                            code: env.msg91WaLang,
+                            policy: "deterministic"
+                        },
+                        to_and_components: [
+                            {
+                                to: [mobile],
+                                components: buildComponents(options)
+                            }
+                        ]
+                    }
+                }
+            },
+            {
+                headers: {
+                    authkey: env.msg91AuthKey as string,
+                    "Content-Type": "application/json",
+                    accept: "application/json"
+                },
+                timeout: MSG91_TIMEOUT_MS
+            }
+        );
+
+        // MSG91 returns HTTP 200 with { type: "success" | "error" } in the body.
+        const msgType = response?.data?.type;
+        if (response.status === 200 && msgType !== "error") {
+            logger.info(`MSG91 WhatsApp template "${templateName}" sent successfully to ${mobile}`);
+            return new serviceResponse(true, 200, "Message sent successfully via MSG91 WhatsApp", { phoneNumber: mobile });
+        }
+
+        logger.error(`MSG91 WhatsApp returned a non-success response: ${JSON.stringify(response?.data)}`);
+        return new serviceResponse(false, 500, "Failed to send message via MSG91 WhatsApp", null);
+    } catch (error: any) {
+        logger.error("Failed to send message via MSG91 WhatsApp: " + (error.message || error));
+        if (error.response) {
+            logger.error(`MSG91 API error response: ${JSON.stringify(error.response.data)}`);
+        }
+        return new serviceResponse(false, 500, "Failed to send message via MSG91 WhatsApp", null);
+    }
+}
+
+/**
+ * Convenience wrapper for WhatsApp "Authentication" OTP templates.
+ * The OTP is injected into both the body variable and the copy-code button.
+ *
+ * @param phoneNumber  recipient phone number (any format; normalized internally)
+ * @param otp          the OTP to deliver
+ * @param templateName approved MSG91 WhatsApp template name
+ */
+export async function sendMsg91Otp(phoneNumber: string, otp: string, templateName?: string) {
+    return sendMsg91WaTemplate(phoneNumber, templateName, { bodyValues: [otp], buttonValue: otp });
+}
+
+export default sendMsg91Otp;

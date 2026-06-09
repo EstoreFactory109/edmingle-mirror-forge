@@ -178,7 +178,7 @@ class EnrollmentExpirationAutomationService {
                             );
 
                             logger.info(`Payment link generated: ${paymentLink}`);
-                            await SendExpirationReminderService.sendBulkReminders([formattedPhone], paymentLink);
+                            await SendExpirationReminderService.sendBulkReminders([formattedPhone], paymentLink, course?.title);
                             logger.info(`Sent 3-day expiration reminder to ${formattedPhone} for enrollment ${enrollment._id}`);
                         } else {
                             logger.warn(`No phone number found for student in enrollment ${enrollment._id}. Student data: ${JSON.stringify(student)}`);
@@ -223,7 +223,7 @@ class EnrollmentExpirationAutomationService {
                             );
 
                             logger.info(`Payment link generated: ${paymentLink}`);
-                            await SendExpirationReminderService.sendBulkReminders([formattedPhone], paymentLink);
+                            await SendExpirationReminderService.sendBulkReminders([formattedPhone], paymentLink, course?.title);
                             logger.info(`Sent 1-day expiration reminder to ${formattedPhone} for enrollment ${enrollment._id}`);
                         } else {
                             logger.warn(`No phone number found for student in enrollment ${enrollment._id}. Student data: ${JSON.stringify(student)}`);

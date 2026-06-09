@@ -1,7 +1,7 @@
 import { env } from "@/config/configurations";
-import axios from "axios";
 import serviceResponse from "@/utils/serviceResponse";
 import logger from "@/utils/logger";
+import { sendMsg91WaTemplate } from "@/services/Msg91/sendMsg91Otp.service";
 
 class SendReminderService {
     private phoneNumber: string;
@@ -13,44 +13,24 @@ class SendReminderService {
     }
 
     async sendReminder() {
-        try {
-            logger.info(`Sending WhatsApp reminder to ${this.phoneNumber} with meeting link: ${this.meetingLink}`);
+        logger.info(`Sending WhatsApp reminder to ${this.phoneNumber} with meeting link: ${this.meetingLink}`);
 
-            // Build the URL according to the provided format
-            const url = `${env.whatsappApiMessageBaseUri}`;
-            
-            const params = {
-                apiToken: env.whatsappApiMessageToken,
-                phone_number_id: env.whatsappApiMessagePhoneNumberId,
-                template_id: env.whatsappApiMessageRemainderTemplateId,
-                "templateVariable-meetinglink-1": this.meetingLink,
-                phone_number: this.phoneNumber
-            };
+        // Deliver via MSG91 WhatsApp using the reminder template
+        // (body variable = Zoom join/meeting link).
+        const result = await sendMsg91WaTemplate(this.phoneNumber, env.msg91WaReminderTemplate, {
+            bodyValues: [this.meetingLink]
+        });
 
-            const response = await axios.get(url, {
-                params,
-                headers: {
-                    "Content-Type": "application/json"
-                }
+        if (result.success) {
+            logger.info(`WhatsApp reminder sent successfully to ${this.phoneNumber}`);
+            return new serviceResponse(true, 200, "Reminder sent successfully", {
+                phoneNumber: this.phoneNumber,
+                meetingLink: this.meetingLink
             });
-
-            if (response.status === 200) {
-                logger.info(`WhatsApp reminder sent successfully to ${this.phoneNumber}`);
-                return new serviceResponse(true, 200, "Reminder sent successfully", { 
-                    phoneNumber: this.phoneNumber,
-                    meetingLink: this.meetingLink 
-                });
-            } else {
-                logger.error(`Failed to send WhatsApp reminder to ${this.phoneNumber}, status: ${response.status}`);
-                return new serviceResponse(false, 500, "Failed to send reminder", null);
-            }
-        } catch (error: any) {
-            logger.error(`Error sending WhatsApp reminder to ${this.phoneNumber}: ${error.message}`);
-            if (error.response) {
-                logger.error(`WhatsApp API error response: ${JSON.stringify(error.response.data)}`);
-            }
-            return new serviceResponse(false, 500, "Failed to send reminder", null);
         }
+
+        logger.error(`Failed to send WhatsApp reminder to ${this.phoneNumber}`);
+        return new serviceResponse(false, 500, "Failed to send reminder", null);
     }
 
     /**

@@ -1,8 +1,8 @@
 import { env } from "@/config/configurations";
-import axios from "axios";
 import serviceResponse from "@/utils/serviceResponse";
 import logger from "@/utils/logger";
 import StudentRepository from "@/repository/Users/student.repository";
+import sendMsg91Otp from "@/services/Msg91/sendMsg91Otp.service";
 
 class SendOTPService {
     private repository: StudentRepository;
@@ -30,26 +30,16 @@ class SendOTPService {
                 return new serviceResponse(false, 500, "Failed to update OTP", null);
             }
 
-            const response = await axios.get(`${env.whatsappApiMessageBaseUri}`, {
-                params: {
-                    apiToken: env.whatsappApiMessageToken,
-                    phone_number_id: env.whatsappApiMessagePhoneNumberId,
-                    template_id: env.whatsappApiMessageOtpTemplateId,
-                    "templateVariable-loginotp-1": this.otp,
-                    phone_number: this.phoneNumber
-                },
-                headers: {
-                    "Content-Type": "application/json"
-                }
-            }
-            )
-            if (response.status === 200) {
+            // Deliver the OTP over WhatsApp via MSG91 (login OTP template).
+            // The OTP is already persisted above, so verification still happens against our DB.
+            const msg91Response = await sendMsg91Otp(this.phoneNumber, this.otp, env.msg91WaOtpTemplate);
+            if (msg91Response.success) {
                 logger.info("OTP sent successfully");
                 return new serviceResponse(true, 200, "OTP sent successfully", { otp: this.otp });
-            } else {
-                logger.error("Failed to send OTP");
-                return new serviceResponse(false, 500, "Failed to send OTP", null);
             }
+
+            logger.error("Failed to send OTP");
+            return new serviceResponse(false, 500, "Failed to send OTP", null);
         } catch (error) {
             logger.error("Failed to send OTP");
             return new serviceResponse(false, 500, "Failed to send OTP", null);

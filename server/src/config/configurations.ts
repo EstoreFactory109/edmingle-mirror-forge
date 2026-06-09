@@ -24,7 +24,22 @@ export const env = {
     whatsappApiMessageOtpTemplateId: process.env.WHATSAPP_MESSAGE_OTP_TEMPLATE_ID,
     whatsappApiMessageRemainderTemplateId: process.env.WHATSAPP_MESSAGE_REMAINDER_TEMPLATE_ID,
     whatsappApiMessageCourseExpireRemainderTemplateId: process.env.WHATSAPP_MESSAGE_COURSE_EXPIRE_REMAINDER_TEMPLATE_ID,
-    whatsappApiMessageForgotPasswordTemplateId: process.env.FORGOT_PASSWORD_TEMPLATE_ID
+    whatsappApiMessageForgotPasswordTemplateId: process.env.FORGOT_PASSWORD_TEMPLATE_ID,
+    // MSG91 WhatsApp Business API — primary channel for delivering OTPs.
+    // OTP is still generated and verified against our own DB; MSG91 only delivers it.
+    msg91AuthKey: process.env.MSG91_AUTH_KEY,
+    msg91WaBaseUri: process.env.MSG91_WA_BASE_URI || "https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/",
+    // WhatsApp number registered/integrated inside the MSG91 dashboard (digits only, with country code).
+    msg91WaIntegratedNumber: process.env.MSG91_WA_INTEGRATED_NUMBER,
+    // Approved WhatsApp Authentication template names in MSG91.
+    msg91WaOtpTemplate: process.env.MSG91_WA_OTP_TEMPLATE,
+    msg91WaForgotTemplate: process.env.MSG91_WA_FORGOT_TEMPLATE,
+    // Class/meeting reminder template (body variable = Zoom join link).
+    msg91WaReminderTemplate: process.env.MSG91_WA_REMINDER_TEMPLATE,
+    // Course expiry / renewal reminder template (body variable = payment link).
+    msg91WaExpiryTemplate: process.env.MSG91_WA_EXPIRY_TEMPLATE,
+    // Template language code as configured in MSG91 (e.g. en, en_US).
+    msg91WaLang: process.env.MSG91_WA_LANG || "en_US"
 }
 
 export const razorpayConfig = {

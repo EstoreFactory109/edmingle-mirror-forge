@@ -1,8 +1,8 @@
 import { env } from "@/config/configurations";
-import axios from "axios";
 import serviceResponse from "@/utils/serviceResponse";
 import logger from "@/utils/logger";
 import CommonRepository from "@/repository/common/common.repository";
+import sendMsg91Otp from "@/services/Msg91/sendMsg91Otp.service";
 
 class SendForgotPasswordOTPService {
     private repository: CommonRepository;
@@ -29,30 +29,19 @@ class SendForgotPasswordOTPService {
                 return new serviceResponse(false, 500, "Failed to update forgot password OTP", null);
             }
 
-            // Send OTP via WhatsApp
-            const response = await axios.get(`${env.whatsappApiMessageBaseUri}`, {
-                params: {
-                    apiToken: env.whatsappApiMessageToken,
-                    phone_number_id: env.whatsappApiMessagePhoneNumberId,
-                    template_id: env.whatsappApiMessageForgotPasswordTemplateId,
-                    "templateVariable-forgototp-1": this.otp,
-                    phone_number: this.phoneNumber
-                },
-                headers: {
-                    "Content-Type": "application/json"
-                }
-            });
-
-            if (response.status === 200) {
+            // Deliver the OTP over WhatsApp via MSG91 (forgot-password template).
+            // The OTP is already persisted above, so verification still happens against our DB.
+            const msg91Response = await sendMsg91Otp(this.phoneNumber, this.otp, env.msg91WaForgotTemplate);
+            if (msg91Response.success) {
                 logger.info("Forgot password OTP sent successfully");
-                return new serviceResponse(true, 200, "Forgot password OTP sent successfully", { 
+                return new serviceResponse(true, 200, "Forgot password OTP sent successfully", {
                     email: this.email,
-                    phoneNumber: this.phoneNumber 
+                    phoneNumber: this.phoneNumber
                 });
-            } else {
-                logger.error("Failed to send forgot password OTP");
-                return new serviceResponse(false, 500, "Failed to send forgot password OTP", null);
             }
+
+            logger.error("Failed to send forgot password OTP");
+            return new serviceResponse(false, 500, "Failed to send forgot password OTP", null);
         } catch (error: any) {
             logger.error("Failed to send forgot password OTP: " + (error.message || error));
             if (error.response) {
