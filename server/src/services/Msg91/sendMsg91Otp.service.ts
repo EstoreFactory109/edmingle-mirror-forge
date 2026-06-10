@@ -2,6 +2,7 @@ import { env } from "@/config/configurations";
 import axios from "axios";
 import serviceResponse from "@/utils/serviceResponse";
 import logger from "@/utils/logger";
+import { recordWhatsappLog } from "@/models/Logs/whatsappLog.model";
 
 /**
  * MSG91 WhatsApp Business API sender.
@@ -60,12 +61,14 @@ export async function sendMsg91WaTemplate(
     try {
         if (!env.msg91AuthKey || !env.msg91WaIntegratedNumber || !templateName) {
             logger.error("MSG91 WhatsApp not configured (missing MSG91_AUTH_KEY, MSG91_WA_INTEGRATED_NUMBER or template name) — cannot send message");
+            recordWhatsappLog({ phone: phoneNumber, template: templateName, success: false, error: "MSG91 not configured" });
             return new serviceResponse(false, 500, "MSG91 WhatsApp not configured", null);
         }
 
         const mobile = normalizeMobile(phoneNumber);
         if (!mobile) {
             logger.error("MSG91 WhatsApp send skipped — invalid phone number");
+            recordWhatsappLog({ phone: phoneNumber, template: templateName, success: false, error: "Invalid phone number" });
             return new serviceResponse(false, 400, "Invalid phone number for MSG91", null);
         }
 
@@ -102,20 +105,31 @@ export async function sendMsg91WaTemplate(
             }
         );
 
-        // MSG91 returns HTTP 200 with { type: "success" | "error" } in the body.
-        const msgType = response?.data?.type;
-        if (response.status === 200 && msgType !== "error") {
-            logger.info(`MSG91 WhatsApp template "${templateName}" sent successfully to ${mobile}`);
-            return new serviceResponse(true, 200, "Message sent successfully via MSG91 WhatsApp", { phoneNumber: mobile });
+        // MSG91 responses:
+        //   success → { status:"success", hasError:false, request_id:"...", data:"...in process..." }
+        //   failure → { status:"fail",    hasError:true,  errors:"..." }
+        const body = response?.data || {};
+        const ok = response.status === 200 && body.hasError !== true && body.status !== "fail";
+        if (ok) {
+            // request_id is the tracking handle — look it up in MSG91 → Reports for delivery status.
+            logger.info(`MSG91 WhatsApp "${templateName}" accepted for ${mobile} (request_id: ${body.request_id || "n/a"})`);
+            recordWhatsappLog({ phone: mobile, template: templateName, success: true, requestId: body.request_id || null });
+            return new serviceResponse(true, 200, "Message sent successfully via MSG91 WhatsApp", {
+                phoneNumber: mobile,
+                requestId: body.request_id || null
+            });
         }
 
-        logger.error(`MSG91 WhatsApp returned a non-success response: ${JSON.stringify(response?.data)}`);
+        logger.error(`MSG91 WhatsApp send rejected for ${mobile}: ${JSON.stringify(body)}`);
+        recordWhatsappLog({ phone: mobile, template: templateName, success: false, error: JSON.stringify(body).slice(0, 500) });
         return new serviceResponse(false, 500, "Failed to send message via MSG91 WhatsApp", null);
     } catch (error: any) {
         logger.error("Failed to send message via MSG91 WhatsApp: " + (error.message || error));
         if (error.response) {
             logger.error(`MSG91 API error response: ${JSON.stringify(error.response.data)}`);
         }
+        const errMsg = error.response ? JSON.stringify(error.response.data) : (error.message || String(error));
+        recordWhatsappLog({ phone: phoneNumber, template: templateName, success: false, error: errMsg.slice(0, 500) });
         return new serviceResponse(false, 500, "Failed to send message via MSG91 WhatsApp", null);
     }
 }

@@ -109,6 +109,9 @@ export const API_ENDPOINTS = {
     getByCourseId: '/batch/batches-by-courseid',
     getTodaySchedules: '/batch/today-schedules',
   },
+  whatsappLogs: {
+    getAll: '/whatsapp-logs',
+  },
   subBatch: {
     create: '/batch/create-subbatch',
     getById: '/batch/subbatch-by-id',

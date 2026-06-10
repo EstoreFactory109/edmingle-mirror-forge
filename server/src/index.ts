@@ -7,6 +7,8 @@ import { EnrollmentExpirationAutomationService } from "@/services/BackgroundAuto
 import { SubBatchReminderAutomationService } from "@/services/BackgroundAutomation/subBatchReminderAutomation.service"
 import { ExtraClassZoomAutomationService } from "@/services/BackgroundAutomation/extraClassZoomAutomation.service"
 import { DemoClassReminderAutomationService } from "@/services/BackgroundAutomation/demoClassReminderAutomation.service"
+import { BatchReminderAutomationService } from "@/services/BackgroundAutomation/batchReminderAutomation.service"
+import { WhatsappLogCleanupService } from "@/services/BackgroundAutomation/whatsappLogCleanup.service"
 
 const port = env.port || 4000;
 
@@ -65,5 +67,23 @@ app.listen(port,()=>{
         logger.info('Demo Class reminder automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize Demo Class reminder automation service: ${error}`);
+    }
+
+    // Start the batch reminder automation service (30 & 15 min before each class)
+    try {
+        const batchReminderService = BatchReminderAutomationService.getInstance();
+        batchReminderService.startAutomation();
+        logger.info('Batch reminder automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize batch reminder automation service: ${error}`);
+    }
+
+    // Start the WhatsApp audit log cleanup service (wipes log every Sunday 11:59 AM IST)
+    try {
+        const whatsappLogCleanupService = WhatsappLogCleanupService.getInstance();
+        whatsappLogCleanupService.startAutomation();
+        logger.info('WhatsApp log cleanup service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize WhatsApp log cleanup service: ${error}`);
     }
 })

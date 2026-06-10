@@ -55,6 +55,7 @@ import Submissions from '@/pages/admin/Submissions';
 import AdminRecordings from '@/pages/admin/Recordings';
 import ManualRecordingFetch from '@/pages/admin/ManualRecordingFetch';
 import TodayClasses from '@/pages/admin/TodayClasses';
+import WhatsappLogs from '@/pages/admin/WhatsappLogs';
 import Integrations from '@/pages/admin/Integrations';
 import Learners from '@/pages/admin/Learners';
 import LearnerDetails from '@/pages/admin/LearnerDetails';
@@ -195,6 +196,7 @@ function App() {
           <Route path="supplementary-classes" element={<AdminLayout><SupplementaryClasses /></AdminLayout>} />
           <Route path="subbatch" element={<AdminLayout><SubBatchPage /></AdminLayout>} />
           <Route path="today-classes" element={<AdminLayout><TodayClasses /></AdminLayout>} />
+          <Route path="whatsapp-logs" element={<AdminLayout><WhatsappLogs /></AdminLayout>} />
           <Route path="schedules" element={<AdminLayout><Schedules /></AdminLayout>} />
           <Route path="sessions" element={<AdminLayout><Sessions /></AdminLayout>} />
           <Route path="curriculum" element={<AdminLayout><Curriculum /></AdminLayout>} />
