@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import cron from 'node-cron';
-import WhatsappLog from '@/models/Logs/whatsappLog.model';
+import WhatsappLog from '@/models/AuditLog/whatsappLog.model';
 import logger from '@/utils/logger';
 
 /**

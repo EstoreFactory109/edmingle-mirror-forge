@@ -2,7 +2,7 @@ import { env } from "@/config/configurations";
 import axios from "axios";
 import serviceResponse from "@/utils/serviceResponse";
 import logger from "@/utils/logger";
-import { recordWhatsappLog } from "@/models/Logs/whatsappLog.model";
+import { recordWhatsappLog } from "@/models/AuditLog/whatsappLog.model";
 
 /**
  * MSG91 WhatsApp Business API sender.

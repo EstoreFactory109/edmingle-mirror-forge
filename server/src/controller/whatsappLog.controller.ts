@@ -4,7 +4,7 @@ import asyncError from "@/utils/asyncError";
 import { Request, Response } from "express";
 import logger from "@/utils/logger";
 import "@/Types/requests.d";
-import WhatsappLog from "@/models/Logs/whatsappLog.model";
+import WhatsappLog from "@/models/AuditLog/whatsappLog.model";
 import Profile from "@/models/Profile/profile.model";
 
 // Digits-only last-10 of a phone number, used to match logs against Profile

@@ -7,7 +7,7 @@
  */
 import mongoose from 'mongoose';
 import { env } from '@/config/configurations';
-import WhatsappLog from '@/models/Logs/whatsappLog.model';
+import WhatsappLog from '@/models/AuditLog/whatsappLog.model';
 
 async function main() {
     const args = process.argv.slice(2).filter((a) => a !== '--');
