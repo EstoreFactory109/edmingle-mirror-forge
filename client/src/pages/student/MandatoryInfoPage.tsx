@@ -25,6 +25,7 @@ const MandatoryInfoPage = () => {
     pregnancyStage: ''
   });
   const [trimester, setTrimester] = useState('');
+  const [dueDate, setDueDate] = useState('');
   
   // Get user data from location state (passed from Google signup or regular signup)
   const email = location.state?.email || user?.email || '';
@@ -34,6 +35,7 @@ const MandatoryInfoPage = () => {
   const fromOTPVerification = location.state?.fromOTPVerification || false;
   const preFilledPregnancyStage = location.state?.pregnancyStage || '';
   const preFilledTrimester = location.state?.trimester || '';
+  const preFilledDueDate = location.state?.dueDate || '';
   const phone = location.state?.phone || user?.user_metadata?.phone || '';
 
   // Check if user already has mandatory info or if coming from signup
@@ -62,11 +64,14 @@ const MandatoryInfoPage = () => {
     if (preFilledTrimester) {
       setTrimester(preFilledTrimester);
     }
+    if (preFilledDueDate) {
+      setDueDate(preFilledDueDate);
+    }
     // Pre-fill phone if available
     if (phone && !formData.contactNumber) {
       setFormData(prev => ({ ...prev, contactNumber: phone }));
     }
-  }, [preFilledPregnancyStage, preFilledTrimester, phone]);
+  }, [preFilledPregnancyStage, preFilledTrimester, preFilledDueDate, phone]);
 
   const pregnancyStageOptions = [
     { value: 'Trying to Conceive', label: 'Trying to Conceive' },
@@ -108,6 +113,12 @@ const MandatoryInfoPage = () => {
       isValid = false;
     }
 
+    // Validate due date if pregnant
+    if (formData.pregnancyStage === 'Pregnant' && !dueDate) {
+      newErrors.pregnancyStage = 'Please select your expected due date';
+      isValid = false;
+    }
+
     setErrors(newErrors);
     return isValid;
   };
@@ -141,7 +152,8 @@ const MandatoryInfoPage = () => {
             email,
             phone: formData.contactNumber,
             pregnancy_stage: formData.pregnancyStage,
-            trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined
+            trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined,
+            due_date: formData.pregnancyStage === 'Pregnant' ? dueDate : undefined
           }),
         });
 
@@ -185,9 +197,10 @@ const MandatoryInfoPage = () => {
         email: email,
         phone: phone || formData.contactNumber || '', // Use phone from location state or the form field
         pregnancy_stage: formData.pregnancyStage,
-        trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined
+        trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined,
+        due_date: formData.pregnancyStage === 'Pregnant' ? dueDate : undefined
       };
-      
+
       console.log('Sending mandatory info update:', requestBody);
       
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.mandatoryInfo.update}`, {
@@ -212,6 +225,7 @@ const MandatoryInfoPage = () => {
         userId: user?.id || localStorage.getItem('tempUserId'),
         pregnancyStage: formData.pregnancyStage,
         trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined,
+        dueDate: formData.pregnancyStage === 'Pregnant' ? dueDate : undefined,
         completedAt: new Date().toISOString()
       };
       
@@ -357,6 +371,24 @@ const MandatoryInfoPage = () => {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+              )}
+
+              {/* Due Date Field - Only shown when Pregnant is selected */}
+              {formData.pregnancyStage === 'Pregnant' && (
+                <div className="space-y-2">
+                  <Label htmlFor="dueDate" className="flex items-center gap-2">
+                    <Baby className="w-4 h-4" />
+                    Expected due date
+                    <span className="text-red-500">*</span>
+                  </Label>
+                  <Input
+                    id="dueDate"
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    required
+                  />
                 </div>
               )}
 

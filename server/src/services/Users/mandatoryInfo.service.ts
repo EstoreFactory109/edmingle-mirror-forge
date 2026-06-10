@@ -9,7 +9,7 @@ class MandatoryInfoService {
         this.repository = repository;
     }
     
-    updateMandatoryInfoService = async (email: string, phone: string, pregnancy_stage: string, trimester?: string) => {
+    updateMandatoryInfoService = async (email: string, phone: string, pregnancy_stage: string, trimester?: string, due_date?: string) => {
         try {
             // Validate inputs
             if (!email || !phone || !pregnancy_stage) {
@@ -39,7 +39,7 @@ class MandatoryInfoService {
             }
             
             // Call repository to update the user information
-            return await this.repository.updateMandatoryInfo(email, phone, pregnancy_stage, trimester);
+            return await this.repository.updateMandatoryInfo(email, phone, pregnancy_stage, trimester, due_date);
             
         } catch (error) {
             logger.error(`Error in updateMandatoryInfoService: ${error}`);

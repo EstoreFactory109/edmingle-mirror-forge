@@ -11,7 +11,7 @@ import bcrypt from "bcryptjs";
 
 class StudentRepository implements IStudentRepository {
 
-    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string, pregnancy_stage: string, trimester?: string, createdByAdmin: boolean = false) => {
+    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string, pregnancy_stage: string, trimester?: string, createdByAdmin: boolean = false, due_date?: string) => {
         try {
             const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -32,6 +32,11 @@ class StudentRepository implements IStudentRepository {
             // Only add trimester if pregnancy_stage is "Pregnant"
             if (pregnancy_stage === 'Pregnant' && trimester) {
                 profileData.trimester = trimester;
+            }
+
+            // Only add due_date if pregnancy_stage is "Pregnant"
+            if (pregnancy_stage === 'Pregnant' && due_date) {
+                profileData.due_date = due_date;
             }
 
             const profile = await Profile.create(profileData)

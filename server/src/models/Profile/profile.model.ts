@@ -53,6 +53,12 @@ const userSchema:Schema<IUser> = new Schema({
             return this.role=="student" && this.pregnancy_stage=="Pregnant";
         }
     },
+    due_date:{
+        // Expected delivery date for pregnant students. Optional at the schema
+        // level so admin-created users and non-pregnant students are unaffected.
+        type:Date,
+        required:false
+    },
     otp:{
         type:String,
         required:false

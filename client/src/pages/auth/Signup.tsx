@@ -26,6 +26,7 @@ const Signup = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [pregnancyStage, setPregnancyStage] = useState<PregnancyStage>('none');
   const [trimesterStage, setTrimesterStage] = useState<TrimesterStage>('none');
+  const [dueDate, setDueDate] = useState('');
 
   const { signUp, loading } = useAuth();
 
@@ -50,7 +51,8 @@ const Signup = () => {
         lastName,
         contactNumber,
         mappedStage,
-        trimesterStage !== 'none' ? trimesterStage : undefined
+        trimesterStage !== 'none' ? trimesterStage : undefined,
+        pregnancyStage === 'Pregnant' ? dueDate : undefined
       );
     } catch (error) {
       console.error('Signup error:', error);
@@ -113,7 +115,10 @@ const Signup = () => {
             onChange={(e) => {
               const value = e.target.value as PregnancyStage;
               setPregnancyStage(value);
-              if (value !== 'Pregnant') setTrimesterStage('none');
+              if (value !== 'Pregnant') {
+                setTrimesterStage('none');
+                setDueDate('');
+              }
             }}
             required
             className={selectClass}
@@ -146,6 +151,22 @@ const Signup = () => {
               <option value="2nd">2nd Trimester</option>
               <option value="3rd">3rd Trimester</option>
             </select>
+          </div>
+        )}
+
+        {pregnancyStage === 'Pregnant' && (
+          <div className="space-y-2">
+            <label htmlFor="dueDate" className="text-sm font-medium text-gray-700">
+              Expected due date
+            </label>
+            <Input
+              id="dueDate"
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              required
+              className={inputClass}
+            />
           </div>
         )}
 

@@ -16,6 +16,7 @@ export interface IUser extends Document{
     status?:string;
     pregnancy_stage?:string;
     trimester?:string; // Only required when pregnancy_stage is "Pregnant"
+    due_date?:Date; // Expected delivery date; relevant when pregnancy_stage is "Pregnant"
     createdAt?:Date;
     updatedAt?:Date;
     courses?:string[] | ICourse[]; // Array of course ObjectIds or populated course objects

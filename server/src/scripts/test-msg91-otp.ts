@@ -7,16 +7,28 @@
  * Usage (from project root):
  *   pnpm test:msg91 -- <phone> [type] [value]
  *
- *   type defaults to "otp". Supported types: otp | reminder | expiry
+ *   type defaults to "otp". Supported types: otp | reminder | expiry | routine
  *
  * Examples:
  *   pnpm test:msg91 -- 919876543210                       # OTP, random code
  *   pnpm test:msg91 -- 919876543210 otp 123456            # OTP with a fixed code
  *   pnpm test:msg91 -- 919876543210 reminder https://zoom.us/j/123   # class reminder
  *   pnpm test:msg91 -- 919876543210 expiry https://pay.link/abc      # expiry/renewal reminder
+ *   pnpm test:msg91 -- 919876543210 routine 14 Jane       # squats routine, EDD-14wk milestone
  */
 import { env } from "@/config/configurations";
 import { sendMsg91Otp, sendMsg91WaTemplate } from "@/services/Msg91/sendMsg91Otp.service";
+
+// Squats routine line ({{2}}) per milestone (weeks before EDD).
+const ROUTINE_LINES: Record<number, string> = {
+    14: "Yeyy, now you will do 3 sets of squats, 20 counts each (bending at 60%).",
+    12: "Yeyy, now you will increase to 3.5 sets of squats, 20 counts each (bending at 70%).",
+    10: "Yeyy, now you will increase to 4 sets of squats, 20 counts each (bending at 80%).",
+    8: "Yeyy, now you will increase to 4.5 sets of squats, 20 counts each (bending at 90%).",
+    6: "Yeyy, now you will do 4 sets of full squats + 1 set of full squats with pauses, 19 counts each + 1 Malasan at the end of each set (100% bending).",
+    4: "Yeyy, now you will do 2 sets of full squats + 3 sets of full squats with pauses, 19 counts each + 1 Malasan at the end of each set (100% bending).",
+    2: "Yeyy, now you will do 5 sets of full squats with pauses, 19 counts each + 1 Malasan at the end of each set (100% bending)."
+};
 
 async function main() {
     // Ignore any stray "--" separator that pnpm/npm may forward to the script.
@@ -58,8 +70,22 @@ async function main() {
         console.log("  Payment link {{2}}:", link);
         console.log("");
         result = await sendMsg91WaTemplate(phone, env.msg91WaExpiryTemplate, { bodyValues: [courseName, link] });
+    } else if (type === "routine") {
+        // routine args: <phone> routine [milestoneWeeks] [name]
+        const week = parseInt(cliArgs[2] || "14", 10);
+        const name = cliArgs[3] || "Jane";
+        const routineLine = ROUTINE_LINES[week];
+        if (!routineLine) {
+            console.error(`❌ No routine for EDD-${week}wk. Valid milestones: ${Object.keys(ROUTINE_LINES).join(", ")} weeks`);
+            process.exit(1);
+        }
+        console.log("  Template:          ", env.msg91WaRoutineTemplate || "MISSING ❌");
+        console.log("  Name {{1}}:        ", name);
+        console.log(`  Routine {{2}} (EDD-${week}wk):`, routineLine);
+        console.log("");
+        result = await sendMsg91WaTemplate(phone, env.msg91WaRoutineTemplate, { bodyValues: [name, routineLine] });
     } else {
-        console.error(`❌ Unknown type "${type}". Use one of: otp | reminder | expiry`);
+        console.error(`❌ Unknown type "${type}". Use one of: otp | reminder | expiry | routine`);
         process.exit(1);
     }
 

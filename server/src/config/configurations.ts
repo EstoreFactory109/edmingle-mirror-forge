@@ -38,6 +38,8 @@ export const env = {
     msg91WaReminderTemplate: process.env.MSG91_WA_REMINDER_TEMPLATE,
     // Course expiry / renewal reminder template (body variable = payment link).
     msg91WaExpiryTemplate: process.env.MSG91_WA_EXPIRY_TEMPLATE,
+    // Pregnancy squats routine template ({{1}} = name, {{2}} = routine line).
+    msg91WaRoutineTemplate: process.env.MSG91_WA_ROUTINE_TEMPLATE,
     // Template language code as configured in MSG91 (e.g. en, en_US).
     msg91WaLang: process.env.MSG91_WA_LANG || "en_US"
 }

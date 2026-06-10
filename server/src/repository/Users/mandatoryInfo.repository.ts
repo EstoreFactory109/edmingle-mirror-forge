@@ -5,7 +5,7 @@ import Profile from "@/models/Profile/profile.model";
 
 class MandatoryInfoRepository implements IMandatoryInfoRepository {
     
-    updateMandatoryInfo = async (email: string, phone: string, pregnancy_stage: string, trimester?: string) => {
+    updateMandatoryInfo = async (email: string, phone: string, pregnancy_stage: string, trimester?: string, due_date?: string) => {
         try {
             // Find the user by email
             const user = await Profile.findOne({ email: email });
@@ -30,13 +30,21 @@ class MandatoryInfoRepository implements IMandatoryInfoRepository {
                 // If not pregnant, remove trimester field
                 updateData.trimester = undefined;
             }
-            
+
+            // Only add due_date if pregnancy_stage is "Pregnant"
+            if (pregnancy_stage === 'Pregnant' && due_date) {
+                updateData.due_date = due_date;
+            } else {
+                // If not pregnant, clear due_date
+                updateData.due_date = undefined;
+            }
+
             // Update the user profile
             const updatedUser = await Profile.findByIdAndUpdate(
                 user._id,
                 updateData,
                 { new: true, runValidators: true }
-            ).select('_id email first_name last_name phone pregnancy_stage trimester role verified');
+            ).select('_id email first_name last_name phone pregnancy_stage trimester due_date role verified');
             
             if (!updatedUser) {
                 logger.error("Failed to update user mandatory info");
