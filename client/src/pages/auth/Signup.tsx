@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import AuthLayout from '@/components/auth/AuthLayout';
 import GoogleSignUpButton from '@/components/student/GoogleSignUpButton';
 import { Eye, EyeOff } from 'lucide-react';
@@ -13,6 +14,9 @@ type TrimesterStage = 'none' | '1st' | '2nd' | '3rd';
 
 const inputClass =
   'h-11 border-gray-200 focus-visible:ring-pregnancy101-primary focus-visible:border-pregnancy101-primary';
+
+const textareaClass =
+  'min-h-[64px] resize-none border-gray-200 focus-visible:ring-pregnancy101-primary focus-visible:border-pregnancy101-primary';
 
 const selectClass =
   'flex h-11 w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pregnancy101-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
@@ -73,6 +77,7 @@ const Signup = () => {
 
   return (
     <AuthLayout
+      wide
       title="Create your account"
       subtitle="Join Pregnancy101 and start learning with expert guidance"
       footer={
@@ -87,8 +92,8 @@ const Signup = () => {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4">
+        <div className="sm:col-span-2 grid grid-cols-2 gap-4">
           <div className="space-y-2">
             <label htmlFor="firstName" className="text-sm font-medium text-gray-700">
               First name
@@ -117,7 +122,7 @@ const Signup = () => {
           </div>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2 sm:col-span-2">
           <label htmlFor="pregnancyStage" className="text-sm font-medium text-gray-700">
             Pregnancy stage
           </label>
@@ -184,7 +189,7 @@ const Signup = () => {
         )}
 
         {pregnancyStage === 'Pregnant' && (
-          <div className="space-y-2">
+          <div className="space-y-2 sm:col-span-2">
             <label htmlFor="currentPregnancyWeek" className="text-sm font-medium text-gray-700">
               Current pregnancy week <span className="text-gray-400">(optional)</span>
             </label>
@@ -232,21 +237,6 @@ const Signup = () => {
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="address" className="text-sm font-medium text-gray-700">
-            Address
-          </label>
-          <textarea
-            id="address"
-            placeholder="House / street / city / state"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            required
-            rows={2}
-            className={`${inputClass} h-auto py-2`}
-          />
-        </div>
-
-        <div className="space-y-2">
           <label htmlFor="pincode" className="text-sm font-medium text-gray-700">
             Pincode
           </label>
@@ -259,20 +249,6 @@ const Signup = () => {
             onChange={(e) => setPincode(e.target.value)}
             required
             className={inputClass}
-          />
-        </div>
-
-        <div className="space-y-2">
-          <label htmlFor="medicalConditions" className="text-sm font-medium text-gray-700">
-            Medical conditions <span className="text-gray-400">(if any)</span>
-          </label>
-          <textarea
-            id="medicalConditions"
-            placeholder="Any medical conditions we should know about"
-            value={medicalConditions}
-            onChange={(e) => setMedicalConditions(e.target.value)}
-            rows={2}
-            className={`${inputClass} h-auto py-2`}
           />
         </div>
 
@@ -290,7 +266,36 @@ const Signup = () => {
           />
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2 sm:col-span-2">
+          <label htmlFor="address" className="text-sm font-medium text-gray-700">
+            Address
+          </label>
+          <Textarea
+            id="address"
+            placeholder="House / street / city / state"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            required
+            rows={2}
+            className={textareaClass}
+          />
+        </div>
+
+        <div className="space-y-2 sm:col-span-2">
+          <label htmlFor="medicalConditions" className="text-sm font-medium text-gray-700">
+            Medical conditions <span className="text-gray-400">(if any)</span>
+          </label>
+          <Textarea
+            id="medicalConditions"
+            placeholder="Any medical conditions we should know about"
+            value={medicalConditions}
+            onChange={(e) => setMedicalConditions(e.target.value)}
+            rows={2}
+            className={textareaClass}
+          />
+        </div>
+
+        <div className="space-y-2 sm:col-span-2">
           <label htmlFor="password" className="text-sm font-medium text-gray-700">
             Password
           </label>
@@ -325,7 +330,7 @@ const Signup = () => {
 
         <Button
           type="submit"
-          className="w-full h-11 bg-[#eaa351] hover:bg-[#d4943f] text-white font-semibold shadow-md"
+          className="w-full h-11 sm:col-span-2 mt-1 bg-[#eaa351] hover:bg-[#d4943f] text-white font-semibold shadow-md"
           disabled={loading}
         >
           {loading ? 'Creating account...' : 'Create account'}

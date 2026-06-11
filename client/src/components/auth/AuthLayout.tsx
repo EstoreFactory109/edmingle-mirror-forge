@@ -13,11 +13,13 @@ type AuthLayoutProps = {
   subtitle: string;
   children: ReactNode;
   footer: ReactNode;
+  /** Use a wider content column (for multi-field forms like signup). */
+  wide?: boolean;
 };
 
-const AuthLayout = ({ title, subtitle, children, footer }: AuthLayoutProps) => {
+const AuthLayout = ({ title, subtitle, children, footer, wide = false }: AuthLayoutProps) => {
   return (
-    <div className="min-h-screen flex">
+    <div className="h-screen flex overflow-hidden">
       {/* Brand panel — desktop */}
       <aside className="hidden lg:flex lg:w-[44%] xl:w-[42%] flex-col justify-between bg-gradient-to-br from-pregnancy101-primary via-pregnancy101-secondary to-pregnancy101-dark text-white p-10 xl:p-12 relative overflow-hidden">
         <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-white/10 blur-2xl" />
@@ -63,7 +65,7 @@ const AuthLayout = ({ title, subtitle, children, footer }: AuthLayoutProps) => {
       </aside>
 
       {/* Form panel */}
-      <div className="flex-1 flex flex-col min-h-screen bg-gradient-to-b from-pregnancy101-light/30 via-white to-white">
+      <div className="flex-1 flex flex-col h-screen min-h-0 bg-gradient-to-b from-pregnancy101-light/30 via-white to-white">
         {/* Mobile header */}
         <div className="lg:hidden px-6 pt-8 pb-4 text-center border-b border-gray-100 bg-white/80 backdrop-blur-sm">
           <Link to="/" className="inline-flex items-center gap-2">
@@ -72,8 +74,8 @@ const AuthLayout = ({ title, subtitle, children, footer }: AuthLayoutProps) => {
           </Link>
         </div>
 
-        <div className="flex-1 flex items-start lg:items-center justify-center p-6 sm:p-8 lg:p-10 overflow-y-auto">
-          <div className="w-full max-w-md">
+        <div className="flex-1 min-h-0 flex items-start justify-center p-6 sm:p-8 lg:p-10 overflow-y-auto">
+          <div className={`w-full my-auto ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
             <div className="mb-8 text-center lg:text-left">
               <h2 className="text-2xl sm:text-3xl font-bold text-gray-900">{title}</h2>
               <p className="mt-2 text-gray-600 text-sm sm:text-base">{subtitle}</p>

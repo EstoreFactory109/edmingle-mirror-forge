@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/contexts/AuthContext';
@@ -441,14 +442,14 @@ const MandatoryInfoPage = () => {
                 <Label htmlFor="address" className="flex items-center gap-2">
                   Address <span className="text-red-500">*</span>
                 </Label>
-                <textarea
+                <Textarea
                   id="address"
                   rows={2}
                   placeholder="House / street / city / state"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   required
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  className="min-h-[64px] resize-none"
                 />
               </div>
 
@@ -473,13 +474,13 @@ const MandatoryInfoPage = () => {
                 <Label htmlFor="medicalConditions" className="flex items-center gap-2">
                   Medical conditions <span className="text-gray-400">(if any)</span>
                 </Label>
-                <textarea
+                <Textarea
                   id="medicalConditions"
                   rows={2}
                   placeholder="Any medical conditions we should know about"
                   value={medicalConditions}
                   onChange={(e) => setMedicalConditions(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  className="min-h-[64px] resize-none"
                 />
               </div>
 
