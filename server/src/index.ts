@@ -9,6 +9,7 @@ import { ExtraClassZoomAutomationService } from "@/services/BackgroundAutomation
 import { DemoClassReminderAutomationService } from "@/services/BackgroundAutomation/demoClassReminderAutomation.service"
 import { BatchReminderAutomationService } from "@/services/BackgroundAutomation/batchReminderAutomation.service"
 import { WhatsappLogCleanupService } from "@/services/BackgroundAutomation/whatsappLogCleanup.service"
+import { PregnancyRoutineAutomationService } from "@/services/BackgroundAutomation/pregnancyRoutineAutomation.service"
 
 const port = env.port || 4000;
 
@@ -85,5 +86,14 @@ app.listen(port,()=>{
         logger.info('WhatsApp log cleanup service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize WhatsApp log cleanup service: ${error}`);
+    }
+
+    // Start the pregnancy squats routine automation (EDD-based milestones, 9 AM IST)
+    try {
+        const pregnancyRoutineService = PregnancyRoutineAutomationService.getInstance();
+        pregnancyRoutineService.startAutomation();
+        logger.info('Pregnancy routine automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize pregnancy routine automation service: ${error}`);
     }
 })
