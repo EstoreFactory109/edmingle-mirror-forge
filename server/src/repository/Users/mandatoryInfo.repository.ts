@@ -1,11 +1,12 @@
 import { IMandatoryInfoRepository } from "@/Types/repository.Types";
+import { IStudentExtraInfo } from "@/Types/Models.Types";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import Profile from "@/models/Profile/profile.model";
 
 class MandatoryInfoRepository implements IMandatoryInfoRepository {
     
-    updateMandatoryInfo = async (email: string, phone: string, pregnancy_stage: string, trimester?: string, due_date?: string) => {
+    updateMandatoryInfo = async (email: string, phone: string, pregnancy_stage: string, trimester?: string, due_date?: string, extraInfo?: IStudentExtraInfo) => {
         try {
             // Find the user by email
             const user = await Profile.findOne({ email: email });
@@ -39,12 +40,26 @@ class MandatoryInfoRepository implements IMandatoryInfoRepository {
                 updateData.due_date = undefined;
             }
 
+            // Additional signup details (set only when provided).
+            if (extraInfo) {
+                if (extraInfo.address !== undefined) updateData.address = extraInfo.address;
+                if (extraInfo.pincode !== undefined) updateData.pincode = extraInfo.pincode;
+                if (extraInfo.medical_conditions !== undefined) updateData.medical_conditions = extraInfo.medical_conditions;
+                if (extraInfo.work_profession !== undefined) updateData.work_profession = extraInfo.work_profession;
+            }
+            // current_pregnancy_week is pregnancy-specific.
+            if (pregnancy_stage === 'Pregnant' && extraInfo?.current_pregnancy_week != null) {
+                updateData.current_pregnancy_week = extraInfo.current_pregnancy_week;
+            } else {
+                updateData.current_pregnancy_week = undefined;
+            }
+
             // Update the user profile
             const updatedUser = await Profile.findByIdAndUpdate(
                 user._id,
                 updateData,
                 { new: true, runValidators: true }
-            ).select('_id email first_name last_name phone pregnancy_stage trimester due_date role verified');
+            ).select('_id email first_name last_name phone pregnancy_stage trimester due_date address pincode medical_conditions work_profession current_pregnancy_week role verified');
             
             if (!updatedUser) {
                 logger.error("Failed to update user mandatory info");

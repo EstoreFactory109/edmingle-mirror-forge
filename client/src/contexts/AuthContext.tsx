@@ -15,7 +15,7 @@ type AuthContextType = {
   loading: boolean;
   userRole: string | null;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string, pregnancyStage?: string, trimester?: string, dueDate?: string) => Promise<void>;
+  signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string, pregnancyStage?: string, trimester?: string, dueDate?: string, extra?: { address?: string; pincode?: string; medicalConditions?: string; workProfession?: string; currentPregnancyWeek?: string }) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -166,7 +166,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signUp = async (email: string, password: string, firstName: string, lastName: string, contactNumber = '', pregnancyStage = '', trimester = '', dueDate = '') => {
+  const signUp = async (email: string, password: string, firstName: string, lastName: string, contactNumber = '', pregnancyStage = '', trimester = '', dueDate = '', extra: { address?: string; pincode?: string; medicalConditions?: string; workProfession?: string; currentPregnancyWeek?: string } = {}) => {
     try {
       setLoading(true);
       
@@ -186,7 +186,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           password,
           pregnancy_stage: pregnancyStage,
           trimester: pregnancyStage === 'Pregnant' ? trimester : undefined,
-          due_date: pregnancyStage === 'Pregnant' ? dueDate : undefined
+          due_date: pregnancyStage === 'Pregnant' ? dueDate : undefined,
+          address: extra.address || undefined,
+          pincode: extra.pincode || undefined,
+          medical_conditions: extra.medicalConditions || undefined,
+          work_profession: extra.workProfession || undefined,
+          current_pregnancy_week: pregnancyStage === 'Pregnant' && extra.currentPregnancyWeek
+            ? Number(extra.currentPregnancyWeek)
+            : undefined
         })
       });
 

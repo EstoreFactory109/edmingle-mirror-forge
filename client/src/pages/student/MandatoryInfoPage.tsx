@@ -26,6 +26,11 @@ const MandatoryInfoPage = () => {
   });
   const [trimester, setTrimester] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [address, setAddress] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [medicalConditions, setMedicalConditions] = useState('');
+  const [workProfession, setWorkProfession] = useState('');
+  const [currentPregnancyWeek, setCurrentPregnancyWeek] = useState('');
   
   // Get user data from location state (passed from Google signup or regular signup)
   const email = location.state?.email || user?.email || '';
@@ -119,6 +124,16 @@ const MandatoryInfoPage = () => {
       isValid = false;
     }
 
+    // Address and pincode are required
+    if (!address.trim()) {
+      newErrors.pregnancyStage = 'Please enter your address';
+      isValid = false;
+    }
+    if (!pincode.trim()) {
+      newErrors.pregnancyStage = 'Please enter your pincode';
+      isValid = false;
+    }
+
     setErrors(newErrors);
     return isValid;
   };
@@ -153,7 +168,12 @@ const MandatoryInfoPage = () => {
             phone: formData.contactNumber,
             pregnancy_stage: formData.pregnancyStage,
             trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined,
-            due_date: formData.pregnancyStage === 'Pregnant' ? dueDate : undefined
+            due_date: formData.pregnancyStage === 'Pregnant' ? dueDate : undefined,
+            address: address || undefined,
+            pincode: pincode || undefined,
+            medical_conditions: medicalConditions || undefined,
+            work_profession: workProfession || undefined,
+            current_pregnancy_week: formData.pregnancyStage === 'Pregnant' && currentPregnancyWeek ? Number(currentPregnancyWeek) : undefined
           }),
         });
 
@@ -198,7 +218,12 @@ const MandatoryInfoPage = () => {
         phone: phone || formData.contactNumber || '', // Use phone from location state or the form field
         pregnancy_stage: formData.pregnancyStage,
         trimester: formData.pregnancyStage === 'Pregnant' ? trimester : undefined,
-        due_date: formData.pregnancyStage === 'Pregnant' ? dueDate : undefined
+        due_date: formData.pregnancyStage === 'Pregnant' ? dueDate : undefined,
+        address: address || undefined,
+        pincode: pincode || undefined,
+        medical_conditions: medicalConditions || undefined,
+        work_profession: workProfession || undefined,
+        current_pregnancy_week: formData.pregnancyStage === 'Pregnant' && currentPregnancyWeek ? Number(currentPregnancyWeek) : undefined
       };
 
       console.log('Sending mandatory info update:', requestBody);
@@ -301,7 +326,7 @@ const MandatoryInfoPage = () => {
                 <div className="space-y-2">
                   <Label htmlFor="contactNumber" className="flex items-center gap-2">
                     <Phone className="w-4 h-4" />
-                    Contact Number
+                    WhatsApp Number
                     <span className="text-red-500">*</span>
                   </Label>
                   <Input
@@ -391,6 +416,86 @@ const MandatoryInfoPage = () => {
                   />
                 </div>
               )}
+
+              {/* Current Pregnancy Week - Only shown when Pregnant (optional) */}
+              {formData.pregnancyStage === 'Pregnant' && (
+                <div className="space-y-2">
+                  <Label htmlFor="currentPregnancyWeek" className="flex items-center gap-2">
+                    <Baby className="w-4 h-4" />
+                    Current pregnancy week <span className="text-gray-400">(optional)</span>
+                  </Label>
+                  <Input
+                    id="currentPregnancyWeek"
+                    type="number"
+                    min={1}
+                    max={42}
+                    placeholder="e.g. 24"
+                    value={currentPregnancyWeek}
+                    onChange={(e) => setCurrentPregnancyWeek(e.target.value)}
+                  />
+                </div>
+              )}
+
+              {/* Address */}
+              <div className="space-y-2">
+                <Label htmlFor="address" className="flex items-center gap-2">
+                  Address <span className="text-red-500">*</span>
+                </Label>
+                <textarea
+                  id="address"
+                  rows={2}
+                  placeholder="House / street / city / state"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  required
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                />
+              </div>
+
+              {/* Pincode */}
+              <div className="space-y-2">
+                <Label htmlFor="pincode" className="flex items-center gap-2">
+                  Pincode <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="pincode"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="e.g. 560001"
+                  value={pincode}
+                  onChange={(e) => setPincode(e.target.value)}
+                  required
+                />
+              </div>
+
+              {/* Medical conditions (optional) */}
+              <div className="space-y-2">
+                <Label htmlFor="medicalConditions" className="flex items-center gap-2">
+                  Medical conditions <span className="text-gray-400">(if any)</span>
+                </Label>
+                <textarea
+                  id="medicalConditions"
+                  rows={2}
+                  placeholder="Any medical conditions we should know about"
+                  value={medicalConditions}
+                  onChange={(e) => setMedicalConditions(e.target.value)}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                />
+              </div>
+
+              {/* Work profession (optional) */}
+              <div className="space-y-2">
+                <Label htmlFor="workProfession" className="flex items-center gap-2">
+                  Work profession <span className="text-gray-400">(optional)</span>
+                </Label>
+                <Input
+                  id="workProfession"
+                  type="text"
+                  placeholder="e.g. Software Engineer"
+                  value={workProfession}
+                  onChange={(e) => setWorkProfession(e.target.value)}
+                />
+              </div>
 
               {/* Submit Button */}
               <Button

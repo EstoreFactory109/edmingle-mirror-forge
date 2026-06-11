@@ -1,4 +1,5 @@
 import { IStudentRepository } from "@/Types/repository.Types";
+import { IStudentExtraInfo } from "@/Types/Models.Types";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import Profile from "@/models/Profile/profile.model";
@@ -11,7 +12,7 @@ import bcrypt from "bcryptjs";
 
 class StudentRepository implements IStudentRepository {
 
-    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string, pregnancy_stage: string, trimester?: string, createdByAdmin: boolean = false, due_date?: string) => {
+    createUser = async (first_name: string, last_name: string, email: string, phone: string, role: string, password: string, pregnancy_stage: string, trimester?: string, createdByAdmin: boolean = false, due_date?: string, extraInfo?: IStudentExtraInfo) => {
         try {
             const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -37,6 +38,18 @@ class StudentRepository implements IStudentRepository {
             // Only add due_date if pregnancy_stage is "Pregnant"
             if (pregnancy_stage === 'Pregnant' && due_date) {
                 profileData.due_date = due_date;
+            }
+
+            // Additional signup details (set only when provided).
+            if (extraInfo) {
+                if (extraInfo.address) profileData.address = extraInfo.address;
+                if (extraInfo.pincode) profileData.pincode = extraInfo.pincode;
+                if (extraInfo.medical_conditions) profileData.medical_conditions = extraInfo.medical_conditions;
+                if (extraInfo.work_profession) profileData.work_profession = extraInfo.work_profession;
+                // current_pregnancy_week is pregnancy-specific.
+                if (pregnancy_stage === 'Pregnant' && extraInfo.current_pregnancy_week != null) {
+                    profileData.current_pregnancy_week = extraInfo.current_pregnancy_week;
+                }
             }
 
             const profile = await Profile.create(profileData)

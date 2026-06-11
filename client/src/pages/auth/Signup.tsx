@@ -27,6 +27,11 @@ const Signup = () => {
   const [pregnancyStage, setPregnancyStage] = useState<PregnancyStage>('none');
   const [trimesterStage, setTrimesterStage] = useState<TrimesterStage>('none');
   const [dueDate, setDueDate] = useState('');
+  const [address, setAddress] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [medicalConditions, setMedicalConditions] = useState('');
+  const [workProfession, setWorkProfession] = useState('');
+  const [currentPregnancyWeek, setCurrentPregnancyWeek] = useState('');
 
   const { signUp, loading } = useAuth();
 
@@ -52,7 +57,14 @@ const Signup = () => {
         contactNumber,
         mappedStage,
         trimesterStage !== 'none' ? trimesterStage : undefined,
-        pregnancyStage === 'Pregnant' ? dueDate : undefined
+        pregnancyStage === 'Pregnant' ? dueDate : undefined,
+        {
+          address,
+          pincode,
+          medicalConditions,
+          workProfession,
+          currentPregnancyWeek: pregnancyStage === 'Pregnant' ? currentPregnancyWeek : '',
+        }
       );
     } catch (error) {
       console.error('Signup error:', error);
@@ -118,6 +130,7 @@ const Signup = () => {
               if (value !== 'Pregnant') {
                 setTrimesterStage('none');
                 setDueDate('');
+                setCurrentPregnancyWeek('');
               }
             }}
             required
@@ -170,6 +183,24 @@ const Signup = () => {
           </div>
         )}
 
+        {pregnancyStage === 'Pregnant' && (
+          <div className="space-y-2">
+            <label htmlFor="currentPregnancyWeek" className="text-sm font-medium text-gray-700">
+              Current pregnancy week <span className="text-gray-400">(optional)</span>
+            </label>
+            <Input
+              id="currentPregnancyWeek"
+              type="number"
+              min={1}
+              max={42}
+              placeholder="e.g. 24"
+              value={currentPregnancyWeek}
+              onChange={(e) => setCurrentPregnancyWeek(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+        )}
+
         <div className="space-y-2">
           <label htmlFor="email" className="text-sm font-medium text-gray-700">
             Email
@@ -187,7 +218,7 @@ const Signup = () => {
 
         <div className="space-y-2">
           <label htmlFor="contactNumber" className="text-sm font-medium text-gray-700">
-            Contact number
+            WhatsApp number
           </label>
           <Input
             id="contactNumber"
@@ -195,6 +226,66 @@ const Signup = () => {
             placeholder="+91 98765 43210"
             value={contactNumber}
             onChange={(e) => setContactNumber(e.target.value)}
+            required
+            className={inputClass}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="address" className="text-sm font-medium text-gray-700">
+            Address
+          </label>
+          <textarea
+            id="address"
+            placeholder="House / street / city / state"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            required
+            rows={2}
+            className={`${inputClass} h-auto py-2`}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="pincode" className="text-sm font-medium text-gray-700">
+            Pincode
+          </label>
+          <Input
+            id="pincode"
+            type="text"
+            inputMode="numeric"
+            placeholder="e.g. 560001"
+            value={pincode}
+            onChange={(e) => setPincode(e.target.value)}
+            required
+            className={inputClass}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="medicalConditions" className="text-sm font-medium text-gray-700">
+            Medical conditions <span className="text-gray-400">(if any)</span>
+          </label>
+          <textarea
+            id="medicalConditions"
+            placeholder="Any medical conditions we should know about"
+            value={medicalConditions}
+            onChange={(e) => setMedicalConditions(e.target.value)}
+            rows={2}
+            className={`${inputClass} h-auto py-2`}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="workProfession" className="text-sm font-medium text-gray-700">
+            Work profession <span className="text-gray-400">(optional)</span>
+          </label>
+          <Input
+            id="workProfession"
+            type="text"
+            placeholder="e.g. Software Engineer"
+            value={workProfession}
+            onChange={(e) => setWorkProfession(e.target.value)}
             className={inputClass}
           />
         </div>

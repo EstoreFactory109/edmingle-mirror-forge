@@ -59,6 +59,29 @@ const userSchema:Schema<IUser> = new Schema({
         type:Date,
         required:false
     },
+    // Additional signup details. All optional at the schema level so existing
+    // users, admin-created users, and non-student roles are unaffected; the
+    // signup forms enforce which ones are mandatory in the UI.
+    address:{
+        type:String,
+        required:false
+    },
+    pincode:{
+        type:String,
+        required:false
+    },
+    medical_conditions:{
+        type:String,
+        required:false
+    },
+    work_profession:{
+        type:String,
+        required:false
+    },
+    current_pregnancy_week:{
+        type:Number,
+        required:false
+    },
     otp:{
         type:String,
         required:false

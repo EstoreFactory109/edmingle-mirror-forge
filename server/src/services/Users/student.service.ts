@@ -2,6 +2,7 @@ import StudentRepository from "@/repository/Users/student.repository";
 import logger from "@/utils/logger";
 import {AuthTokens} from "@/utils/tokens";
 import serviceResponse from "@/utils/serviceResponse";
+import { IStudentExtraInfo } from "@/Types/Models.Types";
 
 class StudentService{
     private repository:StudentRepository;
@@ -10,8 +11,8 @@ class StudentService{
         this.repository = repository;
     }
 
-    createUserService = async(first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string,createdByAdmin:boolean = false,due_date?:string)=>{
-        return await this.repository.createUser(first_name,last_name,email,phone,role,password,pregnancy_stage,trimester,createdByAdmin,due_date);
+    createUserService = async(first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string,createdByAdmin:boolean = false,due_date?:string,extraInfo?:IStudentExtraInfo)=>{
+        return await this.repository.createUser(first_name,last_name,email,phone,role,password,pregnancy_stage,trimester,createdByAdmin,due_date,extraInfo);
     }
 
     loginUserService = async(email:string,password:string)=>{

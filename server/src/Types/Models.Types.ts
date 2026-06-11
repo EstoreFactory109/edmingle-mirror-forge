@@ -17,9 +17,23 @@ export interface IUser extends Document{
     pregnancy_stage?:string;
     trimester?:string; // Only required when pregnancy_stage is "Pregnant"
     due_date?:Date; // Expected delivery date; relevant when pregnancy_stage is "Pregnant"
+    address?:string;
+    pincode?:string;
+    medical_conditions?:string;
+    work_profession?:string;
+    current_pregnancy_week?:number; // Optional; relevant when pregnancy_stage is "Pregnant"
     createdAt?:Date;
     updatedAt?:Date;
     courses?:string[] | ICourse[]; // Array of course ObjectIds or populated course objects
+}
+
+// Optional extra profile details collected at signup (separate from the core fields).
+export interface IStudentExtraInfo {
+    address?: string;
+    pincode?: string;
+    medical_conditions?: string;
+    work_profession?: string;
+    current_pregnancy_week?: number;
 }
 
 // Categories interface

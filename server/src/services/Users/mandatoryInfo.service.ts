@@ -1,6 +1,7 @@
 import MandatoryInfoRepository from "@/repository/Users/mandatoryInfo.repository";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
+import { IStudentExtraInfo } from "@/Types/Models.Types";
 
 class MandatoryInfoService {
     private repository: MandatoryInfoRepository;
@@ -9,7 +10,7 @@ class MandatoryInfoService {
         this.repository = repository;
     }
     
-    updateMandatoryInfoService = async (email: string, phone: string, pregnancy_stage: string, trimester?: string, due_date?: string) => {
+    updateMandatoryInfoService = async (email: string, phone: string, pregnancy_stage: string, trimester?: string, due_date?: string, extraInfo?: IStudentExtraInfo) => {
         try {
             // Validate inputs
             if (!email || !phone || !pregnancy_stage) {
@@ -39,7 +40,7 @@ class MandatoryInfoService {
             }
             
             // Call repository to update the user information
-            return await this.repository.updateMandatoryInfo(email, phone, pregnancy_stage, trimester, due_date);
+            return await this.repository.updateMandatoryInfo(email, phone, pregnancy_stage, trimester, due_date, extraInfo);
             
         } catch (error) {
             logger.error(`Error in updateMandatoryInfoService: ${error}`);

@@ -11,7 +11,7 @@ class MandatoryInfoController {
     private service = new MandatoryInfoService(this.repository);
     
     updateMandatoryInfo = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
-        const { email, phone, pregnancy_stage, trimester, due_date }: { email: string, phone: string, pregnancy_stage: string, trimester?: string, due_date?: string } = req.body;
+        const { email, phone, pregnancy_stage, trimester, due_date, address, pincode, medical_conditions, work_profession, current_pregnancy_week }: { email: string, phone: string, pregnancy_stage: string, trimester?: string, due_date?: string, address?: string, pincode?: string, medical_conditions?: string, work_profession?: string, current_pregnancy_week?: number } = req.body;
 
         // Validate required fields
         if (!email || !phone || !pregnancy_stage) {
@@ -19,8 +19,10 @@ class MandatoryInfoController {
             return res.status(400).json(new asyncError(400, "Email, phone, and pregnancy stage are required", []));
         }
 
+        const extraInfo = { address, pincode, medical_conditions, work_profession, current_pregnancy_week };
+
         // Call service to update mandatory info
-        const updateResponse = await this.service.updateMandatoryInfoService(email, phone, pregnancy_stage, trimester, due_date);
+        const updateResponse = await this.service.updateMandatoryInfoService(email, phone, pregnancy_stage, trimester, due_date, extraInfo);
         
         if (!updateResponse?.success) {
             logger.error("Failed to update mandatory info");

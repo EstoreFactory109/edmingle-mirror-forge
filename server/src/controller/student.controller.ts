@@ -15,7 +15,8 @@ class StudentController{
    
 
     createUser = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
-        const {first_name,last_name,email,phone,role,password,pregnancy_stage,trimester,due_date}:{first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string,due_date?:string} = req.body;
+        const {first_name,last_name,email,phone,role,password,pregnancy_stage,trimester,due_date,address,pincode,medical_conditions,work_profession,current_pregnancy_week}:{first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string,due_date?:string,address?:string,pincode?:string,medical_conditions?:string,work_profession?:string,current_pregnancy_week?:number} = req.body;
+        const extraInfo = { address, pincode, medical_conditions, work_profession, current_pregnancy_week };
         if(!first_name || !last_name || !email || !phone || !role || !password || !pregnancy_stage){
             logger.error("All fields are required");
             return res.status(400).json(new asyncError(400,"All fields are required",[]));
@@ -29,7 +30,7 @@ class StudentController{
         // Check if user is being created by an admin (req.User will be set if authenticated)
         const createdByAdmin = req.User?.role === 'admin';
         
-        const createUserResponse = await this.service.createUserService(first_name,last_name,email,phone,role,password,pregnancy_stage,trimester,createdByAdmin,due_date);
+        const createUserResponse = await this.service.createUserService(first_name,last_name,email,phone,role,password,pregnancy_stage,trimester,createdByAdmin,due_date,extraInfo);
         if(!createUserResponse?.success){
             logger.error("Student could not be created");
             return res.status(createUserResponse.status).json(new asyncError(createUserResponse.status,createUserResponse.message,[]));
