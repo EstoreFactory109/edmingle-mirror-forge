@@ -10,6 +10,7 @@ import { DemoClassReminderAutomationService } from "@/services/BackgroundAutomat
 import { BatchReminderAutomationService } from "@/services/BackgroundAutomation/batchReminderAutomation.service"
 import { WhatsappLogCleanupService } from "@/services/BackgroundAutomation/whatsappLogCleanup.service"
 import { PregnancyRoutineAutomationService } from "@/services/BackgroundAutomation/pregnancyRoutineAutomation.service"
+import { PostDueEnrollAutomationService } from "@/services/BackgroundAutomation/postDueEnrollAutomation.service"
 
 const port = env.port || 4000;
 
@@ -95,5 +96,14 @@ app.listen(port,()=>{
         logger.info('Pregnancy routine automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize pregnancy routine automation service: ${error}`);
+    }
+
+    // Start the post-due "Enroll Now" automation (EDD + 5 weeks, 9 AM IST)
+    try {
+        const postDueEnrollService = PostDueEnrollAutomationService.getInstance();
+        postDueEnrollService.startAutomation();
+        logger.info('Post-due enroll automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize post-due enroll automation service: ${error}`);
     }
 })

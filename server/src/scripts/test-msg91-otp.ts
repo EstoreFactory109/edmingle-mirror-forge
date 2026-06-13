@@ -84,8 +84,17 @@ async function main() {
         console.log(`  Routine {{2}} (EDD-${week}wk):`, routineLine);
         console.log("");
         result = await sendMsg91WaTemplate(phone, env.msg91WaRoutineTemplate, { bodyValues: [name, routineLine] });
+    } else if (type === "postdue") {
+        // postdue args: <phone> postdue [name] [courseId]
+        const name = cliArgs[2] || "Jane";
+        const courseId = cliArgs[3] || env.msg91WaPostDueCourseId;
+        console.log("  Template:          ", env.msg91WaPostDueTemplate || "MISSING ❌");
+        console.log("  Name {{1}}:        ", name);
+        console.log("  Button course id:  ", courseId);
+        console.log("");
+        result = await sendMsg91WaTemplate(phone, env.msg91WaPostDueTemplate, { bodyValues: [name], buttonValue: courseId });
     } else {
-        console.error(`❌ Unknown type "${type}". Use one of: otp | reminder | expiry | routine`);
+        console.error(`❌ Unknown type "${type}". Use one of: otp | reminder | expiry | routine | postdue`);
         process.exit(1);
     }
 

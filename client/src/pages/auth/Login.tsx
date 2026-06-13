@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AuthLayout from '@/components/auth/AuthLayout';
 import GoogleLoginButton from '@/components/student/GoogleLoginButton';
 import { Eye, EyeOff } from 'lucide-react';
-import { stashReturnToFromUrl } from '@/lib/authReturnTo';
+import { stashReturnToFromUrl, popReturnTo } from '@/lib/authReturnTo';
 
 const inputClass =
   'h-11 border-gray-200 focus-visible:ring-pregnancy101-primary focus-visible:border-pregnancy101-primary';
@@ -15,10 +15,21 @@ const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const { signIn, loading } = useAuth();
+  const { signIn, loading, user } = useAuth();
+  const navigate = useNavigate();
 
   // Capture ?returnTo=... so any auth path (email, signup, OTP, Google) can honour it.
   useEffect(() => { stashReturnToFromUrl(); }, []);
+
+  // If the user is already logged in and arrived via a deep link with ?returnTo
+  // (e.g. the WhatsApp "Enroll Now" button), skip the form and go straight there.
+  // Only redirects when a returnTo is present, so normal /auth/login visits are unaffected.
+  useEffect(() => {
+    if (user) {
+      const returnTo = popReturnTo();
+      if (returnTo) navigate(returnTo, { replace: true });
+    }
+  }, [user, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

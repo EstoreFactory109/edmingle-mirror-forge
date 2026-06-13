@@ -40,6 +40,10 @@ export const env = {
     msg91WaExpiryTemplate: process.env.MSG91_WA_EXPIRY_TEMPLATE,
     // Pregnancy squats routine template ({{1}} = name, {{2}} = routine line).
     msg91WaRoutineTemplate: process.env.MSG91_WA_ROUTINE_TEMPLATE,
+    // Post-due-date "Enroll Now" template ({{1}} = name body var, button URL var = course id).
+    msg91WaPostDueTemplate: process.env.MSG91_WA_POSTDUE_TEMPLATE,
+    // Course id injected into the Enroll Now button URL variable.
+    msg91WaPostDueCourseId: process.env.MSG91_WA_POSTDUE_COURSE_ID || "6912f3b37cb6ad8062fbb686",
     // Template language code as configured in MSG91 (e.g. en, en_US).
     msg91WaLang: process.env.MSG91_WA_LANG || "en_US"
 }
