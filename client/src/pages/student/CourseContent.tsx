@@ -200,17 +200,26 @@ const CourseContent = () => {
           const enrollmentData = result.data;
           setEnrollment(enrollmentData);
           
-          // Check if expired
-          if (enrollmentData.status === 'inactive' || enrollmentData.payment_status === 'unpaid') {
+          // Check if expired.
+          // A free trial is 'unpaid' by design — it expires only when its 7-day window
+          // passes (date check), NOT because it's unpaid.
+          const checkDateExpiry = () => {
+            if (enrollmentData.expire_date) {
+              const expireDate = new Date(enrollmentData.expire_date);
+              const today = new Date();
+              const expireDateOnly = new Date(expireDate.getFullYear(), expireDate.getMonth(), expireDate.getDate());
+              const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+              setIsExpired(expireDateOnly < todayOnly);
+            } else {
+              setIsExpired(false);
+            }
+          };
+          if (enrollmentData.is_trial) {
+            checkDateExpiry();
+          } else if (enrollmentData.status === 'inactive' || enrollmentData.payment_status === 'unpaid') {
             setIsExpired(true);
-          } else if (enrollmentData.expire_date) {
-            const expireDate = new Date(enrollmentData.expire_date);
-            const today = new Date();
-            const expireDateOnly = new Date(expireDate.getFullYear(), expireDate.getMonth(), expireDate.getDate());
-            const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-            setIsExpired(expireDateOnly < todayOnly);
           } else {
-            setIsExpired(false);
+            checkDateExpiry();
           }
         }
       } else if (response.status === 404) {

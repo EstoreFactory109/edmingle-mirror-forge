@@ -54,6 +54,10 @@ const CourseDetail = () => {
   );
   const { user } = useSelector((state: RootState) => state.user);
   const [enrolling, setEnrolling] = useState(false);
+  const [startingTrial, setStartingTrial] = useState(false);
+  // True if the logged-in user already has an enrollment for this course (active trial,
+  // expired trial, or purchased) — used to hide the "Start Free Trial" button.
+  const [hasEnrollment, setHasEnrollment] = useState(false);
   const [selectedPricing, setSelectedPricing] = useState<PricingPlan | null>(null);
 
   useEffect(() => {
@@ -159,6 +163,76 @@ const CourseDetail = () => {
     }
   };
 
+  // For logged-in users on a free-trial course, check whether they already have an
+  // enrollment. If they do (e.g. already in their trial), the "Start Free Trial" button
+  // is hidden and only "Buy Now" is shown.
+  useEffect(() => {
+    let cancelled = false;
+    const checkEnrollment = async () => {
+      if (!user || !course?._id || !course?.free_trial) {
+        setHasEnrollment(false);
+        return;
+      }
+      try {
+        const url = `${API_BASE_URL}${API_ENDPOINTS.enrollment.getByStudentAndCourse.replace(':courseId', course._id)}`;
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
+          },
+          credentials: 'include',
+        });
+        // 200 => an enrollment exists; 404 => none (trial-eligible).
+        if (!cancelled) setHasEnrollment(response.ok);
+      } catch {
+        if (!cancelled) setHasEnrollment(false);
+      }
+    };
+    checkEnrollment();
+    return () => { cancelled = true; };
+  }, [user, course?._id, course?.free_trial]);
+
+  const handleStartTrial = async () => {
+    if (!user) {
+      toast.error('Please login to start your free trial');
+      navigate('/auth/login');
+      return;
+    }
+    if (!course) {
+      toast.error('Course information not available');
+      return;
+    }
+    try {
+      setStartingTrial(true);
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.startTrial}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
+        },
+        credentials: 'include',
+        body: JSON.stringify({ courseId: course._id }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        if (response.status === 409) {
+          toast.info(data.message || 'You have already used your free trial for this course');
+          navigate('/student/courses');
+          return;
+        }
+        throw new Error(data.message || 'Failed to start free trial');
+      }
+      toast.success(`Your 7-day free trial of ${course.title} has started!`);
+      navigate('/student/courses');
+    } catch (error: any) {
+      console.error('Start trial error:', error);
+      toast.error(error?.message || 'An error occurred while starting your free trial');
+    } finally {
+      setStartingTrial(false);
+    }
+  };
+
   const getCategoryName = () => {
     if (!course) return 'General';
     if (typeof course.category === 'string') return course.category;
@@ -257,6 +331,23 @@ const CourseDetail = () => {
         >
           {enrollLabel}
         </Button>
+
+        {course?.free_trial && !hasEnrollment && (
+          <>
+            <Button
+              size="lg"
+              variant="outline"
+              className="w-full border-pregnancy101-primary text-pregnancy101-primary hover:bg-pregnancy101-primary/10 font-semibold text-base h-12"
+              onClick={handleStartTrial}
+              disabled={startingTrial}
+            >
+              {startingTrial ? 'Starting trial…' : 'Start 7-day Free Trial'}
+            </Button>
+            <p className="text-center text-xs text-gray-500">
+              Full access for 7 days. Purchase anytime to keep access after the trial ends.
+            </p>
+          </>
+        )}
 
         <ul className="space-y-2 pt-1 border-t border-gray-100">
           {ENROLL_PERKS.map(({ icon: Icon, text }) => (

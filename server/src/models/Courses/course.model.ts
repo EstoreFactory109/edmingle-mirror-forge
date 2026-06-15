@@ -73,6 +73,12 @@ const courseSchema: Schema<ICourse> = new Schema({
         required: true,
         default: false
     },
+    free_trial: {
+        // When true, users can start a one-time 7-day free trial of this course.
+        type: Boolean,
+        required: true,
+        default: false
+    },
     curriculums:{
         type: [Schema.Types.ObjectId],
         required: false,

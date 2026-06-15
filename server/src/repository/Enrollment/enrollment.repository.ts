@@ -543,6 +543,50 @@ class EnrollmentRepository {
     }
 
     // Create new enrollment (for free courses)
+    // Starts a one-time 7-day free trial for a free-trial-enabled course.
+    startTrial = async (studentId: string, courseId: string) => {
+        try {
+            const course = await Course.findById(courseId).select('free_trial is_published title');
+            if (!course) {
+                return new serviceResponse(false, 404, "Course not found", null);
+            }
+            if (!course.free_trial) {
+                return new serviceResponse(false, 400, "This course does not offer a free trial", null);
+            }
+
+            // One trial (and one enrollment) per student per course. ANY existing
+            // enrollment blocks a new trial — including a past trial that has already
+            // expired (expired trials are kept as records, marked inactive, never deleted),
+            // so the free trial can only ever be taken once.
+            const existing = await Enrollment.findOne({ student_id: studentId, course_id: courseId });
+            if (existing) {
+                const message = existing.is_trial
+                    ? "You have already used your free trial for this course"
+                    : "You are already enrolled in this course";
+                return new serviceResponse(false, 409, message, null);
+            }
+
+            const now = new Date();
+            const expireDate = new Date(now);
+            expireDate.setDate(expireDate.getDate() + 7); // 7-day trial
+
+            const enrollment = await Enrollment.create({
+                student_id: studentId,
+                course_id: courseId,
+                status: 'active',
+                payment_status: 'unpaid',
+                is_trial: true,
+                expire_date: expireDate,
+                trial_reminders_sent: []
+            });
+
+            return new serviceResponse(true, 200, "Free trial started successfully", { enrollment });
+        } catch (error: any) {
+            logger.error(`Error starting free trial: ${error?.message || error}`);
+            return new serviceResponse(false, 500, "Failed to start free trial", null);
+        }
+    }
+
     createEnrollment = async (studentId: string, courseId: string, pricingPlanId?: string) => {
         try {
             console.log('createEnrollment repository called with:', { studentId, courseId, pricingPlanId });

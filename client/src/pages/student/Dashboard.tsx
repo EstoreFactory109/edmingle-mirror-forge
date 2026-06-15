@@ -276,10 +276,8 @@ const Dashboard = () => {
           // Process in-progress courses data - keep enrollment structure like EnrolledCourses page
           const activeCourses = enrollments
             .filter((enrollment: any) => {
-              // Filter out expired enrollments from active courses
-              if (enrollment.status === 'inactive' || enrollment.payment_status === 'unpaid') {
-                return false;
-              }
+              if (!enrollment.course_id) return false;
+              // Date expiry applies to everyone (including trials).
               if (enrollment.expire_date) {
                 const expireDate = new Date(enrollment.expire_date);
                 const today = new Date();
@@ -289,7 +287,15 @@ const Dashboard = () => {
                   return false;
                 }
               }
-              return enrollment.course_id && enrollment.status === 'active' && enrollment.payment_status === 'paid';
+              // An active free trial (unpaid by design) counts as in-progress.
+              if (enrollment.is_trial) {
+                return enrollment.status === 'active';
+              }
+              // Paid courses: must be active and paid.
+              if (enrollment.status === 'inactive' || enrollment.payment_status === 'unpaid') {
+                return false;
+              }
+              return enrollment.status === 'active' && enrollment.payment_status === 'paid';
             })
             .map((enrollment: any) => {
               // Keep the enrollment structure and access course_id directly (same as EnrolledCourses)

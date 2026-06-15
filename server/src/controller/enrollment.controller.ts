@@ -206,9 +206,30 @@ class EnrollmentController {
         console.log('Creating enrollment for user:', userDetails.userId, 'in course:', courseId);
         
         const enrollmentService = await this.service.createEnrollment(userDetails.userId, courseId, pricingPlanId);
-        
+
         console.log('Create enrollment service result:', enrollmentService);
         return res.status(enrollmentService.status).json(new asyncResponse(enrollmentService.status, enrollmentService.message, enrollmentService.data));
+    });
+
+    // Start a one-time 7-day free trial for a free-trial-enabled course.
+    startTrial = asyncHandler(async (req: Request, res: Response) => {
+        const userDetails = req.User;
+        if (!userDetails) {
+            logger.error("Student not authenticated");
+            return res.status(401).json(new asyncError(401, "Student not authenticated", []));
+        }
+
+        const { courseId } = req.body;
+        if (!courseId) {
+            logger.error("Missing course ID");
+            return res.status(400).json(new asyncError(400, "Course ID is required", []));
+        }
+
+        const trialService = await this.service.startTrial(userDetails.userId, courseId);
+        if (!trialService.success) {
+            return res.status(trialService.status).json(new asyncError(trialService.status, trialService.message, []));
+        }
+        return res.status(trialService.status).json(new asyncResponse(trialService.status, trialService.message, trialService.data));
     });
 
     // Delete enrollment by ID

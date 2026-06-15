@@ -328,10 +328,16 @@ class PaymentsRepository{
                 existingEnrollment.payment_status = 'paid';
                 existingEnrollment.payment_id = razorpay_payment_id;
                 existingEnrollment.payment_intent_id = razorpay_order_id;
+                // Purchasing converts a free trial into a normal paid enrollment.
+                const wasTrial = existingEnrollment.is_trial === true;
+                existingEnrollment.is_trial = false;
 
                 // For renewals, extend FROM the later of (today, current expire_date)
                 // so early renewals don't lose remaining days.
-                const renewalBase = this.getRenewalBaseDate(existingEnrollment);
+                // Trial -> purchase: start the paid period from the purchase date (today),
+                // not stacked on the remaining trial days. Genuine renewals still extend
+                // from the later of (today, current expiry) so paid days aren't lost.
+                const renewalBase = wasTrial ? new Date() : this.getRenewalBaseDate(existingEnrollment);
                 const oldExpireDate: Date | null = existingEnrollment.expire_date
                     ? new Date(existingEnrollment.expire_date)
                     : null;
@@ -500,9 +506,15 @@ class PaymentsRepository{
                 existingEnrollment.payment_status = 'paid';
                 existingEnrollment.payment_id = razorpay_payment_id;
                 existingEnrollment.payment_intent_id = razorpay_order_id;
+                // Purchasing converts a free trial into a normal paid enrollment.
+                const wasTrial = existingEnrollment.is_trial === true;
+                existingEnrollment.is_trial = false;
 
                 // For renewals, extend FROM the later of (today, current expire_date).
-                const renewalBase = this.getRenewalBaseDate(existingEnrollment);
+                // Trial -> purchase: start the paid period from the purchase date (today),
+                // not stacked on the remaining trial days. Genuine renewals still extend
+                // from the later of (today, current expiry) so paid days aren't lost.
+                const renewalBase = wasTrial ? new Date() : this.getRenewalBaseDate(existingEnrollment);
                 const oldExpireDate: Date | null = existingEnrollment.expire_date
                     ? new Date(existingEnrollment.expire_date)
                     : null;

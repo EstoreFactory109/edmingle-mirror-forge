@@ -87,6 +87,13 @@ class EnrollmentService {
         return await this.repository.createEnrollment(studentId, courseId, pricingPlanId);
     }
 
+    startTrial = async (studentId: string, courseId: string) => {
+        if (!studentId || !courseId) {
+            return new serviceResponse(false, 400, "Student ID and Course ID are required", null);
+        }
+        return await this.repository.startTrial(studentId, courseId);
+    }
+
     // Delete enrollment by ID
     deleteEnrollment = async (enrollmentId: string) => {
         // Validate enrollment ID

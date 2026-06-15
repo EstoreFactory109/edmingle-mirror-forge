@@ -106,6 +106,7 @@ interface Course {
   duration_hours?: number;
   is_published?: boolean;
   hidden?: boolean;
+  free_trial?: boolean;
   created_by?: string;
   category?: string;
   price?: Pricing[];
@@ -220,7 +221,8 @@ const Courses = () => {
       subtopics: [{ title: "", content: "" }]
     }],
     trainers: [] as string[],
-    hidden: false
+    hidden: false,
+    free_trial: false
   });
 
   const [editCourse, setEditCourse] = useState({
@@ -237,7 +239,8 @@ const Courses = () => {
     price: [] as Pricing[],
     who_is_suitable_for: "",
     program_structure: "",
-    hidden: false
+    hidden: false,
+    free_trial: false
   });
 
   // Monitor user state changes and trigger fetch if needed
@@ -688,6 +691,7 @@ const Courses = () => {
       formData.append('who_is_suitable_for', markdownToHtml(newCourse.who_is_suitable_for));
       formData.append('program_structure', markdownToHtml(newCourse.program_structure));
       formData.append('hidden', newCourse.hidden.toString());
+      formData.append('free_trial', newCourse.free_trial.toString());
       
       console.log("Create Course - Sending data:", {
         title: newCourse.title,
@@ -820,7 +824,8 @@ const Courses = () => {
         price: Array.isArray(course.price) ? course.price : [],
         who_is_suitable_for: course.who_is_suitable_for || "",
         program_structure: course.program_structure || "",
-        hidden: course.hidden || false
+        hidden: course.hidden || false,
+        free_trial: course.free_trial || false
       });
       setOpenModal("edit");
     }
@@ -852,9 +857,10 @@ const Courses = () => {
         price: JSON.stringify(editCourse.price),
         who_is_suitable_for: markdownToHtml(editCourse.who_is_suitable_for),
         program_structure: markdownToHtml(editCourse.program_structure),
-        hidden: editCourse.hidden
+        hidden: editCourse.hidden,
+        free_trial: editCourse.free_trial
       };
-      
+
       console.log("Update Course - Sending data:", updateData);
 
       // Make API call to update course
@@ -1618,14 +1624,14 @@ const Courses = () => {
             </div>
             
             <div className="flex items-center space-x-2 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-              <Checkbox 
+              <Checkbox
                 id="hidden"
                 checked={newCourse.hidden}
                 onCheckedChange={(checked) => setNewCourse({...newCourse, hidden: !!checked})}
               />
               <div className="grid gap-1.5 leading-none">
-                <Label 
-                  htmlFor="hidden" 
+                <Label
+                  htmlFor="hidden"
                   className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
                 >
                   Hidden Course
@@ -1635,7 +1641,26 @@ const Courses = () => {
                 </p>
               </div>
             </div>
-            
+
+            <div className="flex items-center space-x-2 p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
+              <Checkbox
+                id="free_trial"
+                checked={newCourse.free_trial}
+                onCheckedChange={(checked) => setNewCourse({...newCourse, free_trial: !!checked})}
+              />
+              <div className="grid gap-1.5 leading-none">
+                <Label
+                  htmlFor="free_trial"
+                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                >
+                  Free trial
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Lets users start a one-time 7-day free trial. Access is blocked after 7 days unless they purchase. Purchase reminders are sent on day 4, day 6 and 3 hours before it ends.
+                </p>
+              </div>
+            </div>
+
             <div className="space-y-2">
               <Label>Assign Trainers</Label>
               <Popover>
@@ -1876,14 +1901,14 @@ const Courses = () => {
             </div>
             
             <div className="flex items-center space-x-2 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-              <Checkbox 
+              <Checkbox
                 id="edit-hidden"
                 checked={editCourse.hidden}
                 onCheckedChange={(checked) => setEditCourse({...editCourse, hidden: !!checked})}
               />
               <div className="grid gap-1.5 leading-none">
-                <Label 
-                  htmlFor="edit-hidden" 
+                <Label
+                  htmlFor="edit-hidden"
                   className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
                 >
                   Hidden Course
@@ -1893,7 +1918,26 @@ const Courses = () => {
                 </p>
               </div>
             </div>
-            
+
+            <div className="flex items-center space-x-2 p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
+              <Checkbox
+                id="edit-free_trial"
+                checked={editCourse.free_trial}
+                onCheckedChange={(checked) => setEditCourse({...editCourse, free_trial: !!checked})}
+              />
+              <div className="grid gap-1.5 leading-none">
+                <Label
+                  htmlFor="edit-free_trial"
+                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                >
+                  Free trial
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Lets users start a one-time 7-day free trial. Access is blocked after 7 days unless they purchase. Purchase reminders are sent on day 4, day 6 and 3 hours before it ends.
+                </p>
+              </div>
+            </div>
+
             <div className="space-y-2">
               <Label htmlFor="duration_hours">Duration (Hours)</Label>
               <Input 

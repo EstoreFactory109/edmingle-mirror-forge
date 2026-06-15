@@ -93,8 +93,25 @@ async function main() {
         console.log("  Button course id:  ", courseId);
         console.log("");
         result = await sendMsg91WaTemplate(phone, env.msg91WaPostDueTemplate, { bodyValues: [name], buttonValue: courseId });
+    } else if (type === "trial") {
+        // trial args: <phone> trial [name] [stage:day4|day6|3h] [courseId]
+        const name = cliArgs[2] || "Jane";
+        const stage = (cliArgs[3] || "day6").toLowerCase();
+        const courseId = cliArgs[4] || "6912f3b37cb6ad8062fbb686";
+        const lines: Record<string, string> = {
+            day4: "You're on day 4 of your 7-day free trial — 3 days left.",
+            day6: "Only 1 day left in your free trial.",
+            "3h": "Your free trial ends in about 3 hours."
+        };
+        const line = lines[stage] || lines.day6;
+        console.log("  Template:          ", env.msg91WaTrialTemplate || "MISSING ❌");
+        console.log("  Name {{1}}:        ", name);
+        console.log(`  Urgency {{2}} (${stage}):`, line);
+        console.log("  Button course id:  ", courseId);
+        console.log("");
+        result = await sendMsg91WaTemplate(phone, env.msg91WaTrialTemplate, { bodyValues: [name, line], buttonValue: courseId });
     } else {
-        console.error(`❌ Unknown type "${type}". Use one of: otp | reminder | expiry | routine | postdue`);
+        console.error(`❌ Unknown type "${type}". Use one of: otp | reminder | expiry | routine | postdue | trial`);
         process.exit(1);
     }
 

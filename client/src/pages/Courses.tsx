@@ -12,21 +12,65 @@ import { RootState, AppDispatch } from "@/store/store";
 import { fetchAllCourses } from "@/store/slices/coursesSlice";
 import { fetchCategories } from "@/store/slices/categoriesSlice";
 import { toast } from "sonner";
+import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
+import { getAccessToken } from "@/lib/utils";
 
 const Courses = () => {
   const dispatch = useDispatch<AppDispatch>();
   const { courses, loading, error } = useSelector((state: RootState) => state.courses);
   const { categories, loading: categoriesLoading } = useSelector((state: RootState) => state.categories);
+  const { user } = useSelector((state: RootState) => state.user);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [currentPage, setCurrentPage] = useState(1);
+  // Course ids the logged-in user already has an enrollment for (trial taken or purchased).
+  const [enrolledCourseIds, setEnrolledCourseIds] = useState<Set<string>>(new Set());
   const coursesPerPage = 12;
-  
+
   // Fetch courses and categories when component mounts
   useEffect(() => {
     dispatch(fetchAllCourses());
     dispatch(fetchCategories({ reset: true }));
   }, [dispatch]);
+
+  // For a logged-in user, load their enrollments once so each card knows whether the
+  // free trial has already been taken (→ show Buy Now instead of the trial button).
+  useEffect(() => {
+    let cancelled = false;
+    const loadEnrollments = async () => {
+      if (!user) {
+        setEnrolledCourseIds(new Set());
+        return;
+      }
+      try {
+        const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.enrollment.getMyEnrollments}`, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
+          },
+          credentials: 'include',
+        });
+        if (!response.ok) return;
+        const result = await response.json();
+        const list = result?.data?.enrollments || result?.data || [];
+        const ids = new Set<string>(
+          (Array.isArray(list) ? list : [])
+            .map((e: any) => {
+              const c = e.course_id;
+              return typeof c === 'object' && c !== null ? c._id : c;
+            })
+            .filter(Boolean)
+            .map((x: any) => x.toString())
+        );
+        if (!cancelled) setEnrolledCourseIds(ids);
+      } catch {
+        /* non-blocking — cards just default to the trial button */
+      }
+    };
+    loadEnrollments();
+    return () => { cancelled = true; };
+  }, [user]);
 
 
   // Filter courses based on search term and category
@@ -213,6 +257,9 @@ const Courses = () => {
                     category={typeof course.category === 'string' ? course.category : course.category?.name || "General"}
                     enrollmentCount={course.enrollmentCount || 0}
                     instructorName={course.instructorName || "Expert Instructor"}
+                    freeTrial={!!course.free_trial}
+                    isLoggedIn={!!user}
+                    hasTrialOrEnrollment={enrolledCourseIds.has(course._id)}
                   />
                 ))}
               </div>

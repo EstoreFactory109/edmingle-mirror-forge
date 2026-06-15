@@ -42,6 +42,7 @@ interface EnrolledCourse {
   };
   payment_status: string;
   status: string;
+  is_trial?: boolean;
   expire_date?: string;
   isExpired?: boolean;
   daysUntilExpiry?: number | null;
@@ -98,16 +99,25 @@ const EnrolledCourses = () => {
             // daysUntilExpiry < 0 → past expiry (covered by isExpired)
             let isExpired = false;
             let daysUntilExpiry: number | null = null;
-            if (enrollment.status === 'inactive' || enrollment.payment_status === 'unpaid') {
+            const computeDateExpiry = () => {
+              if (enrollment.expire_date) {
+                const expireDate = new Date(enrollment.expire_date);
+                const today = new Date();
+                const expireDateOnly = new Date(expireDate.getFullYear(), expireDate.getMonth(), expireDate.getDate());
+                const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+                isExpired = expireDateOnly < todayOnly;
+                const MS_PER_DAY = 1000 * 60 * 60 * 24;
+                daysUntilExpiry = Math.round((expireDateOnly.getTime() - todayOnly.getTime()) / MS_PER_DAY);
+              }
+            };
+            if (enrollment.is_trial) {
+              // A free trial is 'unpaid' by design — it expires only when its 7-day
+              // window passes, NOT because it's unpaid.
+              computeDateExpiry();
+            } else if (enrollment.status === 'inactive' || enrollment.payment_status === 'unpaid') {
               isExpired = true;
-            } else if (enrollment.expire_date) {
-              const expireDate = new Date(enrollment.expire_date);
-              const today = new Date();
-              const expireDateOnly = new Date(expireDate.getFullYear(), expireDate.getMonth(), expireDate.getDate());
-              const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-              isExpired = expireDateOnly < todayOnly;
-              const MS_PER_DAY = 1000 * 60 * 60 * 24;
-              daysUntilExpiry = Math.round((expireDateOnly.getTime() - todayOnly.getTime()) / MS_PER_DAY);
+            } else {
+              computeDateExpiry();
             }
             // Warning window: course is valid but expires within 7 days. Reminder cron
             // fires at 3 days, so 7 days gives a useful buffer for users who want to renew early.
@@ -120,6 +130,7 @@ const EnrolledCourses = () => {
               pricing_plan_id: enrollment.pricing_plan_id,
               payment_status: enrollment.payment_status,
               status: enrollment.status,
+              is_trial: enrollment.is_trial,
               expire_date: enrollment.expire_date,
               isExpired: isExpired,
               daysUntilExpiry,
@@ -245,10 +256,17 @@ const EnrolledCourses = () => {
             </div>
           )}
 
+          {/* Free trial status */}
+          {course.is_trial && !course.isExpired && (
+            <div className="my-2 px-3 py-1 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-md text-sm inline-block flex items-center gap-1">
+              Free trial{course.daysUntilExpiry != null ? ` — ${course.daysUntilExpiry} day${course.daysUntilExpiry === 1 ? '' : 's'} left` : ''}. Purchase to keep access.
+            </div>
+          )}
+
           {/* Expiring soon warning — visible during the same window the reminder cron operates in.
               Gives users a portal-side path to renew before expiry, instead of relying solely
-              on the WhatsApp reminder link. */}
-          {!course.isExpired && course.isExpiringSoon && (
+              on the WhatsApp reminder link. (Trials show their own badge above.) */}
+          {!course.isExpired && course.isExpiringSoon && !course.is_trial && (
             <div className="my-2 px-3 py-1 bg-amber-50 border border-amber-200 text-amber-700 rounded-md text-sm inline-block flex items-center gap-1">
               <AlertCircle className="h-4 w-4" />
               {course.daysUntilExpiry === 0

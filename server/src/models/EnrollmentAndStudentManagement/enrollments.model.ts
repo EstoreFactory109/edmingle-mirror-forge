@@ -41,6 +41,18 @@ const enrollmentSchema = new Schema<IEnrollment>({
     expire_date: {
         type: Date,
         required: false
+    },
+    is_trial: {
+        // True for 7-day free-trial enrollments that haven't been purchased yet.
+        type: Boolean,
+        required: false,
+        default: false
+    },
+    trial_reminders_sent: {
+        // Which trial purchase reminders have already gone out: 'day4' | 'day6' | '3h'.
+        type: [String],
+        required: false,
+        default: []
     }
 }, {
     timestamps: true, // This automatically adds createdAt and updatedAt fields

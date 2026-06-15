@@ -39,6 +39,9 @@ router.get('/student/course/:courseId', EnrollmentController.getEnrollmentByStud
 // Create new enrollment (for free courses)
 router.post('/create', EnrollmentController.createEnrollment);
 
+// Start a one-time 7-day free trial (free-trial-enabled courses)
+router.post('/start-trial', EnrollmentController.startTrial);
+
 // Get enrollment by ID
 router.get('/:id', EnrollmentController.getEnrollmentById);
 

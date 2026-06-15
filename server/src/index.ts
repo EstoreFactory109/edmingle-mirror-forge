@@ -11,6 +11,7 @@ import { BatchReminderAutomationService } from "@/services/BackgroundAutomation/
 import { WhatsappLogCleanupService } from "@/services/BackgroundAutomation/whatsappLogCleanup.service"
 import { PregnancyRoutineAutomationService } from "@/services/BackgroundAutomation/pregnancyRoutineAutomation.service"
 import { PostDueEnrollAutomationService } from "@/services/BackgroundAutomation/postDueEnrollAutomation.service"
+import { TrialReminderAutomationService } from "@/services/BackgroundAutomation/trialReminderAutomation.service"
 
 const port = env.port || 4000;
 
@@ -105,5 +106,14 @@ app.listen(port,()=>{
         logger.info('Post-due enroll automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize post-due enroll automation service: ${error}`);
+    }
+
+    // Start the free-trial purchase reminder automation (day 4 / day 6 / 3h-before-end, hourly)
+    try {
+        const trialReminderService = TrialReminderAutomationService.getInstance();
+        trialReminderService.startAutomation();
+        logger.info('Trial reminder automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize trial reminder automation service: ${error}`);
     }
 })

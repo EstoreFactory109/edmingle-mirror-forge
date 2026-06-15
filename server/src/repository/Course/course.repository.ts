@@ -2,6 +2,7 @@ import Course from "@/models/Courses/course.model";
 import Category from "@/models/Courses/categories.model";
 import Profile from "@/models/Profile/profile.model";
 import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
+import { isEnrollmentExpired } from "@/utils/enrollmentExpiration";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { ICourse } from "@/Types/Models.Types";
@@ -9,7 +10,7 @@ import CourseCascadeDeleteService from "@/services/CascadeDelete/courseCascadeDe
 import { Types } from "mongoose";
 
 class CourseRepository{
-    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean)=>{
+    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean)=>{
 
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
@@ -26,7 +27,7 @@ class CourseRepository{
             title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price, hidden
         });
         
-        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || [],price: price || [],who_is_suitable_for: who_is_suitable_for || '',program_structure: program_structure || '',hidden: hidden || false});
+        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || [],price: price || [],who_is_suitable_for: who_is_suitable_for || '',program_structure: program_structure || '',hidden: hidden || false,free_trial: free_trial || false});
         if(!course){
             logger.error("Course could not be created");
             return new serviceResponse<null>(false, 500, "Course could not be created", null);
@@ -130,7 +131,13 @@ class CourseRepository{
                     course_id: id,
                     status: { $in: ['active', 'completed'] }
                 });
-                isEnrolled = !!enrollment;
+                // A free trial that has passed its expiry no longer grants access — block the
+                // whole course at trial end. Uses the same date-level expiry check as the
+                // student portal (isEnrollmentExpired) so access and the portal stay consistent.
+                const trialExpired = !!enrollment
+                    && (enrollment as any).is_trial === true
+                    && isEnrollmentExpired(enrollment);
+                isEnrolled = !!enrollment && !trialExpired;
             }
         }
 
@@ -191,6 +198,15 @@ class CourseRepository{
             return new serviceResponse<null>(false, 404, "Course not found", null);
         }
 
+        // Free-trial courses: the page stays visible (so users can see the preview and
+        // tap "Start Free Trial"), but the curriculum content is locked unless the user
+        // has an active (non-expired) enrollment/trial. This enforces "no access after
+        // the trial ends" while still allowing the start-trial CTA.
+        if (getCourse.free_trial && !isAdmin && !isEnrolled) {
+            (getCourse as any).curriculums = [];
+            (getCourse as any).content_locked = true;
+        }
+
         console.log("Get Course By ID - Course found:", {
             _id: getCourse._id,
             title: getCourse.title,
@@ -204,7 +220,7 @@ class CourseRepository{
         return new serviceResponse<{course:ICourse}>(true, 200, "Course fetched successfully", {course:getCourse});
     }
 
-    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean)=>{
+    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean)=>{
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
             logger.error("Profile not found");
@@ -245,6 +261,10 @@ class CourseRepository{
         if(hidden !== undefined){
             console.log("Update Course Repository - Setting hidden:", hidden);
             getCourse.hidden = hidden;
+        }
+
+        if(free_trial !== undefined){
+            getCourse.free_trial = free_trial;
         }
 
         if(types !== undefined){

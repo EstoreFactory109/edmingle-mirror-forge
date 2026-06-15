@@ -57,6 +57,7 @@ export interface ICourse extends Document{
     category?:string; // references categories.id
     is_published:boolean;
     hidden:boolean; // If true, course is hidden from public and can only be accessed by admin-enrolled students
+    free_trial?:boolean; // If true, users can start a one-time 7-day free trial
     categories?:string[]; // Array of category ObjectIds
     curriculums?:string[]; // Array of curriculum ObjectIds
     types:'live' | 'video';
@@ -208,6 +209,8 @@ export interface IEnrollment extends Document{
     payment_intent_id?:string;
     payment_id?:string;
     expire_date?:Date; // Date when enrollment expires
+    is_trial?:boolean; // True for 7-day free-trial enrollments (not yet purchased)
+    trial_reminders_sent?:string[]; // Which trial purchase reminders have been sent: 'day4' | 'day6' | '3h'
     createdAt?:Date;
     updatedAt?:Date;
 }
