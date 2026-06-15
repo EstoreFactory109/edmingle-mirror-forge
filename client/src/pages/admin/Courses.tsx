@@ -494,6 +494,7 @@ const Courses = () => {
           duration_hours: course.duration_hours,
           is_published: course.is_published,
           hidden: course.hidden || false,
+          free_trial: course.free_trial || false,
           created_by: course.created_by,
           category: course.category,
           price: Array.isArray(course.price) ? course.price : []
