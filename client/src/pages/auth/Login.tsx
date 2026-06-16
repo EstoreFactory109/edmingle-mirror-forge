@@ -12,10 +12,15 @@ const inputClass =
   'h-11 border-gray-200 focus-visible:ring-pregnancy101-primary focus-visible:border-pregnancy101-primary';
 
 const Login = () => {
+  const [mode, setMode] = useState<'password' | 'otp'>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const { signIn, loading, user } = useAuth();
+  // OTP login
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const { signIn, sendLoginOtp, verifyLoginOtp, loading, user } = useAuth();
   const navigate = useNavigate();
 
   // Capture ?returnTo=... so any auth path (email, signup, OTP, Google) can honour it.
@@ -36,6 +41,17 @@ const Login = () => {
     await signIn(email, password);
   };
 
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await sendLoginOtp(phone.trim());
+    if (ok) setOtpSent(true);
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await verifyLoginOtp(phone.trim(), otp.trim());
+  };
+
   return (
     <AuthLayout
       title="Welcome back"
@@ -53,6 +69,7 @@ const Login = () => {
       }
     >
       <div className="rounded-xl bg-gradient-to-br from-pregnancy101-primary/25 via-pregnancy101-accent/20 to-pregnancy101-light p-[2px] shadow-md shadow-pregnancy101-primary/10">
+        {mode === 'password' ? (
         <form
           onSubmit={handleSubmit}
           className="space-y-5 rounded-[10px] border border-white/80 bg-gradient-to-b from-white to-pregnancy101-light/25 p-5 sm:p-6"
@@ -119,6 +136,76 @@ const Login = () => {
           {loading ? 'Signing in...' : 'Sign in'}
         </Button>
         </form>
+        ) : (
+        <form
+          onSubmit={otpSent ? handleVerifyOtp : handleSendOtp}
+          className="space-y-5 rounded-[10px] border border-white/80 bg-gradient-to-b from-white to-pregnancy101-light/25 p-5 sm:p-6"
+        >
+        <div className="space-y-2">
+          <label htmlFor="phone" className="text-sm font-medium text-gray-700">
+            WhatsApp number
+          </label>
+          <Input
+            id="phone"
+            type="tel"
+            placeholder="98765 43210"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            required
+            disabled={otpSent}
+            className={inputClass}
+          />
+          <p className="text-xs text-gray-500">Enter your registered WhatsApp number.</p>
+        </div>
+
+        {otpSent && (
+          <div className="space-y-2">
+            <label htmlFor="loginOtp" className="text-sm font-medium text-gray-700">
+              Enter OTP
+            </label>
+            <Input
+              id="loginOtp"
+              type="text"
+              inputMode="numeric"
+              placeholder="6-digit code"
+              value={otp}
+              onChange={(e) => setOtp(e.target.value)}
+              required
+              className={inputClass}
+            />
+            <button
+              type="button"
+              className="text-xs font-medium text-pregnancy101-primary hover:text-pregnancy101-dark transition-colors"
+              onClick={() => { setOtpSent(false); setOtp(''); }}
+            >
+              Change number
+            </button>
+          </div>
+        )}
+
+        <Button
+          type="submit"
+          className="w-full h-11 bg-pregnancy101-primary hover:bg-pregnancy101-dark text-white font-semibold shadow-md"
+          disabled={loading}
+        >
+          {loading ? 'Please wait...' : otpSent ? 'Verify & Sign in' : 'Send OTP'}
+        </Button>
+        </form>
+        )}
+      </div>
+
+      <div className="mt-4 text-center">
+        <button
+          type="button"
+          className="text-sm font-medium text-pregnancy101-primary hover:text-pregnancy101-dark transition-colors"
+          onClick={() => {
+            setMode(mode === 'password' ? 'otp' : 'password');
+            setOtpSent(false);
+            setOtp('');
+          }}
+        >
+          {mode === 'password' ? 'Login with OTP instead' : 'Login with password instead'}
+        </button>
       </div>
 
       <div className="mt-6">

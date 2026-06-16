@@ -318,6 +318,32 @@ class StudentRepository implements IStudentRepository {
         return new serviceResponse<any>(true,200,"Verification status updated successfully",profile);
     }
 
+    // Find a student by phone number, tolerant of how the number was saved
+    // (+917047718419, 917047718419, "91 7047718419", or a bare local number).
+    // Matches on the digits-only form: candidates are found by the last 10 digits
+    // (present in every format), then confirmed by a normalized comparison so the
+    // country code is respected.
+    findByPhone = async(phone:string)=>{
+        const digits = (phone || "").replace(/\D/g, "");
+        if (digits.length < 8) {
+            return new serviceResponse<any>(false, 400, "Invalid phone number", null);
+        }
+        const last10 = digits.slice(-10);
+        // last10 is digits-only, so it is a safe regex literal.
+        const candidates = await Profile.find({ phone: { $regex: last10 } })
+            .select("_id email phone role first_name last_name verified");
+
+        // Prefer an exact full-number match (same country code); fall back to last-10.
+        const exact = candidates.find((p: any) => (p.phone || "").replace(/\D/g, "") === digits);
+        const byLast10 = candidates.find((p: any) => (p.phone || "").replace(/\D/g, "").endsWith(last10));
+        const match = exact || byLast10;
+
+        if (!match) {
+            return new serviceResponse<any>(false, 404, "No account found with this phone number", null);
+        }
+        return new serviceResponse<any>(true, 200, "Account found", match);
+    }
+
     getOtp = async(email:string)=>{
         const profile = await Profile.findOne({email:email}).select("otp otp_expiry");
         if(!profile){

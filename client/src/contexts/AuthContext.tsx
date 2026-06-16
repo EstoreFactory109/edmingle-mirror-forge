@@ -15,6 +15,8 @@ type AuthContextType = {
   loading: boolean;
   userRole: string | null;
   signIn: (email: string, password: string) => Promise<void>;
+  sendLoginOtp: (phone: string) => Promise<boolean>;
+  verifyLoginOtp: (phone: string, otp: string) => Promise<boolean>;
   signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string, pregnancyStage?: string, trimester?: string, dueDate?: string, extra?: { address?: string; pincode?: string; medicalConditions?: string; workProfession?: string; currentPregnancyWeek?: string }) => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -166,6 +168,90 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  // Apply a successful login response (token + user) to Redux/localStorage/state and
+  // redirect (returnTo if present, else role-based). Shared by OTP login.
+  const applyLoginSession = (data: any) => {
+    if (data?.data) {
+      const userData = {
+        userId: data.data.userId || data.data.id,
+        email: data.data.email,
+        first_name: data.data.first_name,
+        last_name: data.data.last_name,
+        role: data.data.role,
+        phone: data.data.phone,
+        accessToken: data.data.accessToken,
+      };
+      dispatch(loginSuccess(userData));
+      localStorage.setItem('user', JSON.stringify(userData));
+      localStorage.setItem('authToken', userData.accessToken);
+      setUser({ id: userData.userId, email: userData.email } as any);
+      setUserRole(userData.role);
+    }
+    const returnTo = popReturnTo();
+    if (returnTo) { navigate(returnTo); return; }
+    const role = data?.data?.role;
+    if (role === 'admin') navigate('/admin/dashboard');
+    else if (role === 'trainer') navigate('/trainer/dashboard');
+    else if (role === 'student') navigate('/student/dashboard');
+    else navigate('/');
+  };
+
+  // Send a login OTP to the user's WhatsApp (looked up by phone, any saved format).
+  const sendLoginOtp = async (phone: string): Promise<boolean> => {
+    try {
+      setLoading(true);
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.student.loginOtp}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ phone }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.message || 'Failed to send OTP');
+        return false;
+      }
+      toast.success('OTP sent to your WhatsApp');
+      return true;
+    } catch (error) {
+      console.error('Error in sendLoginOtp:', error);
+      toast.error('An error occurred while sending the OTP');
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Verify the login OTP and establish the session.
+  const verifyLoginOtp = async (phone: string, otp: string): Promise<boolean> => {
+    try {
+      dispatch(loginStart());
+      setLoading(true);
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.student.verifyLoginOtp}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ phone, otp }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        dispatch(loginFailure());
+        toast.error(data.message || 'Invalid or expired OTP');
+        return false;
+      }
+      toast.success('Logged in successfully!');
+      applyLoginSession(data);
+      return true;
+    } catch (error) {
+      console.error('Error in verifyLoginOtp:', error);
+      dispatch(loginFailure());
+      toast.error('An error occurred during OTP login');
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const signUp = async (email: string, password: string, firstName: string, lastName: string, contactNumber = '', pregnancyStage = '', trimester = '', dueDate = '', extra: { address?: string; pincode?: string; medicalConditions?: string; workProfession?: string; currentPregnancyWeek?: string } = {}) => {
     try {
       setLoading(true);
@@ -271,6 +357,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loading: loading || reduxLoading,
     userRole: userRole || reduxUser?.role || null,
     signIn,
+    sendLoginOtp,
+    verifyLoginOtp,
     signUp,
     signOut
   };

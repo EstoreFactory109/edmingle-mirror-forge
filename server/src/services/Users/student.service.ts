@@ -3,6 +3,7 @@ import logger from "@/utils/logger";
 import {AuthTokens} from "@/utils/tokens";
 import serviceResponse from "@/utils/serviceResponse";
 import { IStudentExtraInfo } from "@/Types/Models.Types";
+import SendOTPService from "@/services/Whatsapp/sendOTP.service";
 
 class StudentService{
     private repository:StudentRepository;
@@ -97,6 +98,34 @@ class StudentService{
             phone:updateVerificationStatusResponse.data.phone
         }
         return new serviceResponse(true,200,"Phone number verified successfully",dataToSend);
+    }
+
+    // ----- Login with OTP -----
+    // Send a login OTP to a user's WhatsApp, looked up by phone (any saved format).
+    sendLoginOtpService = async(phone:string)=>{
+        const found = await this.repository.findByPhone(phone);
+        if(!found?.success){
+            return new serviceResponse(false, found?.status || 404, found?.message || "No account found with this phone number", null);
+        }
+        const profile = found.data;
+        // Reuse the signup OTP sender: generates + stores the OTP and sends it via the
+        // auth WhatsApp template. profile.phone is the exact stored value (so updateOtp
+        // matches) and is normalized for sending inside SendOTPService -> sendMsg91Otp.
+        const sendResult = await new SendOTPService(profile.email, profile.phone, this.repository).sendOTP();
+        if(!sendResult?.success){
+            return new serviceResponse(false, sendResult?.status || 500, sendResult?.message || "Failed to send OTP", null);
+        }
+        // Return the matched phone so the verify step targets the same account. Never return the OTP.
+        return new serviceResponse(true, 200, "OTP sent successfully", { phone: profile.phone });
+    }
+
+    // Verify a login OTP and issue an access token (reuses the OTP verification + token logic).
+    verifyLoginOtpService = async(phone:string, otp:string)=>{
+        const found = await this.repository.findByPhone(phone);
+        if(!found?.success){
+            return new serviceResponse(false, found?.status || 404, found?.message || "No account found with this phone number", null);
+        }
+        return await this.verifyPhoneNumberService(found.data.email, otp);
     }
 
     // Get student profile service

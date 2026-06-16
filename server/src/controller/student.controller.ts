@@ -104,6 +104,55 @@ class StudentController{
         return res.status(sendOTPResponse.status).json(new asyncResponse(sendOTPResponse.status,"OTP sent successfully",sendOTPResponse.data));
     })
 
+    // ----- Login with OTP -----
+    sendLoginOtp = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
+        const {phone}:{phone:string} = req.body;
+        if(!phone){
+            logger.error("Phone number is required");
+            return res.status(400).json(new asyncError(400,"Phone number is required",[]));
+        }
+        const sendResponse = await this.service.sendLoginOtpService(phone);
+        if(!sendResponse?.success){
+            logger.error("Login OTP could not be sent");
+            return res.status(sendResponse.status).json(new asyncError(sendResponse.status,sendResponse.message,[]));
+        }
+        return res.status(sendResponse.status).json(new asyncResponse(sendResponse.status,"OTP sent successfully",sendResponse.data));
+    })
+
+    verifyLoginOtp = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
+        const {phone,otp}:{phone:string,otp:string} = req.body;
+        if(!phone || !otp){
+            logger.error("Phone and OTP are required");
+            return res.status(400).json(new asyncError(400,"Phone and OTP are required",[]));
+        }
+        const verifyResponse = await this.service.verifyLoginOtpService(phone,otp);
+        if(!verifyResponse?.success){
+            logger.error("Login OTP could not be verified");
+            return res.status(verifyResponse.status).json(new asyncError(verifyResponse.status,verifyResponse.message,[]));
+        }
+        const verifiedData: any = verifyResponse.data;
+        if(!verifiedData?.accessToken){
+            logger.error("Token could not be generated");
+            return res.status(401).json(new asyncError(401,"Token could not be generated",[]));
+        }
+        const options = {
+            httpOnly:true,
+            secure:true,
+        }
+        const dataToSend = {
+            accessToken:verifiedData.accessToken,
+            first_name:verifiedData.first_name,
+            last_name:verifiedData.last_name,
+            email:verifiedData.email,
+            role:verifiedData.role,
+            userId:verifiedData.userId,
+            phone:verifiedData.phone
+        }
+        return res.status(verifyResponse.status)
+            .cookie("accessToken",dataToSend.accessToken,options)
+            .json(new asyncResponse(verifyResponse.status,"Logged in successfully",dataToSend));
+    })
+
     updatePhoneNumber = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
         const {email,phone}:{email:string,phone:string} = req.body;
         if(!email || !phone){

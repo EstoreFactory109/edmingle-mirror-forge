@@ -40,6 +40,10 @@ router.post("/verify-phone-number", studentController.verifyPhoneNumber);
 
 router.post("/resend-otp", studentController.resendOTP);
 
+// Login with OTP (phone-based, multi-country)
+router.post("/login-otp", studentController.sendLoginOtp);
+router.post("/verify-login-otp", studentController.verifyLoginOtp);
+
 router.post("/update-phone", studentController.updatePhoneNumber);
 
 // Parameterized route MUST be last

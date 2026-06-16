@@ -14,6 +14,8 @@ export const API_ENDPOINTS = {
   student: {
     signup: '/student/create-student',
     login: '/student/login-student',
+    loginOtp: '/student/login-otp',
+    verifyLoginOtp: '/student/verify-login-otp',
     logout: '/student/logout-student',
     getAll: '/student/get-all-students',
     search: '/student/search',
