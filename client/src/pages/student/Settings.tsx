@@ -52,7 +52,41 @@ const Settings = () => {
   const { profile, loading, error, updateProfile } = useStudentProfile();
   const [isEditing, setIsEditing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
+
+  // Controlled form state for the profile tab. Initialised from the loaded
+  // profile and kept in sync whenever the profile changes (and on Cancel).
+  const emptyForm = {
+    first_name: '', last_name: '', phone: '', pregnancy_stage: '',
+    trimester: '', due_date: '', current_pregnancy_week: '',
+    address: '', pincode: '', medical_conditions: '', work_profession: '',
+  };
+  const [form, setForm] = useState<Record<string, string>>(emptyForm);
+
+  const syncFormFromProfile = useCallback(() => {
+    if (!profile) return;
+    setForm({
+      first_name: profile.first_name || '',
+      last_name: profile.last_name || '',
+      phone: profile.phone || '',
+      pregnancy_stage: profile.pregnancy_stage || '',
+      trimester: profile.trimester || '',
+      due_date: profile.due_date ? String(profile.due_date).slice(0, 10) : '',
+      current_pregnancy_week:
+        profile.current_pregnancy_week != null ? String(profile.current_pregnancy_week) : '',
+      address: profile.address || '',
+      pincode: profile.pincode || '',
+      medical_conditions: profile.medical_conditions || '',
+      work_profession: profile.work_profession || '',
+    });
+  }, [profile]);
+
+  useEffect(() => {
+    syncFormFromProfile();
+  }, [syncFormFromProfile]);
+
+  const setField = (name: string, value: string) =>
+    setForm((prev) => ({ ...prev, [name]: value }));
+
   // Payment state
   const [payments, setPayments] = useState<PaymentData[]>([]);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
@@ -128,19 +162,36 @@ const Settings = () => {
     e.preventDefault();
     setIsSubmitting(true);
     
-    const formData = new FormData(e.currentTarget);
-    const pregnancyStage = formData.get('pregnancy_stage') as string;
-    const trimester = formData.get('trimester') as string;
-    
-    const updateData = {
-      first_name: formData.get('first_name') as string,
-      last_name: formData.get('last_name') as string,
-      phone: formData.get('phone') as string,
+    const pregnancyStage = form.pregnancy_stage;
+    const isPregnant = pregnancyStage === 'Pregnant';
+    const trimester = form.trimester || '';
+    const dueDate = form.due_date || '';
+    const week = form.current_pregnancy_week || '';
+
+    const updateData: Record<string, unknown> = {
+      first_name: form.first_name,
+      last_name: form.last_name,
+      phone: form.phone,
       pregnancy_stage: pregnancyStage,
-      // Only include trimester if pregnancy stage is "Pregnant" and trimester is not empty
-      ...(pregnancyStage === 'Pregnant' && trimester ? { trimester } : {}),
+      address: form.address || '',
+      pincode: form.pincode || '',
+      medical_conditions: form.medical_conditions || '',
+      work_profession: form.work_profession || '',
     };
-    
+
+    // Pregnancy-specific fields: only meaningful when "Pregnant". When the user
+    // is not pregnant, clear them (null) so stale values don't linger. The
+    // trimester enum only accepts 1st/2nd/3rd or null — never an empty string.
+    if (isPregnant) {
+      if (trimester) updateData.trimester = trimester;
+      if (dueDate) updateData.due_date = dueDate;
+      if (week) updateData.current_pregnancy_week = Number(week);
+    } else {
+      updateData.trimester = null;
+      updateData.due_date = null;
+      updateData.current_pregnancy_week = null;
+    }
+
     console.log('Sending update data:', updateData);
     
     try {
@@ -170,6 +221,8 @@ const Settings = () => {
   };
 
   const handleCancel = () => {
+    // Discard unsaved edits by resetting the form back to the saved profile.
+    syncFormFromProfile();
     setIsEditing(false);
   };
 
@@ -238,7 +291,8 @@ const Settings = () => {
               <input 
                 type="text"
                 name="first_name"
-                value={profile?.first_name || ''}
+                value={form.first_name}
+                onChange={(e) => setField('first_name', e.target.value)}
                 disabled={!isEditing}
                 className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
               />
@@ -248,7 +302,8 @@ const Settings = () => {
               <input 
                 type="text"
                 name="last_name"
-                value={profile?.last_name || ''}
+                value={form.last_name}
+                onChange={(e) => setField('last_name', e.target.value)}
                 disabled={!isEditing}
                 className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
               />
@@ -269,7 +324,8 @@ const Settings = () => {
               <input 
                 type="text"
                 name="phone"
-                value={profile?.phone || ''}
+                value={form.phone}
+                onChange={(e) => setField('phone', e.target.value)}
                 disabled={!isEditing}
                 className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
               />
@@ -277,25 +333,25 @@ const Settings = () => {
             
             <div>
               <label className="block text-sm font-medium mb-2">Pregnancy Stage</label>
-              <select 
+              <select
                 name="pregnancy_stage"
-                value={profile?.pregnancy_stage || ''}
+                value={form.pregnancy_stage}
+                onChange={(e) => setField('pregnancy_stage', e.target.value)}
                 disabled={!isEditing}
                 className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
               >
                 <option value="">Select pregnancy stage</option>
-                <option value="Pregnant">Pregnant</option>
-                <option value="Planning">Planning</option>
-                <option value="Postpartum">Postpartum</option>
-                <option value="Other">Other</option>
                 <option value="Trying to Conceive">Trying to Conceive</option>
+                <option value="Pregnant">Pregnant</option>
+                <option value="After Birth">After Birth</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-2">Trimester</label>
-              <select 
+              <label className="block text-sm font-medium mb-2">Trimester <span className="text-gray-400 font-normal">(if pregnant)</span></label>
+              <select
                 name="trimester"
-                value={profile?.trimester || ''}
+                value={form.trimester}
+                onChange={(e) => setField('trimester', e.target.value)}
                 disabled={!isEditing}
                 className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
               >
@@ -304,6 +360,86 @@ const Settings = () => {
                 <option value="2nd">Second Trimester</option>
                 <option value="3rd">Third Trimester</option>
               </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-2">Expected Due Date <span className="text-gray-400 font-normal">(if pregnant)</span></label>
+              <input
+                type="date"
+                name="due_date"
+                value={form.due_date}
+                onChange={(e) => setField('due_date', e.target.value)}
+                disabled={!isEditing}
+                className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-2">Current Pregnancy Week <span className="text-gray-400 font-normal">(if pregnant)</span></label>
+              <input
+                type="number"
+                name="current_pregnancy_week"
+                min={1}
+                max={42}
+                placeholder="e.g. 24"
+                value={form.current_pregnancy_week}
+                onChange={(e) => setField('current_pregnancy_week', e.target.value)}
+                disabled={!isEditing}
+                className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-2">Pincode</label>
+              <input
+                type="text"
+                name="pincode"
+                inputMode="numeric"
+                placeholder="e.g. 560001"
+                value={form.pincode}
+                onChange={(e) => setField('pincode', e.target.value)}
+                disabled={!isEditing}
+                className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium mb-2">Address</label>
+              <textarea
+                name="address"
+                rows={2}
+                placeholder="House / street / city / state"
+                value={form.address}
+                onChange={(e) => setField('address', e.target.value)}
+                disabled={!isEditing}
+                className={`flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 min-h-[64px] resize-none ${!isEditing ? "bg-gray-50" : ""}`}
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium mb-2">Medical Conditions <span className="text-gray-400 font-normal">(optional)</span></label>
+              <textarea
+                name="medical_conditions"
+                rows={2}
+                placeholder="Any medical conditions we should know about"
+                value={form.medical_conditions}
+                onChange={(e) => setField('medical_conditions', e.target.value)}
+                disabled={!isEditing}
+                className={`flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 min-h-[64px] resize-none ${!isEditing ? "bg-gray-50" : ""}`}
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium mb-2">Work / Profession <span className="text-gray-400 font-normal">(optional)</span></label>
+              <input
+                type="text"
+                name="work_profession"
+                placeholder="e.g. Software Engineer"
+                value={form.work_profession}
+                onChange={(e) => setField('work_profession', e.target.value)}
+                disabled={!isEditing}
+                className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${!isEditing ? "bg-gray-50" : ""}`}
+              />
             </div>
           </div>
 
@@ -339,7 +475,7 @@ const Settings = () => {
         </form>
       </div>
     );
-  }, [loading, error, user, profile, isEditing, isSubmitting, handleSave, handleCancel]);
+  }, [loading, error, user, profile, isEditing, isSubmitting, form, handleSave, handleCancel]);
 
   // Password tab content
   const PasswordTab = () => {
@@ -877,7 +1013,7 @@ const Settings = () => {
         </TabsList>
         
         <TabsContent value="profile">
-          <ProfileTab />
+          {ProfileTab()}
         </TabsContent>
         
         <TabsContent value="password">

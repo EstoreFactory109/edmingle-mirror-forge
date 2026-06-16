@@ -20,6 +20,7 @@ export const API_ENDPOINTS = {
     getAll: '/student/get-all-students',
     search: '/student/search',
     getById: '/student',
+    updateById: '/student', // admin: PUT /student/:id
     profile: '/student/profile',
     enrolledCourses: '/student/enrolled-courses',
     paymentHistory: '/student/payment-history',

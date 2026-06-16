@@ -49,6 +49,9 @@ router.post("/update-phone", studentController.updatePhoneNumber);
 // Parameterized route MUST be last
 router.get("/:id", authenticate, studentController.getStudentById);
 
+// Admin: update a student's details by id (admin-only check is in the controller)
+router.put("/:id", authenticate, studentController.updateStudentById);
+
 // Student deletion routes
 router.delete("/:id", authenticate, studentController.deleteStudent);
 router.delete("/bulk/delete", authenticate, studentController.deleteMultipleStudents);

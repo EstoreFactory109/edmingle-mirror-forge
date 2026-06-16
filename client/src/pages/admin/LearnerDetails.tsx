@@ -16,6 +16,12 @@ interface LearnerDetails {
   role: string;
   pregnancy_stage: string;
   trimester?: string;
+  due_date?: string | null;
+  current_pregnancy_week?: number | null;
+  address?: string;
+  pincode?: string;
+  medical_conditions?: string;
+  work_profession?: string;
   status: string;
   verified: boolean;
   created_at?: string;
@@ -77,11 +83,106 @@ const LearnerDetails: React.FC = () => {
   const [expandedCourses, setExpandedCourses] = useState<Set<string>>(new Set());
   const [expandedBatches, setExpandedBatches] = useState<Set<string>>(new Set());
 
+  // Admin edit state for the learner's personal details.
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const emptyForm = {
+    first_name: '', last_name: '', phone: '', pregnancy_stage: '',
+    trimester: '', due_date: '', current_pregnancy_week: '',
+    address: '', pincode: '', medical_conditions: '', work_profession: '',
+  };
+  const [form, setForm] = useState<Record<string, string>>(emptyForm);
+  const setField = (name: string, value: string) =>
+    setForm((prev) => ({ ...prev, [name]: value }));
+
+  const syncFormFromLearner = (l: LearnerDetails | null) => {
+    if (!l) return;
+    setForm({
+      first_name: l.first_name || '',
+      last_name: l.last_name || '',
+      phone: l.phone || '',
+      pregnancy_stage: l.pregnancy_stage || '',
+      trimester: l.trimester || '',
+      due_date: l.due_date ? String(l.due_date).slice(0, 10) : '',
+      current_pregnancy_week: l.current_pregnancy_week != null ? String(l.current_pregnancy_week) : '',
+      address: l.address || '',
+      pincode: l.pincode || '',
+      medical_conditions: l.medical_conditions || '',
+      work_profession: l.work_profession || '',
+    });
+  };
+
   useEffect(() => {
     if (id) {
       fetchLearnerDetails();
     }
   }, [id]);
+
+  // Keep the edit form in sync whenever the learner data loads/changes.
+  useEffect(() => {
+    syncFormFromLearner(learner);
+  }, [learner]);
+
+  const getToken = () => {
+    const storedUser = localStorage.getItem('user');
+    if (!storedUser) return null;
+    try { return JSON.parse(storedUser).accessToken; } catch { return null; }
+  };
+
+  const handleSaveDetails = async () => {
+    if (!id) return;
+    setIsSaving(true);
+    try {
+      const isPregnant = form.pregnancy_stage === 'Pregnant';
+      const updateData: Record<string, unknown> = {
+        first_name: form.first_name,
+        last_name: form.last_name,
+        phone: form.phone,
+        pregnancy_stage: form.pregnancy_stage,
+        address: form.address || '',
+        pincode: form.pincode || '',
+        medical_conditions: form.medical_conditions || '',
+        work_profession: form.work_profession || '',
+      };
+      if (isPregnant) {
+        if (form.trimester) updateData.trimester = form.trimester;
+        if (form.due_date) updateData.due_date = form.due_date;
+        if (form.current_pregnancy_week) updateData.current_pregnancy_week = Number(form.current_pregnancy_week);
+      } else {
+        updateData.trimester = null;
+        updateData.due_date = null;
+        updateData.current_pregnancy_week = null;
+      }
+
+      const token = getToken();
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.student.updateById}/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { Authorization: `Bearer ${token}` }),
+        },
+        credentials: 'include',
+        body: JSON.stringify(updateData),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to update learner details');
+      }
+      setLearner(data.data);
+      setIsEditing(false);
+      toast.success('Learner details updated successfully');
+    } catch (err) {
+      console.error('Error updating learner details:', err);
+      toast.error(err instanceof Error ? err.message : 'Failed to update learner details');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    syncFormFromLearner(learner);
+    setIsEditing(false);
+  };
 
   const fetchLearnerDetails = async () => {
     try {
@@ -282,62 +383,250 @@ const LearnerDetails: React.FC = () => {
         <div className="lg:col-span-1">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <User className="h-5 w-5" />
-                Personal Information
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <label className="text-sm font-medium text-gray-500">Full Name</label>
-                <p className="text-lg font-semibold">{learner.first_name} {learner.last_name}</p>
-              </div>
-              
-              <div>
-                <label className="text-sm font-medium text-gray-500">Email</label>
-                <div className="flex items-center gap-2">
-                  <Mail className="h-4 w-4 text-gray-400" />
-                  <p>{learner.email}</p>
-                </div>
-              </div>
-              
-              <div>
-                <label className="text-sm font-medium text-gray-500">Phone</label>
-                <div className="flex items-center gap-2">
-                  <Phone className="h-4 w-4 text-gray-400" />
-                  <p>{learner.phone}</p>
-                </div>
-              </div>
-              
-              <div>
-                <label className="text-sm font-medium text-gray-500">Pregnancy Stage</label>
-                <p className="capitalize">{learner.pregnancy_stage}</p>
-                {learner.trimester && (
-                  <p className="text-sm text-gray-600">Trimester: {learner.trimester}</p>
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2">
+                  <User className="h-5 w-5" />
+                  Personal Information
+                </CardTitle>
+                {!isEditing && (
+                  <Button variant="outline" size="sm" onClick={() => setIsEditing(true)}>
+                    Edit
+                  </Button>
                 )}
               </div>
-              
-              <div>
-                <label className="text-sm font-medium text-gray-500">Status</label>
-                <Badge className={getStatusColor(learner.status)}>
-                  {learner.status}
-                </Badge>
-              </div>
-              
-              <div>
-                <label className="text-sm font-medium text-gray-500">Verification</label>
-                <Badge className={learner.verified ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}>
-                  {learner.verified ? 'Verified' : 'Not Verified'}
-                </Badge>
-              </div>
-              
-              <div>
-                <label className="text-sm font-medium text-gray-500">Member Since</label>
-                <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-gray-400" />
-                  <p>{formatDate(learner.createdAt || learner.created_at || new Date().toISOString())}</p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!isEditing ? (
+                <>
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Full Name</label>
+                    <p className="text-lg font-semibold">{learner.first_name} {learner.last_name}</p>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Email</label>
+                    <div className="flex items-center gap-2">
+                      <Mail className="h-4 w-4 text-gray-400" />
+                      <p>{learner.email}</p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Phone</label>
+                    <div className="flex items-center gap-2">
+                      <Phone className="h-4 w-4 text-gray-400" />
+                      <p>{learner.phone}</p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Pregnancy Stage</label>
+                    <p className="capitalize">{learner.pregnancy_stage || '—'}</p>
+                    {learner.trimester && (
+                      <p className="text-sm text-gray-600">Trimester: {learner.trimester}</p>
+                    )}
+                    {learner.due_date && (
+                      <p className="text-sm text-gray-600">Due date: {formatDate(String(learner.due_date))}</p>
+                    )}
+                    {learner.current_pregnancy_week != null && (
+                      <p className="text-sm text-gray-600">Current week: {learner.current_pregnancy_week}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Address</label>
+                    <p>{learner.address || '—'}</p>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Pincode</label>
+                    <p>{learner.pincode || '—'}</p>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Medical Conditions</label>
+                    <p>{learner.medical_conditions || '—'}</p>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Work / Profession</label>
+                    <p>{learner.work_profession || '—'}</p>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Status</label>
+                    <Badge className={getStatusColor(learner.status)}>
+                      {learner.status}
+                    </Badge>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Verification</label>
+                    <Badge className={learner.verified ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}>
+                      {learner.verified ? 'Verified' : 'Not Verified'}
+                    </Badge>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Member Since</label>
+                    <div className="flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-gray-400" />
+                      <p>{formatDate(learner.createdAt || learner.created_at || new Date().toISOString())}</p>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-sm font-medium text-gray-500">First Name</label>
+                      <input
+                        type="text"
+                        value={form.first_name}
+                        onChange={(e) => setField('first_name', e.target.value)}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-500">Last Name</label>
+                      <input
+                        type="text"
+                        value={form.last_name}
+                        onChange={(e) => setField('last_name', e.target.value)}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Email</label>
+                    <input
+                      type="email"
+                      value={learner.email}
+                      disabled
+                      className="flex h-10 w-full rounded-md border border-input bg-gray-50 px-3 py-2 text-sm"
+                    />
+                    <p className="text-xs text-gray-500 mt-1">Email cannot be changed</p>
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Phone</label>
+                    <input
+                      type="text"
+                      value={form.phone}
+                      onChange={(e) => setField('phone', e.target.value)}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Pregnancy Stage</label>
+                    <select
+                      value={form.pregnancy_stage}
+                      onChange={(e) => setField('pregnancy_stage', e.target.value)}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="">Select pregnancy stage</option>
+                      <option value="Trying to Conceive">Trying to Conceive</option>
+                      <option value="Pregnant">Pregnant</option>
+                      <option value="After Birth">After Birth</option>
+                    </select>
+                  </div>
+
+                  {form.pregnancy_stage === 'Pregnant' && (
+                    <>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Trimester</label>
+                        <select
+                          value={form.trimester}
+                          onChange={(e) => setField('trimester', e.target.value)}
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <option value="">Select trimester</option>
+                          <option value="1st">First Trimester</option>
+                          <option value="2nd">Second Trimester</option>
+                          <option value="3rd">Third Trimester</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Expected Due Date</label>
+                        <input
+                          type="date"
+                          value={form.due_date}
+                          onChange={(e) => setField('due_date', e.target.value)}
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-gray-500">Current Pregnancy Week</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={42}
+                          placeholder="e.g. 24"
+                          value={form.current_pregnancy_week}
+                          onChange={(e) => setField('current_pregnancy_week', e.target.value)}
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Address</label>
+                    <textarea
+                      rows={2}
+                      placeholder="House / street / city / state"
+                      value={form.address}
+                      onChange={(e) => setField('address', e.target.value)}
+                      className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-h-[64px] resize-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Pincode</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="e.g. 560001"
+                      value={form.pincode}
+                      onChange={(e) => setField('pincode', e.target.value)}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Medical Conditions <span className="text-gray-400">(optional)</span></label>
+                    <textarea
+                      rows={2}
+                      placeholder="Any medical conditions we should know about"
+                      value={form.medical_conditions}
+                      onChange={(e) => setField('medical_conditions', e.target.value)}
+                      className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-h-[64px] resize-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Work / Profession <span className="text-gray-400">(optional)</span></label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Software Engineer"
+                      value={form.work_profession}
+                      onChange={(e) => setField('work_profession', e.target.value)}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button variant="outline" size="sm" onClick={handleCancelEdit} disabled={isSaving}>
+                      Cancel
+                    </Button>
+                    <Button size="sm" onClick={handleSaveDetails} disabled={isSaving}>
+                      {isSaving ? 'Saving...' : 'Save Changes'}
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              )}
             </CardContent>
           </Card>
         </div>

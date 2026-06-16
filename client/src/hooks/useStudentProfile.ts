@@ -11,6 +11,12 @@ interface StudentProfile {
   role: string;
   pregnancy_stage: string;
   trimester?: string;
+  due_date?: string | null;
+  current_pregnancy_week?: number | null;
+  address?: string;
+  pincode?: string;
+  medical_conditions?: string;
+  work_profession?: string;
   verified: boolean;
   status: string;
   createdAt: string;
@@ -21,7 +27,7 @@ interface UseStudentProfileReturn {
   profile: StudentProfile | null;
   loading: boolean;
   error: string | null;
-  updateProfile: (data: Partial<StudentProfile>) => Promise<boolean>;
+  updateProfile: (data: Record<string, unknown>) => Promise<boolean>;
   refetch: () => Promise<void>;
 }
 
@@ -78,7 +84,7 @@ export const useStudentProfile = (): UseStudentProfileReturn => {
     }
   };
 
-  const updateProfile = async (updateData: Partial<StudentProfile>): Promise<boolean> => {
+  const updateProfile = async (updateData: Record<string, unknown>): Promise<boolean> => {
     try {
       setError(null);
 

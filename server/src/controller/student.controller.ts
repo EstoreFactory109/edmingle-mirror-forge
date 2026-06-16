@@ -348,6 +348,35 @@ class StudentController{
         return res.status(updateStudentProfileResponse.status).json(new asyncResponse(updateStudentProfileResponse.status, updateStudentProfileResponse.message, updateStudentProfileResponse.data));
     });
 
+    // Admin: update any student's details by id (e.g. completing/adding a
+    // learner's profile on their behalf). Restricted to admins so a student
+    // cannot edit another student through this route. Reuses the same update
+    // service as the student's own profile edit.
+    updateStudentById = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params;
+        const requesterRole = req.User?.role;
+
+        if (!id) {
+            logger.error("Student ID not provided in updateStudentById");
+            return res.status(400).json(new asyncError(400, "Student ID is required", []));
+        }
+        if (requesterRole !== 'admin') {
+            logger.error(`Non-admin role '${requesterRole}' attempted to update student ${id}`);
+            return res.status(403).json(new asyncError(403, "Only admins can update another user's details", []));
+        }
+
+        // Never allow these to be changed through this endpoint.
+        const { password, otp, otp_expiry, role, googleId, email, _id, ...allowedUpdateData } = req.body;
+
+        logger.info(`Admin updating profile for student: ${id}`);
+        const updateResponse = await this.service.updateStudentProfileService(id, allowedUpdateData);
+        if (!updateResponse?.success) {
+            logger.error(`Admin failed to update student ${id}: ${updateResponse?.message}`);
+            return res.status(updateResponse.status).json(new asyncError(updateResponse.status, updateResponse.message, []));
+        }
+        return res.status(updateResponse.status).json(new asyncResponse(updateResponse.status, updateResponse.message, updateResponse.data));
+    });
+
     // Get enrolled courses with batches
     getEnrolledCoursesWithBatches = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const userId = req.User?.userId;
