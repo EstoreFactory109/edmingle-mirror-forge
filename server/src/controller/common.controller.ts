@@ -25,7 +25,8 @@ class CommonController{
         }
         const options = {
             httpOnly:true,
-            secure:true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax' as const
         }
         return res.status(loginUserResponse.status)
         .cookie("accessToken",loginUserResponse.data.accessToken,options)

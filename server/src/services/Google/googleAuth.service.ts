@@ -25,17 +25,28 @@ export class GoogleAuthService{
             const payload = ticket.getPayload();
             return payload;
         } catch (error) {
-            console.error('Error verifying Google token:', error);
-            throw new Error('Invalid Google token');
+            // Return null instead of throwing so callers can surface a clean 401
+            // rather than an unhandled error bubbling up as a generic 500.
+            logger.error('Error verifying Google token: ' + error);
+            return null;
         }
     }
 
     async signUpWithGoogle(token: string) {
         const payload = await this.verifyGoogleToken(token);
+        // Validate the verified payload before creating an account (mirror login).
+        if(!payload || !payload.email || !payload.sub){
+            logger.error("Invalid Google token or missing required fields");
+            return new serviceResponse<null>(false, 401, "Invalid Google token or missing required fields", null);
+        }
+        if(payload.email_verified === false){
+            logger.error("Google email is not verified");
+            return new serviceResponse<null>(false, 401, "Your Google email is not verified", null);
+        }
         const response = await GoogleAuthRepository.createUser(payload);
         if(!response?.success){
             logger.error(response?.message);
-            return new serviceResponse<null>(false, 400, response?.message, null);
+            return new serviceResponse<null>(false, response?.status || 400, response?.message, null);
         }
         const accessToken = new AuthTokens({userId:response?.data?._id,email:response?.data?.email}).generateAccessToken();
         if(!accessToken){
@@ -58,7 +69,7 @@ export class GoogleAuthService{
         const response = await GoogleAuthRepository.verifyUser(payload.email, payload.sub);
         if(!response?.success){
             logger.error(response?.message);
-            return new serviceResponse<null>(false, 400, response?.message, null);
+            return new serviceResponse<null>(false, response?.status || 400, response?.message, null);
         }
         const accessToken = new AuthTokens({userId:response?.data?._id,email:response?.data?.email}).generateAccessToken();
         if(!accessToken){

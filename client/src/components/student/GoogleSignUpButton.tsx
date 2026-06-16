@@ -5,6 +5,7 @@ import axios from 'axios';
 import { useAppDispatch } from '@/store/hooks';
 import { loginSuccess } from '@/store/slices/userSlice';
 import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { API_BASE_URL } from '@/lib/api-config';
 
 const GoogleSignUpButton = () => {
@@ -61,12 +62,18 @@ const GoogleSignUpButton = () => {
                 
                 // Dispatch to Redux store
                 dispatch(loginSuccess(userData));
-                
+
+                // Persist session like the login flow so a page refresh during
+                // the signup flow doesn't appear to log the user out (Redux is
+                // not persisted; AuthContext rehydrates from localStorage 'user').
+                localStorage.setItem('user', JSON.stringify(userData));
+                localStorage.setItem('authToken', userData.accessToken);
+
                 // Store temporary user ID for mandatory info page
                 localStorage.setItem('tempUserId', userData.userId);
-                
+
                 // Redirect to mandatory info page for Google signup users
-                navigate('/auth/mandatory-info', { 
+                navigate('/auth/mandatory-info', {
                     state: { 
                         email: userData.email,
                         firstName: userData.first_name,
@@ -76,11 +83,20 @@ const GoogleSignUpButton = () => {
                 });
             } else {
                 console.log("Signup failed - response structure:", response.data);
-                alert('Sign up failed - check console for details');
+                toast.error('Sign up failed. Please try again.');
             }
         } catch (error) {
             console.error('Sign up Error:', error);
-            alert('Sign up failed. Please try again.');
+            // If the account already exists, guide the user to log in instead
+            // of showing a generic failure.
+            const status = error?.response?.status;
+            const message = error?.response?.data?.message;
+            if (status === 409) {
+                toast.error(message || 'An account with this email already exists. Please log in.');
+                navigate('/auth/login');
+            } else {
+                toast.error(message || 'Sign up failed. Please try again.');
+            }
         } finally {
             setIsLoading(false);
         }

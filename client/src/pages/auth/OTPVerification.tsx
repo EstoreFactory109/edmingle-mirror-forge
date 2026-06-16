@@ -107,7 +107,10 @@ const OTPVerification = () => {
         // Clear any temporary data
         localStorage.removeItem('tempPregnancyInfo');
         localStorage.removeItem('tempUserId');
-        
+        // Drop the refresh-safe signup context so a later visit in this tab
+        // can't pick up a previous user's email/flags.
+        try { sessionStorage.removeItem('mandatoryInfoCtx'); } catch { /* non-fatal */ }
+
         toast.success('Profile completed successfully!');
 
         // Honour stashed returnTo (set by RenewalPayment redirect through Login/Signup).

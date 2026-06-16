@@ -31,7 +31,7 @@ const userSchema:Schema<IUser> = new Schema({
         type:String,
         required:true,
         enum:["student","trainer","admin"],
-        default:"user"
+        default:"student"
     },
     password:{
         type:String,

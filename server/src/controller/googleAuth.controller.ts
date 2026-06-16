@@ -17,16 +17,18 @@ class GoogleAuthController{
                 logger.error(response?.message);
                 return res.status(response.status).json(new asyncError(response.status,response.message,[]));
             }
+            // HTTPS-only in production (same-origin deploy), plain on localhost.
+            // sameSite 'lax' is correct for the same-origin frontend+API setup.
             const options = {
                 httpOnly: true,
-                secure: false, // Set to false for localhost development
+                secure: process.env.NODE_ENV === 'production',
                 sameSite: 'lax' as const
             }
             response.data.success = true;
             return res.status(response.status)
             .cookie("accessToken",response.data.accessToken,options)
             .json(new asyncResponse(response.status,response.message,response.data));
-        
+
     });
 
     loginWithGoogle = asyncHandler(async (req: Request, res: Response) => {
@@ -38,7 +40,7 @@ class GoogleAuthController{
         }
         const options = {
             httpOnly: true,
-            secure: false, // Set to false for localhost development
+            secure: process.env.NODE_ENV === 'production',
             sameSite: 'lax' as const
         }
         response.data.success = true;

@@ -11,12 +11,21 @@ class MandatoryInfoController {
     private service = new MandatoryInfoService(this.repository);
     
     updateMandatoryInfo = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
-        const { email, phone, pregnancy_stage, trimester, due_date, address, pincode, medical_conditions, work_profession, current_pregnancy_week }: { email: string, phone: string, pregnancy_stage: string, trimester?: string, due_date?: string, address?: string, pincode?: string, medical_conditions?: string, work_profession?: string, current_pregnancy_week?: number } = req.body;
+        const { phone, pregnancy_stage, trimester, due_date, address, pincode, medical_conditions, work_profession, current_pregnancy_week }: { phone: string, pregnancy_stage: string, trimester?: string, due_date?: string, address?: string, pincode?: string, medical_conditions?: string, work_profession?: string, current_pregnancy_week?: number } = req.body;
+
+        // SECURITY: the account to update is the authenticated user (from the
+        // verified token), never a caller-supplied email. This prevents anyone
+        // from overwriting another user's phone/profile by passing their email.
+        const email = req.User?.email;
+        if (!email) {
+            logger.error("Authenticated user has no email on token");
+            return res.status(401).json(new asyncError(401, "Authentication required", []));
+        }
 
         // Validate required fields
-        if (!email || !phone || !pregnancy_stage) {
-            logger.error("Missing required fields: email, phone, or pregnancy_stage");
-            return res.status(400).json(new asyncError(400, "Email, phone, and pregnancy stage are required", []));
+        if (!phone || !pregnancy_stage) {
+            logger.error("Missing required fields: phone or pregnancy_stage");
+            return res.status(400).json(new asyncError(400, "Phone and pregnancy stage are required", []));
         }
 
         const extraInfo = { address, pincode, medical_conditions, work_profession, current_pregnancy_week };

@@ -26,7 +26,10 @@ export class AuthTokens{
             logger.error("Token credentials are required");
             return false;
         }
-        return jwt.sign(this.tokenCred,env.jwtSecret as string)
+        // Give tokens a finite lifetime so a leaked token can't be used forever.
+        // 30 days is generous enough not to disrupt active users. Tokens issued
+        // before this change have no expiry and remain valid until re-login.
+        return jwt.sign(this.tokenCred,env.jwtSecret as string,{ expiresIn: '30d' })
     }
 
     verifyAccessToken = (): TokenPayload | false =>{

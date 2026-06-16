@@ -37,7 +37,8 @@ class UserController{
         }
         const options = {
             httpOnly:true,
-            secure:true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax' as const
         }
         return res.status(loginUserResponse.status)
         .cookie("accessToken",loginUserResponse.data.accessToken,options)
@@ -52,12 +53,13 @@ class UserController{
             return res.status(401).json(new asyncError(401, "User not authenticated", []));
         }
         
-        // Clear the access token cookie
+        // Clear the access token cookie (flags must match how it was set)
         const options = {
             httpOnly: true,
-            secure: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax' as const
         };
-        
+
         logger.info(`User ${userDetails.email} logged out successfully`);
         return res.status(200)
             .clearCookie("accessToken", options)

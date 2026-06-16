@@ -72,7 +72,8 @@ class StudentController{
 
         const options = {
             httpOnly:true,
-            secure:true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax' as const
         }
 
         const dataToSend = {
@@ -137,7 +138,8 @@ class StudentController{
         }
         const options = {
             httpOnly:true,
-            secure:true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax' as const
         }
         const dataToSend = {
             accessToken:verifiedData.accessToken,
@@ -181,7 +183,8 @@ class StudentController{
         }
         const options = {
             httpOnly:true,
-            secure:true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax' as const
         }
         return res.status(loginUserResponse.status)
         .cookie("accessToken",loginUserResponse.data.accessToken,options)
@@ -196,10 +199,12 @@ class StudentController{
             return res.status(401).json(new asyncError(401, "Student not authenticated", []));
         }
         
-        // Clear the access token cookie
+        // Clear the access token cookie. Flags must match how it was set
+        // (see login/verify) so the browser actually clears it.
         const options = {
             httpOnly: true,
-            secure: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax' as const
         };
         
         logger.info(`Student ${userDetails.email} logged out successfully`);

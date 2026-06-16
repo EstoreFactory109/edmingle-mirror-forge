@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -23,7 +23,9 @@ const MandatoryInfoPage = () => {
   });
   const [errors, setErrors] = useState({
     contactNumber: '',
-    pregnancyStage: ''
+    pregnancyStage: '',
+    address: '',
+    pincode: ''
   });
   const [trimester, setTrimester] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -33,16 +35,44 @@ const MandatoryInfoPage = () => {
   const [workProfession, setWorkProfession] = useState('');
   const [currentPregnancyWeek, setCurrentPregnancyWeek] = useState('');
   
-  // Get user data from location state (passed from Google signup or regular signup)
-  const email = location.state?.email || user?.email || '';
-  const firstName = location.state?.firstName || '';
-  const lastName = location.state?.lastName || '';
-  const fromGoogleSignup = location.state?.fromGoogleSignup || false;
-  const fromOTPVerification = location.state?.fromOTPVerification || false;
-  const preFilledPregnancyStage = location.state?.pregnancyStage || '';
-  const preFilledTrimester = location.state?.trimester || '';
-  const preFilledDueDate = location.state?.dueDate || '';
-  const phone = location.state?.phone || user?.user_metadata?.phone || '';
+  // Signup data is passed via router navigation state, but that state is wiped on
+  // a full page refresh. For Google sign-ups the email lives only in this state
+  // (user?.email isn't populated yet), so a reload would leave email empty and
+  // wrongly trigger the "Email is required" alert. To stay refresh-safe, we
+  // mirror the navigation state into sessionStorage and fall back to it when the
+  // live state is gone. When state IS present, behaviour is unchanged.
+  const SIGNUP_CTX_KEY = 'mandatoryInfoCtx';
+  const ctx = useMemo(() => {
+    if (location.state && Object.keys(location.state).length > 0) {
+      return location.state as Record<string, any>;
+    }
+    try {
+      return JSON.parse(sessionStorage.getItem(SIGNUP_CTX_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  }, [location.state]);
+
+  useEffect(() => {
+    if (location.state && Object.keys(location.state).length > 0) {
+      try {
+        sessionStorage.setItem(SIGNUP_CTX_KEY, JSON.stringify(location.state));
+      } catch {
+        /* sessionStorage unavailable (private mode) - non-fatal, falls back to state */
+      }
+    }
+  }, [location.state]);
+
+  // Get user data from signup context (with refresh-safe fallback above)
+  const email = ctx.email || user?.email || '';
+  const firstName = ctx.firstName || '';
+  const lastName = ctx.lastName || '';
+  const fromGoogleSignup = ctx.fromGoogleSignup || false;
+  const fromOTPVerification = ctx.fromOTPVerification || false;
+  const preFilledPregnancyStage = ctx.pregnancyStage || '';
+  const preFilledTrimester = ctx.trimester || '';
+  const preFilledDueDate = ctx.dueDate || '';
+  const phone = ctx.phone || user?.user_metadata?.phone || '';
 
   // Check if user already has mandatory info or if coming from signup
   useEffect(() => {
@@ -93,7 +123,7 @@ const MandatoryInfoPage = () => {
 
   const validateForm = () => {
     let isValid = true;
-    const newErrors = { contactNumber: '', pregnancyStage: '' };
+    const newErrors = { contactNumber: '', pregnancyStage: '', address: '', pincode: '' };
 
     // Validate contact number (only for Google signup users not coming from OTP verification)
     if (fromGoogleSignup && !fromOTPVerification && !formData.contactNumber.trim()) {
@@ -127,11 +157,11 @@ const MandatoryInfoPage = () => {
 
     // Address and pincode are required
     if (!address.trim()) {
-      newErrors.pregnancyStage = 'Please enter your address';
+      newErrors.address = 'Please enter your address';
       isValid = false;
     }
     if (!pincode.trim()) {
-      newErrors.pregnancyStage = 'Please enter your pincode';
+      newErrors.pincode = 'Please enter your pincode';
       isValid = false;
     }
 
@@ -158,12 +188,16 @@ const MandatoryInfoPage = () => {
       
       // For Google signup users (not coming from OTP verification), update phone number and pregnancy info, then send OTP
       if (fromGoogleSignup && !fromOTPVerification) {
-        // Update phone number and pregnancy info
+        // Update phone number and pregnancy info.
+        // credentials:'include' sends the accessToken cookie set during Google
+        // signup so the now-authenticated /mandatory-info/update accepts it.
         const updateResponse = await fetch(`${API_BASE_URL}${API_ENDPOINTS.mandatoryInfo.update}`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
           },
+          credentials: 'include',
           body: JSON.stringify({
             email,
             phone: formData.contactNumber,
@@ -256,7 +290,15 @@ const MandatoryInfoPage = () => {
       };
       
       localStorage.setItem('mandatoryInfo', JSON.stringify(mandatoryInfo));
-      
+
+      // Profile is now complete — clear the signup-flow marker so the user is
+      // never bounced back to this page on future logins. (Google sign-ups set
+      // tempUserId but skip OTP verification, which was the only place it used
+      // to be removed, so without this it lingered forever.)
+      localStorage.removeItem('tempUserId');
+      // Drop the refresh-safe signup context now that the flow is finished.
+      try { sessionStorage.removeItem(SIGNUP_CTX_KEY); } catch { /* non-fatal */ }
+
       toast.success('Profile completed successfully! Please login to continue.');
       navigate('/auth/login');
     } catch (error) {
@@ -447,10 +489,16 @@ const MandatoryInfoPage = () => {
                   rows={2}
                   placeholder="House / street / city / state"
                   value={address}
-                  onChange={(e) => setAddress(e.target.value)}
+                  onChange={(e) => {
+                    setAddress(e.target.value);
+                    if (errors.address) setErrors({ ...errors, address: '' });
+                  }}
                   required
-                  className="min-h-[64px] resize-none"
+                  className={`min-h-[64px] resize-none ${errors.address ? 'border-red-500' : ''}`}
                 />
+                {errors.address && (
+                  <p className="text-sm text-red-500">{errors.address}</p>
+                )}
               </div>
 
               {/* Pincode */}
@@ -464,9 +512,16 @@ const MandatoryInfoPage = () => {
                   inputMode="numeric"
                   placeholder="e.g. 560001"
                   value={pincode}
-                  onChange={(e) => setPincode(e.target.value)}
+                  onChange={(e) => {
+                    setPincode(e.target.value);
+                    if (errors.pincode) setErrors({ ...errors, pincode: '' });
+                  }}
                   required
+                  className={errors.pincode ? 'border-red-500' : ''}
                 />
+                {errors.pincode && (
+                  <p className="text-sm text-red-500">{errors.pincode}</p>
+                )}
               </div>
 
               {/* Medical conditions (optional) */}
