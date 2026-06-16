@@ -632,7 +632,8 @@ const Courses = () => {
         title: "",
         subtopics: [{ title: "", content: "" }]
       }],
-      hidden: false
+      hidden: false,
+      free_trial: false
     });
     // Clean up any existing image preview
     if (imagePreview) {
@@ -691,8 +692,8 @@ const Courses = () => {
       formData.append('price', JSON.stringify(newCourse.price));
       formData.append('who_is_suitable_for', markdownToHtml(newCourse.who_is_suitable_for));
       formData.append('program_structure', markdownToHtml(newCourse.program_structure));
-      formData.append('hidden', newCourse.hidden.toString());
-      formData.append('free_trial', newCourse.free_trial.toString());
+      formData.append('hidden', (newCourse.hidden ?? false).toString());
+      formData.append('free_trial', (newCourse.free_trial ?? false).toString());
       
       console.log("Create Course - Sending data:", {
         title: newCourse.title,
@@ -744,7 +745,8 @@ const Courses = () => {
           subtopics: [{ title: "", content: "" }]
         }],
         trainers: [],
-        hidden: false
+        hidden: false,
+        free_trial: false
       });
       
       setSelectedTrainers([]);
