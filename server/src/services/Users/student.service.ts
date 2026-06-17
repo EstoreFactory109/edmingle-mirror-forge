@@ -168,6 +168,16 @@ class StudentService{
         return changePasswordResponse;
     }
 
+    // Admin: reset a student's password by id.
+    adminResetStudentPasswordService = async (studentId: string, newPassword: string) => {
+        const response = await this.repository.adminSetPassword(studentId, newPassword);
+        if (!response?.success) {
+            logger.error("Admin password reset failed");
+            return new serviceResponse<null>(false, response?.status || 400, response?.message || "Password reset failed", null);
+        }
+        return response;
+    }
+
     // Delete student service
     deleteStudentService = async (studentId: string, userId: string) => {
         return await this.repository.deleteStudent(studentId, userId);

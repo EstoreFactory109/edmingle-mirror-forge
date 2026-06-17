@@ -377,6 +377,31 @@ class StudentController{
         return res.status(updateResponse.status).json(new asyncResponse(updateResponse.status, updateResponse.message, updateResponse.data));
     });
 
+    // Admin: reset a student's password by id. Admin-only.
+    adminResetStudentPassword = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params;
+        const { newPassword } = req.body as { newPassword?: string };
+        const requesterRole = req.User?.role;
+
+        if (requesterRole !== 'admin') {
+            logger.error(`Non-admin role '${requesterRole}' attempted to reset password for student ${id}`);
+            return res.status(403).json(new asyncError(403, "Only admins can reset another user's password", []));
+        }
+        if (!id) {
+            return res.status(400).json(new asyncError(400, "Student ID is required", []));
+        }
+        if (!newPassword) {
+            return res.status(400).json(new asyncError(400, "New password is required", []));
+        }
+
+        logger.info(`Admin resetting password for student: ${id}`);
+        const response = await this.service.adminResetStudentPasswordService(id, newPassword);
+        if (!response?.success) {
+            return res.status(response.status).json(new asyncError(response.status, response.message, []));
+        }
+        return res.status(response.status).json(new asyncResponse(response.status, response.message, response.data));
+    });
+
     // Get enrolled courses with batches
     getEnrolledCoursesWithBatches = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const userId = req.User?.userId;

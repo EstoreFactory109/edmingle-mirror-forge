@@ -52,6 +52,9 @@ router.get("/:id", authenticate, studentController.getStudentById);
 // Admin: update a student's details by id (admin-only check is in the controller)
 router.put("/:id", authenticate, studentController.updateStudentById);
 
+// Admin: reset a student's password by id (admin-only check is in the controller)
+router.post("/:id/reset-password", authenticate, studentController.adminResetStudentPassword);
+
 // Student deletion routes
 router.delete("/:id", authenticate, studentController.deleteStudent);
 router.delete("/bulk/delete", authenticate, studentController.deleteMultipleStudents);

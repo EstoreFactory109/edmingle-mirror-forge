@@ -448,6 +448,39 @@ class StudentRepository implements IStudentRepository {
         }
     }
 
+    // Admin: set (reset) a student's password by id. Unlike the self-service
+    // changePassword, this is allowed even for accounts that also have a Google
+    // login — it simply gives the user an email/password login as well.
+    adminSetPassword = async (studentId: string, newPassword: string) => {
+        try {
+            const student = await Profile.findById(studentId).select("_id role");
+            if (!student) {
+                logger.error("Student not found for admin password reset");
+                return new serviceResponse<null>(false, 404, "Student not found", null);
+            }
+            if (student.role !== "student") {
+                logger.error("Admin password reset target is not a student");
+                return new serviceResponse<null>(false, 403, "Can only reset a student's password", null);
+            }
+
+            const hashedPassword = await bcrypt.hash(newPassword, 10);
+            const updated = await Profile.findByIdAndUpdate(
+                studentId,
+                { password: hashedPassword },
+                { new: true }
+            ).select("_id");
+
+            if (!updated) {
+                logger.error("Failed to reset student password");
+                return new serviceResponse<null>(false, 500, "Failed to update password", null);
+            }
+            return new serviceResponse<{ success: boolean }>(true, 200, "Password updated successfully", { success: true });
+        } catch (error) {
+            logger.error("Error in adminSetPassword: " + error);
+            return new serviceResponse<null>(false, 500, "Failed to update password", null);
+        }
+    }
+
     // Get enrolled courses with batch information for a student
     getEnrolledCoursesWithBatches = async (studentId: string) => {
         try {

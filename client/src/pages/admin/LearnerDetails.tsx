@@ -1,9 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, User, Mail, Phone, Calendar, BookOpen, CreditCard, AlertCircle, Clock } from 'lucide-react';
+import { ArrowLeft, User, Mail, Phone, Calendar, BookOpen, CreditCard, AlertCircle, Clock, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 
@@ -182,6 +192,56 @@ const LearnerDetails: React.FC = () => {
   const handleCancelEdit = () => {
     syncFormFromLearner(learner);
     setIsEditing(false);
+  };
+
+  // Admin password reset state.
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [isPwDialogOpen, setIsPwDialogOpen] = useState(false);
+  const [isResettingPw, setIsResettingPw] = useState(false);
+
+  // Called when the admin clicks "Update Password" — validates, then opens the
+  // confirmation dialog. The actual update only happens on Confirm.
+  const handleRequestPasswordReset = () => {
+    if (!newPassword) {
+      toast.error('Please enter a new password');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      toast.error('Passwords do not match');
+      return;
+    }
+    setIsPwDialogOpen(true);
+  };
+
+  const handleConfirmPasswordReset = async () => {
+    if (!id) return;
+    setIsResettingPw(true);
+    try {
+      const token = getToken();
+      const response = await fetch(`${API_BASE_URL}/student/${id}/reset-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { Authorization: `Bearer ${token}` }),
+        },
+        credentials: 'include',
+        body: JSON.stringify({ newPassword }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to update password');
+      }
+      toast.success("User's password updated successfully");
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setIsPwDialogOpen(false);
+    } catch (err) {
+      console.error('Error resetting password:', err);
+      toast.error(err instanceof Error ? err.message : 'Failed to update password');
+    } finally {
+      setIsResettingPw(false);
+    }
   };
 
   const fetchLearnerDetails = async () => {
@@ -629,6 +689,50 @@ const LearnerDetails: React.FC = () => {
               )}
             </CardContent>
           </Card>
+
+          {/* Reset Password (admin) */}
+          <Card className="mt-6">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <KeyRound className="h-5 w-5" />
+                Reset Password
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm text-gray-500">
+                Set a new password for this user. They will be able to log in with it immediately.
+              </p>
+              <div>
+                <label className="text-sm font-medium text-gray-500">New Password</label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter new password"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium text-gray-500">Confirm New Password</label>
+                <input
+                  type="password"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  placeholder="Re-enter the password"
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  onClick={handleRequestPasswordReset}
+                  disabled={isResettingPw || !newPassword}
+                >
+                  Update Password
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Enrollments and Payments */}
@@ -808,6 +912,36 @@ const LearnerDetails: React.FC = () => {
           </Card>
         </div>
       </div>
+
+      {/* Confirmation dialog for admin password reset */}
+      <AlertDialog open={isPwDialogOpen} onOpenChange={setIsPwDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Update this user's password?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You are about to set a new password for{' '}
+              <span className="font-medium">
+                {learner.first_name} {learner.last_name}
+              </span>{' '}
+              ({learner.email}). They will be able to log in with the new password immediately.
+              This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isResettingPw}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                // Prevent the dialog from auto-closing before the request resolves.
+                e.preventDefault();
+                handleConfirmPasswordReset();
+              }}
+              disabled={isResettingPw}
+            >
+              {isResettingPw ? 'Updating...' : 'Confirm'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
