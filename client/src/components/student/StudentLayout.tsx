@@ -151,12 +151,22 @@ const StudentLayout = () => {
     if (!loading && user && userRole === 'student') {
       const storedInfo = localStorage.getItem('mandatoryInfo');
       const isOnMandatoryInfoPage = location.pathname === '/student/mandatory-info';
-      
-      const isFromSignupFlow = location.state?.fromSignup || 
-                              location.state?.fromGoogleSignup || 
-                              location.state?.fromOTPVerification ||
-                              localStorage.getItem('tempUserId');
-      
+
+      // Only the in-session navigation flags indicate a real signup flow.
+      // We intentionally do NOT key off localStorage 'tempUserId' here: it is a
+      // browser-level leftover from a Google signup and would wrongly force the
+      // profile form on every normal login in that browser (and the real signup
+      // flow runs under /auth/* anyway, not this guard).
+      const isFromSignupFlow = location.state?.fromSignup ||
+                              location.state?.fromGoogleSignup ||
+                              location.state?.fromOTPVerification;
+
+      // Self-heal: a normal login that isn't part of a signup flow should not
+      // carry a stale tempUserId. Clear it so it can never re-trigger the form.
+      if (!isFromSignupFlow && localStorage.getItem('tempUserId')) {
+        localStorage.removeItem('tempUserId');
+      }
+
       if (isFromSignupFlow) {
         if (!storedInfo) {
           if (!isOnMandatoryInfoPage) {
