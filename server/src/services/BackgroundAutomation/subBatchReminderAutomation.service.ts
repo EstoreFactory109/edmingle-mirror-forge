@@ -3,6 +3,7 @@ import cron from 'node-cron';
 import SubBatch from '@/models/Courses/subBatch.model';
 import SendReminderService from '@/services/Whatsapp/sendReminder.service';
 import logger from '@/utils/logger';
+import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
 export class SubBatchReminderAutomationService {
     private static instance: SubBatchReminderAutomationService;
@@ -71,6 +72,10 @@ export class SubBatchReminderAutomationService {
      */
     private async checkAndSendSubBatchReminders(): Promise<void> {
         try {
+            if (!(await isAutomationEnabled('sub_batch_reminders'))) {
+                logger.info('Sub-batch reminders automation is disabled — skipping this run.');
+                return;
+            }
             const now = new Date();
             const currentDayOfWeek = now.getDay(); // 0 = Sunday, 6 = Saturday
             const currentTime = now.toTimeString().slice(0, 5); // HH:MM format

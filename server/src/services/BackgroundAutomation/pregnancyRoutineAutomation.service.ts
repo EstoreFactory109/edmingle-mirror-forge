@@ -6,6 +6,7 @@ import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.mode
 import { isEnrollmentExpired } from '@/utils/enrollmentExpiration';
 import { sendMsg91WaTemplate } from '@/services/Msg91/sendMsg91Otp.service';
 import logger from '@/utils/logger';
+import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
 /**
  * Sends the progressive squats routine to pregnant students at fixed
@@ -84,6 +85,10 @@ export class PregnancyRoutineAutomationService {
     /** Public so it can be triggered manually for testing. */
     public async checkAndSendRoutines(): Promise<void> {
         try {
+            if (!(await isAutomationEnabled('pregnancy_routine'))) {
+                logger.info('Pregnancy routine automation is disabled — skipping this run.');
+                return;
+            }
             const now = new Date();
             const todayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
             if (this.sentTodayDate !== todayKey) {

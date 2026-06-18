@@ -5,6 +5,7 @@ import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.mode
 import '@/models/Profile/profile.model';
 import { sendMsg91WaTemplate } from '@/services/Msg91/sendMsg91Otp.service';
 import logger from '@/utils/logger';
+import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
 /**
  * Sends free-trial purchase reminders over WhatsApp at three points before a
@@ -74,6 +75,10 @@ export class TrialReminderAutomationService {
     /** Public so it can be triggered manually for testing. */
     public async checkAndSend(): Promise<void> {
         try {
+            if (!(await isAutomationEnabled('trial_reminders'))) {
+                logger.info('Trial reminders automation is disabled — skipping this run.');
+                return;
+            }
             const now = new Date();
 
             // Active, not-yet-expired, not-yet-purchased trial enrollments.

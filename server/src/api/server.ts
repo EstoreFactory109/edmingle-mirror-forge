@@ -28,6 +28,7 @@ import aiRoutes from "@/routes/ai/ai.routes"
 import adminAiRoutes from "@/routes/ai/adminAi.routes"
 import whatsappWebhookRoutes from "@/routes/whatsapp/whatsappWebhook.routes"
 import whatsappLogRoutes from "@/routes/whatsappLog/whatsappLog.routes"
+import automationControlRoutes from "@/routes/automationControl/automationControl.routes"
 
 const app = express();
 
@@ -86,6 +87,7 @@ app.use("/api/ai",aiRoutes);
 app.use("/api/ai",adminAiRoutes);
 app.use("/api/whatsapp",whatsappWebhookRoutes);
 app.use("/api/whatsapp-logs",whatsappLogRoutes);
+app.use("/api/automation-control",automationControlRoutes);
 // Static routes (SPA) - must come after API routes
 app.use("/",staticRoutes);
 

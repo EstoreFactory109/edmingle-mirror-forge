@@ -110,6 +110,7 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
          { name: 'Your Profile', path: '/admin/settings/your-profile', icon: <User className="h-4 w-4" /> },
          { name: 'Change Password', path: '/admin/settings/change-password', icon: <Lock className="h-4 w-4" /> },
          { name: 'WhatsApp Logs', path: '/admin/whatsapp-logs', icon: <MessageSquare className="h-4 w-4" /> },
+         { name: 'Automation Control Panel', path: '/admin/settings/automation-control-panel', icon: <Sliders className="h-4 w-4" /> },
        ]
      },
   ];

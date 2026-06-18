@@ -4,6 +4,7 @@ import SubBatch from '@/models/Courses/subBatch.model';
 import PermanentZoomMeeting from '@/models/Meeting/permanent_zoom_meeting.model';
 import SendReminderService from '@/services/Whatsapp/sendReminder.service';
 import logger from '@/utils/logger';
+import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
 export class DemoClassReminderAutomationService {
     private static instance: DemoClassReminderAutomationService;
@@ -65,6 +66,10 @@ export class DemoClassReminderAutomationService {
      */
     private async sendDemoClassReminders(): Promise<void> {
         try {
+            if (!(await isAutomationEnabled('demo_class_reminders'))) {
+                logger.info('Demo class reminders automation is disabled — skipping this run.');
+                return;
+            }
             const meeting = await PermanentZoomMeeting.findOne({ is_active: true, topic: 'Demo Class' });
 
             if (!meeting) {

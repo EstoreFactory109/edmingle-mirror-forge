@@ -115,6 +115,10 @@ export const API_ENDPOINTS = {
   whatsappLogs: {
     getAll: '/whatsapp-logs',
   },
+  automationControl: {
+    getAll: '/automation-control',
+    update: '/automation-control',
+  },
   subBatch: {
     create: '/batch/create-subbatch',
     getById: '/batch/subbatch-by-id',

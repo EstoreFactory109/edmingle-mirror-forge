@@ -6,6 +6,7 @@ import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.mode
 import { isEnrollmentExpired } from '@/utils/enrollmentExpiration';
 import SendReminderService from '@/services/Whatsapp/sendReminder.service';
 import logger from '@/utils/logger';
+import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
 /**
  * Sends WhatsApp class reminders 30 minutes and 15 minutes before each
@@ -73,6 +74,10 @@ export class BatchReminderAutomationService {
 
     private async checkAndSendBatchReminders(): Promise<void> {
         try {
+            if (!(await isAutomationEnabled('class_reminders'))) {
+                logger.info('Class reminders automation is disabled — skipping this run.');
+                return;
+            }
             const now = new Date();
             const currentDayOfWeek = now.getDay();
             const currentMinutes = now.getHours() * 60 + now.getMinutes();

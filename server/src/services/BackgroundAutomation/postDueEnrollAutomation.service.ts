@@ -4,6 +4,7 @@ import { env } from '@/config/configurations';
 import Profile from '@/models/Profile/profile.model';
 import { sendMsg91WaTemplate } from '@/services/Msg91/sendMsg91Otp.service';
 import logger from '@/utils/logger';
+import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
 /**
  * Sends a one-time "Enroll Now" WhatsApp message 5 weeks AFTER a student's
@@ -72,6 +73,10 @@ export class PostDueEnrollAutomationService {
     /** Public so it can be triggered manually for testing. */
     public async checkAndSend(): Promise<void> {
         try {
+            if (!(await isAutomationEnabled('post_due_enroll'))) {
+                logger.info('Post-due enroll automation is disabled — skipping this run.');
+                return;
+            }
             const now = new Date();
             const todayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
             if (this.sentTodayDate !== todayKey) {

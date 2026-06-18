@@ -6,6 +6,7 @@ import Course from '@/models/Courses/course.model';
 import SendExpirationReminderService from '@/services/Whatsapp/sendExpirationReminder.service';
 import { checkAndUpdateExpiredEnrollments } from '@/utils/enrollmentExpiration';
 import logger from '@/utils/logger';
+import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
 class EnrollmentExpirationAutomationService {
     private static instance: EnrollmentExpirationAutomationService;
@@ -146,8 +147,15 @@ class EnrollmentExpirationAutomationService {
 
             logger.info(`Found ${expiredEnrollments.length} expired enrollments to update`);
 
+            // Toggle ONLY governs the WhatsApp renewal reminders. The expired-enrollment
+            // status update below always runs so access control is never affected.
+            const remindersEnabled = await isAutomationEnabled('course_expiry_reminders');
+            if (!remindersEnabled) {
+                logger.info('Course expiry reminders automation is disabled — skipping reminder messages (expiry status updates still run).');
+            }
+
             // Send reminders for 3 days before expiration
-            for (const enrollment of enrollmentsExpiringIn3Days) {
+            for (const enrollment of (remindersEnabled ? enrollmentsExpiringIn3Days : [])) {
                 try {
                     const student = enrollment.student_id as any;
                     const course = enrollment.course_id as any;
@@ -192,7 +200,7 @@ class EnrollmentExpirationAutomationService {
             }
 
             // Send reminders for 1 day before expiration
-            for (const enrollment of enrollmentsExpiringIn1Day) {
+            for (const enrollment of (remindersEnabled ? enrollmentsExpiringIn1Day : [])) {
                 try {
                     const student = enrollment.student_id as any;
                     const course = enrollment.course_id as any;

@@ -7,6 +7,7 @@ import logger from '@/utils/logger';
 import automationSettings from '@/config/automation.settings';
 import SendReminderService from '@/services/Whatsapp/sendReminder.service';
 import Profile from '@/models/Profile/profile.model';
+import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
 export class ExtraClassZoomAutomationService {
     private static instance: ExtraClassZoomAutomationService;
@@ -343,6 +344,10 @@ export class ExtraClassZoomAutomationService {
      */
     private async sendRemindersToStudents(extraClass: any, joinUrl: string): Promise<void> {
         try {
+            if (!(await isAutomationEnabled('extra_class_reminders'))) {
+                logger.info('Extra class reminders automation is disabled — skipping WhatsApp reminders (Zoom meeting creation is unaffected).');
+                return;
+            }
             if (!extraClass.student_id || extraClass.student_id.length === 0) {
                 logger.info(`No students found for extra class ${extraClass._id}`);
                 return;
