@@ -472,14 +472,13 @@ class AdminServiceExecutor {
                     automationData.automation_period = period;
 
                     if (period === "days") {
+                        // Day-based automation now only needs a Start Day. The material stays
+                        // visible for a fixed 48-hour window from that day, then auto-hides.
                         const startDay = String(p.start_day || p.automation_start_day || "");
-                        const endDay = String(p.end_day || p.automation_end_day || "");
-                        if (!startDay || !endDay) {
-                            return { success: false, data: null, note: "For day-based automation, please provide Start Day and End Day." };
+                        if (!startDay) {
+                            return { success: false, data: null, note: "For day-based automation, please provide the Start Day." };
                         }
                         automationData.automation_start_day = startDay;
-                        automationData.automation_end_day = endDay;
-                        automationData.automation_days = AdminServiceExecutor.getDaysFromDayRange(startDay, endDay);
                     } else {
                         const startDate = p.start_date || p.automation_start_date;
                         const endDate = p.end_date || p.automation_end_date;

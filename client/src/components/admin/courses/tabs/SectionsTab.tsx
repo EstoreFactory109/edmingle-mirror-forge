@@ -429,24 +429,21 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
     }
     
     try {
-      // Calculate days from day range if period is days
-      const days = (automationPeriod === 'days' && startDay && endDay) 
-        ? getDaysFromDayRange(startDay, endDay)
-        : undefined;
-      
       // Calculate months from date range if period is months
-      const months = (automationPeriod === 'months' && startDate && endDate) 
+      const months = (automationPeriod === 'months' && startDate && endDate)
         ? getMonthsFromDateRange(startDate, endDate)
         : undefined;
-      
-      // Map frontend data structure to backend expected format
+
+      // Map frontend data structure to backend expected format.
+      // Day-based automation only needs a start day: the material is visible for a fixed
+      // 48-hour window from that day, so end day / day list are no longer sent.
       const automationData = {
         automation: true,
         automation_period: automationPeriod,
-        automation_days: automationPeriod === 'days' ? days : undefined,
+        automation_days: undefined,
         automation_months: automationPeriod === 'months' ? months?.map(d => d.toISOString()) : undefined,
         automation_start_day: automationPeriod === 'days' ? startDay : undefined,
-        automation_end_day: automationPeriod === 'days' ? endDay : undefined,
+        automation_end_day: undefined,
         automation_start_date: automationPeriod === 'months' && startDate ? startDate.toISOString() : undefined,
         automation_end_date: automationPeriod === 'months' && endDate ? endDate.toISOString() : undefined,
         automation_type: automationType
@@ -874,20 +871,14 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
                 </div>
 
                 {/* Conditional Fields Based on Period */}
-                {automationPeriod === 'days' && startDay && endDay && (
+                {automationPeriod === 'days' && startDay && (
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">Selected Days</label>
+                    <label className="text-sm font-medium">Visibility Window</label>
                     <div className="p-3 bg-gray-50 rounded-lg">
-                      <p className="text-sm text-gray-600 mb-2">
-                        Days selected from {startDay} to {endDay}:
+                      <p className="text-sm text-gray-600">
+                        Material will be visible for 48 hours starting {startDay} at 12:00 AM
+                        (until 12:00 AM, two days later), then automatically hidden. Repeats every week.
                       </p>
-                      <div className="flex flex-wrap gap-2">
-                        {getDaysFromDayRange(startDay, endDay).map((day, idx) => (
-                          <Badge key={idx} variant="secondary" className="text-xs">
-                            {day}
-                          </Badge>
-                        ))}
-                      </div>
                     </div>
                   </div>
                 )}
@@ -955,24 +946,8 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
                   </div>
                 )}
 
-                {/* End Day/Date */}
-                {automationPeriod === 'days' ? (
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium">End Day</label>
-                    <Select value={endDay} onValueChange={setEndDay}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select end day" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {daysOfWeek.map((day) => (
-                          <SelectItem key={day} value={day}>
-                            {day}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : (
+                {/* End Date (months period only; days uses a fixed 48-hour window from the start day) */}
+                {automationPeriod === 'months' && (
                   <div className="space-y-2">
                     <label className="text-sm font-medium">End Date</label>
                     <Popover>

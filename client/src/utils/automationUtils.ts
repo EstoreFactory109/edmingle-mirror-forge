@@ -4,6 +4,69 @@
 
 const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+// For 'days'-period automatic suggestions, a material is visible for this many hours
+// starting at 00:00 of the chosen start day (recurring weekly), then auto-hidden.
+export const AUTOMATION_VISIBILITY_HOURS = 48;
+
+/**
+ * Get the most recent occurrence of a start day (e.g., most recent Monday) at 00:00.
+ * @param startDay - Day name (e.g., 'Monday')
+ * @returns Date of the most recent occurrence of that day, normalized to start of day
+ */
+const getMostRecentStartDay = (startDay: string): Date => {
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+
+  const currentDayIndex = now.getDay();
+  const startDayIndex = daysOfWeek.indexOf(startDay);
+
+  if (startDayIndex === -1) return now;
+
+  let daysSinceStart = currentDayIndex - startDayIndex;
+  if (daysSinceStart < 0) {
+    daysSinceStart += 7; // Wrap around to previous week
+  }
+
+  const mostRecentStart = new Date(now);
+  mostRecentStart.setDate(now.getDate() - daysSinceStart);
+  mostRecentStart.setHours(0, 0, 0, 0);
+
+  return mostRecentStart;
+};
+
+/**
+ * Check if "now" falls within the visibility window that starts at the most recent
+ * occurrence of the given start day and lasts for `windowHours` hours.
+ * Example: startDay = 'Monday', windowHours = 48 → visible from Monday 00:00 until
+ * Wednesday 00:00. Recurs weekly.
+ * @param startDay - Start day name (e.g., 'Monday')
+ * @param windowHours - Length of the visibility window in hours (default 48)
+ * @returns true if the current time is inside the window
+ */
+export const isWithinStartDayWindow = (startDay: string, windowHours: number = AUTOMATION_VISIBILITY_HOURS): boolean => {
+  if (!startDay || daysOfWeek.indexOf(startDay) === -1) {
+    console.log('[isWithinStartDayWindow] Invalid start day:', startDay);
+    return false;
+  }
+
+  const now = new Date();
+  const windowStart = getMostRecentStartDay(startDay); // normalized to 00:00
+  const windowEnd = new Date(windowStart.getTime() + windowHours * 60 * 60 * 1000);
+
+  const result = now >= windowStart && now < windowEnd;
+
+  console.log('[isWithinStartDayWindow]', {
+    startDay,
+    windowHours,
+    windowStart: windowStart.toISOString(),
+    windowEnd: windowEnd.toISOString(),
+    now: now.toISOString(),
+    result
+  });
+
+  return result;
+};
+
 /**
  * Check if current day is within the automation day range
  * @param startDay - Start day name (e.g., 'Monday')
@@ -94,8 +157,10 @@ export const isAutomationActive = (
   
   // Check based on period type
   if (automationPeriod === 'days') {
-    if (!automationStartDay || !automationEndDay) return false;
-    return isCurrentDayInRange(automationStartDay, automationEndDay);
+    // Only the start day is needed: the material is visible for a fixed window
+    // (AUTOMATION_VISIBILITY_HOURS) starting from that day, then auto-hidden.
+    if (!automationStartDay) return false;
+    return isWithinStartDayWindow(automationStartDay);
   } else if (automationPeriod === 'months') {
     if (!automationStartDate || !automationEndDate) return false;
     return isCurrentDateInRange(automationStartDate, automationEndDate);
