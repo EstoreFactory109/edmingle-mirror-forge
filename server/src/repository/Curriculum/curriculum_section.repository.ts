@@ -5,7 +5,7 @@ import CurriculumSection from "@/models/Curriculum/curriculum_sections.model";
 import Curriculum from "@/models/Curriculum/curriculum.model";
 import { Types } from "mongoose";
 import User from "@/models/Profile/profile.model";
-import { isAutomationActive, isStartOfNewPeriod } from "@/utils/automationUtils";
+import { isAutomationActive, isStartOfNewPeriod, hasStartDayWindowExpired } from "@/utils/automationUtils";
 import UserMaterialSelectionHistory from "@/models/Curriculum/user_material_selection_history.model";
 
 class CurriculumSectionRepository implements ICurriculumSectionRepository {
@@ -528,6 +528,60 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                     logger.info(`[CLEANUP DEBUG] - automation_end_day: ${section.automation_end_day}`);
                     logger.info(`[CLEANUP DEBUG] - materialSelected count: ${section.materialSelected?.length || 0}`);
 
+                    if (!section.materialSelected || section.materialSelected.length === 0) {
+                        logger.info(`[CLEANUP DEBUG] - No materialSelected to check`);
+                        continue;
+                    }
+
+                    // ── DAYS PERIOD ───────────────────────────────────────────────
+                    // Each selection is kept for its full 48-hour start-day window so it
+                    // stays the user's current selection the whole time. We do NOT blanket
+                    // clear when the window is momentarily closed (that previously destroyed
+                    // selections and broke when the start day was reconfigured). A selection
+                    // is removed only once its own window has elapsed.
+                    if (section.automation_period === 'days') {
+                        const userIdsToRemove: string[] = [];
+
+                        for (const selection of section.materialSelected) {
+                            const userSelectedAt = selection.selectedAt;
+
+                            // If no selectedAt, it's old data - remove it
+                            if (!userSelectedAt) {
+                                logger.info(`[CLEANUP DEBUG] - User ${selection.userId}: No selectedAt, marking for removal (old data)`);
+                                userIdsToRemove.push(selection.userId.toString());
+                                continue;
+                            }
+
+                            // Remove only after this user's 48h start-day window has ended
+                            const expired = hasStartDayWindowExpired(
+                                section.automation_start_day,
+                                userSelectedAt
+                            );
+
+                            if (expired) {
+                                logger.info(`[CLEANUP DEBUG] - User ${selection.userId}: selectedAt=${userSelectedAt}, 48h window ended - marking for removal`);
+                                userIdsToRemove.push(selection.userId.toString());
+                            } else {
+                                logger.info(`[CLEANUP DEBUG] - User ${selection.userId}: selectedAt=${userSelectedAt}, still within 48h window - keeping`);
+                            }
+                        }
+
+                        if (userIdsToRemove.length > 0) {
+                            await CurriculumSection.findByIdAndUpdate(
+                                section._id,
+                                { $pull: { materialSelected: { userId: { $in: userIdsToRemove } } } },
+                                { new: true }
+                            );
+                            cleanedCount++;
+                            cleanedSectionIds.push(section._id.toString());
+                            logger.info(`Cleaned up ${userIdsToRemove.length} expired user selections for section: ${section._id} (${section.name}) - 48h window ended`);
+                        } else {
+                            logger.info(`[CLEANUP DEBUG] - No expired user selections to remove for section: ${section._id}`);
+                        }
+                        continue;
+                    }
+
+                    // ── MONTHS PERIOD (unchanged) ─────────────────────────────────
                     // Check if automation is currently active
                     const isActive = isAutomationActive(
                         section.automation,
@@ -539,11 +593,6 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                         section.automation_end_date
                     );
                     logger.info(`[CLEANUP DEBUG] - isActive: ${isActive}`);
-
-                    if (!section.materialSelected || section.materialSelected.length === 0) {
-                        logger.info(`[CLEANUP DEBUG] - No materialSelected to check`);
-                        continue;
-                    }
 
                     // If automation is NOT active, clear ALL selections
                     if (!isActive) {
@@ -560,10 +609,10 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
 
                     // PER-USER CLEANUP: Check each user's selectedAt individually
                     const userIdsToRemove: string[] = [];
-                    
+
                     for (const selection of section.materialSelected) {
                         const userSelectedAt = selection.selectedAt;
-                        
+
                         // If no selectedAt, it's old data - remove it
                         if (!userSelectedAt) {
                             logger.info(`[CLEANUP DEBUG] - User ${selection.userId}: No selectedAt, marking for removal (old data)`);

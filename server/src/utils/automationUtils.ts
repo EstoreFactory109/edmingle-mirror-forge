@@ -177,6 +177,60 @@ export const isWithinStartDayWindow = (startDay: string, windowHours: number = A
 };
 
 /**
+ * Get the most recent occurrence of a start day at or before a given reference date (00:00).
+ * Used to find which start-day window a selection belongs to.
+ */
+const getStartDayWindowStartForDate = (startDay: string, referenceDate: Date): Date => {
+    const ref = new Date(referenceDate);
+    ref.setHours(0, 0, 0, 0);
+
+    const startDayIndex = daysOfWeek.indexOf(startDay);
+    if (startDayIndex === -1) return ref;
+
+    let daysSinceStart = ref.getDay() - startDayIndex;
+    if (daysSinceStart < 0) daysSinceStart += 7;
+
+    const windowStart = new Date(ref);
+    windowStart.setDate(ref.getDate() - daysSinceStart);
+    windowStart.setHours(0, 0, 0, 0);
+    return windowStart;
+};
+
+/**
+ * Has a user's selection outlived its start-day visibility window?
+ * The window begins at the most recent start-day occurrence on/before the selection
+ * time and lasts `windowHours` hours. The selection should be kept until that window
+ * ends (so it stays the user's current selection for the full window), then cleaned up.
+ * @param startDay - Start day name (e.g., 'Thursday')
+ * @param selectedAt - When the user made the selection
+ * @param windowHours - Length of the window in hours (default 48)
+ * @returns true if the window has ended and the selection should be removed
+ */
+export const hasStartDayWindowExpired = (
+    startDay?: string,
+    selectedAt?: Date | string,
+    windowHours: number = AUTOMATION_VISIBILITY_HOURS
+): boolean => {
+    // If we cannot determine the window, do NOT expire it here (avoid destroying selections).
+    if (!startDay || daysOfWeek.indexOf(startDay) === -1 || !selectedAt) return false;
+
+    const windowStart = getStartDayWindowStartForDate(startDay, new Date(selectedAt));
+    const windowEnd = new Date(windowStart.getTime() + windowHours * 60 * 60 * 1000);
+    const expired = new Date() >= windowEnd;
+
+    console.log('[hasStartDayWindowExpired]', {
+        startDay,
+        windowHours,
+        selectedAt: new Date(selectedAt).toISOString(),
+        windowStart: windowStart.toISOString(),
+        windowEnd: windowEnd.toISOString(),
+        expired
+    });
+
+    return expired;
+};
+
+/**
  * Check if selections are from a previous period and should be cleared
  * This is used to determine when to clear old material selections for automatic_suggestions
  * @param automationPeriod - Period type ('days' | 'months')
