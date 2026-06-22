@@ -459,17 +459,23 @@ class ExtraClassRepository {
     }
 
     /**
-     * Clear Zoom meeting links from all extra classes (for daily cleanup)
+     * Clear Zoom meeting links from all extra classes (for daily cleanup).
+     *
+     * Note: zoom_meeting_id is intentionally NOT cleared here. The recording-fetch
+     * automation needs it to retrieve recordings up to several hours after a class
+     * ends (including past midnight for late-evening classes). Clearing it daily
+     * caused late classes to silently lose their recordings. The student-facing
+     * join/start links are still cleared. Stale meeting IDs are removed when the
+     * extra class itself is deleted by the expiration cleanup.
      */
     async clearZoomMeetingLinksFromAllExtraClasses() {
         try {
             logger.info('Starting to clear Zoom meeting links from all extra classes...');
-            
+
             const result = await ExtraClass.updateMany(
                 {},
                 {
                     $unset: {
-                        zoom_meeting_id: "",
                         zoom_meeting_password: "",
                         zoom_join_url: "",
                         zoom_start_url: ""
@@ -519,8 +525,8 @@ class ExtraClassRepository {
                 return new serviceResponse<{ extraClass: IExtraClass }>(true, 200, "Recording already exists", { extraClass });
             }
 
-            // Calculate expiry date - 36 hours from now
-            const expiresAt = new Date(Date.now() + 36 * 60 * 60 * 1000);
+            // Calculate expiry date - 72 hours (3 days) from now
+            const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
             
             // Create new recording entry
             const newRecording = {

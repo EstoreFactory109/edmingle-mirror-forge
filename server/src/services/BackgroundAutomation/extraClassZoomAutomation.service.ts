@@ -62,12 +62,13 @@ export class ExtraClassZoomAutomationService {
         });
         logger.info('Daily Extra Class Zoom links cleanup enabled - runs every day at 11 PM');
 
-        // Run daily at midnight to delete extra classes whose date has passed
+        // Run daily at midnight to delete extra classes older than 3 days
+        // (recording links are kept available for 3 days after the class date)
         cron.schedule('0 0 * * *', async () => {
             logger.info('Running daily expired Extra Class cleanup...');
             await this.deleteExpiredExtraClasses();
         }, { timezone: 'Asia/Kolkata' });
-        logger.info('Extra Class expiration cleanup enabled - runs daily at midnight IST');
+        logger.info('Extra Class expiration cleanup enabled - runs daily at midnight IST, deletes classes older than 3 days');
 
         this.isRunning = true;
         logger.info('Extra Class Zoom automation service started successfully');
@@ -211,36 +212,45 @@ export class ExtraClassZoomAutomationService {
         try {
             const now = new Date();
             const currentHour = now.getHours();
-            
-            // Check if we're within the allowed time window (10AM to 1AM next day)
-            if (!((currentHour >= 10 && currentHour <= 23) || (currentHour >= 0 && currentHour <= 1))) {
-                logger.info('Extra Class recording fetch check skipped - outside allowed time window (10AM to 1AM)');
+
+            // Check if we're within the allowed time window (10AM to 4AM next day).
+            // Extends past midnight so late-evening classes whose 1-4h recording window
+            // falls after midnight are still covered.
+            if (!((currentHour >= 10 && currentHour <= 23) || (currentHour >= 0 && currentHour <= 4))) {
+                logger.info('Extra Class recording fetch check skipped - outside allowed time window (10AM to 4AM)');
                 return;
             }
-            
-            // Look for extra classes that ended 1-4 hours ago
+
+            // Look for extra classes that ended 1-4 hours ago (absolute datetimes, so the
+            // comparison is correct even when the window crosses midnight).
             const oneHourAgo = new Date(now.getTime() - 1 * 60 * 60 * 1000);
             const fourHoursAgo = new Date(now.getTime() - 4 * 60 * 60 * 1000);
-            
-            const fourHoursAgoTime = fourHoursAgo.toTimeString().slice(0, 5);
-            const oneHourAgoTime = oneHourAgo.toTimeString().slice(0, 5);
-            
-            // Get today's date boundaries
-            const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-            const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-            
-            logger.info(`Looking for extra classes that ended between ${fourHoursAgoTime} and ${oneHourAgoTime} today`);
-            
-            // Find extra classes that ended 1-4 hours ago
-            const completedClasses = await ExtraClass.find({
-                date: { $gte: startOfDay, $lte: endOfDay },
-                end_time: {
-                    $gte: fourHoursAgoTime,
-                    $lte: oneHourAgoTime
-                }
+
+            // Search classes scheduled yesterday or today, so a class that ended late
+            // last night is still found after midnight (its calendar date is yesterday).
+            const searchStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            searchStart.setDate(searchStart.getDate() - 1);
+            const searchEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+            logger.info(`Looking for extra classes that ended between ${fourHoursAgo.toISOString()} and ${oneHourAgo.toISOString()}`);
+
+            const candidateClasses = await ExtraClass.find({
+                date: { $gte: searchStart, $lte: searchEnd }
             });
 
-            logger.info(`Found ${completedClasses.length} completed extra classes in time window`);
+            // Keep only classes whose actual end datetime (class date + end_time) falls
+            // within the 1-4 hour window. This replaces the previous "HH:MM" string
+            // comparison, which broke once the window crossed midnight.
+            const completedClasses = candidateClasses.filter((extraClass: any) => {
+                if (!extraClass.end_time) return false;
+                const [endHour, endMin] = extraClass.end_time.split(':').map(Number);
+                if (Number.isNaN(endHour) || Number.isNaN(endMin)) return false;
+                const endDateTime = new Date(extraClass.date);
+                endDateTime.setHours(endHour, endMin, 0, 0);
+                return endDateTime >= fourHoursAgo && endDateTime <= oneHourAgo;
+            });
+
+            logger.info(`Found ${completedClasses.length} completed extra classes in time window (ended 1-4 hours ago)`);
 
             for (const extraClass of completedClasses) {
                 // Check if extra class has a Zoom meeting ID
@@ -474,19 +484,21 @@ export class ExtraClassZoomAutomationService {
     }
 
     /**
-     * Delete extra classes whose date has passed.
+     * Delete extra classes older than 3 days.
+     * Classes (and their recording links) are retained for 3 days after the class date.
      */
     private async deleteExpiredExtraClasses(): Promise<void> {
         try {
-            const now = new Date();
-            now.setHours(0, 0, 0, 0);
+            const cutoff = new Date();
+            cutoff.setHours(0, 0, 0, 0);
+            cutoff.setDate(cutoff.getDate() - 3);
 
-            const result = await ExtraClass.deleteMany({ date: { $lt: now } });
+            const result = await ExtraClass.deleteMany({ date: { $lt: cutoff } });
 
             if (result.deletedCount > 0) {
-                logger.info(`Expired Extra Class cleanup: deleted ${result.deletedCount} extra class(es)`);
+                logger.info(`Expired Extra Class cleanup: deleted ${result.deletedCount} extra class(es) older than 3 days`);
             } else {
-                logger.info('Expired Extra Class cleanup: no expired extra classes found');
+                logger.info('Expired Extra Class cleanup: no extra classes older than 3 days found');
             }
         } catch (error: any) {
             logger.error(`Error deleting expired extra classes: ${error.message}`);
