@@ -1,5 +1,8 @@
 
 services:
+  # HTTP API. Runs the Express app only — the background automations are NOT
+  # scheduled here (APP_ROLE=api), so this service can be scaled horizontally
+  # behind a load balancer without duplicating reminders / Zoom meetings.
   app:
     build: .
     container_name: edmingle-app
@@ -8,5 +11,23 @@ services:
       - "3000:3000"
     environment:
       - TZ=Asia/Kolkata
+      - APP_ROLE=api
     env_file:
       - server/.env
+
+  # Background-automation worker. Runs the node-cron automations only
+  # (APP_ROLE=worker) — no HTTP listener. Keep this at exactly ONE replica.
+  # WORKER_LEADER_LOCK=true adds a MongoDB leader lock as defense-in-depth so
+  # that even an accidental second worker can't double-fire the jobs.
+  worker:
+    build: .
+    container_name: edmingle-worker
+    restart: always
+    environment:
+      - TZ=Asia/Kolkata
+      - APP_ROLE=worker
+      - WORKER_LEADER_LOCK=true
+    env_file:
+      - server/.env
+    depends_on:
+      - app

@@ -6,7 +6,7 @@ const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Fri
 
 // For 'days'-period automatic suggestions, a material is visible for this many hours
 // starting at 00:00 of the chosen start day (recurring weekly), then auto-hidden.
-export const AUTOMATION_VISIBILITY_HOURS = 48;
+export const AUTOMATION_VISIBILITY_HOURS = 72;
 
 /**
  * Check if current day is within the automation day range
@@ -146,10 +146,10 @@ const getMostRecentStartDay = (startDay: string): Date => {
 /**
  * Check if "now" falls within the visibility window that starts at the most recent
  * occurrence of the given start day and lasts for `windowHours` hours.
- * Example: startDay = 'Monday', windowHours = 48 → visible from Monday 00:00 until
- * Wednesday 00:00. Recurs weekly.
+ * Example: startDay = 'Monday', windowHours = 72 → visible from Monday 00:00 until
+ * Thursday 00:00. Recurs weekly.
  * @param startDay - Start day name (e.g., 'Monday')
- * @param windowHours - Length of the visibility window in hours (default 48)
+ * @param windowHours - Length of the visibility window in hours (default 72)
  * @returns true if the current time is inside the window
  */
 export const isWithinStartDayWindow = (startDay: string, windowHours: number = AUTOMATION_VISIBILITY_HOURS): boolean => {
@@ -203,7 +203,7 @@ const getStartDayWindowStartForDate = (startDay: string, referenceDate: Date): D
  * ends (so it stays the user's current selection for the full window), then cleaned up.
  * @param startDay - Start day name (e.g., 'Thursday')
  * @param selectedAt - When the user made the selection
- * @param windowHours - Length of the window in hours (default 48)
+ * @param windowHours - Length of the window in hours (default 72)
  * @returns true if the window has ended and the selection should be removed
  */
 export const hasStartDayWindowExpired = (

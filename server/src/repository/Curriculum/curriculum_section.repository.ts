@@ -534,7 +534,7 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                     }
 
                     // ── DAYS PERIOD ───────────────────────────────────────────────
-                    // Each selection is kept for its full 48-hour start-day window so it
+                    // Each selection is kept for its full 72-hour start-day window so it
                     // stays the user's current selection the whole time. We do NOT blanket
                     // clear when the window is momentarily closed (that previously destroyed
                     // selections and broke when the start day was reconfigured). A selection
@@ -552,17 +552,17 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                                 continue;
                             }
 
-                            // Remove only after this user's 48h start-day window has ended
+                            // Remove only after this user's 72h start-day window has ended
                             const expired = hasStartDayWindowExpired(
                                 section.automation_start_day,
                                 userSelectedAt
                             );
 
                             if (expired) {
-                                logger.info(`[CLEANUP DEBUG] - User ${selection.userId}: selectedAt=${userSelectedAt}, 48h window ended - marking for removal`);
+                                logger.info(`[CLEANUP DEBUG] - User ${selection.userId}: selectedAt=${userSelectedAt}, 72h window ended - marking for removal`);
                                 userIdsToRemove.push(selection.userId.toString());
                             } else {
-                                logger.info(`[CLEANUP DEBUG] - User ${selection.userId}: selectedAt=${userSelectedAt}, still within 48h window - keeping`);
+                                logger.info(`[CLEANUP DEBUG] - User ${selection.userId}: selectedAt=${userSelectedAt}, still within 72h window - keeping`);
                             }
                         }
 
@@ -574,7 +574,7 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
                             );
                             cleanedCount++;
                             cleanedSectionIds.push(section._id.toString());
-                            logger.info(`Cleaned up ${userIdsToRemove.length} expired user selections for section: ${section._id} (${section.name}) - 48h window ended`);
+                            logger.info(`Cleaned up ${userIdsToRemove.length} expired user selections for section: ${section._id} (${section.name}) - 72h window ended`);
                         } else {
                             logger.info(`[CLEANUP DEBUG] - No expired user selections to remove for section: ${section._id}`);
                         }

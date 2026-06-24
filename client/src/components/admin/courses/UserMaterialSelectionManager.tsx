@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -40,7 +41,8 @@ import {
   Trash2, 
   CheckCircle,
   AlertCircle,
-  History
+  History,
+  Search
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -98,14 +100,26 @@ export const UserMaterialSelectionManager: React.FC<UserMaterialSelectionManager
   const [processing, setProcessing] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [userToDelete, setUserToDelete] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const user = useAppSelector(state => state.user.user);
 
-  // Fetch section histories when dialog opens
+  // Fetch section histories when dialog opens (and start with an empty search).
   useEffect(() => {
     if (open && sectionId) {
+      setSearchQuery('');
       fetchHistories();
     }
   }, [open, sectionId]);
+
+  // Filter users by name or email. An empty query shows everyone (unchanged behaviour).
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredHistories = normalizedQuery
+    ? histories.filter((history) => {
+        const fullName = `${history.userId?.first_name ?? ''} ${history.userId?.last_name ?? ''}`.toLowerCase();
+        const email = (history.userId?.email ?? '').toLowerCase();
+        return fullName.includes(normalizedQuery) || email.includes(normalizedQuery);
+      })
+    : histories;
 
   const fetchHistories = async () => {
     if (!user?.accessToken) return;
@@ -310,8 +324,19 @@ export const UserMaterialSelectionManager: React.FC<UserMaterialSelectionManager
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto space-y-4 py-4">
-          {/* Refresh Button */}
-          <div className="flex justify-end">
+          {/* Search + Refresh */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+              <Input
+                type="text"
+                placeholder="Search by name or email..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9"
+                disabled={loading || histories.length === 0}
+              />
+            </div>
             <Button
               variant="outline"
               size="sm"
@@ -337,9 +362,17 @@ export const UserMaterialSelectionManager: React.FC<UserMaterialSelectionManager
                 No users have made material selections in this section yet.
               </p>
             </div>
+          ) : filteredHistories.length === 0 ? (
+            <div className="text-center py-12 bg-gray-50 rounded-lg">
+              <Search className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No matching users</h3>
+              <p className="text-gray-600">
+                No user matches "{searchQuery.trim()}". Try a different name or email.
+              </p>
+            </div>
           ) : (
             <div className="space-y-4">
-              {histories.map((history) => {
+              {filteredHistories.map((history) => {
                 if (!history?.userId?._id) return null;
                 const currentSelection = getCurrentSelection(history.userId._id);
                 const currentMaterial = currentSelection?.materialId;

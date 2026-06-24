@@ -53,6 +53,12 @@ const enrollmentSchema = new Schema<IEnrollment>({
         type: [String],
         required: false,
         default: []
+    },
+    renewal_expired_reminders_sent: {
+        // Which post-expiry renewal reminders have already gone out: '1d' | '3d' | '7d'.
+        type: [String],
+        required: false,
+        default: []
     }
 }, {
     timestamps: true, // This automatically adds createdAt and updatedAt fields

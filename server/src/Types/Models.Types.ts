@@ -211,6 +211,7 @@ export interface IEnrollment extends Document{
     expire_date?:Date; // Date when enrollment expires
     is_trial?:boolean; // True for 7-day free-trial enrollments (not yet purchased)
     trial_reminders_sent?:string[]; // Which trial purchase reminders have been sent: 'day4' | 'day6' | '3h'
+    renewal_expired_reminders_sent?:string[]; // Which post-expiry renewal reminders have been sent: '1d' | '3d' | '7d'
     createdAt?:Date;
     updatedAt?:Date;
 }

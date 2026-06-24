@@ -15,7 +15,7 @@
  * pushes it back into `materialSelected` with its ORIGINAL `selectedAt`.
  *
  * Restoring with the original timestamp is faithful: the new (fixed) cleanup will
- * keep it for the remainder of its legitimate 48h start-day window and remove it
+ * keep it for the remainder of its legitimate 72h start-day window and remove it
  * only once that window has genuinely ended.
  *
  * Usage (from edmingle-mirror-forge root):

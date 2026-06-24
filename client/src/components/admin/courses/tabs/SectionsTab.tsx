@@ -436,7 +436,7 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
 
       // Map frontend data structure to backend expected format.
       // Day-based automation only needs a start day: the material is visible for a fixed
-      // 48-hour window from that day, so end day / day list are no longer sent.
+      // 72-hour window from that day, so end day / day list are no longer sent.
       const automationData = {
         automation: true,
         automation_period: automationPeriod,
@@ -876,8 +876,8 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
                     <label className="text-sm font-medium">Visibility Window</label>
                     <div className="p-3 bg-gray-50 rounded-lg">
                       <p className="text-sm text-gray-600">
-                        Material will be visible for 48 hours starting {startDay} at 12:00 AM
-                        (until 12:00 AM, two days later), then automatically hidden. Repeats every week.
+                        Material will be visible for 72 hours starting {startDay} at 12:00 AM
+                        (until 12:00 AM, three days later), then automatically hidden. Repeats every week.
                       </p>
                     </div>
                   </div>
@@ -946,7 +946,7 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
                   </div>
                 )}
 
-                {/* End Date (months period only; days uses a fixed 48-hour window from the start day) */}
+                {/* End Date (months period only; days uses a fixed 72-hour window from the start day) */}
                 {automationPeriod === 'months' && (
                   <div className="space-y-2">
                     <label className="text-sm font-medium">End Date</label>

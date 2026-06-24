@@ -6,8 +6,138 @@ on:
       - main   # or master, depending on your repo
 
 jobs:
+  # Gate: automations must pass their tests before we build/deploy anything.
+  # If vitest fails, build-and-push (and therefore deploy-to-vm) never runs.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.3
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Run automation tests
+        run: pnpm test
+
+  # COMPLETE pre-deploy E2E gate. Spins up an EPHEMERAL MongoDB, builds the app,
+  # seeds an isolated test user + a hidden test course, boots the server, and
+  # runs the FULL flow — signup + login + purchase — on desktop AND mobile
+  # browsers. Everything is throwaway: it never touches production data. Any
+  # failure blocks build-and-push (and therefore the deploy).
+  #
+  # Required repo secrets: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET (Razorpay TEST
+  # keys, rzp_test_…). Optional: E2E_EMAIL / E2E_PASSWORD (default to the known
+  # test creds, seeded into the ephemeral DB).
+  e2e:
+    runs-on: ubuntu-latest
+    needs: test
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    env:
+      # App under test — all throwaway / ephemeral.
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      DB_NAME: e2e_test
+      PORT: "3001"
+      NODE_ENV: test
+      CLIENT_BASE_URI: http://localhost:3001
+      ENABLE_TEST_OTP: "true"
+      JSON_WEB_TOKEN_SECRET: e2e-ci-jwt-secret
+      JSON_WEB_NEXTTOKEN_SECRET: e2e-ci-next-secret
+      RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+      RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+      # Playwright.
+      E2E_BASE_URL: http://localhost:3001
+      E2E_EMAIL: ${{ secrets.E2E_EMAIL || 'estorefactory2025@gmail.com' }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD || 'Estore@007' }}
+      E2E_FULL: "1"
+      E2E_RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.3
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Verify required secrets
+        run: |
+          if [ -z "$RAZORPAY_KEY_ID" ] || [ -z "$RAZORPAY_KEY_SECRET" ]; then
+            echo "::error::RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET (Razorpay TEST keys) must be set as repo secrets for the E2E gate."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build server
+        run: pnpm run build
+
+      - name: Build client (served by the server)
+        run: |
+          cd client
+          pnpm install --no-frozen-lockfile
+          pnpm run build
+
+      - name: Seed test user + hidden test course (ephemeral DB)
+        run: |
+          pnpm run seed:e2e-user
+          pnpm run seed:e2e-course
+
+      - name: Start app (api mode)
+        env:
+          APP_ROLE: api
+        run: |
+          node server/dist/index.js > /tmp/app.log 2>&1 &
+          echo "Waiting for the app to come up..."
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3001/ >/dev/null 2>&1 && { echo "app is up"; break; }
+            sleep 2
+          done
+          curl -sf http://localhost:3001/ >/dev/null 2>&1 || { echo "::error::App failed to start"; cat /tmp/app.log; exit 1; }
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium webkit
+
+      - name: Run full E2E (signup + login + purchase — desktop + mobile)
+        run: pnpm run test:e2e
+
+      - name: Show app log on failure
+        if: failure()
+        run: cat /tmp/app.log || true
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
   build-and-push:
     runs-on: ubuntu-latest
+    needs: [test, e2e]
 
     steps:
       # Step 1: Checkout code
@@ -67,9 +197,15 @@ jobs:
             echo "📦 Pulling latest image..."
             docker pull ${{ secrets.DOCKERHUB_USERNAME }}/pregnancy101:latest || exit 1
 
-            echo "🧹 Cleaning up old container..."
+            IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/pregnancy101:latest"
+
+            echo "🧹 Cleaning up old containers..."
+            # API container
             docker stop pregnancy101-app || true
             docker rm pregnancy101-app || true
+            # Background-automation worker container
+            docker stop pregnancy101-worker || true
+            docker rm pregnancy101-worker || true
 
             # Detect env file path
             VM_USER="${{ secrets.VM_USER }}"
@@ -82,16 +218,42 @@ jobs:
               ENV_FILE="$HOME/server.env"
             fi
 
-            echo "🚀 Starting new container..."
+            # We run TWO containers from the same image:
+            #   - pregnancy101-app    (APP_ROLE=api)    serves HTTP only, no cron automations
+            #   - pregnancy101-worker (APP_ROLE=worker) runs the cron automations only, no HTTP
+            # APP_ROLE is forced via -e here, so it overrides whatever is in server.env
+            # and you don't need to edit server.env. Keep the worker at ONE instance;
+            # WORKER_LEADER_LOCK=true guarantees only one runs the jobs even if duplicated.
+            echo "🚀 Starting new containers..."
             if [ -f "$ENV_FILE" ]; then
               echo "Using env file: $ENV_FILE"
+
+              echo "➡️  API container (APP_ROLE=api)..."
               docker run -d --name pregnancy101-app -p 3000:3000 \
                 --env-file "$ENV_FILE" \
+                -e APP_ROLE=api \
                 --restart unless-stopped \
-                ${{ secrets.DOCKERHUB_USERNAME }}/pregnancy101:latest
+                "$IMAGE"
+
+              echo "➡️  Worker container (APP_ROLE=worker)..."
+              docker run -d --name pregnancy101-worker \
+                --env-file "$ENV_FILE" \
+                -e APP_ROLE=worker \
+                -e WORKER_LEADER_LOCK=true \
+                --restart unless-stopped \
+                "$IMAGE"
             else
-              echo "⚠️ No server.env found — container will start without backend env vars!"
+              echo "⚠️ No server.env found — containers will start without backend env vars!"
               docker run -d --name pregnancy101-app -p 3000:3000 \
+                -e APP_ROLE=api \
                 --restart unless-stopped \
-                ${{ secrets.DOCKERHUB_USERNAME }}/pregnancy101:latest || echo "⚠️ Container failed to start."
+                "$IMAGE" || echo "⚠️ API container failed to start."
+              docker run -d --name pregnancy101-worker \
+                -e APP_ROLE=worker \
+                -e WORKER_LEADER_LOCK=true \
+                --restart unless-stopped \
+                "$IMAGE" || echo "⚠️ Worker container failed to start."
             fi
+
+            echo "📋 Running containers:"
+            docker ps --filter "name=pregnancy101" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" || true
