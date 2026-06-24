@@ -57,7 +57,8 @@ describe('RenewalExpiredReminderAutomationService.checkAndSend', () => {
         expect(template).toBe(env.msg91WaRenewalExpiredTemplate);
         expect(payload.bodyValues[0]).toBe('Asha');
         expect(payload.bodyValues[1].toLowerCase()).toContain('yesterday');
-        expect(payload.buttonValue).toBe('course1');
+        // Button is a STATIC enrolled-courses link in the template, so no button variable is sent.
+        expect(payload.buttonValue).toBeUndefined();
         expect(h.updateOne).toHaveBeenCalledWith(
             { _id: 'e1' },
             { $addToSet: { renewal_expired_reminders_sent: '1d' } }

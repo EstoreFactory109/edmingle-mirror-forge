@@ -49,6 +49,9 @@ export const env = {
     // Post-expiry renewal reminder template ({{1}} = name, {{2}} = urgency line, button URL var = course id).
     // Sent 1 / 3 / 7 days after a paid enrollment's expire_date has passed.
     msg91WaRenewalExpiredTemplate: process.env.MSG91_WA_RENEWAL_EXPIRED_TEMPLATE,
+    // Automatic-suggestions "select your video" reminder ({{1}} = name, button URL var = course id).
+    // Sent at 7 PM IST the evening before a section's automation_start_day.
+    msg91WaVideoSelectionTemplate: process.env.MSG91_WA_VIDEO_SELECTION_TEMPLATE,
     // Template language code as configured in MSG91 (e.g. en, en_US).
     msg91WaLang: process.env.MSG91_WA_LANG || "en_US"
 }

@@ -34,6 +34,7 @@ import { PregnancyRoutineAutomationService } from '@/services/BackgroundAutomati
 import { PostDueEnrollAutomationService } from '@/services/BackgroundAutomation/postDueEnrollAutomation.service';
 import { TrialReminderAutomationService } from '@/services/BackgroundAutomation/trialReminderAutomation.service';
 import { RenewalExpiredReminderAutomationService } from '@/services/BackgroundAutomation/renewalExpiredReminderAutomation.service';
+import { VideoSelectionReminderAutomationService } from '@/services/BackgroundAutomation/videoSelectionReminderAutomation.service';
 
 const IST = 'Asia/Kolkata';
 
@@ -130,6 +131,12 @@ const SERVICES: Array<{
         startMethod: 'startAutomation',
         expected: [{ expr: '0 10 * * *', tz: IST }],
     },
+    {
+        name: 'VideoSelectionReminderAutomationService',
+        getInstance: () => VideoSelectionReminderAutomationService.getInstance(),
+        startMethod: 'startAutomation',
+        expected: [{ expr: '0 19 * * *', tz: IST }],
+    },
 ];
 
 const key = (s: { expr: string; opts?: any; tz?: string }) =>
@@ -141,8 +148,8 @@ describe('Automation lifecycle + cron schedules', () => {
         loggerMock.warn.mockClear();
     });
 
-    test('all 12 automations are covered', () => {
-        expect(SERVICES).toHaveLength(12);
+    test('all 13 automations are covered', () => {
+        expect(SERVICES).toHaveLength(13);
     });
 
     for (const svc of SERVICES) {

@@ -11,6 +11,7 @@ import { PregnancyRoutineAutomationService } from "@/services/BackgroundAutomati
 import { PostDueEnrollAutomationService } from "@/services/BackgroundAutomation/postDueEnrollAutomation.service"
 import { TrialReminderAutomationService } from "@/services/BackgroundAutomation/trialReminderAutomation.service"
 import { RenewalExpiredReminderAutomationService } from "@/services/BackgroundAutomation/renewalExpiredReminderAutomation.service"
+import { VideoSelectionReminderAutomationService } from "@/services/BackgroundAutomation/videoSelectionReminderAutomation.service"
 
 /**
  * Registers every scheduled background automation (node-cron jobs).
@@ -132,6 +133,15 @@ export function startAllAutomations(): void {
         logger.info('Renewal expired reminder automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize renewal expired reminder automation service: ${error}`);
+    }
+
+    // Start the video-selection reminder automation (7 PM IST, evening before each automatic_suggestions start day)
+    try {
+        const videoSelectionReminderService = VideoSelectionReminderAutomationService.getInstance();
+        videoSelectionReminderService.startAutomation();
+        logger.info('Video selection reminder automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize video selection reminder automation service: ${error}`);
     }
 }
 

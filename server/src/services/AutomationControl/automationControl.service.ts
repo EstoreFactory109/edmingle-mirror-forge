@@ -19,7 +19,8 @@ export type AutomationKey =
     | "pregnancy_routine"
     | "post_due_enroll"
     | "trial_reminders"
-    | "renewal_expired_reminders";
+    | "renewal_expired_reminders"
+    | "video_selection_reminders";
 
 export interface AutomationDef {
     key: AutomationKey;
@@ -28,7 +29,7 @@ export interface AutomationDef {
 }
 
 /**
- * The 9 scheduled WhatsApp automations exposed in the control panel. These are
+ * The 10 scheduled WhatsApp automations exposed in the control panel. These are
  * the automations only — the OTP triggers (signup / forgot password / login)
  * are deliberately excluded and always run.
  */
@@ -77,6 +78,11 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         key: "renewal_expired_reminders",
         label: "Post-expiry Renewal Reminders",
         description: "WhatsApp reminders sent 1, 3, and 7 days after a student's paid course access has expired, prompting them to renew."
+    },
+    {
+        key: "video_selection_reminders",
+        label: "Video Selection Reminders",
+        description: "WhatsApp reminder at 7 PM the evening before an automatic-suggestions start day, prompting students to select their video for the next day."
     }
 ];
 

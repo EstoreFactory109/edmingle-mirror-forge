@@ -134,9 +134,12 @@ export class RenewalExpiredReminderAutomationService {
                         const name = (student?.first_name || '').trim() || 'there';
                         const courseId = enrollment.course_id?.toString();
 
+                        // The renewal flow needs enrollmentId + courseId + studentId, which a
+                        // single WhatsApp button variable can't carry — so the template's button
+                        // is a STATIC link to the enrolled-courses page (via login), where the
+                        // per-course "Renew" button builds the correct /renew URL. No button var.
                         const result = await sendMsg91WaTemplate(phone, env.msg91WaRenewalExpiredTemplate, {
                             bodyValues: [name, stage.line],
-                            buttonValue: courseId
                         });
 
                         if (result.success) {
