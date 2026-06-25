@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { jsPDF } from 'jspdf';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Video, Loader2 } from 'lucide-react';
@@ -48,7 +47,10 @@ const VideoAuditButton = () => {
 
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
-  const buildPdf = (result: AuditResult) => {
+  const buildPdf = async (result: AuditResult) => {
+    // Lazy-load jsPDF so its (heavy) code is a separate chunk, only fetched when
+    // an admin actually generates a report — keeps it out of the main app bundle.
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     const margin = 40;
     const pageW = doc.internal.pageSize.getWidth();
@@ -136,7 +138,7 @@ const VideoAuditButton = () => {
         const rd = await r.json();
         if (!r.ok || !rd?.data) { finish(false); return; }
         const result: AuditResult = rd.data;
-        buildPdf(result);
+        await buildPdf(result);
         toast.success(`Done — ${result.brokenItems.length} problem(s) found in ${result.totalVideos} videos. Report downloaded.`);
         finish(true);
       }

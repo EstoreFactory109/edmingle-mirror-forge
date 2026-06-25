@@ -61,7 +61,10 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MiB
+        // Headroom above the main app bundle so the PWA precache step never fails
+        // the build on size (CI resolves slightly heavier deps than local). Large
+        // optional libs (e.g. jsPDF) are lazy-loaded into separate chunks anyway.
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024, // 8 MiB
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         // New SW takes control immediately and old precaches are purged, so a
         // published update reaches users on their next load (no stale bundle).
