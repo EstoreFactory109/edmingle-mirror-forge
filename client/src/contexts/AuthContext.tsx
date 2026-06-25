@@ -9,6 +9,19 @@ import { loginStart, loginSuccess, loginFailure, logout as logoutAction } from '
 import { clearAllNextTokens } from '@/store/slices/nextTokenSlice';
 import { popReturnTo } from '@/lib/authReturnTo';
 
+// Info about an active admin "login as user" session (for the banner + exit).
+type ImpersonationState = {
+  adminName: string;
+  adminEmail: string;
+  userName: string;
+  userEmail: string;
+} | null;
+
+const IMPERSONATION_KEY = 'impersonation';
+// Full admin session (incl. token) stashed at impersonation start so we can
+// always restore it on exit, even if the server "exit" call fails.
+const IMPERSONATION_BACKUP_KEY = 'impersonation_admin_backup';
+
 type AuthContextType = {
   session: Session | null;
   user: User | null;
@@ -19,6 +32,11 @@ type AuthContextType = {
   verifyLoginOtp: (phone: string, otp: string) => Promise<boolean>;
   signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string, pregnancyStage?: string, trimester?: string, dueDate?: string, extra?: { address?: string; pincode?: string; medicalConditions?: string; workProfession?: string; currentPregnancyWeek?: string }) => Promise<void>;
   signOut: () => Promise<void>;
+  // Admin-only: start "login as user" for the given user id.
+  startImpersonation: (userId: string) => Promise<boolean>;
+  // End the active impersonation session and return to the admin account.
+  stopImpersonation: () => Promise<void>;
+  impersonation: ImpersonationState;
 };
 
 // Create a context with a default undefined value
@@ -29,6 +47,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [impersonation, setImpersonation] = useState<ImpersonationState>(() => {
+    try {
+      const raw = localStorage.getItem(IMPERSONATION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const reduxUser = useAppSelector(state => state.user.user);
@@ -348,6 +374,147 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  // Admin-only: begin a "login as user" session. Backs up the current admin
+  // session, installs the impersonation token returned by the server as the
+  // active session, and redirects into the target user's portal.
+  const startImpersonation = async (userId: string): Promise<boolean> => {
+    try {
+      const adminSnapshot = localStorage.getItem('user');
+      const response = await fetch(
+        `${API_BASE_URL}${API_ENDPOINTS.admin.impersonateStart.replace(':userId', userId)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(reduxUser?.accessToken ? { Authorization: `Bearer ${reduxUser.accessToken}` } : {}),
+          },
+          credentials: 'include',
+        }
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.message || 'Failed to start impersonation');
+        return false;
+      }
+
+      const target = data.data;
+      const admin = adminSnapshot ? JSON.parse(adminSnapshot) : null;
+
+      // Stash the full admin session so exit can always restore it locally,
+      // independent of the server round-trip.
+      if (adminSnapshot) {
+        localStorage.setItem(IMPERSONATION_BACKUP_KEY, adminSnapshot);
+      }
+
+      // Remember who we are so the banner + exit know where to return.
+      const impState: ImpersonationState = {
+        adminName: admin ? `${admin.first_name || ''} ${admin.last_name || ''}`.trim() || admin.email : 'Admin',
+        adminEmail: admin?.email || '',
+        userName: `${target.first_name || ''} ${target.last_name || ''}`.trim() || target.email,
+        userEmail: target.email,
+      };
+      localStorage.setItem(IMPERSONATION_KEY, JSON.stringify(impState));
+      setImpersonation(impState);
+
+      const userData = {
+        userId: target.userId || target.id,
+        email: target.email,
+        first_name: target.first_name,
+        last_name: target.last_name,
+        role: target.role,
+        phone: target.phone,
+        accessToken: target.accessToken,
+      };
+      dispatch(loginSuccess(userData));
+      localStorage.setItem('user', JSON.stringify(userData));
+      localStorage.setItem('authToken', userData.accessToken);
+      setUser({ id: userData.userId, email: userData.email } as any);
+      setUserRole(userData.role);
+
+      toast.success(`You are now viewing as ${impState.userName}`);
+      // Hard reload (not SPA navigate) so the whole app re-bootstraps under the
+      // impersonated identity — clearing any admin data cached in Redux/memory.
+      window.location.href = userData.role === 'trainer' ? '/trainer/dashboard' : '/student/dashboard';
+      return true;
+    } catch (error) {
+      console.error('Error starting impersonation:', error);
+      toast.error('An error occurred while starting impersonation');
+      return false;
+    }
+  };
+
+  // End the active impersonation session. The server validates the impersonation
+  // token, restores the admin's cookie, and returns a fresh admin session.
+  const stopImpersonation = async (): Promise<void> => {
+    // Restore an admin session object into Redux/localStorage/state and clean up
+    // the impersonation markers. Used for both the server response and the local
+    // backup fallback.
+    const restoreAdmin = (admin: any) => {
+      const adminData = {
+        userId: admin.userId || admin.id,
+        email: admin.email,
+        first_name: admin.first_name,
+        last_name: admin.last_name,
+        role: admin.role,
+        phone: admin.phone,
+        accessToken: admin.accessToken,
+      };
+      dispatch(loginSuccess(adminData));
+      localStorage.setItem('user', JSON.stringify(adminData));
+      localStorage.setItem('authToken', adminData.accessToken);
+      setUser({ id: adminData.userId, email: adminData.email } as any);
+      setUserRole(adminData.role);
+
+      localStorage.removeItem(IMPERSONATION_KEY);
+      localStorage.removeItem(IMPERSONATION_BACKUP_KEY);
+      setImpersonation(null);
+    };
+
+    const backupRaw = localStorage.getItem(IMPERSONATION_BACKUP_KEY);
+    const backup = backupRaw ? JSON.parse(backupRaw) : null;
+
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.admin.impersonateExit}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(reduxUser?.accessToken ? { Authorization: `Bearer ${reduxUser.accessToken}` } : {}),
+        },
+        credentials: 'include',
+      });
+      const data = await response.json();
+
+      if (response.ok && data?.data?.accessToken) {
+        // Server restored the cookie and issued a fresh admin token — prefer it.
+        restoreAdmin(data.data);
+        toast.success('Returned to your admin account');
+        window.location.href = '/admin/learners';
+        return;
+      }
+
+      // Server exit failed (e.g. the short-lived impersonation token expired).
+      // Fall back to the locally backed-up admin session so the admin is never
+      // left stranded. The Bearer token now wins over any lingering cookie.
+      if (backup) {
+        restoreAdmin(backup);
+        toast.success('Returned to your admin account');
+        window.location.href = '/admin/learners';
+        return;
+      }
+
+      toast.error(data?.message || 'Could not exit impersonation. Please log in again.');
+    } catch (error) {
+      console.error('Error exiting impersonation:', error);
+      if (backup) {
+        restoreAdmin(backup);
+        toast.success('Returned to your admin account');
+        window.location.href = '/admin/learners';
+        return;
+      }
+      toast.error('An error occurred while exiting impersonation');
+    }
+  };
+
   const reduxLoading = useAppSelector(state => state.user.loading);
   
   // Create the context value with all required properties
@@ -360,7 +527,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     sendLoginOtp,
     verifyLoginOtp,
     signUp,
-    signOut
+    signOut,
+    startImpersonation,
+    stopImpersonation,
+    impersonation
   };
 
   return (

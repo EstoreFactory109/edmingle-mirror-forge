@@ -7,20 +7,24 @@ import User from "@/models/Profile/profile.model";
 
 
 const authenticate = async(req:Request,res:Response,next:NextFunction)=>{
-    // Gather all candidate tokens. We accept both the cookie and the
-    // Authorization header, then verify each one and use the first that is
-    // valid. This prevents a stale/invalid `accessToken` cookie from
-    // shadowing a valid Bearer token (the common cause of intermittent
-    // "Invalid or expired token" errors during payment).
+    // Gather all candidate tokens, then verify each and use the first that is
+    // valid. The Authorization header is checked BEFORE the cookie: when a client
+    // explicitly sends a Bearer token it should win over whatever sits in the
+    // `accessToken` cookie. This prevents a stale/other-identity cookie from
+    // shadowing a valid Bearer token — the cause of intermittent "Invalid or
+    // expired token" errors during payment, and (critically) the reason an admin
+    // exiting an impersonation session would otherwise stay stuck as the
+    // impersonated user (the impersonation cookie shadowing the restored admin
+    // Bearer token).
     const candidateTokens: string[] = [];
-
-    if (req.cookies?.accessToken) {
-        candidateTokens.push(req.cookies.accessToken);
-    }
 
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
         candidateTokens.push(authHeader.substring(7)); // Remove 'Bearer ' prefix
+    }
+
+    if (req.cookies?.accessToken) {
+        candidateTokens.push(req.cookies.accessToken);
     }
 
     if(candidateTokens.length === 0){

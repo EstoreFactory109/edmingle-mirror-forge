@@ -69,6 +69,11 @@ export const API_ENDPOINTS = {
     create: '/admin/create-admin',
     login: '/admin/login-admin',
     logout: '/admin/logout-admin',
+    impersonateStart: '/admin/impersonation/start/:userId', // POST (admin only)
+    impersonateExit: '/admin/impersonation/exit',           // POST
+    videoAuditRun: '/admin/video-audit/run',                // POST (admin only)
+    videoAuditStatus: '/admin/video-audit/status',          // GET
+    videoAuditResult: '/admin/video-audit/result',          // GET
   },
   curriculum: {
     create: '/curriculum/create-curriculum',

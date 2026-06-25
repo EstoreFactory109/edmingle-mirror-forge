@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { Plus, ArrowLeft, FileText, Edit, Trash2, GripVertical, Video, FileIcon, BookOpen, ClipboardList, PenTool, Activity, MoreHorizontal, CalendarIcon, Check, ChevronsUpDown } from 'lucide-react';
+import { Plus, ArrowLeft, FileText, Edit, Trash2, GripVertical, Video, FileIcon, BookOpen, ClipboardList, PenTool, Activity, MoreHorizontal, CalendarIcon, Check, ChevronsUpDown, Play } from 'lucide-react';
+import VideoPlayerModal from '@/components/ui/VideoPlayerModal';
+import { isYoutubeUrl, getYoutubeEmbedUrl } from '@/utils/videoUtils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { format } from 'date-fns';
@@ -98,6 +100,25 @@ const MaterialsPage: React.FC = () => {
   const [editMaterialDialog, setEditMaterialDialog] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedMaterial, setSelectedMaterial] = useState<{ id: string; title: string } | null>(null);
+  // Embedded video preview — same iframe player students use, so embedding issues show here too.
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
+  const [selectedVideo, setSelectedVideo] = useState<{ url: string; title: string; type: string } | null>(null);
+
+  const isVideoMaterial = (material: any) =>
+    material.type?.toLowerCase() === 'video' ||
+    (!!material.url && (isYoutubeUrl(material.url) || material.url.includes('youtube.com') || material.url.includes('youtu.be')));
+
+  const playMaterialVideo = (material: any) => {
+    if (!material.url) { toast.error('No URL set for this material'); return; }
+    let videoUrl = material.url;
+    let videoType = (material.type || 'video').toLowerCase();
+    if (isYoutubeUrl(material.url) || material.url.includes('youtube.com') || material.url.includes('youtu.be')) {
+      videoUrl = getYoutubeEmbedUrl(material.url) || material.url;
+      videoType = 'youtube';
+    }
+    setSelectedVideo({ url: videoUrl, title: material.title, type: videoType });
+    setVideoModalOpen(true);
+  };
   const [materialVisibilityDate, setMaterialVisibilityDate] = useState<Date | undefined>(undefined);
   const [materialScheduleType, setMaterialScheduleType] = useState<'date' | 'day'>('date');
   const [materialScheduleDays, setMaterialScheduleDays] = useState<string[]>([]);
@@ -497,15 +518,25 @@ const MaterialsPage: React.FC = () => {
                         </span>
                       )}
                       {material.url && (
-                        <a 
-                          href={material.url} 
-                          target="_blank" 
-                          rel="noopener noreferrer"
-                          className="text-xs text-blue-600 hover:underline"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          View Resource
-                        </a>
+                        isVideoMaterial(material) ? (
+                          <button
+                            type="button"
+                            className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1"
+                            onClick={(e) => { e.stopPropagation(); playMaterialVideo(material); }}
+                          >
+                            <Play className="h-3 w-3" /> Play video
+                          </button>
+                        ) : (
+                          <a
+                            href={material.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-blue-600 hover:underline"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            View Resource
+                          </a>
+                        )
                       )}
                     </div>
                   </div>
@@ -1360,6 +1391,15 @@ const MaterialsPage: React.FC = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Embedded video preview — same player students use, so embedding issues show here too. */}
+      <VideoPlayerModal
+        isOpen={videoModalOpen}
+        onClose={() => setVideoModalOpen(false)}
+        videoUrl={selectedVideo?.url || ''}
+        title={selectedVideo?.title}
+        type={selectedVideo?.type}
+      />
     </div>
   );
 };

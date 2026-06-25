@@ -52,6 +52,7 @@
     "mongoose": "^8.18.1",
     "multer": "^2.0.2",
     "node-cron": "^4.2.1",
+    "playwright-core": "^1.61.1",
     "razorpay": "^2.9.6",
     "tsconfig-paths": "^4.2.0",
     "uuid": "^13.0.0",

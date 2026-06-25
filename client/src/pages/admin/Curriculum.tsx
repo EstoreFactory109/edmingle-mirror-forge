@@ -22,6 +22,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchCurricula, createCurriculum, updateCurriculum, deleteCurriculum } from '@/store/slices/curriculumSlice';
 import { fetchAllCourses } from '@/store/slices/coursesSlice';
 import { CourseSelect } from '@/components/admin/curriculum/CourseSelect';
+import VideoAuditButton from '@/components/admin/VideoAuditButton';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -229,6 +230,7 @@ const CurriculumPage: React.FC = () => {
           <button className="text-blue-600 font-semibold border-b-2 border-blue-600 pb-2">All Curriculum</button>
         </div>
         <div className="flex items-center space-x-3 ml-auto">
+          <VideoAuditButton />
           <div className="relative">
             <span className="absolute left-3 top-2.5 text-gray-400"><Search className="h-4 w-4" /></span>
             <input

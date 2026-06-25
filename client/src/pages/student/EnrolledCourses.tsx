@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '@/lib/api-config';
 import { getAccessToken } from '@/lib/utils';
+import { computeEnrollmentExpiry } from '@/utils/enrollmentExpiry';
 import { AlertCircle, CreditCard } from 'lucide-react';
 import { formatDescription } from '@/utils/formatUtils';
 
@@ -93,35 +94,10 @@ const EnrolledCourses = () => {
           
           // Format courses data to match the interface
           const formattedCourses = enrollments.map((enrollment: any) => {
-            // Check if enrollment is expired, and how soon if not.
-            // daysUntilExpiry > 0 → still valid (N days left)
-            // daysUntilExpiry === 0 → expires today
-            // daysUntilExpiry < 0 → past expiry (covered by isExpired)
-            let isExpired = false;
-            let daysUntilExpiry: number | null = null;
-            const computeDateExpiry = () => {
-              if (enrollment.expire_date) {
-                const expireDate = new Date(enrollment.expire_date);
-                const today = new Date();
-                const expireDateOnly = new Date(expireDate.getFullYear(), expireDate.getMonth(), expireDate.getDate());
-                const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-                isExpired = expireDateOnly < todayOnly;
-                const MS_PER_DAY = 1000 * 60 * 60 * 24;
-                daysUntilExpiry = Math.round((expireDateOnly.getTime() - todayOnly.getTime()) / MS_PER_DAY);
-              }
-            };
-            if (enrollment.is_trial) {
-              // A free trial is 'unpaid' by design — it expires only when its 7-day
-              // window passes, NOT because it's unpaid.
-              computeDateExpiry();
-            } else if (enrollment.status === 'inactive' || enrollment.payment_status === 'unpaid') {
-              isExpired = true;
-            } else {
-              computeDateExpiry();
-            }
-            // Warning window: course is valid but expires within 7 days. Reminder cron
-            // fires at 3 days, so 7 days gives a useful buffer for users who want to renew early.
-            const isExpiringSoon = !isExpired && daysUntilExpiry !== null && daysUntilExpiry >= 0 && daysUntilExpiry <= 7;
+            // Expiry decision (shared with the course page) — see computeEnrollmentExpiry.
+            // isExpiringSoon = valid but expires within 7 days (reminder cron fires at 3 days,
+            // so 7 gives a useful buffer for users who want to renew early).
+            const { isExpired, daysUntilExpiry, isExpiringSoon } = computeEnrollmentExpiry(enrollment);
 
             return {
               _id: enrollment._id,

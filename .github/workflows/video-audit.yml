@@ -1,0 +1,59 @@
+name: Curriculum Video Audit
+
+# Checks that every curriculum video material points at a YouTube video that is
+# actually playable in the student's embedded player. Runs on a schedule (and on
+# demand) — it is intentionally NOT part of the deploy gate in deploy.yml, so a
+# dead content link never blocks a code deploy. A failure here is an alert that
+# one or more videos need fixing (re-link, or enable embedding / fix visibility).
+
+on:
+  schedule:
+    - cron: '30 1 * * *' # daily at 01:30 UTC (07:00 IST)
+  workflow_dispatch: {}    # allow manual runs from the Actions tab
+
+jobs:
+  audit:
+    # GitHub-hosted runners are NOT in India, so the embedding/region check can
+    # false-positive on India-only videos (it only ever reports those, never
+    # fails the run here — see AUDIT_STRICT_EMBED below). For region-accurate
+    # embedding detection, use a self-hosted runner on your IST server instead:
+    #   runs-on: [self-hosted, india]
+    # and set AUDIT_STRICT_EMBED: '1'.
+    runs-on: ubuntu-latest
+    env:
+      RUN_VIDEO_AUDIT: '1'
+      # Match the production server timezone so any date/time logic behaves the same.
+      TZ: Asia/Kolkata
+      # Only trust the embedding/region check (and let it fail the run) when this
+      # runs from your users' region. Leave unset on out-of-region runners so the
+      # run only hard-fails on region-independent problems (deleted / missing URL).
+      AUDIT_STRICT_EMBED: ${{ vars.AUDIT_STRICT_EMBED || '' }}
+      # Point these at the database you want audited (read access is enough).
+      # Add them under Settings → Secrets and variables → Actions.
+      MONGODB_URI: ${{ secrets.MONGODB_URI }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+      # configurations.ts imports dotenv but these envs above take precedence.
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.3
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      # The audit loads each video in a real headless Chromium embed (the student's
+      # actual context) to catch embedding-disabled videos, not just deleted ones.
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run live curriculum video audit
+        run: npx vitest run server/src/tests/automation/curriculumVideoAudit.test.ts

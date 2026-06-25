@@ -14,6 +14,8 @@ import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 import { useAppSelector } from "@/store/hooks";
 import { PlusCircle, Plus, BookOpen, ChevronDown, ChevronRight, Play, FileText, Link, Video, File, Users, Clock } from "lucide-react";
 import { Curriculum } from "@/types/curriculum";
+import VideoPlayerModal from "@/components/ui/VideoPlayerModal";
+import { isYoutubeUrl, getYoutubeEmbedUrl } from "@/utils/videoUtils";
 
 interface CurriculumTabProps {
   courseId: string;
@@ -25,6 +27,25 @@ export const CurriculumTab = ({ courseId, curriculum, onUpdateSuccess }: Curricu
   const navigate = useNavigate();
   const [addCurriculumDialog, setAddCurriculumDialog] = useState(false);
   const [expandedSections, setExpandedSections] = useState<{ [key: string]: boolean }>({});
+  // Embedded video preview — same iframe player students use, so embedding issues surface here too.
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
+  const [selectedVideo, setSelectedVideo] = useState<{ url: string; title: string; type: string } | null>(null);
+
+  const isVideoMaterial = (material: any) =>
+    material.type?.toLowerCase() === 'video' ||
+    (!!material.url && (isYoutubeUrl(material.url) || material.url.includes('youtube.com') || material.url.includes('youtu.be')));
+
+  const playMaterialVideo = (material: any) => {
+    if (!material.url) { toast.error('No URL set for this material'); return; }
+    let videoUrl = material.url;
+    let videoType = (material.type || 'video').toLowerCase();
+    if (isYoutubeUrl(material.url) || material.url.includes('youtube.com') || material.url.includes('youtu.be')) {
+      videoUrl = getYoutubeEmbedUrl(material.url) || material.url;
+      videoType = 'youtube';
+    }
+    setSelectedVideo({ url: videoUrl, title: material.title, type: videoType });
+    setVideoModalOpen(true);
+  };
   const user = useAppSelector(state => state.user.user);
   
   const form = useForm<{ name: string }>({
@@ -243,7 +264,17 @@ export const CurriculumTab = ({ courseId, curriculum, onUpdateSuccess }: Curricu
                                         </a>
                                       )}
                                     </div>
-                                    <div className="flex-shrink-0">
+                                    <div className="flex-shrink-0 flex items-center gap-2">
+                                      {isVideoMaterial(material) && material.url && (
+                                        <Button
+                                          variant="outline"
+                                          size="sm"
+                                          title="Play (embedded — what students see)"
+                                          onClick={() => playMaterialVideo(material)}
+                                        >
+                                          <Play className="h-4 w-4" />
+                                        </Button>
+                                      )}
                                       <Badge variant="outline" className="text-xs">
                                         {material.type}
                                       </Badge>
@@ -307,6 +338,15 @@ export const CurriculumTab = ({ courseId, curriculum, onUpdateSuccess }: Curricu
           </Form>
         </DialogContent>
       </Dialog>
+
+      {/* Embedded video preview — same player students use, so embedding issues show here too. */}
+      <VideoPlayerModal
+        isOpen={videoModalOpen}
+        onClose={() => setVideoModalOpen(false)}
+        videoUrl={selectedVideo?.url || ''}
+        title={selectedVideo?.title}
+        type={selectedVideo?.type}
+      />
     </div>
   );
 };

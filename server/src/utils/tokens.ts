@@ -6,6 +6,9 @@ import logger from "@/utils/logger";
 export interface TokenPayload extends JwtPayload {
     userId: string;
     email: string;
+    // Present only on admin "login as user" (impersonation) tokens:
+    imp?: boolean; // marks the token as an impersonation session
+    act?: string;  // "actor": the admin userId who started the impersonation
 }
 
 export class AuthTokens{
@@ -30,6 +33,27 @@ export class AuthTokens{
         // 30 days is generous enough not to disrupt active users. Tokens issued
         // before this change have no expiry and remain valid until re-login.
         return jwt.sign(this.tokenCred,env.jwtSecret as string,{ expiresIn: '30d' })
+    }
+
+    // Mint a short-lived token that lets an admin act as another user for debugging.
+    // It carries the same {userId,email} as a normal session (so the middleware grants
+    // the target user's role from the DB), plus `imp`/`act` claims so the session is
+    // identifiable and the "exit" path can restore the original admin. Intentionally
+    // short-lived: impersonation is for support/debugging, not extended use.
+    generateImpersonationToken = (actorAdminId: string)=>{
+        if(!this.tokenCred.userId || !this.tokenCred.email){
+            logger.error("Token credentials are required for impersonation");
+            return false;
+        }
+        if(!actorAdminId){
+            logger.error("Actor admin id is required for impersonation");
+            return false;
+        }
+        return jwt.sign(
+            { ...this.tokenCred, imp: true, act: actorAdminId },
+            env.jwtSecret as string,
+            { expiresIn: '30m' }
+        )
     }
 
     verifyAccessToken = (): TokenPayload | false =>{

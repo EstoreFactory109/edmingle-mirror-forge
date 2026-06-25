@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { getAccessToken } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface Learner {
   id: string;
@@ -24,6 +25,7 @@ interface Learner {
 
 const Learners: React.FC = () => {
   const navigate = useNavigate();
+  const { startImpersonation } = useAuth();
   const [selectAll, setSelectAll] = useState(false);
   const [selected, setSelected] = useState<{[key: string]: boolean}>({});
   const [learners, setLearners] = useState<Learner[]>([]);
@@ -408,6 +410,14 @@ const Learners: React.FC = () => {
   };
 
   // Handle viewing learner details
+  const handleLoginAsLearner = async (learner: Learner) => {
+    const ok = await startImpersonation(learner.id);
+    if (!ok) {
+      // startImpersonation surfaces its own error toast; nothing else to do here.
+      return;
+    }
+  };
+
   const handleViewLearner = (learner: Learner) => {
     navigate(`/admin/learners/${learner.id}`);
   };
@@ -643,6 +653,9 @@ const Learners: React.FC = () => {
                 <DropdownMenuContent>
                   <DropdownMenuItem onClick={() => handleViewLearner(l)}>
                     View Details
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleLoginAsLearner(l)}>
+                    Login as user
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => handleDeleteLearner(l.id)} className="text-red-600">
                     Delete

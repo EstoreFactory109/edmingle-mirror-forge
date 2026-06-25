@@ -97,6 +97,7 @@ import FeeDetails from '@/pages/admin/sales/FeeDetails';
 import PromoCodes from '@/pages/admin/sales/PromoCodes';
 
 import RouteGuard from '@/components/admin/RouteGuard';
+import ImpersonationBanner from '@/components/ImpersonationBanner';
 import StudentLayout from '@/components/student/StudentLayout';
 import AdminLayout from '@/components/admin/AdminLayout';
 import TrainerLayout from '@/components/trainer/TrainerLayout';
@@ -118,6 +119,7 @@ function App() {
   return (
     <>
       <Toaster />
+      <ImpersonationBanner />
       <Routes>
         {/* Public Pages */}
         <Route path="/" element={<Index />} />

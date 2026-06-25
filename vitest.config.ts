@@ -18,10 +18,14 @@ export default defineConfig({
     test: {
         globals: true,
         environment: 'node',
-        // Only the new, assertion-based automation suites. The legacy files under
-        // tests/unit_testing are console.log scripts (no assertions) and are left
-        // untouched / unran.
-        include: ['server/src/tests/automation/**/*.test.ts'],
+        // Assertion-based suites only. Server automation suites, plus pure-logic
+        // client utils (e.g. enrollmentExpiry) which stay framework-free so they
+        // run in this node environment. The legacy console.log scripts under
+        // tests/unit_testing are left untouched / unran.
+        include: [
+            'server/src/tests/automation/**/*.test.ts',
+            'client/src/utils/**/*.test.ts',
+        ],
         // Each file gets an isolated module registry so mongoose model
         // re-registration across files doesn't throw OverwriteModelError.
         isolate: true,

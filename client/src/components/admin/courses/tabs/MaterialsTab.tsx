@@ -12,7 +12,9 @@ import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 import { useAppSelector } from "@/store/hooks";
-import { Plus, FileText, Trash2, Edit, ExternalLink, Video, Image, File, CalendarIcon, Check, ChevronsUpDown } from "lucide-react";
+import { Plus, FileText, Trash2, Edit, ExternalLink, Video, Image, File, CalendarIcon, Check, ChevronsUpDown, Play } from "lucide-react";
+import VideoPlayerModal from "@/components/ui/VideoPlayerModal";
+import { isYoutubeUrl, getYoutubeEmbedUrl } from "@/utils/videoUtils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
@@ -79,6 +81,10 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
   const [addMaterialDialog, setAddMaterialDialog] = useState(false);
   const [editMaterialDialog, setEditMaterialDialog] = useState(false);
   const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
+  // Embedded video preview — plays in the same iframe player students use, so an
+  // admin sees exactly what a student would (incl. embedding-disabled failures).
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
+  const [selectedVideo, setSelectedVideo] = useState<{ url: string; title: string; type: string } | null>(null);
   const [materialVisibilityDate, setMaterialVisibilityDate] = useState<Date | undefined>(undefined);
   const [editMaterialVisibilityDate, setEditMaterialVisibilityDate] = useState<Date | undefined>(undefined);
   const [editingMaterialHasAutomation, setEditingMaterialHasAutomation] = useState(false);
@@ -483,6 +489,31 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
     }
   };
 
+  // Treat a material as a video if it's typed 'video' or its URL is a YouTube link.
+  const isVideoMaterial = (material: Material) =>
+    material.type?.toLowerCase() === 'video' ||
+    (!!material.url && (isYoutubeUrl(material.url) || material.url.includes('youtube.com') || material.url.includes('youtu.be')));
+
+  // Videos open in the embedded player (same as students); other files open in a new tab.
+  const handleOpenMaterial = (material: Material) => {
+    if (!material.url) {
+      toast.error('No URL set for this material');
+      return;
+    }
+    if (!isVideoMaterial(material)) {
+      window.open(material.url, '_blank');
+      return;
+    }
+    let videoUrl = material.url;
+    let videoType = (material.type || 'video').toLowerCase();
+    if (isYoutubeUrl(material.url) || material.url.includes('youtube.com') || material.url.includes('youtu.be')) {
+      videoUrl = getYoutubeEmbedUrl(material.url) || material.url;
+      videoType = 'youtube';
+    }
+    setSelectedVideo({ url: videoUrl, title: material.title, type: videoType });
+    setVideoModalOpen(true);
+  };
+
   const openEditDialog = (material: Material) => {
     setSelectedMaterial(material);
     form.reset({
@@ -619,9 +650,10 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => window.open(material.url, '_blank')}
+                        title={isVideoMaterial(material) ? 'Play (embedded — what students see)' : 'Open in new tab'}
+                        onClick={() => handleOpenMaterial(material)}
                       >
-                        <ExternalLink className="h-4 w-4" />
+                        {isVideoMaterial(material) ? <Play className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}
                       </Button>
                     )}
                     <Button
@@ -1301,6 +1333,15 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
           </Form>
         </DialogContent>
       </Dialog>
+
+      {/* Embedded video preview — same player students use, so embedding issues show here too. */}
+      <VideoPlayerModal
+        isOpen={videoModalOpen}
+        onClose={() => setVideoModalOpen(false)}
+        videoUrl={selectedVideo?.url || ''}
+        title={selectedVideo?.title}
+        type={selectedVideo?.type}
+      />
     </div>
   );
 };

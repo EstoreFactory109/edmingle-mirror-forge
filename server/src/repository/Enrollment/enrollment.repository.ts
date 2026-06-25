@@ -395,6 +395,17 @@ class EnrollmentRepository {
             }
 
             enrollment.expire_date = new Date(expireDate);
+
+            // Extending the date into the future must also revive an enrollment that was
+            // previously auto-expired to inactive/unpaid (see enrollmentExpiration.ts).
+            // Without this, the new date is ignored by the dashboard, which treats any
+            // inactive/unpaid non-trial enrollment as "expired" regardless of expire_date.
+            // Trials are intentionally left untouched (they remain unpaid by design).
+            if (!enrollment.is_trial && !isEnrollmentExpired(enrollment)) {
+                if (enrollment.status === 'inactive') enrollment.status = 'active';
+                if (enrollment.payment_status === 'unpaid') enrollment.payment_status = 'paid';
+            }
+
             await enrollment.save();
 
             return new serviceResponse(true, 200, "Expire date updated successfully", enrollment);
