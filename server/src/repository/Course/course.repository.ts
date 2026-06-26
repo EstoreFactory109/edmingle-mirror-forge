@@ -10,7 +10,7 @@ import CourseCascadeDeleteService from "@/services/CascadeDelete/courseCascadeDe
 import { Types } from "mongoose";
 
 class CourseRepository{
-    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean)=>{
+    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean,intro_video_url?:string)=>{
 
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
@@ -27,7 +27,7 @@ class CourseRepository{
             title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price, hidden
         });
         
-        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || [],price: price || [],who_is_suitable_for: who_is_suitable_for || '',program_structure: program_structure || '',hidden: hidden || false,free_trial: free_trial || false});
+        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || [],price: price || [],who_is_suitable_for: who_is_suitable_for || '',program_structure: program_structure || '',hidden: hidden || false,free_trial: free_trial || false,intro_video_url: intro_video_url || ''});
         if(!course){
             logger.error("Course could not be created");
             return new serviceResponse<null>(false, 500, "Course could not be created", null);
@@ -220,7 +220,7 @@ class CourseRepository{
         return new serviceResponse<{course:ICourse}>(true, 200, "Course fetched successfully", {course:getCourse});
     }
 
-    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean)=>{
+    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean,intro_video_url?:string)=>{
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
             logger.error("Profile not found");
@@ -285,6 +285,11 @@ class CourseRepository{
         if(program_structure !== undefined){
             console.log("Update Course Repository - Setting program_structure:", program_structure);
             getCourse.program_structure = program_structure;
+        }
+
+        if(intro_video_url !== undefined){
+            console.log("Update Course Repository - Setting intro_video_url:", intro_video_url);
+            getCourse.intro_video_url = intro_video_url;
         }
 
         // Handle trainer assignments

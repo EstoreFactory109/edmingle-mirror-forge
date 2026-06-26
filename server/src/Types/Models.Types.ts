@@ -64,6 +64,7 @@ export interface ICourse extends Document{
     price:IPricing[];
     who_is_suitable_for?:string;
     program_structure?:string;
+    intro_video_url?:string; // YouTube link shown on the course purchase page
     createdAt?:Date;
     updatedAt?:Date;
     trainers?:string[]; // Array of trainer ObjectIds

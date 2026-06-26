@@ -111,6 +111,20 @@ const courseSchema: Schema<ICourse> = new Schema({
         required: false,
         trim: true,
         maxLength: [10000, "Program structure must be less than 10000 characters long"]
+    },
+    intro_video_url: {
+        // Optional YouTube link for an introduction video shown on the course
+        // purchase page. Stored as the raw URL the admin enters.
+        type: String,
+        required: false,
+        trim: true,
+        validate: {
+            validator: function(v: string) {
+                if (!v) return true; // Allow empty/null values
+                return /^https?:\/\/(www\.)?(youtube\.com\/(watch\?.*v=|embed\/|shorts\/|live\/)|youtu\.be\/).+/i.test(v);
+            },
+            message: "Introduction video URL must be a valid YouTube link"
+        }
     }
 }, {
     timestamps: true

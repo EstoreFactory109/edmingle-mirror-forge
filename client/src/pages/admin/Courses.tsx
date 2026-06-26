@@ -112,6 +112,7 @@ interface Course {
   price?: Pricing[];
   who_is_suitable_for?: string;
   program_structure?: string;
+  intro_video_url?: string;
 }
 
 interface CourseTopic {
@@ -216,6 +217,7 @@ const Courses = () => {
     price: [] as Pricing[],
     who_is_suitable_for: "",
     program_structure: "",
+    intro_video_url: "",
     topics: [{
       title: "",
       subtopics: [{ title: "", content: "" }]
@@ -239,6 +241,7 @@ const Courses = () => {
     price: [] as Pricing[],
     who_is_suitable_for: "",
     program_structure: "",
+    intro_video_url: "",
     hidden: false,
     free_trial: false
   });
@@ -497,7 +500,10 @@ const Courses = () => {
           free_trial: course.free_trial || false,
           created_by: course.created_by,
           category: course.category,
-          price: Array.isArray(course.price) ? course.price : []
+          price: Array.isArray(course.price) ? course.price : [],
+          who_is_suitable_for: course.who_is_suitable_for || "",
+          program_structure: course.program_structure || "",
+          intro_video_url: course.intro_video_url || ""
         };
       });
 
@@ -628,6 +634,7 @@ const Courses = () => {
       price: [],
       who_is_suitable_for: '',
       program_structure: '',
+      intro_video_url: '',
       topics: [{
         title: "",
         subtopics: [{ title: "", content: "" }]
@@ -692,6 +699,7 @@ const Courses = () => {
       formData.append('price', JSON.stringify(newCourse.price));
       formData.append('who_is_suitable_for', markdownToHtml(newCourse.who_is_suitable_for));
       formData.append('program_structure', markdownToHtml(newCourse.program_structure));
+      formData.append('intro_video_url', (newCourse.intro_video_url || '').trim());
       formData.append('hidden', (newCourse.hidden ?? false).toString());
       formData.append('free_trial', (newCourse.free_trial ?? false).toString());
       
@@ -740,6 +748,7 @@ const Courses = () => {
         price: [],
         who_is_suitable_for: "",
         program_structure: "",
+        intro_video_url: "",
         topics: [{
           title: "",
           subtopics: [{ title: "", content: "" }]
@@ -748,7 +757,7 @@ const Courses = () => {
         hidden: false,
         free_trial: false
       });
-      
+
       setSelectedTrainers([]);
       setSelectedImage(null);
       setImagePreview(null);
@@ -827,6 +836,7 @@ const Courses = () => {
         price: Array.isArray(course.price) ? course.price : [],
         who_is_suitable_for: course.who_is_suitable_for || "",
         program_structure: course.program_structure || "",
+        intro_video_url: course.intro_video_url || "",
         hidden: course.hidden || false,
         free_trial: course.free_trial || false
       });
@@ -860,6 +870,7 @@ const Courses = () => {
         price: JSON.stringify(editCourse.price),
         who_is_suitable_for: markdownToHtml(editCourse.who_is_suitable_for),
         program_structure: markdownToHtml(editCourse.program_structure),
+        intro_video_url: (editCourse.intro_video_url || '').trim(),
         hidden: editCourse.hidden,
         free_trial: editCourse.free_trial
       };
@@ -896,6 +907,7 @@ const Courses = () => {
         description: "",
         type: "live",
         status: "draft",
+        duration_hours: 1,
         topics: [{
           title: "",
           subtopics: [{ title: "", content: "" }]
@@ -904,9 +916,11 @@ const Courses = () => {
         price: [],
         who_is_suitable_for: "",
         program_structure: "",
-        hidden: false
+        intro_video_url: "",
+        hidden: false,
+        free_trial: false
       });
-      
+
       // Refresh course list from the beginning
       fetchCourses(true);
       
@@ -1572,7 +1586,21 @@ const Courses = () => {
                 />
               </div>
             </div>
-            
+
+            <div className="space-y-2">
+              <Label htmlFor="intro_video_url">Introduction Video</Label>
+              <Input
+                id="intro_video_url"
+                type="url"
+                value={newCourse.intro_video_url}
+                onChange={(e) => setNewCourse({...newCourse, intro_video_url: e.target.value})}
+                placeholder="https://www.youtube.com/watch?v=..."
+              />
+              <p className="text-xs text-muted-foreground">
+                Paste a YouTube link. This video is shown to students on the course page before they purchase.
+              </p>
+            </div>
+
             <div className="space-y-2">
               <Label htmlFor="category">Category</Label>
               <Select 
@@ -2090,7 +2118,21 @@ const Courses = () => {
                 />
               </div>
             </div>
-            
+
+            <div className="space-y-2">
+              <Label htmlFor="edit_intro_video_url">Introduction Video</Label>
+              <Input
+                id="edit_intro_video_url"
+                type="url"
+                value={editCourse.intro_video_url}
+                onChange={(e) => setEditCourse({...editCourse, intro_video_url: e.target.value})}
+                placeholder="https://www.youtube.com/watch?v=..."
+              />
+              <p className="text-xs text-muted-foreground">
+                Paste a YouTube link. This video is shown to students on the course page before they purchase.
+              </p>
+            </div>
+
             <div className="space-y-2">
               <Label>Course Topics</Label>
               <Textarea 

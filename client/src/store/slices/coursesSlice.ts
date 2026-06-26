@@ -25,6 +25,7 @@ export interface Course {
   price?: Pricing[];
   who_is_suitable_for?: string;
   program_structure?: string;
+  intro_video_url?: string;
   createdAt?: string;
   updatedAt?: string;
 }

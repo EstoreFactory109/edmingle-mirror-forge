@@ -17,7 +17,7 @@ class CourseController{
 
     createCourse = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const userId = req.User?.userId;
-        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price,who_is_suitable_for,program_structure,hidden,free_trial}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:string,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean|string,free_trial?:boolean|string} = req.body;
+        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price,who_is_suitable_for,program_structure,intro_video_url,hidden,free_trial}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean|string,free_trial?:boolean|string} = req.body;
         
         // Parse trainers from JSON string
         let trainers: string[] = [];
@@ -71,7 +71,7 @@ class CourseController{
             logger.error("Image could not be uploaded");
             return res.status(400).json(new asyncError(400,"Image could not be uploaded",[]));
         }
-        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,parsedHidden,parsedFreeTrial);
+        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,parsedHidden,parsedFreeTrial,intro_video_url);
         if(!createCourseResponse?.success){
             logger.error("Course could not be created");
             return res.status(createCourseResponse.status).json(new asyncError(createCourseResponse.status,createCourseResponse.message,[]));
@@ -148,7 +148,7 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }           
-        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure,hidden,free_trial}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean} = req.body;
+        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure,intro_video_url,hidden,free_trial}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean,free_trial?:boolean} = req.body;
         
         // Parse price from JSON string if provided
         let parsedPrice: Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}> | undefined = undefined;
@@ -165,7 +165,7 @@ class CourseController{
             id, title, description, image_url, duration_hours, is_published, types, trainers, price: parsedPrice, hidden
         });
         
-        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,hidden,free_trial);
+        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,hidden,free_trial,intro_video_url);
         if(!updateCourseResponse?.success){
             logger.error("Course could not be updated");
             return res.status(updateCourseResponse.status).json(new asyncError(updateCourseResponse.status,updateCourseResponse.message,[]));

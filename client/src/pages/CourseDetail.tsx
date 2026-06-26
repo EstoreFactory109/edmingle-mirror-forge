@@ -23,6 +23,7 @@ import {
   Shield,
   Users,
   Video,
+  VolumeX,
 } from 'lucide-react';
 import { formatCourseContentHtml } from '@/utils/formatUtils';
 
@@ -31,6 +32,40 @@ type PricingPlan = {
   durationType: 'daily' | 'weekly' | 'monthly';
   amount: number;
   id?: string;
+};
+
+// Convert any common YouTube URL form into an embeddable URL.
+// Returns null when the link can't be parsed, so the UI can fall back gracefully.
+const getYouTubeEmbedUrl = (url?: string, muted = true): string | null => {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url.trim());
+    const host = parsed.hostname.replace(/^www\./, '');
+    let videoId = '';
+
+    if (host === 'youtu.be') {
+      videoId = parsed.pathname.slice(1);
+    } else if (host === 'youtube.com' || host === 'm.youtube.com') {
+      if (parsed.pathname === '/watch') {
+        videoId = parsed.searchParams.get('v') || '';
+      } else if (parsed.pathname.startsWith('/embed/')) {
+        videoId = parsed.pathname.split('/embed/')[1] || '';
+      } else if (parsed.pathname.startsWith('/shorts/')) {
+        videoId = parsed.pathname.split('/shorts/')[1] || '';
+      } else if (parsed.pathname.startsWith('/live/')) {
+        videoId = parsed.pathname.split('/live/')[1] || '';
+      }
+    }
+
+    videoId = videoId.split('/')[0].split('?')[0];
+    if (!videoId) return null;
+    // Browsers only allow autoplay WITH sound after a user gesture; muted autoplay always
+    // works. We start muted so it reliably plays, then reload unmuted on the unmute click.
+    const params = `autoplay=1&playsinline=1${muted ? '&mute=1' : ''}`;
+    return `https://www.youtube.com/embed/${videoId}?${params}`;
+  } catch {
+    return null;
+  }
 };
 
 const formatDurationLabel = (duration: number, durationType: string) => {
@@ -59,6 +94,9 @@ const CourseDetail = () => {
   // expired trial, or purchased) — used to hide the "Start Free Trial" button.
   const [hasEnrollment, setHasEnrollment] = useState(false);
   const [selectedPricing, setSelectedPricing] = useState<PricingPlan | null>(null);
+  // The intro video autoplays muted (browsers block autoplay with sound until the user
+  // interacts). Clicking "unmute" is that interaction, so we reload the embed with audio.
+  const [videoMuted, setVideoMuted] = useState(true);
 
   useEffect(() => {
     if (courses.length === 0) {
@@ -405,6 +443,8 @@ const CourseDetail = () => {
     course.image_url ||
     'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?auto=format&fit=crop&w=1000&q=80';
 
+  const introVideoEmbedUrl = getYouTubeEmbedUrl(course.intro_video_url, videoMuted);
+
   const hasExtraSections =
     course.who_is_suitable_for?.trim() || course.program_structure?.trim();
 
@@ -448,13 +488,36 @@ const CourseDetail = () => {
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-8 lg:gap-10 items-start">
               {/* Left column */}
               <div className="space-y-8 min-w-0">
-                <div className="relative overflow-hidden rounded-2xl shadow-md ring-1 ring-black/5 group">
-                  <img
-                    src={courseImage}
-                    alt={course.title}
-                    className="w-full aspect-[16/10] object-cover group-hover:scale-[1.01] transition-transform duration-500"
-                  />
-                </div>
+                {introVideoEmbedUrl ? (
+                  <div className="relative overflow-hidden rounded-2xl shadow-md ring-1 ring-black/5 aspect-video bg-black">
+                    <iframe
+                      key={introVideoEmbedUrl}
+                      src={introVideoEmbedUrl}
+                      title={`${course.title} introduction video`}
+                      className="absolute inset-0 w-full h-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allowFullScreen
+                    />
+                    {videoMuted && (
+                      <button
+                        type="button"
+                        onClick={() => setVideoMuted(false)}
+                        className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/70 hover:bg-black/85 text-white text-xs font-medium px-3 py-2 backdrop-blur transition-colors"
+                      >
+                        <VolumeX className="w-4 h-4" />
+                        Tap for sound
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="relative overflow-hidden rounded-2xl shadow-md ring-1 ring-black/5 group">
+                    <img
+                      src={courseImage}
+                      alt={course.title}
+                      className="w-full aspect-[16/10] object-cover group-hover:scale-[1.01] transition-transform duration-500"
+                    />
+                  </div>
+                )}
 
                 {/* Mobile pricing — shown before long content */}
                 <div className="lg:hidden">{pricingCard}</div>
