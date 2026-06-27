@@ -32,7 +32,6 @@ import { Webhook, ChevronDown, ChevronRight, AlertCircle } from "lucide-react";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { PaymentService } from "@/services/PaymentService";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 // Define schema for Razorpay integration settings
@@ -173,9 +172,6 @@ const Integrations = () => {
       setIsLoading(true);
       setError(null);
       const { key_id, key_secret, active } = values;
-
-      // Clear any cached configuration
-      await PaymentService.clearRazorpayConfigCache();
 
       let result;
       if (razorpayConfig?.id) {

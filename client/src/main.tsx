@@ -10,6 +10,10 @@ import { Provider } from 'react-redux'
 import { store } from './store/store'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { installAuthInterceptors } from './lib/sessionExpiry'
+
+// Detect expired/invalid auth tokens on ANY API call and route to login cleanly.
+installAuthInterceptors();
 
 // Create a QueryClient instance
 const queryClient = new QueryClient({

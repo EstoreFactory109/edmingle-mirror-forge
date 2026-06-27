@@ -55,7 +55,12 @@ const GoogleSignUpButton = () => {
                     last_name: response.data.data.last_name,
                     role: response.data.data.role || 'student',
                     phone: response.data.data.phone,
-                    accessToken: 'google-auth-cookie' // Placeholder - actual token in HTTP cookie
+                    // Store the REAL JWT the server returned (it is also set as an
+                    // HTTP cookie). getAccessToken() reads this for the Bearer header,
+                    // which is the ONLY auth that works in PWA standalone mode where
+                    // the cookie is often not sent. A placeholder here caused Google
+                    // users to hit "Invalid or expired token" at payment.
+                    accessToken: response.data.data.accessToken
                 };
                 
                 console.log("User data to store:", userData);

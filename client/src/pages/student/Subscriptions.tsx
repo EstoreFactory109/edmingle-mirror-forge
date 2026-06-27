@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { PaymentService, PaymentDetails } from '@/services/PaymentService';
+import PayButton from '@/components/PayButton';
 import { toast } from 'sonner';
 import { AlertCircle, Download, Calendar, CreditCard, CheckCircle, XCircle, Clock } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api-config';
@@ -78,7 +78,6 @@ const Subscriptions = () => {
   const [paymentHistory, setPaymentHistory] = useState<PaymentHistoryData[]>([]);
   const [loading, setLoading] = useState(true);
   const [paymentHistoryLoading, setPaymentHistoryLoading] = useState(false);
-  const [processingPayment, setProcessingPayment] = useState<string | null>(null);
 
   useEffect(() => {
     if (user) {
@@ -193,68 +192,11 @@ const Subscriptions = () => {
     }
   };
 
-  const handleCompletePayment = async (enrollment: EnrollmentData) => {
-    if (!user || !user.email) {
-      toast.error("User information not available");
-      return;
-    }
-
-    try {
-      setProcessingPayment(enrollment.id);
-
-      // Check Razorpay configuration
-      const razorpayConfig = await PaymentService.getRazorpayConfig();
-      if (!razorpayConfig || !razorpayConfig.active) {
-        toast.error("Payment processing is not available. Please try again later or contact support.");
-        return;
-      }
-      
-      // Get user profile details from server
-      const profileResponse = await fetch(`${API_BASE_URL}/student/profile`, {
-        method: 'GET',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
-        },
-      });
-
-      let profileData = null;
-      if (profileResponse.ok) {
-        const profileResult = await profileResponse.json();
-        if (profileResult.status === 200 && profileResult.data) {
-          profileData = profileResult.data;
-        }
-      }
-
-      const paymentDetails: PaymentDetails = {
-        enrollmentId: enrollment.id,
-        amount: enrollment.pricing_plan.price,
-        currency: enrollment.pricing_plan.currency || 'INR',
-        courseName: enrollment.course.title,
-        courseId: enrollment.course.id,
-        name: profileData ? `${profileData.first_name} ${profileData.last_name}` : user.email,
-        email: user.email,
-        contactNumber: profileData?.phone || '',
-        pricingPlanId: enrollment.pricing_plan.id,
-        batchId: enrollment.batch.id,
-        userId: user.id
-      };
-
-      const success = await PaymentService.processPayment(paymentDetails);
-      if (success) {
-        toast.success("Payment completed successfully!");
-        fetchEnrollments();
-        fetchPaymentHistory(); // Refresh payment history
-      } else {
-        toast.error("Payment was not completed");
-      }
-    } catch (error) {
-      console.error('Error processing payment:', error);
-      toast.error("An error occurred while processing payment");
-    } finally {
-      setProcessingPayment(null);
-    }
+  // Refresh the page data after a successful payment.
+  const handlePaymentSuccess = () => {
+    toast.success('Payment completed successfully!');
+    fetchEnrollments();
+    fetchPaymentHistory();
   };
 
   const handleDownloadInvoice = (payment: PaymentHistoryData) => {
@@ -382,13 +324,19 @@ const Subscriptions = () => {
                   </CardContent>
                   <CardFooter className="pt-0">
                     {enrollment.payment_status === 'pending' && (
-                      <Button 
-                        className="w-full bg-edmingle-primary hover:bg-edmingle-primary/90"
-                        onClick={() => handleCompletePayment(enrollment)}
-                        disabled={processingPayment === enrollment.id}
-                      >
-                        {processingPayment === enrollment.id ? 'Processing...' : 'Complete Payment'}
-                      </Button>
+                      <PayButton
+                        enrollmentId={enrollment.id}
+                        studentId={user?.id}
+                        userId={user?.id}
+                        pricingPlanId={enrollment.pricing_plan.id}
+                        amount={enrollment.pricing_plan.price}
+                        title={enrollment.course.title}
+                        userEmail={user?.email}
+                        courseId={enrollment.course.id}
+                        label="Complete Payment"
+                        onSuccess={handlePaymentSuccess}
+                        onError={(msg) => toast.error(msg || 'Payment failed')}
+                      />
                     )}
                     {enrollment.payment_status === 'paid' && (
                       <Button 

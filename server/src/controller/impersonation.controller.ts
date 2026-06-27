@@ -16,6 +16,10 @@ const cookieOptions = {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax' as const,
+    // Match the login flow's 30d cookie lifetime. The impersonation token itself
+    // is short-lived (30m), so the cookie may outlive it — that's fine: the
+    // middleware rejects the expired token and "exit" overwrites this cookie.
+    maxAge: 30 * 24 * 60 * 60 * 1000,
 };
 
 class ImpersonationController {

@@ -24,6 +24,9 @@ export default defineConfig({
         // tests/unit_testing are left untouched / unran.
         include: [
             'server/src/tests/automation/**/*.test.ts',
+            // Deploy-gating regression guards (e.g. payment auth). These run in the
+            // same `pnpm test` step the CI `test` job blocks build/deploy on.
+            'server/src/tests/regression/**/*.test.ts',
             'client/src/utils/**/*.test.ts',
         ],
         // Each file gets an isolated module registry so mongoose model

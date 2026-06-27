@@ -73,7 +73,11 @@ class StudentController{
         const options = {
             httpOnly:true,
             secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax' as const
+            sameSite: 'lax' as const,
+            // 30 days — match the JWT's 30d lifetime so this isn't a session
+            // cookie that expires before the token does (which surfaced as
+            // "Invalid or expired token" for returning users at payment).
+            maxAge: 30 * 24 * 60 * 60 * 1000
         }
 
         const dataToSend = {
@@ -139,7 +143,11 @@ class StudentController{
         const options = {
             httpOnly:true,
             secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax' as const
+            sameSite: 'lax' as const,
+            // 30 days — match the JWT's 30d lifetime so this isn't a session
+            // cookie that expires before the token does (which surfaced as
+            // "Invalid or expired token" for returning users at payment).
+            maxAge: 30 * 24 * 60 * 60 * 1000
         }
         const dataToSend = {
             accessToken:verifiedData.accessToken,
@@ -184,7 +192,11 @@ class StudentController{
         const options = {
             httpOnly:true,
             secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax' as const
+            sameSite: 'lax' as const,
+            // 30 days — match the JWT's 30d lifetime so this isn't a session
+            // cookie that expires before the token does (which surfaced as
+            // "Invalid or expired token" for returning users at payment).
+            maxAge: 30 * 24 * 60 * 60 * 1000
         }
         return res.status(loginUserResponse.status)
         .cookie("accessToken",loginUserResponse.data.accessToken,options)

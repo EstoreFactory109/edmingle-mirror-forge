@@ -22,7 +22,10 @@ class GoogleAuthController{
             const options = {
                 httpOnly: true,
                 secure: process.env.NODE_ENV === 'production',
-                sameSite: 'lax' as const
+                sameSite: 'lax' as const,
+                // 30 days — match the JWT's 30d lifetime so this isn't a session
+                // cookie that expires before the token does.
+                maxAge: 30 * 24 * 60 * 60 * 1000
             }
             response.data.success = true;
             return res.status(response.status)
@@ -41,7 +44,10 @@ class GoogleAuthController{
         const options = {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax' as const
+            sameSite: 'lax' as const,
+            // 30 days — match the JWT's 30d lifetime so this isn't a session
+            // cookie that expires before the token does.
+            maxAge: 30 * 24 * 60 * 60 * 1000
         }
         response.data.success = true;
         return res.status(response.status)
