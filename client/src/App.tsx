@@ -15,7 +15,11 @@ import RenewalPayment from '@/pages/RenewalPayment';
 import PaymentSuccess from '@/pages/PaymentSuccess';
 import PaymentFailure from '@/pages/PaymentFailure';
 import BatchSelection from '@/pages/BatchSelection';
-import PWAInstallPrompt from "./PWAInstallPrompt";
+// PWA install prompt temporarily disabled — clients should not see an install
+// option for now. Re-enable by restoring this import and the <PWAInstallPrompt />
+// render below (and switch the manifest `display` back to "standalone" in
+// vite.config.ts).
+// import PWAInstallPrompt from "./PWAInstallPrompt";
 
 
 
@@ -259,7 +263,8 @@ function App() {
         {/* Not Found Page */}
         <Route path="*" element={<NotFound />} />
       </Routes>
-      <PWAInstallPrompt />
+      {/* PWA install prompt temporarily disabled (see import note above). */}
+      {/* <PWAInstallPrompt /> */}
     </>
   );
 }

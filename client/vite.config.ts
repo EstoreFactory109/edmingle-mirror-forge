@@ -30,7 +30,11 @@ export default defineConfig(({ mode }) => ({
         short_name: "Pregnancy101",
         description: "Expert-led online prenatal and postnatal classes for expecting mothers.",
         start_url: "/",
-        display: "standalone",
+        // "browser" makes the app NON-installable (Chrome/Edge/Android only offer
+        // install for standalone/fullscreen/minimal-ui), so no native install
+        // prompt/icon appears. Temporarily disabled — set back to "standalone" to
+        // re-enable installability (also restore <PWAInstallPrompt /> in App.tsx).
+        display: "browser",
         background_color: "#ffffff",
         theme_color: "#4f8cff",
         icons: [
