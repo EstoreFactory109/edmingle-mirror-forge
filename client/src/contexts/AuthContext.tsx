@@ -296,7 +296,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           phone: contactNumber,
           role: 'student', // Default role is student
           password,
-          pregnancy_stage: pregnancyStage,
+          // Pregnancy / contact details are no longer collected at signup — the
+          // student fills them in from their profile page after registering.
+          // Any extras passed here are still forwarded for backward compatibility.
+          pregnancy_stage: pregnancyStage || undefined,
           trimester: pregnancyStage === 'Pregnant' ? trimester : undefined,
           due_date: pregnancyStage === 'Pregnant' ? dueDate : undefined,
           address: extra.address || undefined,

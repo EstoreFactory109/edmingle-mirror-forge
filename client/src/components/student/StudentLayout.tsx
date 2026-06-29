@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/store/store';
+import ProfileCompletionDialog from '@/components/student/ProfileCompletionDialog';
 import {
   Sidebar,
   SidebarContent,
@@ -230,6 +231,8 @@ const StudentLayout = () => {
         avatarUrl={reduxUser?.avatar_url}
         handleLogout={handleLogout}
       />
+      {/* Reminds students to finish their profile after the streamlined signup. */}
+      <ProfileCompletionDialog />
     </SidebarProvider>
   );
 };

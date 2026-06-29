@@ -156,7 +156,7 @@ export const AddUserForm = ({ onUserAdded, lockRoleToStudent = false }: AddUserF
             value={newUser.password}
             onChange={e => setNewUser({ ...newUser, password: e.target.value })}
             required
-            minLength={6}
+            minLength={8}
           />
         </div>
         {!lockRoleToStudent && (

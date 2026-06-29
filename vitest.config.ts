@@ -27,6 +27,9 @@ export default defineConfig({
             // Deploy-gating regression guards (e.g. payment auth). These run in the
             // same `pnpm test` step the CI `test` job blocks build/deploy on.
             'server/src/tests/regression/**/*.test.ts',
+            // Isolated integration tests that run routes in-process against an
+            // in-memory MongoDB (no real DB, no network). E.g. the signup flow.
+            'server/src/tests/integration/**/*.test.ts',
             'client/src/utils/**/*.test.ts',
         ],
         // Each file gets an isolated module registry so mongoose model

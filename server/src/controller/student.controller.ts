@@ -17,9 +17,17 @@ class StudentController{
     createUser = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
         const {first_name,last_name,email,phone,role,password,pregnancy_stage,trimester,due_date,address,pincode,medical_conditions,work_profession,current_pregnancy_week}:{first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string,due_date?:string,address?:string,pincode?:string,medical_conditions?:string,work_profession?:string,current_pregnancy_week?:number} = req.body;
         const extraInfo = { address, pincode, medical_conditions, work_profession, current_pregnancy_week };
-        if(!first_name || !last_name || !email || !phone || !role || !password || !pregnancy_stage){
+        if(!first_name || !last_name || !email || !phone || !role || !password){
             logger.error("All fields are required");
             return res.status(400).json(new asyncError(400,"All fields are required",[]));
+        }
+        // Enforce the minimum password length on the plaintext. The schema's
+        // minlength runs against the bcrypt HASH (always 60 chars), so it never
+        // actually rejects a short password — this check is the real guard and
+        // matches the 8-char minimum enforced by the signup form.
+        if(password.length < 8){
+            logger.error("Password must be at least 8 characters long");
+            return res.status(400).json(new asyncError(400,"Password must be at least 8 characters long",[]));
         }
         // Validate trimester if pregnancy_stage is "Pregnant"
         if(pregnancy_stage === "Pregnant" && !trimester){

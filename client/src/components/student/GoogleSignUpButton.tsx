@@ -7,6 +7,7 @@ import { loginSuccess } from '@/store/slices/userSlice';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_BASE_URL } from '@/lib/api-config';
+import { popReturnTo } from '@/lib/authReturnTo';
 
 const GoogleSignUpButton = () => {
     const navigate = useNavigate();
@@ -74,18 +75,28 @@ const GoogleSignUpButton = () => {
                 localStorage.setItem('user', JSON.stringify(userData));
                 localStorage.setItem('authToken', userData.accessToken);
 
-                // Store temporary user ID for mandatory info page
-                localStorage.setItem('tempUserId', userData.userId);
+                // The Google user is already created, verified and authenticated by
+                // the server (with a default pregnancy stage). Like the email signup
+                // flow, we no longer force a "complete your details" form here — the
+                // student finishes their profile from the profile page later (nudged
+                // by the profile-completion reminder). Mark the signup flow as done so
+                // the StudentLayout guard never bounces them to mandatory-info, and
+                // clear any stale tempUserId left by a previous flow.
+                localStorage.setItem(
+                    'mandatoryInfo',
+                    JSON.stringify({ userId: userData.userId, completedAt: new Date().toISOString() })
+                );
+                localStorage.removeItem('tempUserId');
 
-                // Redirect to mandatory info page for Google signup users
-                navigate('/auth/mandatory-info', {
-                    state: { 
-                        email: userData.email,
-                        firstName: userData.first_name,
-                        lastName: userData.last_name,
-                        fromGoogleSignup: true
-                    } 
-                });
+                toast.success('Account created successfully!');
+
+                // Honour a stashed returnTo (e.g. a shared course link the user was
+                // trying to buy) so they land back where they started; otherwise go
+                // to the dashboard. We intentionally do NOT pass any *fromSignup*
+                // navigation flags — those would trigger the StudentLayout guard's
+                // redirect to the mandatory-info form.
+                const returnTo = popReturnTo();
+                navigate(returnTo || '/student/dashboard');
             } else {
                 console.log("Signup failed - response structure:", response.data);
                 toast.error('Sign up failed. Please try again.');

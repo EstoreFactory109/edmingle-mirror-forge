@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { API_BASE_URL } from '@/lib/api-config';
 import { getAccessToken } from '@/lib/utils';
+import { isPlaceholderPhone } from '@/lib/profileCompletion';
 
 const Profile = () => {
   const { user } = useAuth();
@@ -21,6 +22,12 @@ const Profile = () => {
     phone: '',
     pregnancy_stage: '',
     trimester: '',
+    due_date: '',
+    current_pregnancy_week: '',
+    address: '',
+    pincode: '',
+    work_profession: '',
+    medical_conditions: '',
     verified: false,
     status: '',
     createdAt: '',
@@ -62,9 +69,18 @@ const Profile = () => {
               first_name: profile.first_name || '',
               last_name: profile.last_name || '',
               email: profile.email || '',
-              phone: profile.phone || '',
+              // Hide the Google placeholder UUID so the student enters a real number.
+              phone: isPlaceholderPhone(profile.phone) ? '' : (profile.phone || ''),
               pregnancy_stage: profile.pregnancy_stage || '',
               trimester: profile.trimester || '',
+              // Stored as a Date; the date input needs a yyyy-mm-dd string.
+              due_date: profile.due_date ? String(profile.due_date).slice(0, 10) : '',
+              current_pregnancy_week:
+                profile.current_pregnancy_week != null ? String(profile.current_pregnancy_week) : '',
+              address: profile.address || '',
+              pincode: profile.pincode || '',
+              work_profession: profile.work_profession || '',
+              medical_conditions: profile.medical_conditions || '',
               verified: profile.verified === true || profile.verified === 'true',
               status: profile.status || '',
               createdAt: profile.createdAt || '',
@@ -111,9 +127,30 @@ const Profile = () => {
         body: JSON.stringify({
           first_name: profileData.first_name,
           last_name: profileData.last_name,
-          phone: profileData.phone,
+          // Phone is required + unique in the schema, so never send it empty (that
+          // would fail validation). Only include it when the user entered a number —
+          // omitting it leaves the existing value (incl. the Google placeholder) as-is.
+          phone: profileData.phone.trim() ? profileData.phone.trim() : undefined,
           pregnancy_stage: profileData.pregnancy_stage,
-          trimester: profileData.trimester
+          // Pregnancy-specific fields only apply when the stage is "Pregnant".
+          // Omit (undefined) otherwise so the enum-validated trimester isn't sent
+          // an empty value on update.
+          trimester:
+            profileData.pregnancy_stage === 'Pregnant' && profileData.trimester
+              ? profileData.trimester
+              : undefined,
+          due_date:
+            profileData.pregnancy_stage === 'Pregnant' && profileData.due_date
+              ? profileData.due_date
+              : undefined,
+          current_pregnancy_week:
+            profileData.pregnancy_stage === 'Pregnant' && profileData.current_pregnancy_week
+              ? Number(profileData.current_pregnancy_week)
+              : undefined,
+          address: profileData.address,
+          pincode: profileData.pincode,
+          work_profession: profileData.work_profession,
+          medical_conditions: profileData.medical_conditions,
         }),
       });
 
@@ -292,17 +329,116 @@ const Profile = () => {
                 </select>
               ) : (
                 <div className="font-semibold">
-                  {profileData.pregnancy_stage === 'Pregnant' 
-                    ? (profileData.trimester 
-                        ? (profileData.trimester.includes('Trimester') ? profileData.trimester : `${profileData.trimester} Trimester`) 
+                  {profileData.pregnancy_stage === 'Pregnant'
+                    ? (profileData.trimester
+                        ? (profileData.trimester.includes('Trimester') ? profileData.trimester : `${profileData.trimester} Trimester`)
                         : 'Not set')
                     : (profileData.pregnancy_stage ? 'N/A' : 'Not set')
                   }
                 </div>
               )}
             </div>
+
+            {profileData.pregnancy_stage === 'Pregnant' && (
+              <div>
+                <label className="block text-gray-500 mb-2">Expected Due Date</label>
+                {isEditing ? (
+                  <Input
+                    type="date"
+                    name="due_date"
+                    value={profileData.due_date}
+                    onChange={handleInputChange}
+                  />
+                ) : (
+                  <div className="font-semibold">{profileData.due_date || 'Not set'}</div>
+                )}
+              </div>
+            )}
+
+            {profileData.pregnancy_stage === 'Pregnant' && (
+              <div>
+                <label className="block text-gray-500 mb-2">Current Pregnancy Week</label>
+                {isEditing ? (
+                  <Input
+                    type="number"
+                    min={1}
+                    max={42}
+                    name="current_pregnancy_week"
+                    value={profileData.current_pregnancy_week}
+                    onChange={handleInputChange}
+                    placeholder="e.g. 24"
+                  />
+                ) : (
+                  <div className="font-semibold">{profileData.current_pregnancy_week || 'Not set'}</div>
+                )}
+              </div>
+            )}
           </div>
-          
+
+          <Separator className="my-6" />
+
+          <h2 className="text-xl font-semibold mb-4">Additional Information</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-gray-500 mb-2">Pincode</label>
+              {isEditing ? (
+                <Input
+                  name="pincode"
+                  inputMode="numeric"
+                  value={profileData.pincode}
+                  onChange={handleInputChange}
+                  placeholder="e.g. 560001"
+                />
+              ) : (
+                <div className="font-semibold">{profileData.pincode || 'Not set'}</div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-gray-500 mb-2">Work Profession</label>
+              {isEditing ? (
+                <Input
+                  name="work_profession"
+                  value={profileData.work_profession}
+                  onChange={handleInputChange}
+                  placeholder="e.g. Software Engineer"
+                />
+              ) : (
+                <div className="font-semibold">{profileData.work_profession || 'Not set'}</div>
+              )}
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-gray-500 mb-2">Address</label>
+              {isEditing ? (
+                <Textarea
+                  name="address"
+                  value={profileData.address}
+                  onChange={handleInputChange}
+                  placeholder="House / street / city / state"
+                  rows={2}
+                />
+              ) : (
+                <div className="font-semibold whitespace-pre-line">{profileData.address || 'Not set'}</div>
+              )}
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-gray-500 mb-2">Medical Conditions</label>
+              {isEditing ? (
+                <Textarea
+                  name="medical_conditions"
+                  value={profileData.medical_conditions}
+                  onChange={handleInputChange}
+                  placeholder="Any medical conditions we should know about"
+                  rows={2}
+                />
+              ) : (
+                <div className="font-semibold whitespace-pre-line">{profileData.medical_conditions || 'Not set'}</div>
+              )}
+            </div>
+          </div>
+
         </div>
       </div>
     </div>

@@ -125,10 +125,18 @@ const CourseDetail = () => {
     }
   }, [course]);
 
+  // Unauthenticated visitors (e.g. someone who opened a shared course link) are
+  // treated as new students: send them to signup with a returnTo pointing back to
+  // THIS course page, so after signing up they land here again instead of the
+  // dashboard. The signup → OTP / Google flows already honour returnTo.
+  const goToSignupForCourse = () => {
+    navigate(`/auth/signup?returnTo=${encodeURIComponent(`/course/${id}`)}`);
+  };
+
   const handleEnroll = async () => {
     if (!user) {
-      toast.error('Please login to purchase courses');
-      navigate('/auth/login');
+      toast.info('Create your account to continue');
+      goToSignupForCourse();
       return;
     }
 
@@ -233,8 +241,8 @@ const CourseDetail = () => {
 
   const handleStartTrial = async () => {
     if (!user) {
-      toast.error('Please login to start your free trial');
-      navigate('/auth/login');
+      toast.info('Create your account to continue');
+      goToSignupForCourse();
       return;
     }
     if (!course) {

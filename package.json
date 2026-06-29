@@ -62,9 +62,12 @@
   "devDependencies": {
     "@playwright/test": "^1.61.1",
     "@types/node": "^26.0.0",
+    "@types/supertest": "^7.2.0",
     "baseline-browser-mapping": "^2.9.11",
     "cross-env": "^10.1.0",
     "esbuild-plugin-alias": "^0.2.1",
+    "mongodb-memory-server": "^11.2.0",
+    "supertest": "^7.2.2",
     "tsup": "^8.5.0",
     "tsx": "^4.20.5",
     "typescript": "^5.9.2",

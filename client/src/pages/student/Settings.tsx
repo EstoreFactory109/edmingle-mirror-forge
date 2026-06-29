@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/contexts/AuthContext';
 import { getAccessToken } from '@/lib/utils';
+import { isPlaceholderPhone } from '@/lib/profileCompletion';
 import { useStudentProfile } from '@/hooks/useStudentProfile';
 import { toast } from '@/hooks/use-toast';
 import { FileText } from 'lucide-react';
@@ -67,7 +68,8 @@ const Settings = () => {
     setForm({
       first_name: profile.first_name || '',
       last_name: profile.last_name || '',
-      phone: profile.phone || '',
+      // Hide the Google placeholder UUID so the student enters a real number.
+      phone: isPlaceholderPhone(profile.phone) ? '' : (profile.phone || ''),
       pregnancy_stage: profile.pregnancy_stage || '',
       trimester: profile.trimester || '',
       due_date: profile.due_date ? String(profile.due_date).slice(0, 10) : '',
@@ -171,13 +173,19 @@ const Settings = () => {
     const updateData: Record<string, unknown> = {
       first_name: form.first_name,
       last_name: form.last_name,
-      phone: form.phone,
       pregnancy_stage: pregnancyStage,
       address: form.address || '',
       pincode: form.pincode || '',
       medical_conditions: form.medical_conditions || '',
       work_profession: form.work_profession || '',
     };
+
+    // Phone is required + unique in the schema, so never send it empty (that would
+    // fail validation). Only include it when the user actually entered a number —
+    // omitting it leaves the existing value (incl. the Google placeholder) untouched.
+    if (form.phone.trim()) {
+      updateData.phone = form.phone.trim();
+    }
 
     // Pregnancy-specific fields: only meaningful when "Pregnant". When the user
     // is not pregnant, clear them (null) so stale values don't linger. The

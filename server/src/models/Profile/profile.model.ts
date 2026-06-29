@@ -41,10 +41,10 @@ const userSchema:Schema<IUser> = new Schema({
         minlength:[8,"Password must be at least 8 characters long"],
     },
     pregnancy_stage:{
+        // Optional at signup — students complete this (and the other pregnancy /
+        // contact details below) from their profile page after registering.
         type:String,
-        required:function(){
-            return this.role=="student";
-        }
+        required:false
     },
     trimester:{
         type:String,
