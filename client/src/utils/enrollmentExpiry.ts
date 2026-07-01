@@ -9,6 +9,11 @@
  *    expire_date has passed.
  *  - Comparison is date-only (time-of-day ignored), so a course is valid through
  *    the whole of its expiry day.
+ *  - The expiry day is evaluated in IST for every viewer. expire_date is stored as
+ *    a single UTC instant (midnight UTC), so reading it with the browser's LOCAL
+ *    calendar getters made the course expire a day early for users west of UTC
+ *    (e.g. the Americas). Anchoring both dates to their IST calendar day makes the
+ *    result identical worldwide and consistent with the (IST-pinned) server.
  *
  * Keep this pure (no React / DOM) so it stays unit-testable.
  */
@@ -29,6 +34,19 @@ export interface EnrollmentExpiryResult {
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
+/**
+ * Anchor a date's IST calendar day to a fixed UTC-midnight timestamp. Because the
+ * IST calendar day is derived via the Asia/Kolkata timezone (not the browser's
+ * local zone) and then re-expressed as Date.UTC, the result is identical for every
+ * viewer, and day-differences are exact.
+ */
+const istDayStartUTC = (date: Date): number => {
+    const year = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric' }));
+    const month = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', month: 'numeric' }));
+    const day = parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', day: 'numeric' }));
+    return Date.UTC(year, month - 1, day);
+};
+
 export function computeEnrollmentExpiry(
     enrollment: EnrollmentExpiryInput,
     now: Date = new Date(),
@@ -38,11 +56,12 @@ export function computeEnrollmentExpiry(
 
     const computeDateExpiry = () => {
         if (enrollment.expire_date) {
-            const expireDate = new Date(enrollment.expire_date);
-            const expireDateOnly = new Date(expireDate.getFullYear(), expireDate.getMonth(), expireDate.getDate());
-            const todayOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-            isExpired = expireDateOnly < todayOnly;
-            daysUntilExpiry = Math.round((expireDateOnly.getTime() - todayOnly.getTime()) / MS_PER_DAY);
+            // Compare IST calendar days so the expiry day is the same for every
+            // viewer (India, USA, ...) and matches the IST-pinned server.
+            const expireDayMs = istDayStartUTC(new Date(enrollment.expire_date));
+            const todayMs = istDayStartUTC(now);
+            isExpired = expireDayMs < todayMs;
+            daysUntilExpiry = Math.round((expireDayMs - todayMs) / MS_PER_DAY);
         }
     };
 

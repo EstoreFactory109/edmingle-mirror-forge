@@ -94,4 +94,28 @@ describe('computeEnrollmentExpiry — what the student sees', () => {
         );
         expect(result.isExpired).toBe(false);
     });
+
+    test('REGRESSION (timezone): midnight-UTC expiry stays active on its last day for a US viewer', () => {
+        // expire_date is stored as midnight UTC (how the API stores date-only expiries).
+        // Naively reading it with local calendar getters made it read as the PREVIOUS
+        // day for users west of UTC, expiring the course a day early. It must be judged
+        // by its IST calendar day (1 Jul) for every viewer.
+        const expiresJul1 = '2026-07-01T00:00:00.000Z';
+
+        // A US viewer's clock at 11:00 PDT on 1 Jul (= 23:30 IST on 1 Jul).
+        const nowInUS = new Date('2026-07-01T18:00:00.000Z');
+        const result = computeEnrollmentExpiry(
+            { status: 'active', payment_status: 'paid', is_trial: false, expire_date: expiresJul1 },
+            nowInUS,
+        );
+        expect(result.isExpired).toBe(false); // still valid through the whole of 1 Jul, worldwide
+        expect(result.daysUntilExpiry).toBe(0);
+
+        // The day after (2 Jul, IST) it is expired everywhere.
+        const nextDay = computeEnrollmentExpiry(
+            { status: 'active', payment_status: 'paid', is_trial: false, expire_date: expiresJul1 },
+            new Date('2026-07-02T18:00:00.000Z'),
+        );
+        expect(nextDay.isExpired).toBe(true);
+    });
 });

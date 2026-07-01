@@ -531,7 +531,7 @@ const CourseContent = () => {
             </p>
             {enrollment?.expire_date && (
               <p className="text-sm text-gray-600">
-                Expired on: {new Date(enrollment.expire_date).toLocaleDateString()}
+                Expired on: {new Date(enrollment.expire_date).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
               </p>
             )}
             <Button
@@ -702,7 +702,7 @@ const CourseContent = () => {
                       {enrollment?.expire_date && (
                         <div>
                           <label className="text-sm font-medium text-gray-500">Expiry Date</label>
-                          <p className="text-lg">{new Date(enrollment.expire_date).toLocaleDateString()}</p>
+                          <p className="text-lg">{new Date(enrollment.expire_date).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}</p>
                         </div>
                       )}
                       <div>
