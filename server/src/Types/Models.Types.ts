@@ -57,6 +57,7 @@ export interface ICourse extends Document{
     category?:string; // references categories.id
     is_published:boolean;
     hidden:boolean; // If true, course is hidden from public and can only be accessed by admin-enrolled students
+    hidden_from?:'all' | 'students' | 'trainers'; // Who a hidden course is hidden from (default 'all'). Only meaningful when hidden === true.
     free_trial?:boolean; // If true, users can start a one-time 7-day free trial
     categories?:string[]; // Array of category ObjectIds
     curriculums?:string[]; // Array of curriculum ObjectIds

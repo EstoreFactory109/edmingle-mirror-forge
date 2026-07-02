@@ -3,6 +3,7 @@ import serviceResponse from "@/utils/serviceResponse";
 import Profile from "@/models/Profile/profile.model";
 import Course from "@/models/Courses/course.model";
 import { ICourse } from "@/Types/Models.Types";
+import { isCourseHiddenForRole, visibleCourseQuery } from "@/utils/courseVisibility";
 
 class TrainerCoursesRepository {
     
@@ -25,9 +26,13 @@ class TrainerCoursesRepository {
                 return new serviceResponse<null>(false, 403, "User is not a trainer", null);
             }
 
-            // Get courses where trainer is assigned (both published and unpublished)
+            // Get courses where trainer is assigned (both published and unpublished),
+            // excluding any course hidden from trainers (hidden_from 'trainers' or 'all').
+            // This matches the client filter (filterCoursesByRole) and the detail-endpoint
+            // gate below, so the trainer can never receive a hidden-from-trainer course.
             const courses = await Course.find({
-                trainers: trainerId
+                trainers: trainerId,
+                ...visibleCourseQuery('trainer')
             })
             .populate({
                 path: 'category',
@@ -94,6 +99,13 @@ class TrainerCoursesRepository {
                 return new serviceResponse<null>(false, 404, "Course not found or access denied", null);
             }
 
+            // Even when assigned, a trainer must not open (by direct URL) a course that
+            // is hidden from trainers (hidden_from 'trainers' or 'all').
+            if (isCourseHiddenForRole((course as any).hidden, (course as any).hidden_from, 'trainer')) {
+                logger.error("Course not found - hidden from trainers");
+                return new serviceResponse<null>(false, 404, "Course not found or access denied", null);
+            }
+
             console.log('Course found:', course.title);
 
             return new serviceResponse<ICourse>(true, 200, "Course details fetched successfully", course);
@@ -122,9 +134,11 @@ class TrainerCoursesRepository {
                 return new serviceResponse<null>(false, 403, "User is not a trainer", null);
             }
 
-            // Count courses where trainer is assigned (both published and unpublished)
+            // Count courses where trainer is assigned (both published and unpublished),
+            // excluding courses hidden from trainers so the count matches the list above.
             const count = await Course.countDocuments({
-                trainers: trainerId
+                trainers: trainerId,
+                ...visibleCourseQuery('trainer')
             });
 
             console.log('Courses count:', count);

@@ -106,6 +106,7 @@ interface Course {
   duration_hours?: number;
   is_published?: boolean;
   hidden?: boolean;
+  hidden_from?: 'all' | 'students' | 'trainers';
   free_trial?: boolean;
   created_by?: string;
   category?: string;
@@ -224,6 +225,7 @@ const Courses = () => {
     }],
     trainers: [] as string[],
     hidden: false,
+    hidden_from: 'all' as 'all' | 'students' | 'trainers',
     free_trial: false
   });
 
@@ -243,6 +245,7 @@ const Courses = () => {
     program_structure: "",
     intro_video_url: "",
     hidden: false,
+    hidden_from: 'all' as 'all' | 'students' | 'trainers',
     free_trial: false
   });
 
@@ -497,6 +500,7 @@ const Courses = () => {
           duration_hours: course.duration_hours,
           is_published: course.is_published,
           hidden: course.hidden || false,
+          hidden_from: course.hidden_from || 'all',
           free_trial: course.free_trial || false,
           created_by: course.created_by,
           category: course.category,
@@ -640,6 +644,7 @@ const Courses = () => {
         subtopics: [{ title: "", content: "" }]
       }],
       hidden: false,
+      hidden_from: 'all',
       free_trial: false
     });
     // Clean up any existing image preview
@@ -701,6 +706,7 @@ const Courses = () => {
       formData.append('program_structure', markdownToHtml(newCourse.program_structure));
       formData.append('intro_video_url', (newCourse.intro_video_url || '').trim());
       formData.append('hidden', (newCourse.hidden ?? false).toString());
+      formData.append('hidden_from', newCourse.hidden ? (newCourse.hidden_from || 'all') : 'all');
       formData.append('free_trial', (newCourse.free_trial ?? false).toString());
       
       console.log("Create Course - Sending data:", {
@@ -755,6 +761,7 @@ const Courses = () => {
         }],
         trainers: [],
         hidden: false,
+        hidden_from: 'all',
         free_trial: false
       });
 
@@ -838,6 +845,7 @@ const Courses = () => {
         program_structure: course.program_structure || "",
         intro_video_url: course.intro_video_url || "",
         hidden: course.hidden || false,
+        hidden_from: course.hidden_from || 'all',
         free_trial: course.free_trial || false
       });
       setOpenModal("edit");
@@ -872,6 +880,7 @@ const Courses = () => {
         program_structure: markdownToHtml(editCourse.program_structure),
         intro_video_url: (editCourse.intro_video_url || '').trim(),
         hidden: editCourse.hidden,
+        hidden_from: editCourse.hidden ? (editCourse.hidden_from || 'all') : 'all',
         free_trial: editCourse.free_trial
       };
 
@@ -918,6 +927,7 @@ const Courses = () => {
         program_structure: "",
         intro_video_url: "",
         hidden: false,
+        hidden_from: 'all',
         free_trial: false
       });
 
@@ -1673,6 +1683,28 @@ const Courses = () => {
               </div>
             </div>
 
+            {newCourse.hidden && (
+              <div className="space-y-2 p-4 bg-amber-50/60 border border-amber-200 rounded-lg">
+                <Label htmlFor="hidden_from">Hide this course from</Label>
+                <Select
+                  value={newCourse.hidden_from}
+                  onValueChange={(value) => setNewCourse({ ...newCourse, hidden_from: value as 'all' | 'students' | 'trainers' })}
+                >
+                  <SelectTrigger id="hidden_from">
+                    <SelectValue placeholder="Choose who it's hidden from" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Everyone (only admins can see it)</SelectItem>
+                    <SelectItem value="students">Students (admins &amp; trainers can see it)</SelectItem>
+                    <SelectItem value="trainers">Trainers (admins &amp; students can see it)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Choose who this hidden course should be hidden from. Admins can always see it.
+                </p>
+              </div>
+            )}
+
             <div className="flex items-center space-x-2 p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
               <Checkbox
                 id="free_trial"
@@ -1949,6 +1981,28 @@ const Courses = () => {
                 </p>
               </div>
             </div>
+
+            {editCourse.hidden && (
+              <div className="space-y-2 p-4 bg-amber-50/60 border border-amber-200 rounded-lg">
+                <Label htmlFor="edit-hidden_from">Hide this course from</Label>
+                <Select
+                  value={editCourse.hidden_from}
+                  onValueChange={(value) => setEditCourse({ ...editCourse, hidden_from: value as 'all' | 'students' | 'trainers' })}
+                >
+                  <SelectTrigger id="edit-hidden_from">
+                    <SelectValue placeholder="Choose who it's hidden from" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Everyone (only admins can see it)</SelectItem>
+                    <SelectItem value="students">Students (admins &amp; trainers can see it)</SelectItem>
+                    <SelectItem value="trainers">Trainers (admins &amp; students can see it)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Choose who this hidden course should be hidden from. Admins can always see it.
+                </p>
+              </div>
+            )}
 
             <div className="flex items-center space-x-2 p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
               <Checkbox

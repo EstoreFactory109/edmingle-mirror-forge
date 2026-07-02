@@ -73,6 +73,16 @@ const courseSchema: Schema<ICourse> = new Schema({
         required: true,
         default: false
     },
+    hidden_from: {
+        // Who a hidden course is hidden from (only meaningful when hidden === true):
+        //   'all'      -> hidden from students & trainers (only admin can see)
+        //   'students' -> hidden from students only (admins & trainers can see)
+        //   'trainers' -> hidden from trainers only (admins & students can see)
+        // Existing documents without this field are treated as 'all' (previous behaviour).
+        type: String,
+        enum: ['all', 'students', 'trainers'],
+        default: 'all'
+    },
     free_trial: {
         // When true, users can start a one-time 7-day free trial of this course.
         type: Boolean,

@@ -7,10 +7,11 @@ import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { ICourse } from "@/Types/Models.Types";
 import CourseCascadeDeleteService from "@/services/CascadeDelete/courseCascadeDelete.service";
+import { isCourseHiddenForRole, visibleCourseQuery } from "@/utils/courseVisibility";
 import { Types } from "mongoose";
 
 class CourseRepository{
-    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean,intro_video_url?:string)=>{
+    createCourse = async (userId:string,title:string,description:string,image_url:string,duration_hours:number,created_by:string,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean,intro_video_url?:string,hidden_from?:'all'|'students'|'trainers')=>{
 
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
@@ -27,7 +28,7 @@ class CourseRepository{
             title, description, image_url, duration_hours, created_by, category, is_published, types, trainers, price, hidden
         });
         
-        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || [],price: price || [],who_is_suitable_for: who_is_suitable_for || '',program_structure: program_structure || '',hidden: hidden || false,free_trial: free_trial || false,intro_video_url: intro_video_url || ''});
+        const course = await Course.create({title,description,image_url,duration_hours,created_by,category,is_published: is_published || false,types: types || 'live',trainers: trainers || [],price: price || [],who_is_suitable_for: who_is_suitable_for || '',program_structure: program_structure || '',hidden: hidden || false,hidden_from: hidden ? (hidden_from || 'all') : 'all',free_trial: free_trial || false,intro_video_url: intro_video_url || ''});
         if(!course){
             logger.error("Course could not be created");
             return new serviceResponse<null>(false, 500, "Course could not be created", null);
@@ -53,22 +54,23 @@ class CourseRepository{
     }
 
     getAllCourses = async(afterId:string | undefined, userId?: string)=>{
-        // Check if user is admin
-        let isAdmin = false;
+        // Resolve the viewer's role (anonymous => student audience).
+        let role: string | undefined;
         if (userId) {
             const userProfile = await Profile.findById(userId).select('role');
-            isAdmin = userProfile?.role === 'admin';
+            role = userProfile?.role;
         }
+        const isAdmin = role === 'admin';
 
         // Build query - only show published courses for non-admin users
         // For admins, query is empty {} to return ALL courses (including those with is_published: undefined, null, false, or true)
         let query: any = {};
         if (!isAdmin) {
-            // For non-admin users: show published courses that are not hidden.
-            // $ne: true also covers null / missing / false, which $or with {hidden:false}
-            // and {$exists:false} alone would miss when hidden is stored as null.
+            // For non-admin users: published courses that aren't hidden from this
+            // role. visibleCourseQuery keeps courses that are not hidden OR are hidden
+            // but targeted at the OTHER audience (respects hidden_from; missing =>'all').
             query.is_published = true;
-            query.hidden = { $ne: true };
+            Object.assign(query, visibleCourseQuery(role));
         }
 
         let getCourses = [];
@@ -120,10 +122,12 @@ class CourseRepository{
         // Check if user is admin
         let isAdmin = false;
         let isEnrolled = false;
+        let role: string | undefined;
         if (userId) {
             const userProfile = await Profile.findById(userId).select('role');
-            isAdmin = userProfile?.role === 'admin';
-            
+            role = userProfile?.role;
+            isAdmin = role === 'admin';
+
             // Check if user is enrolled in this course (for hidden courses access)
             if (!isAdmin) {
                 const enrollment = await Enrollment.findOne({
@@ -192,8 +196,9 @@ class CourseRepository{
             return new serviceResponse<null>(false, 404, "Course not found", null);
         }
 
-        // If course is hidden, only allow admin or enrolled students to access it
-        if (getCourse.hidden && !isAdmin && !isEnrolled) {
+        // If the course is hidden from this viewer's role, only admins or enrolled
+        // users may access it (respects hidden_from; missing => 'all' = everyone).
+        if (!isAdmin && !isEnrolled && isCourseHiddenForRole(getCourse.hidden, (getCourse as any).hidden_from, role)) {
             logger.error("Course not found - hidden course accessed by non-enrolled user");
             return new serviceResponse<null>(false, 404, "Course not found", null);
         }
@@ -220,7 +225,7 @@ class CourseRepository{
         return new serviceResponse<{course:ICourse}>(true, 200, "Course fetched successfully", {course:getCourse});
     }
 
-    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean,intro_video_url?:string)=>{
+    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean,intro_video_url?:string,hidden_from?:'all'|'students'|'trainers')=>{
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
             logger.error("Profile not found");
@@ -261,6 +266,19 @@ class CourseRepository{
         if(hidden !== undefined){
             console.log("Update Course Repository - Setting hidden:", hidden);
             getCourse.hidden = hidden;
+        }
+
+        if(hidden_from !== undefined){
+            console.log("Update Course Repository - Setting hidden_from:", hidden_from);
+            getCourse.hidden_from = hidden_from;
+        }
+
+        // hidden_from is only meaningful when the course is hidden. Once the final
+        // hidden state is known, normalize it to 'all' for any non-hidden course so
+        // no stale audience scope lingers. (Visibility checks already short-circuit
+        // on !hidden, so this only tidies stored state — it changes no behaviour.)
+        if(!getCourse.hidden){
+            getCourse.hidden_from = 'all';
         }
 
         if(free_trial !== undefined){

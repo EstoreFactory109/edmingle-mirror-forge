@@ -17,7 +17,7 @@ class CourseController{
 
     createCourse = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const userId = req.User?.userId;
-        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price,who_is_suitable_for,program_structure,intro_video_url,hidden,free_trial}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean|string,free_trial?:boolean|string} = req.body;
+        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price,who_is_suitable_for,program_structure,intro_video_url,hidden,hidden_from,free_trial}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean|string,hidden_from?:string,free_trial?:boolean|string} = req.body;
         
         // Parse trainers from JSON string
         let trainers: string[] = [];
@@ -44,6 +44,9 @@ class CourseController{
         // Parse hidden from string to boolean if needed
         const parsedHidden = typeof hidden === 'string' ? hidden === 'true' : !!hidden;
         const parsedFreeTrial = typeof free_trial === 'string' ? free_trial === 'true' : !!free_trial;
+        // Audience a hidden course is hidden from; default 'all'. Ignore invalid values.
+        const parsedHiddenFrom: 'all'|'students'|'trainers' =
+            (hidden_from === 'students' || hidden_from === 'trainers') ? hidden_from : 'all';
         
         console.log("Create Course Controller - Received data:", {
             title, description, duration_hours, category, is_published, types, trainers, price: parsedPrice, hidden: parsedHidden
@@ -71,7 +74,7 @@ class CourseController{
             logger.error("Image could not be uploaded");
             return res.status(400).json(new asyncError(400,"Image could not be uploaded",[]));
         }
-        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,parsedHidden,parsedFreeTrial,intro_video_url);
+        const createCourseResponse = await this.service.createCourseService(userId,title,description,image_url,duration_hours,userId,category,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,parsedHidden,parsedFreeTrial,intro_video_url,parsedHiddenFrom);
         if(!createCourseResponse?.success){
             logger.error("Course could not be created");
             return res.status(createCourseResponse.status).json(new asyncError(createCourseResponse.status,createCourseResponse.message,[]));
@@ -148,7 +151,11 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }           
-        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure,intro_video_url,hidden,free_trial}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean,free_trial?:boolean} = req.body;
+        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure,intro_video_url,hidden,hidden_from,free_trial}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean,hidden_from?:string,free_trial?:boolean} = req.body;
+
+        // Only accept a valid hidden_from; leave unchanged (undefined) otherwise.
+        const parsedHiddenFrom: 'all'|'students'|'trainers'|undefined =
+            (hidden_from === 'all' || hidden_from === 'students' || hidden_from === 'trainers') ? hidden_from : undefined;
         
         // Parse price from JSON string if provided
         let parsedPrice: Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}> | undefined = undefined;
@@ -165,7 +172,7 @@ class CourseController{
             id, title, description, image_url, duration_hours, is_published, types, trainers, price: parsedPrice, hidden
         });
         
-        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,hidden,free_trial,intro_video_url);
+        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,hidden,free_trial,intro_video_url,parsedHiddenFrom);
         if(!updateCourseResponse?.success){
             logger.error("Course could not be updated");
             return res.status(updateCourseResponse.status).json(new asyncError(updateCourseResponse.status,updateCourseResponse.message,[]));
