@@ -17,7 +17,18 @@ class CategoryRepository{
             return new serviceResponse<null>(false, 403, "User is not an admin", null);
         }
 
-        const category = await Category.create({name,description});
+        let category;
+        try {
+            category = await Category.create({name,description});
+        } catch (err: any) {
+            // The `name` index is unique — a duplicate name throws E11000. Return a
+            // clean 409 instead of letting it bubble up as an unhandled 500.
+            if (err?.code === 11000) {
+                logger.error(`Duplicate category name: ${name}`);
+                return new serviceResponse<null>(false, 409, "A category with this name already exists", null);
+            }
+            throw err;
+        }
         if(!category){
             logger.error("Category could not be created");
             return new serviceResponse<null>(false, 500, "Category could not be created", null);
@@ -102,8 +113,19 @@ class CategoryRepository{
             getCategory.description = description;
         }
         
-        const updateCategory = await getCategory.save();
-       
+        let updateCategory;
+        try {
+            updateCategory = await getCategory.save();
+        } catch (err: any) {
+            // Renaming to a name that already exists throws E11000 on the unique
+            // `name` index — return a clean 409 rather than an unhandled 500.
+            if (err?.code === 11000) {
+                logger.error(`Duplicate category name on update: ${name}`);
+                return new serviceResponse<null>(false, 409, "A category with this name already exists", null);
+            }
+            throw err;
+        }
+
         if(!updateCategory){
             logger.error("Category could not be updated");
             return new serviceResponse<null>(false, 500, "Category could not be updated", null);
