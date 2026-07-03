@@ -31,7 +31,6 @@ import {
   File
 } from 'lucide-react';
 import { isYoutubeUrl, getYoutubeEmbedUrl } from '@/utils/videoUtils';
-import { isScheduleDateActiveIST, isDayScheduleActiveIST } from '@/utils/istTimeUtils';
 import { formatDescription } from '@/utils/formatUtils';
 import VideoPlayerModal from '@/components/ui/VideoPlayerModal';
 
@@ -215,30 +214,10 @@ const TrainerCourseDetail = () => {
             return false;
           }
 
-          // Skip schedule_date check for monthly_schedule automation - it uses user_display_dates instead
-          const isMonthlySchedule = section.automation && section.automation_type === 'monthly_schedule';
-          if (isMonthlySchedule) {
-            // For monthly_schedule, trainers should see all materials (they manage the schedule)
-            return true;
-          }
-
-          // If material has automation enabled, check its schedule (IST-based,
-          // consistent regardless of local timezone):
-          // - day-wise: visible every scheduled IST weekday, midnight to midnight
-          // - date-wise: visible inside the 48-hour window from IST midnight of
-          //   the scheduled day, then disappears again
-          if (material.automate === true) {
-            if (material.schedule_type === 'day') {
-              return isDayScheduleActiveIST(material.schedule_days);
-            }
-            if (!material.schedule_date) {
-              // Material has automation but no schedule_date - hide it
-              return false;
-            }
-            return isScheduleDateActiveIST(material.schedule_date);
-          }
-
-          // Material doesn't have automation (automate is false or undefined) - show based on display settings
+          // Trainers manage the schedule, so they always see materials that pass
+          // the display check - regardless of automation type or schedule window.
+          // This matches the server, which exempts trainers from schedule filtering
+          // (see filterMaterialsBySchedule in server/src/utils/displayFilter.ts).
           return true;
         }
       );

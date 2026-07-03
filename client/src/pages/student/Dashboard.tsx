@@ -17,6 +17,7 @@ import {
   getNowIST,
   formatDateForDisplay
 } from '@/utils/istTimeUtils';
+import { computeEnrollmentExpiry } from '@/utils/enrollmentExpiry';
 
 const Dashboard = () => {
   const { user, loading: authLoading } = useAuth();
@@ -277,24 +278,16 @@ const Dashboard = () => {
           const activeCourses = enrollments
             .filter((enrollment: any) => {
               if (!enrollment.course_id) return false;
-              // Date expiry applies to everyone (including trials).
-              if (enrollment.expire_date) {
-                const expireDate = new Date(enrollment.expire_date);
-                const today = new Date();
-                const expireDateOnly = new Date(expireDate.getFullYear(), expireDate.getMonth(), expireDate.getDate());
-                const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-                if (expireDateOnly < todayOnly) {
-                  return false;
-                }
+              // Expiry is judged in IST (single source of truth) so the result is the
+              // same for students in any timezone. Applies to trials too.
+              if (computeEnrollmentExpiry(enrollment).isExpired) {
+                return false;
               }
               // An active free trial (unpaid by design) counts as in-progress.
               if (enrollment.is_trial) {
                 return enrollment.status === 'active';
               }
               // Paid courses: must be active and paid.
-              if (enrollment.status === 'inactive' || enrollment.payment_status === 'unpaid') {
-                return false;
-              }
               return enrollment.status === 'active' && enrollment.payment_status === 'paid';
             })
             .map((enrollment: any) => {

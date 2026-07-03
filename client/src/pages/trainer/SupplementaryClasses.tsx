@@ -32,6 +32,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 import { useAppSelector } from "@/store/hooks";
+import { getISTDateNumber } from "@/utils/istTimeUtils";
 
 interface ExtraClass {
   _id?: string;
@@ -146,22 +147,16 @@ const TrainerSupplementaryClasses = () => {
     return `${hour12}:${minutes} ${ampm}`;
   };
 
-  // Check if class is upcoming (today or future)
+  // Check if class is upcoming (today or future, by IST calendar day)
   const isUpcoming = (date: string | Date | undefined) => {
     if (!date) return false;
-    const classDate = new Date(date);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    classDate.setHours(0, 0, 0, 0);
-    return classDate >= today;
+    return getISTDateNumber(new Date(date)) >= getISTDateNumber(new Date());
   };
 
-  // Check if class is happening today
+  // Check if class is happening today (by IST calendar day)
   const isToday = (date: string | Date | undefined) => {
     if (!date) return false;
-    const classDate = new Date(date);
-    const today = new Date();
-    return classDate.toDateString() === today.toDateString();
+    return getISTDateNumber(new Date(date)) === getISTDateNumber(new Date());
   };
 
   // Copy link to clipboard

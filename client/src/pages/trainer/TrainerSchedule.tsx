@@ -7,6 +7,7 @@ import { useAppSelector } from '@/store/hooks';
 import { Calendar, Clock, Video, Users, ChevronLeft, ChevronRight, ExternalLink, Filter, CalendarDays } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { getCurrentISTDayOfWeek, createISTDateWithOffset } from '@/utils/istTimeUtils';
 
 interface ScheduleData {
   batchId: string;
@@ -122,15 +123,16 @@ const TrainerSchedule = () => {
       
       batch.schedules.forEach(schedule => {
         console.log('Processing schedule:', schedule);
-        const sessionDate = getNextSessionDate(schedule.dayOfWeek, today);
-        const sessionDateTime = new Date(sessionDate);
         const [startHour, startMin] = schedule.startTime.split(':').map(Number);
         const [endHour, endMin] = schedule.endTime.split(':').map(Number);
-        
-        sessionDateTime.setHours(startHour, startMin, 0, 0);
-        const endDateTime = new Date(sessionDate);
-        endDateTime.setHours(endHour, endMin, 0, 0);
-        
+
+        // Days until the next occurrence of this schedule's weekday, in IST.
+        const daysUntilTarget = (schedule.dayOfWeek - getCurrentISTDayOfWeek() + 7) % 7;
+        // Build session start/end as IST datetimes so status (upcoming/ongoing/
+        // completed) is correct for every viewer, not the browser's local zone.
+        const sessionDateTime = createISTDateWithOffset(today, daysUntilTarget, startHour, startMin);
+        const endDateTime = createISTDateWithOffset(today, daysUntilTarget, endHour, endMin);
+
         let status: 'upcoming' | 'ongoing' | 'completed' = 'upcoming';
         const now = new Date();
         
@@ -170,14 +172,6 @@ const TrainerSchedule = () => {
     console.log('Sessions:', allSessions);
     
     setSessions(allSessions);
-  };
-
-  const getNextSessionDate = (dayOfWeek: number, fromDate: Date) => {
-    const date = new Date(fromDate);
-    const currentDay = date.getDay();
-    const daysUntilTarget = (dayOfWeek - currentDay + 7) % 7;
-    date.setDate(date.getDate() + daysUntilTarget);
-    return date;
   };
 
   const getStatusColor = (status: string) => {

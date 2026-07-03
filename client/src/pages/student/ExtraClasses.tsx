@@ -32,7 +32,8 @@ import {
   getNowIST,
   getCurrentISTTime,
   getCurrentISTDayOfWeek,
-  createISTDateWithOffset
+  createISTDateWithOffset,
+  getISTDateNumber
 } from '@/utils/istTimeUtils';
 
 // Unified interface for both SubBatch and ExtraClass display
@@ -150,9 +151,9 @@ const ExtraClasses = () => {
           : (response.data as any).subBatches || [];
         
         const studentId = reduxUser?.userId;
-        const currentDate = new Date();
-        currentDate.setHours(0, 0, 0, 0);
-        
+        // Compare by IST calendar day so access flips at IST midnight for every viewer.
+        const todayNum = getISTDateNumber(new Date());
+
         // Filter subBatches where the current student is enrolled
         const enrolledSubBatches = allSubBatches.filter((subBatch: SubBatch) => {
           const studentIds = Array.isArray(subBatch.studentId) 
@@ -164,11 +165,9 @@ const ExtraClasses = () => {
           
           const isEnrolled = studentIds.includes(studentId);
           
-          // Check if endDate is in the future or today
-          const endDate = subBatch.endDate ? new Date(subBatch.endDate) : null;
-          if (endDate) {
-            endDate.setHours(0, 0, 0, 0);
-            const isNotExpired = endDate >= currentDate;
+          // Check if endDate is in the future or today (by IST calendar day)
+          if (subBatch.endDate) {
+            const isNotExpired = getISTDateNumber(new Date(subBatch.endDate)) >= todayNum;
             return isEnrolled && isNotExpired;
           }
           
@@ -349,22 +348,16 @@ const ExtraClasses = () => {
     return days[dayNumber] || 'Unknown';
   };
 
-  // Check if class is today
+  // Check if class is today (by IST calendar day)
   const isToday = (date: Date | undefined) => {
     if (!date) return false;
-    const classDate = new Date(date);
-    const today = new Date();
-    return classDate.toDateString() === today.toDateString();
+    return getISTDateNumber(new Date(date)) === getISTDateNumber(new Date());
   };
 
-  // Check if class is upcoming
+  // Check if class is upcoming (today or later, by IST calendar day)
   const isUpcoming = (date: Date | undefined) => {
     if (!date) return true; // Sub-batches are considered ongoing
-    const classDate = new Date(date);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    classDate.setHours(0, 0, 0, 0);
-    return classDate >= today;
+    return getISTDateNumber(new Date(date)) >= getISTDateNumber(new Date());
   };
 
   // Helper function to check if meeting is within 15 minutes of starting or is ongoing (in IST)

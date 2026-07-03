@@ -1,132 +1,90 @@
 /**
- * Utility functions for checking automation date/day ranges
+ * Utility functions for checking automation date/day ranges.
+ *
+ * All comparisons are evaluated in IST (Asia/Kolkata), NOT the browser's local
+ * timezone, so a video's visibility window is identical for every viewer
+ * (India, USA, ...) and matches the IST-pinned server. This mirrors the server's
+ * automation logic (see server/src/utils/automationUtils.ts + istDateUtils.ts).
  */
+import { getCurrentISTDayOfWeek, getISTDateNumber, createISTDateWithOffset } from './istTimeUtils';
 
 const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // For 'days'-period automatic suggestions, a material is visible for this many hours
-// starting at 00:00 of the chosen start day (recurring weekly), then auto-hidden.
+// starting at IST 00:00 of the chosen start day (recurring weekly), then auto-hidden.
 export const AUTOMATION_VISIBILITY_HOURS = 72;
 
 /**
- * Get the most recent occurrence of a start day (e.g., most recent Monday) at 00:00.
+ * Get the most recent occurrence of a start day (e.g., most recent Monday) at
+ * IST midnight, as an absolute instant.
  * @param startDay - Day name (e.g., 'Monday')
- * @returns Date of the most recent occurrence of that day, normalized to start of day
  */
 const getMostRecentStartDay = (startDay: string): Date => {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-
-  const currentDayIndex = now.getDay();
   const startDayIndex = daysOfWeek.indexOf(startDay);
+  // Fall back to IST midnight today for an invalid day name.
+  if (startDayIndex === -1) return createISTDateWithOffset(new Date(), 0, 0, 0);
 
-  if (startDayIndex === -1) return now;
-
-  let daysSinceStart = currentDayIndex - startDayIndex;
-  if (daysSinceStart < 0) {
-    daysSinceStart += 7; // Wrap around to previous week
-  }
-
-  const mostRecentStart = new Date(now);
-  mostRecentStart.setDate(now.getDate() - daysSinceStart);
-  mostRecentStart.setHours(0, 0, 0, 0);
-
-  return mostRecentStart;
+  // Days since the most recent start-day occurrence, using the IST weekday.
+  const daysSinceStart = (getCurrentISTDayOfWeek() - startDayIndex + 7) % 7;
+  return createISTDateWithOffset(new Date(), -daysSinceStart, 0, 0);
 };
 
 /**
  * Check if "now" falls within the visibility window that starts at the most recent
- * occurrence of the given start day and lasts for `windowHours` hours.
- * Example: startDay = 'Monday', windowHours = 72 → visible from Monday 00:00 until
- * Thursday 00:00. Recurs weekly.
+ * IST occurrence of the given start day and lasts for `windowHours` hours.
+ * Example: startDay = 'Monday', windowHours = 72 → visible from Monday 00:00 IST
+ * until Thursday 00:00 IST. Recurs weekly.
  * @param startDay - Start day name (e.g., 'Monday')
  * @param windowHours - Length of the visibility window in hours (default 72)
- * @returns true if the current time is inside the window
  */
 export const isWithinStartDayWindow = (startDay: string, windowHours: number = AUTOMATION_VISIBILITY_HOURS): boolean => {
   if (!startDay || daysOfWeek.indexOf(startDay) === -1) {
-    console.log('[isWithinStartDayWindow] Invalid start day:', startDay);
     return false;
   }
 
   const now = new Date();
-  const windowStart = getMostRecentStartDay(startDay); // normalized to 00:00
+  const windowStart = getMostRecentStartDay(startDay); // IST midnight
   const windowEnd = new Date(windowStart.getTime() + windowHours * 60 * 60 * 1000);
 
-  const result = now >= windowStart && now < windowEnd;
-
-  console.log('[isWithinStartDayWindow]', {
-    startDay,
-    windowHours,
-    windowStart: windowStart.toISOString(),
-    windowEnd: windowEnd.toISOString(),
-    now: now.toISOString(),
-    result
-  });
-
-  return result;
+  return now >= windowStart && now < windowEnd;
 };
 
 /**
- * Check if current day is within the automation day range
+ * Check if the current IST day is within the automation day range (inclusive).
  * @param startDay - Start day name (e.g., 'Monday')
  * @param endDay - End day name (e.g., 'Friday')
- * @returns true if current day is within range (inclusive)
  */
 export const isCurrentDayInRange = (startDay: string, endDay: string): boolean => {
-  const currentDay = new Date().getDay(); // 0 = Sunday, 6 = Saturday
-  const currentDayName = daysOfWeek[currentDay];
-  
+  const currentIndex = getCurrentISTDayOfWeek();
+
   const startIndex = daysOfWeek.indexOf(startDay);
   const endIndex = daysOfWeek.indexOf(endDay);
-  
+
   if (startIndex === -1 || endIndex === -1) {
-    console.log('[isCurrentDayInRange] Invalid day names:', { startDay, endDay, startIndex, endIndex });
     return false;
   }
-  
-  const currentIndex = daysOfWeek.indexOf(currentDayName);
-  
-  let result: boolean;
+
   if (startIndex <= endIndex) {
     // Normal range (e.g., Monday to Friday)
-    result = currentIndex >= startIndex && currentIndex <= endIndex;
-  } else {
-    // Wrapped range (e.g., Thursday to Sunday where Sunday=0, Thursday=4)
-    result = currentIndex >= startIndex || currentIndex <= endIndex;
+    return currentIndex >= startIndex && currentIndex <= endIndex;
   }
-  
-  console.log('[isCurrentDayInRange]', {
-    startDay,
-    endDay,
-    currentDayName,
-    startIndex,
-    endIndex,
-    currentIndex,
-    isWrappedRange: startIndex > endIndex,
-    result
-  });
-  
-  return result;
+  // Wrapped range (e.g., Thursday to Sunday where Sunday=0, Thursday=4)
+  return currentIndex >= startIndex || currentIndex <= endIndex;
 };
 
 /**
- * Check if current date is within the automation date range
- * @param startDate - Start date string (ISO format)
- * @param endDate - End date string (ISO format)
- * @returns true if current date is within range (inclusive)
+ * Check if the current IST calendar day is within the automation date range
+ * (inclusive). Dates are compared by IST calendar day, so the range flips at IST
+ * midnight for every viewer.
+ * @param startDate - Start date (ISO string or Date)
+ * @param endDate - End date (ISO string or Date)
  */
 export const isCurrentDateInRange = (startDate: string | Date, endDate: string | Date): boolean => {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0); // Reset time to start of day
-  
-  const start = new Date(startDate);
-  start.setHours(0, 0, 0, 0);
-  
-  const end = new Date(endDate);
-  end.setHours(23, 59, 59, 999); // End of day
-  
-  return now >= start && now <= end;
+  const nowNum = getISTDateNumber(new Date());
+  const startNum = getISTDateNumber(new Date(startDate));
+  const endNum = getISTDateNumber(new Date(endDate));
+
+  return nowNum >= startNum && nowNum <= endNum;
 };
 
 /**
