@@ -22,8 +22,10 @@ const categorySchema: Schema<ICategory> = new Schema({
     timestamps: true
 })
 
-// Create indexes for better performance
-categorySchema.index({ name: 1 }, { unique: true })
+// Index on name for lookups. NOT unique — duplicate category names are allowed.
+// (Any legacy unique `name_1` index must be dropped in existing databases; see
+//  server/src/scripts/drop-category-name-unique-index.ts.)
+categorySchema.index({ name: 1 })
 
 const Category: Model<ICategory> = model<ICategory>("Category", categorySchema)
 

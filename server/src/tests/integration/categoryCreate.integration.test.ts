@@ -6,12 +6,12 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 
 /**
- * Category create — duplicate-name handling (ISOLATED integration test).
+ * Category create — duplicate names are ALLOWED (ISOLATED integration test).
  *
- * Regression: creating a category whose name already exists threw an uncaught
- * MongoServerError E11000 (unique `name` index) and surfaced as a 500. It must
- * now return a clean 409 with a helpful message. Also covers the rename-to-
- * duplicate case on update.
+ * Category names are intentionally not unique: creating two categories with the
+ * same name must both succeed (200) and persist two documents. (Previously a
+ * unique `name` index rejected the second with an uncaught E11000 -> 500.)
+ * Missing description is still rejected (400).
  */
 
 let mongo: MongoMemoryServer;
@@ -57,22 +57,20 @@ afterAll(async () => {
 const createCategory = (body: any) =>
   request(app).post('/category/create-category').set({ Authorization: `Bearer ${adminToken}` }).send(body);
 
-describe('POST /category/create-category — duplicate name', () => {
-  test('first create with a unique name succeeds (200)', async () => {
-    const res = await createCategory({ name: 'Unique Cat', description: 'desc' });
+describe('POST /category/create-category — duplicate names allowed', () => {
+  test('a single create succeeds (200)', async () => {
+    const res = await createCategory({ name: 'Solo Cat', description: 'desc' });
     expect(res.status, res.text).toBe(200);
   });
 
-  test('creating a category whose name already exists returns 409, not 500', async () => {
-    const first = await createCategory({ name: 'Dup Cat', description: 'first' });
+  test('creating two categories with the SAME name both succeed and both persist', async () => {
+    const first = await createCategory({ name: 'Same Name', description: 'first' });
     expect(first.status, first.text).toBe(200);
 
-    const dup = await createCategory({ name: 'Dup Cat', description: 'second' });
-    expect(dup.status).toBe(409);
-    expect(dup.body?.message).toMatch(/already exists/i);
+    const second = await createCategory({ name: 'Same Name', description: 'second' });
+    expect(second.status, second.text).toBe(200); // NOT rejected — duplicates allowed
 
-    // Only one category with that name persisted.
-    expect(await Category.countDocuments({ name: 'Dup Cat' })).toBe(1);
+    expect(await Category.countDocuments({ name: 'Same Name' })).toBe(2);
   });
 
   test('missing description is still rejected (400)', async () => {
