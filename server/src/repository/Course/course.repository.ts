@@ -225,7 +225,7 @@ class CourseRepository{
         return new serviceResponse<{course:ICourse}>(true, 200, "Course fetched successfully", {course:getCourse});
     }
 
-    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean,intro_video_url?:string,hidden_from?:'all'|'students'|'trainers')=>{
+    updateCourse = async(id:string,userId:string,title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}>,who_is_suitable_for?:string,program_structure?:string,hidden?:boolean,free_trial?:boolean,intro_video_url?:string,hidden_from?:'all'|'students'|'trainers',category?:string)=>{
         const checkProfile = await Profile.findById(userId).select("role");
         if(!checkProfile){
             logger.error("Profile not found");
@@ -338,8 +338,21 @@ class CourseRepository{
             // Update course trainers
             getCourse.trainers = trainers;
         }
-        
-        
+
+        // Handle category change: keep the Category.courses back-reference in sync by
+        // moving this course id from its previous category to the new one. Ignored when
+        // category is not provided or unchanged (empty string never wipes the category).
+        if(category !== undefined && category !== '' && String(getCourse.category ?? '') !== String(category)){
+            console.log("Update Course Repository - Changing category to:", category);
+            const previousCategory = getCourse.category;
+            getCourse.category = category as any;
+            if(previousCategory){
+                await Category.findByIdAndUpdate(previousCategory, { $pull: { courses: id } });
+            }
+            await Category.findByIdAndUpdate(category, { $addToSet: { courses: id } });
+        }
+
+
         const updateCourse = await getCourse.save();
         if(!updateCourse){
             logger.error("Course could not be updated");

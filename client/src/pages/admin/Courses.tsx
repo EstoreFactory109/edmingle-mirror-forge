@@ -241,6 +241,7 @@ const Courses = () => {
     }],
     trainers: [] as string[],
     price: [] as Pricing[],
+    category: "",
     who_is_suitable_for: "",
     program_structure: "",
     intro_video_url: "",
@@ -841,6 +842,8 @@ const Courses = () => {
         }],
         trainers: course.trainers || [],
         price: Array.isArray(course.price) ? course.price : [],
+        // category may arrive as a populated { _id, name } object or a raw id string.
+        category: (course.category as any)?._id || course.category || "",
         who_is_suitable_for: course.who_is_suitable_for || "",
         program_structure: course.program_structure || "",
         intro_video_url: course.intro_video_url || "",
@@ -873,6 +876,7 @@ const Courses = () => {
         duration_hours: editCourse.duration_hours,
         image_url: "", // TODO: Add image upload functionality
         is_published: editCourse.status === 'active',
+        category: editCourse.category,
         types: editCourse.type,
         trainers: editCourse.trainers,
         price: JSON.stringify(editCourse.price),
@@ -923,6 +927,7 @@ const Courses = () => {
         }],
         trainers: [],
         price: [],
+        category: "",
         who_is_suitable_for: "",
         program_structure: "",
         intro_video_url: "",
@@ -1929,10 +1934,29 @@ const Courses = () => {
               </div>
             </div>
             
+            <div className="space-y-2">
+              <Label htmlFor="edit-category">Category</Label>
+              <Select
+                onValueChange={(value) => setEditCourse({...editCourse, category: value})}
+                value={editCourse.category}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map(category => (
+                    <SelectItem key={category._id} value={category._id}>
+                      {category.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="type">Course Type</Label>
-                <Select 
+                <Select
                   onValueChange={(value) => setEditCourse({...editCourse, type: value})}
                   value={editCourse.type}
                 >

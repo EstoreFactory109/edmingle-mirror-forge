@@ -151,7 +151,7 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }           
-        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure,intro_video_url,hidden,hidden_from,free_trial}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean,hidden_from?:string,free_trial?:boolean} = req.body;
+        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure,intro_video_url,hidden,hidden_from,free_trial,category}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean,hidden_from?:string,free_trial?:boolean,category?:string} = req.body;
 
         // Only accept a valid hidden_from; leave unchanged (undefined) otherwise.
         const parsedHiddenFrom: 'all'|'students'|'trainers'|undefined =
@@ -172,7 +172,7 @@ class CourseController{
             id, title, description, image_url, duration_hours, is_published, types, trainers, price: parsedPrice, hidden
         });
         
-        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,hidden,free_trial,intro_video_url,parsedHiddenFrom);
+        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,hidden,free_trial,intro_video_url,parsedHiddenFrom,category);
         if(!updateCourseResponse?.success){
             logger.error("Course could not be updated");
             return res.status(updateCourseResponse.status).json(new asyncError(updateCourseResponse.status,updateCourseResponse.message,[]));

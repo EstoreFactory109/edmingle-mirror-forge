@@ -25,7 +25,7 @@ import {
 // Form schema
 const categoryFormSchema = z.object({
   name: z.string().min(2, { message: "Category name must be at least 2 characters" }),
-  description: z.string().optional(),
+  description: z.string().trim().min(1, { message: "Description is required" }),
 });
 
 export type CategoryFormValues = z.infer<typeof categoryFormSchema>;
@@ -83,7 +83,7 @@ export function CategoryForm({ onSubmit, initialValues, isEditing, isLoading }: 
               name="description"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Description (Optional)</FormLabel>
+                  <FormLabel>Description</FormLabel>
                   <FormControl>
                     <Textarea 
                       placeholder="e.g. Courses related to web development technologies"
