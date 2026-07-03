@@ -78,10 +78,13 @@
     COPY --from=build /app/server/dist ./server/dist
     COPY --from=build /app/client/dist ./client/dist
 
-    # Runtime config file the AI service dynamically imports via `await import()`.
-    # tsup cannot bundle dynamic imports, so the file must be present on disk
-    # at process.cwd() (which is /app under WORKDIR).
+    # Runtime config files the AI services dynamically import via `await import()`.
+    # tsup cannot bundle dynamic imports, so these must be present on disk at
+    # process.cwd() (which is /app under WORKDIR): the student AI loads the student
+    # catalog and the admin AI loads the admin catalog. BOTH are required — omitting
+    # the admin one makes admin "pmate" fail with "Could not determine the service."
     COPY student-portal-services.config.js ./
+    COPY admin-portal-services.config.js ./
     
     # Create public directory for serving static files
     RUN mkdir -p server/public && cp -r client/dist/* server/public/
