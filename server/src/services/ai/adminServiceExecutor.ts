@@ -473,7 +473,7 @@ class AdminServiceExecutor {
 
                     if (period === "days") {
                         // Day-based automation now only needs a Start Day. The material stays
-                        // visible for a fixed 72-hour window from that day, then auto-hides.
+                        // visible for a fixed 96-hour window from that day, then auto-hides.
                         const startDay = String(p.start_day || p.automation_start_day || "");
                         if (!startDay) {
                             return { success: false, data: null, note: "For day-based automation, please provide the Start Day." };

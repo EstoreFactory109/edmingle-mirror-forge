@@ -295,7 +295,7 @@ const SectionsPage: React.FC = () => {
 
       // Map frontend data structure to backend expected format.
       // Day-based automation only needs a start day: the material is visible for a fixed
-      // 72-hour window from that day, so end day / day list are no longer sent.
+      // 96-hour window from that day, so end day / day list are no longer sent.
       const automationData = {
         automation: true,
         automation_period: automationPeriod,
@@ -805,8 +805,8 @@ const SectionsPage: React.FC = () => {
                     <label className="text-sm font-medium">Visibility Window</label>
                     <div className="p-3 bg-gray-50 rounded-lg">
                       <p className="text-sm text-gray-600">
-                        Material will be visible for 72 hours starting {startDay} at 12:00 AM
-                        (until 12:00 AM, three days later), then automatically hidden. Repeats every week.
+                        Material will be visible for 96 hours starting {startDay} at 12:00 AM
+                        (until 12:00 AM, four days later), then automatically hidden. Repeats every week.
                       </p>
                     </div>
                   </div>
@@ -875,7 +875,7 @@ const SectionsPage: React.FC = () => {
                   </div>
                 )}
 
-                {/* End Date (months period only; days uses a fixed 72-hour window from the start day) */}
+                {/* End Date (months period only; days uses a fixed 96-hour window from the start day) */}
                 {automationPeriod === 'months' && (
                   <div className="space-y-2">
                     <label className="text-sm font-medium">End Date</label>

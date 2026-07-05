@@ -15,7 +15,7 @@ import { isAutomationEnabled } from '@/services/AutomationControl/automationCont
  *
  * For a section configured as automation_type='automatic_suggestions' +
  * automation_period='days', the suggested videos unlock at 00:00 on the chosen
- * automation_start_day and stay selectable for 72h. This automation nudges the
+ * automation_start_day and stay selectable for 96h. This automation nudges the
  * student to make their selection by sending a WhatsApp reminder at 7 PM IST on
  * the EVENING BEFORE that start day.
  *   e.g. start day = Thursday -> reminder Wednesday 7 PM.

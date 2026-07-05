@@ -12,7 +12,9 @@ const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Fri
 
 // For 'days'-period automatic suggestions, a material is visible for this many hours
 // starting at IST 00:00 of the chosen start day (recurring weekly), then auto-hidden.
-export const AUTOMATION_VISIBILITY_HOURS = 72;
+// 96h = 4 full days, e.g. a Thursday start stays visible through all of Sunday
+// (ends at Monday 00:00).
+export const AUTOMATION_VISIBILITY_HOURS = 96;
 
 /**
  * Get the most recent occurrence of a start day (e.g., most recent Monday) at
@@ -32,10 +34,10 @@ const getMostRecentStartDay = (startDay: string): Date => {
 /**
  * Check if "now" falls within the visibility window that starts at the most recent
  * IST occurrence of the given start day and lasts for `windowHours` hours.
- * Example: startDay = 'Monday', windowHours = 72 → visible from Monday 00:00 IST
- * until Thursday 00:00 IST. Recurs weekly.
+ * Example: startDay = 'Monday', windowHours = 96 → visible from Monday 00:00 IST
+ * until Friday 00:00 IST. Recurs weekly.
  * @param startDay - Start day name (e.g., 'Monday')
- * @param windowHours - Length of the visibility window in hours (default 72)
+ * @param windowHours - Length of the visibility window in hours (default 96)
  */
 export const isWithinStartDayWindow = (startDay: string, windowHours: number = AUTOMATION_VISIBILITY_HOURS): boolean => {
   if (!startDay || daysOfWeek.indexOf(startDay) === -1) {
