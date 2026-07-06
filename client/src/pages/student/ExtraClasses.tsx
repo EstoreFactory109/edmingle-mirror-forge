@@ -52,6 +52,7 @@ interface UnifiedExtraClass {
   recordingPassword?: string;
   recordings?: any[];
   trainerName?: string;
+  isRecurring?: boolean; // true for occurrences of a permanent (recurring) class
   originalData: any; // Keep original data for popup details
 }
 
@@ -312,6 +313,7 @@ const ExtraClasses = () => {
           recordingPassword: latestRecording?.recording_password || ec.zoom_meeting_password,
           recordings: ec.recordings,
           trainerName: trainerName,
+          isRecurring: ec.class_type === 'permanent',
           originalData: ec
         };
       });
@@ -525,8 +527,13 @@ const ExtraClasses = () => {
                           <GraduationCap className="h-4 w-4 text-gray-500" />
                           )}
                           <div>
-                            <div className={today ? "text-green-700 font-semibold" : ""}>
+                            <div className={`flex items-center gap-2 ${today ? "text-green-700 font-semibold" : ""}`}>
                               {classItem.displayTitle}
+                              {classItem.isRecurring && (
+                                <Badge variant="outline" className="text-purple-600 border-purple-300 text-[10px] px-1.5 py-0">
+                                  Recurring
+                                </Badge>
+                              )}
                             </div>
                             {classItem.courseName && (
                               <div className="text-xs text-gray-500">{classItem.courseName}</div>

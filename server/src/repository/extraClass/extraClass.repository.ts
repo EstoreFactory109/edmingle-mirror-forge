@@ -173,12 +173,13 @@ class ExtraClassRepository {
                 }
             }
 
-            // Dynamically select email based on time conflicts
-            const classDate = new Date(extraClassData.date);
+            // Dynamically select email based on time conflicts.
+            // (Temporary classes always carry date/start/end — validated by the controller.)
+            const classDate = new Date(extraClassData.date!);
             const availableEmailResponse = await this.checkAvailableEmailForTheMeeting(
                 classDate,
-                extraClassData.start_time,
-                extraClassData.end_time
+                extraClassData.start_time!,
+                extraClassData.end_time!
             );
 
             if (!availableEmailResponse?.success || !availableEmailResponse.data?.availableEmail) {
@@ -243,7 +244,9 @@ class ExtraClassRepository {
      */
     async getAllExtraClasses() {
         try {
-            const extraClasses = await ExtraClass.find()
+            // Admin list: show temporary classes and permanent templates (both parent-less),
+            // but hide the generated occurrence docs (they're an implementation detail).
+            const extraClasses = await ExtraClass.find({ parent_extra_class_id: null })
                 .populate('trainer_id', 'first_name last_name email phone')
                 .populate('student_id', 'first_name last_name email phone')
                 .sort({ date: 1, start_time: 1 });
@@ -270,15 +273,17 @@ class ExtraClassRepository {
                 return new serviceResponse<null>(false, 400, "Invalid trainerId format", null);
             }
 
-            const extraClasses = await ExtraClass.find({ trainer_id: trainerId })
+            // Only concrete, dated sessions (temporary + permanent occurrences).
+            // Undated permanent templates are excluded.
+            const extraClasses = await ExtraClass.find({ trainer_id: trainerId, date: { $exists: true, $ne: null } })
                 .populate('trainer_id', 'first_name last_name email phone')
                 .populate('student_id', 'first_name last_name email phone')
                 .sort({ date: 1, start_time: 1 });
-            
+
             return new serviceResponse<{ extraClasses: IExtraClass[] }>(
-                true, 
-                200, 
-                extraClasses.length > 0 ? "Extra classes found successfully" : "No extra classes found for this trainer", 
+                true,
+                200,
+                extraClasses.length > 0 ? "Extra classes found successfully" : "No extra classes found for this trainer",
                 { extraClasses: extraClasses }
             );
         } catch (error: any) {
@@ -297,15 +302,17 @@ class ExtraClassRepository {
                 return new serviceResponse<null>(false, 400, "Invalid studentId format", null);
             }
 
-            const extraClasses = await ExtraClass.find({ student_id: studentId })
+            // Only concrete, dated sessions (temporary + permanent occurrences).
+            // Undated permanent templates are excluded.
+            const extraClasses = await ExtraClass.find({ student_id: studentId, date: { $exists: true, $ne: null } })
                 .populate('trainer_id', 'first_name last_name email phone')
                 .populate('student_id', 'first_name last_name email phone')
                 .sort({ date: 1, start_time: 1 });
-            
+
             return new serviceResponse<{ extraClasses: IExtraClass[] }>(
-                true, 
-                200, 
-                extraClasses.length > 0 ? "Extra classes found successfully" : "No extra classes found for this student", 
+                true,
+                200,
+                extraClasses.length > 0 ? "Extra classes found successfully" : "No extra classes found for this student",
                 { extraClasses: extraClasses }
             );
         } catch (error: any) {
@@ -359,18 +366,19 @@ class ExtraClassRepository {
                 return new serviceResponse<null>(false, 404, "Extra class not found", null);
             }
 
-            // Check if date, start_time, or end_time changed - if so, re-validate email
-            const dateChanged = extraClassData.date !== undefined && 
-                new Date(extraClassData.date).getTime() !== new Date(existingExtraClass.date).getTime();
-            const startTimeChanged = extraClassData.start_time !== undefined && 
+            // Check if date, start_time, or end_time changed - if so, re-validate email.
+            // (updateExtraClass only handles dated docs — templates go through updatePermanentTemplate.)
+            const dateChanged = extraClassData.date !== undefined &&
+                new Date(extraClassData.date).getTime() !== new Date(existingExtraClass.date!).getTime();
+            const startTimeChanged = extraClassData.start_time !== undefined &&
                 extraClassData.start_time !== existingExtraClass.start_time;
-            const endTimeChanged = extraClassData.end_time !== undefined && 
+            const endTimeChanged = extraClassData.end_time !== undefined &&
                 extraClassData.end_time !== existingExtraClass.end_time;
 
             if (dateChanged || startTimeChanged || endTimeChanged) {
-                const newDate = extraClassData.date ? new Date(extraClassData.date) : existingExtraClass.date;
-                const newStartTime = extraClassData.start_time ?? existingExtraClass.start_time;
-                const newEndTime = extraClassData.end_time ?? existingExtraClass.end_time;
+                const newDate = extraClassData.date ? new Date(extraClassData.date) : new Date(existingExtraClass.date!);
+                const newStartTime = (extraClassData.start_time ?? existingExtraClass.start_time)!;
+                const newEndTime = (extraClassData.end_time ?? existingExtraClass.end_time)!;
 
                 // Check for available email, excluding current extra class from conflict check
                 const availableEmailResponse = await this.checkAvailableEmailForTheMeeting(
@@ -449,12 +457,197 @@ class ExtraClassRepository {
                 logger.error("Extra class not found for deletion");
                 return new serviceResponse<null>(false, 404, "Extra class not found", null);
             }
-            
+
+            // If this was a permanent template, also remove its future (un-started)
+            // occurrences so no more sessions are generated. Past/ongoing occurrences
+            // are left to expire naturally via the 3-day cleanup (keeps recordings live).
+            const isTemplate = deletedExtraClass.class_type === 'permanent' && !deletedExtraClass.parent_extra_class_id;
+            if (isTemplate) {
+                await this.deleteFutureOccurrences(id);
+            }
+
             logger.info(`Successfully deleted extra class ${id}`);
             return new serviceResponse<{ extraClass: IExtraClass }>(true, 200, "Extra class deleted successfully", { extraClass: deletedExtraClass });
         } catch (error: any) {
             logger.error(`Error deleting extra class: ${error.message}`);
             return new serviceResponse<null>(false, 500, `Error deleting extra class: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Create a permanent (recurring) extra-class TEMPLATE. The template is undated and
+     * only carries the recurrence rule; the occurrence generator materializes concrete
+     * dated sessions from it. Reuses the same admin/trainer/student validation as a
+     * temporary class but skips date/time and Zoom-email selection.
+     */
+    async createPermanentTemplate(userId: string, data: Partial<IExtraClass>) {
+        try {
+            const user = await Profile.findById(userId);
+            if (!user) {
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            if (user.role !== "admin") {
+                return new serviceResponse<null>(false, 403, "User is not an admin", null);
+            }
+
+            if (!data.trainer_id || !mongoose.Types.ObjectId.isValid(data.trainer_id.toString())) {
+                return new serviceResponse<null>(false, 400, "Invalid trainer_id format", null);
+            }
+            const trainer = await Profile.findById(data.trainer_id);
+            if (!trainer) {
+                return new serviceResponse<null>(false, 404, "Trainer not found", null);
+            }
+            if (trainer.role !== "trainer") {
+                return new serviceResponse<null>(false, 400, "Selected user is not a trainer", null);
+            }
+
+            if (data.student_id && data.student_id.length > 0) {
+                for (const studentId of data.student_id) {
+                    if (!mongoose.Types.ObjectId.isValid(studentId.toString())) {
+                        return new serviceResponse<null>(false, 400, `Invalid studentId format: ${studentId}`, null);
+                    }
+                    const student = await Profile.findById(studentId);
+                    if (!student) {
+                        return new serviceResponse<null>(false, 404, `Student not found: ${studentId}`, null);
+                    }
+                }
+            }
+
+            const now = new Date();
+            const anchorDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+            const template = await ExtraClass.create({
+                class_type: 'permanent',
+                parent_extra_class_id: null,
+                trainer_id: data.trainer_id,
+                student_id: data.student_id || [],
+                batch_ids: data.batch_ids || [],
+                recurrence: {
+                    days: data.recurrence!.days,
+                    timings: data.recurrence!.timings,
+                    rule: data.recurrence!.rule,
+                    anchor_date: anchorDate,
+                },
+                qa_form_enabled: !!data.qa_form_enabled,
+                qa_form_link: data.qa_form_enabled ? data.qa_form_link : undefined,
+            } as Partial<IExtraClass>);
+
+            const populated = await ExtraClass.findById(template._id)
+                .populate('trainer_id', 'first_name last_name email phone')
+                .populate('student_id', 'first_name last_name email phone');
+
+            return new serviceResponse<{ extraClass: IExtraClass }>(true, 200, "Permanent extra class created successfully", { extraClass: populated as IExtraClass });
+        } catch (error: any) {
+            logger.error(`Error creating permanent extra class: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error creating permanent extra class: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Update a permanent template's recurrence/trainer/students. Deletes future
+     * un-started occurrences so the caller can regenerate them from the new rule.
+     */
+    async updatePermanentTemplate(id: string, data: Partial<IExtraClass>) {
+        try {
+            if (!mongoose.Types.ObjectId.isValid(id)) {
+                return new serviceResponse<null>(false, 400, "Invalid Extra Class ID format", null);
+            }
+            const existing = await ExtraClass.findById(id);
+            if (!existing) {
+                return new serviceResponse<null>(false, 404, "Extra class not found", null);
+            }
+            const isTemplate = existing.class_type === 'permanent' && !existing.parent_extra_class_id;
+            if (!isTemplate) {
+                return new serviceResponse<null>(false, 400, "Target is not a permanent extra class template", null);
+            }
+
+            if (data.trainer_id) {
+                if (!mongoose.Types.ObjectId.isValid(data.trainer_id.toString())) {
+                    return new serviceResponse<null>(false, 400, "Invalid trainer_id format", null);
+                }
+                const trainer = await Profile.findById(data.trainer_id);
+                if (!trainer) {
+                    return new serviceResponse<null>(false, 404, "Trainer not found", null);
+                }
+            }
+            if (data.student_id && data.student_id.length > 0) {
+                for (const studentId of data.student_id) {
+                    if (!mongoose.Types.ObjectId.isValid(studentId.toString())) {
+                        return new serviceResponse<null>(false, 400, `Invalid studentId format: ${studentId}`, null);
+                    }
+                    const student = await Profile.findById(studentId);
+                    if (!student) {
+                        return new serviceResponse<null>(false, 404, `Student not found: ${studentId}`, null);
+                    }
+                }
+            }
+
+            const update: any = {};
+            if (data.trainer_id) update.trainer_id = data.trainer_id;
+            if (data.student_id) update.student_id = data.student_id;
+            if (data.batch_ids) update.batch_ids = data.batch_ids;
+            if (data.qa_form_enabled !== undefined) {
+                update.qa_form_enabled = !!data.qa_form_enabled;
+                update.qa_form_link = data.qa_form_enabled ? data.qa_form_link : undefined;
+            }
+            if (data.recurrence) {
+                update.recurrence = {
+                    days: data.recurrence.days,
+                    timings: data.recurrence.timings,
+                    rule: data.recurrence.rule,
+                    // Preserve the original anchor so alternation phase stays stable.
+                    anchor_date: existing.recurrence?.anchor_date || new Date(),
+                };
+            }
+
+            const updated = await ExtraClass.findByIdAndUpdate(id, update, { new: true })
+                .populate('trainer_id', 'first_name last_name email phone')
+                .populate('student_id', 'first_name last_name email phone');
+
+            // Drop future un-started occurrences; caller regenerates from the new rule.
+            await this.deleteFutureOccurrences(id);
+
+            return new serviceResponse<{ extraClass: IExtraClass }>(true, 200, "Permanent extra class updated successfully", { extraClass: updated as IExtraClass });
+        } catch (error: any) {
+            logger.error(`Error updating permanent extra class: ${error.message}`);
+            return new serviceResponse<null>(false, 500, `Error updating permanent extra class: ${error.message}`, null);
+        }
+    }
+
+    /**
+     * Delete a template's future, not-yet-started occurrences. Past/ongoing occurrences
+     * are preserved (their recordings expire via the normal 3-day cleanup).
+     */
+    async deleteFutureOccurrences(templateId: string) {
+        try {
+            const now = new Date();
+            const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+            const occurrences = await ExtraClass.find({
+                parent_extra_class_id: templateId,
+                date: { $gte: startOfToday },
+            }).select('_id date start_time');
+
+            const idsToDelete = occurrences
+                .filter((occ: any) => {
+                    const occDay = new Date(occ.date);
+                    const isToday = occDay.getFullYear() === startOfToday.getFullYear()
+                        && occDay.getMonth() === startOfToday.getMonth()
+                        && occDay.getDate() === startOfToday.getDate();
+                    // Future day → always; today → only if it hasn't started yet.
+                    return isToday ? (occ.start_time > nowHHMM) : true;
+                })
+                .map((occ: any) => occ._id);
+
+            if (idsToDelete.length > 0) {
+                await ExtraClass.deleteMany({ _id: { $in: idsToDelete } });
+                logger.info(`Deleted ${idsToDelete.length} future occurrence(s) for template ${templateId}`);
+            }
+            return idsToDelete.length;
+        } catch (error: any) {
+            logger.error(`Error deleting future occurrences for template ${templateId}: ${error.message}`);
+            return 0;
         }
     }
 

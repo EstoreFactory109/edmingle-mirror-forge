@@ -13,6 +13,15 @@ class ExtraClassService {
         return await this.repository.createExtraClass(userId, extraClass);
     }
 
+    // Permanent (recurring) template operations
+    createPermanentTemplate = async (userId: string, data: Partial<IExtraClass>) => {
+        return await this.repository.createPermanentTemplate(userId, data);
+    }
+
+    updatePermanentTemplate = async (id: string, data: Partial<IExtraClass>) => {
+        return await this.repository.updatePermanentTemplate(id, data);
+    }
+
     getExtraClassById = async (id: string) => {
         return await this.repository.getExtraClassById(id);
     }

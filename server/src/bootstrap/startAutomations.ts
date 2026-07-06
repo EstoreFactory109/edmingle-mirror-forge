@@ -12,6 +12,8 @@ import { PostDueEnrollAutomationService } from "@/services/BackgroundAutomation/
 import { TrialReminderAutomationService } from "@/services/BackgroundAutomation/trialReminderAutomation.service"
 import { RenewalExpiredReminderAutomationService } from "@/services/BackgroundAutomation/renewalExpiredReminderAutomation.service"
 import { VideoSelectionReminderAutomationService } from "@/services/BackgroundAutomation/videoSelectionReminderAutomation.service"
+import { ExtraClassOccurrenceGeneratorService } from "@/services/BackgroundAutomation/extraClassOccurrenceGenerator.service"
+import { ExtraClassQaReminderAutomationService } from "@/services/BackgroundAutomation/extraClassQaReminderAutomation.service"
 
 /**
  * Registers every scheduled background automation (node-cron jobs).
@@ -135,13 +137,31 @@ export function startAllAutomations(): void {
         logger.error(`Failed to initialize renewal expired reminder automation service: ${error}`);
     }
 
-    // Start the video-selection reminder automation (7 PM IST, evening before each automatic_suggestions start day)
+    // Start the video-selection reminder automation (7 AM IST, morning of each automatic_suggestions start day)
     try {
         const videoSelectionReminderService = VideoSelectionReminderAutomationService.getInstance();
         videoSelectionReminderService.startAutomation();
         logger.info('Video selection reminder automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize video selection reminder automation service: ${error}`);
+    }
+
+    // Start the permanent extra-class occurrence generator (materializes recurring templates, 00:05 IST daily)
+    try {
+        const occurrenceGenerator = ExtraClassOccurrenceGeneratorService.getInstance();
+        occurrenceGenerator.startAutomation();
+        logger.info('Extra class occurrence generator initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize extra class occurrence generator: ${error}`);
+    }
+
+    // Start the permanent extra-class Q&A question-form reminder (9 AM IST, 2 days before each session)
+    try {
+        const qaReminder = ExtraClassQaReminderAutomationService.getInstance();
+        qaReminder.startAutomation();
+        logger.info('Extra class Q&A reminder automation initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize extra class Q&A reminder automation: ${error}`);
     }
 }
 

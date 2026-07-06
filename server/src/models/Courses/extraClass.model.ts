@@ -22,52 +22,68 @@ const extraClassRecordingSchema = new Schema({
     }
 }, { _id: true });
 
+// A permanent-class TEMPLATE is an undated recurrence rule (class_type 'permanent' with
+// no parent). Templates skip the date/time/email `required` checks; temporary classes and
+// generated occurrences behave exactly as before.
+const isTemplate = function (this: any): boolean {
+    return this.class_type === 'permanent' && !this.parent_extra_class_id;
+};
+
+const HHMM = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
+
 const extraClassSchema: Schema<IExtraClass> = new Schema({
-    // Date of the extra class (specific date, not day_of_week)
+    // Date of the extra class (specific date, not day_of_week).
+    // Required on temporary classes and permanent occurrences; omitted on permanent templates.
     date: {
         type: Date,
-        required: true,
+        required: function (this: any) { return !isTemplate.call(this); },
         validate: {
             validator: function(v: Date) {
+                // Templates are undated — nothing to validate.
+                if (isTemplate.call(this) || v == null) {
+                    return true;
+                }
                 // For update operations, skip validation if value hasn't changed
                 if (this.isModified && !this.isModified('date')) {
                     return true;
                 }
-                
+
                 // Skip validation during updates if extra class already exists
                 if (this._id && !this.isNew) {
                     return true;
                 }
-                
+
                 const now = new Date();
                 const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
                 const classDate = new Date(v.getFullYear(), v.getMonth(), v.getDate());
-                
+
                 return classDate >= today; // Allow today or future dates
             },
             message: "Date must be today or in the future"
         }
     },
-    
+
     // Start time in HH:MM format (24-hour)
     start_time: {
         type: String,
-        required: true,
+        required: function (this: any) { return !isTemplate.call(this); },
         validate: {
             validator: function(v: string) {
-                return /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(v);
+                if (v == null && isTemplate.call(this)) return true;
+                return HHMM.test(v);
             },
             message: "Start time must be in HH:MM format (24-hour)"
         }
     },
-    
+
     // End time in HH:MM format (24-hour)
     end_time: {
         type: String,
-        required: true,
+        required: function (this: any) { return !isTemplate.call(this); },
         validate: {
             validator: function(v: string) {
-                if (!/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(v)) {
+                if (v == null && isTemplate.call(this)) return true;
+                if (!HHMM.test(v)) {
                     return false;
                 }
                 // Check if end time is after start time
@@ -84,7 +100,7 @@ const extraClassSchema: Schema<IExtraClass> = new Schema({
             message: "End time must be in HH:MM format (24-hour) and after start time"
         }
     },
-    
+
     // Trainer assigned to this extra class
     trainer_id: {
         type: Schema.Types.ObjectId,
@@ -129,12 +145,66 @@ const extraClassSchema: Schema<IExtraClass> = new Schema({
         required: false
     },
     
-    // Email used for the Zoom meeting (selected based on availability)
+    // Email used for the Zoom meeting (selected based on availability).
+    // Assigned per occurrence at generation time; absent on templates.
     emailForTheMeeting: {
         type: String,
-        required: true
+        required: function (this: any) { return !isTemplate.call(this); }
     },
-    
+
+    // Temporary (default, one-off) vs permanent (recurring).
+    class_type: {
+        type: String,
+        enum: ['temporary', 'permanent'],
+        default: 'temporary'
+    },
+
+    // Set on a generated occurrence → the permanent template it came from.
+    // null on temporary classes and on templates themselves.
+    parent_extra_class_id: {
+        type: Schema.Types.ObjectId,
+        ref: "ExtraClass",
+        default: null
+    },
+
+    // Recurrence rule — only present on permanent templates.
+    recurrence: {
+        type: new Schema({
+            days: { type: [Number], default: undefined },        // weekdays 0-6 (Sun=0), 1-7 entries
+            timings: {                                            // 1-2 timings
+                type: [new Schema({
+                    start_time: { type: String, required: true },
+                    end_time: { type: String, required: true }
+                }, { _id: false })],
+                default: undefined
+            },
+            rule: {
+                type: String,
+                enum: ['WEEKLY_ALL', 'WEEKLY_ALTERNATE', 'WEEKLY_PER_DAY',
+                       'MONTHLY_ALL', 'MONTHLY_ALTERNATE', 'MONTHLY_PER_DAY']
+            },
+            anchor_date: { type: Date }
+        }, { _id: false }),
+        required: false,
+        default: undefined
+    },
+
+    // Q&A question-form reminder (permanent classes). When enabled, a WhatsApp message
+    // with the form link is sent to the students 2 days before each session.
+    qa_form_enabled: {
+        type: Boolean,
+        default: false
+    },
+    qa_form_link: {
+        type: String,
+        required: false
+    },
+    // Per-occurrence dedupe flag so the 2-day-before reminder fires once.
+    qa_reminder_sent: {
+        type: Boolean,
+        default: false
+    },
+
     // Recordings array (similar to batch)
     recordings: {
         type: [extraClassRecordingSchema],
@@ -149,6 +219,12 @@ extraClassSchema.index({ date: 1 });
 extraClassSchema.index({ trainer_id: 1 });
 extraClassSchema.index({ student_id: 1 });
 extraClassSchema.index({ date: 1, start_time: 1 }); // Compound index for schedule queries
+extraClassSchema.index({ parent_extra_class_id: 1 }); // template → occurrence lookups
+// Idempotent occurrence generation. Partial so temporary/template docs (parent null) don't collide.
+extraClassSchema.index(
+    { parent_extra_class_id: 1, date: 1, start_time: 1 },
+    { unique: true, partialFilterExpression: { parent_extra_class_id: { $type: 'objectId' } } }
+);
 
 const ExtraClass: Model<IExtraClass> = model<IExtraClass>("ExtraClass", extraClassSchema);
 

@@ -146,8 +146,8 @@ export class ExtraClassZoomAutomationService {
             const upcomingClasses = [];
             
             for (const extraClass of allMatchingExtraClasses) {
-                const classStartTime = extraClass.start_time;
-                
+                const classStartTime = extraClass.start_time!; // dated docs always have times
+
                 // Parse class start time to compare
                 const [classHour, classMin] = classStartTime.split(':').map(Number);
                 const classStartMinutes = classHour * 60 + classMin;
@@ -183,7 +183,7 @@ export class ExtraClassZoomAutomationService {
             for (const extraClass of upcomingClasses) {
                 // Check if meeting already exists and hasn't ended yet
                 if (extraClass.zoom_meeting_id) {
-                    const classEndTime = extraClass.end_time;
+                    const classEndTime = extraClass.end_time!; // dated docs always have times
                     const [endHour, endMin] = classEndTime.split(':').map(Number);
                     const currentMinutes = parseInt(currentTime.split(':')[0]) * 60 + parseInt(currentTime.split(':')[1]);
                     const endMinutes = endHour * 60 + endMin;

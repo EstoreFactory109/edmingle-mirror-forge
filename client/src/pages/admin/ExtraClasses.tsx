@@ -80,6 +80,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -113,6 +114,56 @@ const extraClassFormSchema = z.object({
 
 type ExtraClassFormValues = z.infer<typeof extraClassFormSchema>;
 
+// Weekday labels (Sunday = 0), matching the server's recurrence day numbering.
+const DAYS_OF_WEEK = [
+  { value: 0, label: "Sun" },
+  { value: 1, label: "Mon" },
+  { value: 2, label: "Tue" },
+  { value: 3, label: "Wed" },
+  { value: 4, label: "Thu" },
+  { value: 5, label: "Fri" },
+  { value: 6, label: "Sat" },
+];
+
+type RecurrenceRule =
+  | "WEEKLY_ALL" | "WEEKLY_ALTERNATE" | "WEEKLY_PER_DAY"
+  | "MONTHLY_ALL" | "MONTHLY_ALTERNATE" | "MONTHLY_PER_DAY";
+
+const RULE_LABELS: Record<RecurrenceRule, string> = {
+  WEEKLY_ALL: "Weekly — all timings every week",
+  WEEKLY_ALTERNATE: "Weekly — alternate timings each week",
+  WEEKLY_PER_DAY: "Weekly — one timing per day",
+  MONTHLY_ALL: "Monthly — all timings (first weekday of month)",
+  MONTHLY_ALTERNATE: "Monthly — alternate timings each month",
+  MONTHLY_PER_DAY: "Monthly — one timing per day",
+};
+
+// Which rules are valid for the current day/timing counts (mirrors the server).
+const getApplicableRules = (numDays: number, numTimings: number): RecurrenceRule[] => {
+  const rules: RecurrenceRule[] = ["WEEKLY_ALL", "MONTHLY_ALL"];
+  if (numTimings === 2) rules.push("WEEKLY_ALTERNATE", "MONTHLY_ALTERNATE");
+  if (numDays === 2 && numTimings === 2) rules.push("WEEKLY_PER_DAY", "MONTHLY_PER_DAY");
+  return rules;
+};
+
+interface RecurrenceTiming { start_time: string; end_time: string; }
+interface Recurrence {
+  days: number[];
+  timings: RecurrenceTiming[];
+  rule: RecurrenceRule;
+  anchor_date?: string | Date;
+}
+
+// Short human summary of a template's recurrence for the list view.
+const summarizeRecurrence = (rec?: Recurrence): string => {
+  if (!rec) return "Recurring";
+  const dayLabels = [...(rec.days || [])].sort((a, b) => a - b)
+    .map((d) => DAYS_OF_WEEK.find((x) => x.value === d)?.label || d).join(", ");
+  const n = rec.timings?.length || 0;
+  const cadence = rec.rule?.startsWith("MONTHLY") ? "Monthly" : "Weekly";
+  return `${dayLabels} · ${n} timing${n === 1 ? "" : "s"} · ${cadence}`;
+};
+
 interface ExtraClass {
   _id?: string;
   id?: string;
@@ -122,6 +173,11 @@ interface ExtraClass {
   trainer_id?: any;
   student_id?: any[];
   batch_ids?: string[];
+  class_type?: "temporary" | "permanent";
+  parent_extra_class_id?: string | null;
+  recurrence?: Recurrence;
+  qa_form_enabled?: boolean;
+  qa_form_link?: string;
   zoom_join_url?: string;
   zoom_start_url?: string;
   zoom_meeting_id?: string;
@@ -223,6 +279,25 @@ const ExtraClassesPage = () => {
   const [courseSearchOpen, setCourseSearchOpen] = useState(false);
   const [courseStudents, setCourseStudents] = useState<Student[]>([]);
 
+  // Permanent (recurring) class state
+  const [classType, setClassType] = useState<"temporary" | "permanent">("temporary");
+  const [recurDays, setRecurDays] = useState<number[]>([]);
+  const [recurTimings, setRecurTimings] = useState<{ startTime: string; endTime: string }[]>([{ startTime: "", endTime: "" }]);
+  const [recurRule, setRecurRule] = useState<RecurrenceRule>("WEEKLY_ALL");
+  const [ruleOpen, setRuleOpen] = useState(false);
+  // Q&A question-form reminder (permanent classes)
+  const [qaEnabled, setQaEnabled] = useState(false);
+  const [qaFormLink, setQaFormLink] = useState("");
+
+  // If the chosen days/timings make the current combination rule invalid, snap to a valid one.
+  useEffect(() => {
+    const numTimings = recurTimings.filter((t) => t.startTime && t.endTime).length;
+    const applicable = getApplicableRules(recurDays.length, numTimings);
+    if (!applicable.includes(recurRule)) {
+      setRecurRule(applicable[0]);
+    }
+  }, [recurDays, recurTimings, recurRule]);
+
   const form = useForm<ExtraClassFormValues>({
     resolver: zodResolver(extraClassFormSchema),
     defaultValues: {
@@ -287,7 +362,11 @@ const ExtraClassesPage = () => {
       ? extraClass.student_id.map((s: any) => `${s.first_name || ''} ${s.last_name || ''}`).join(' ').toLowerCase()
       : '';
     const dateStr = extraClass.date ? formatDate(extraClass.date).toLowerCase() : '';
-    return trainerName.includes(search) || studentNames.includes(search) || dateStr.includes(search);
+    // Permanent templates are findable by their recurrence summary ("permanent", days, cadence).
+    const recurStr = extraClass.class_type === "permanent"
+      ? `permanent ${summarizeRecurrence(extraClass.recurrence)}`.toLowerCase()
+      : '';
+    return trainerName.includes(search) || studentNames.includes(search) || dateStr.includes(search) || recurStr.includes(search);
   });
 
   // Pagination
@@ -855,6 +934,13 @@ const ExtraClassesPage = () => {
       trainerId: "",
       studentId: [],
     });
+    // Reset permanent-class controls to defaults.
+    setClassType("temporary");
+    setRecurDays([]);
+    setRecurTimings([{ startTime: "", endTime: "" }]);
+    setRecurRule("WEEKLY_ALL");
+    setQaEnabled(false);
+    setQaFormLink("");
     setOpenModal("create");
   };
 
@@ -891,7 +977,26 @@ const ExtraClassesPage = () => {
       trainerId: trainer?._id || trainer?.id || "",
       studentId: mappedStudents.map(s => s._id),
     });
-    
+
+    // Prefill permanent-class controls from the template's recurrence (if any).
+    if (extraClass.class_type === "permanent" && extraClass.recurrence) {
+      setClassType("permanent");
+      setRecurDays(extraClass.recurrence.days || []);
+      setRecurTimings(
+        (extraClass.recurrence.timings || []).map((t) => ({ startTime: t.start_time, endTime: t.end_time }))
+      );
+      setRecurRule(extraClass.recurrence.rule || "WEEKLY_ALL");
+      setQaEnabled(!!extraClass.qa_form_enabled);
+      setQaFormLink(extraClass.qa_form_link || "");
+    } else {
+      setClassType("temporary");
+      setRecurDays([]);
+      setRecurTimings([{ startTime: "", endTime: "" }]);
+      setRecurRule("WEEKLY_ALL");
+      setQaEnabled(false);
+      setQaFormLink("");
+    }
+
     setStudentFilterType("all");
     setSelectedCourse(null);
     setCourseSearchQuery("");
@@ -1028,6 +1133,105 @@ const ExtraClassesPage = () => {
     }
   };
 
+  // Submit handler for PERMANENT (recurring) classes. Validates the recurrence
+  // controls manually (they live outside the react-hook-form schema) and posts a
+  // template payload; the server materializes the concrete occurrences.
+  const onSubmitPermanent = async () => {
+    if (!user?.accessToken) {
+      toast.error("Please log in to continue");
+      return;
+    }
+
+    const trainerId = form.getValues("trainerId") || selectedTrainer?._id || selectedTrainer?.id;
+    if (!trainerId) {
+      toast.error("Trainer is required");
+      return;
+    }
+    if (recurDays.length < 1 || recurDays.length > 7) {
+      toast.error("Select 1 to 7 days");
+      return;
+    }
+    const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
+    const timings = recurTimings.filter((t) => t.startTime && t.endTime);
+    if (timings.length < 1 || timings.length > 2) {
+      toast.error("Add 1 or 2 timings");
+      return;
+    }
+    for (const t of timings) {
+      if (!timeRegex.test(t.startTime) || !timeRegex.test(t.endTime)) {
+        toast.error("Timings must be in HH:MM (24-hour) format");
+        return;
+      }
+      const [sh, sm] = t.startTime.split(":").map(Number);
+      const [eh, em] = t.endTime.split(":").map(Number);
+      if (eh * 60 + em <= sh * 60 + sm) {
+        toast.error("Each timing's end time must be after its start time");
+        return;
+      }
+    }
+    if (!getApplicableRules(recurDays.length, timings.length).includes(recurRule)) {
+      toast.error("The selected combination rule is not valid for the chosen days/timings");
+      return;
+    }
+    if (qaEnabled && !/^https?:\/\/\S+$/i.test(qaFormLink.trim())) {
+      toast.error("Enter a valid question-form link (http/https URL) or turn off Q&A reminders");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const isEdit = openModal === "edit" && selectedExtraClass;
+      const extraClassId = selectedExtraClass?._id || selectedExtraClass?.id;
+
+      const studentIds = selectedStudentsRef.current
+        .map((s) => String(s._id || s.id))
+        .filter((id) => id && id !== "undefined" && id !== "null");
+
+      const payload: Record<string, unknown> = {
+        class_type: "permanent",
+        trainer_id: trainerId,
+        student_id: studentIds,
+        batch_ids: studentFilterType === "batch" ? selectedBatches.map((b) => b._id) : [],
+        recurrence: {
+          days: [...recurDays].sort((a, b) => a - b),
+          timings: timings.map((t) => ({ start_time: t.startTime, end_time: t.endTime })),
+          rule: recurRule,
+        },
+        qa_form_enabled: qaEnabled,
+        qa_form_link: qaEnabled ? qaFormLink.trim() : "",
+      };
+
+      const url = isEdit
+        ? `${API_BASE_URL}${API_ENDPOINTS.extraClass.update}/${extraClassId}`
+        : `${API_BASE_URL}${API_ENDPOINTS.extraClass.create}`;
+
+      const response = await fetch(url, {
+        method: isEdit ? "PUT" : "POST",
+        headers: {
+          Authorization: `Bearer ${user.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || `Failed to ${isEdit ? "update" : "create"} permanent class`);
+      }
+
+      toast.success(`Permanent class ${isEdit ? "updated" : "created"} successfully`);
+      setOpenModal(null);
+      setSelectedExtraClass(null);
+      fetchExtraClasses();
+    } catch (error: any) {
+      console.error("Error saving permanent class:", error);
+      toast.error(error.message || "Failed to save permanent class");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <>
       <div className="flex items-center justify-between mb-6">
@@ -1086,6 +1290,8 @@ const ExtraClassesPage = () => {
                   const students = Array.isArray(extraClass.student_id) ? extraClass.student_id : [];
                   const hasStartLink = !!extraClass.zoom_start_url;
                   const hasJoinLink = !!extraClass.zoom_join_url;
+                  // Admin list only returns parent-less docs, so any permanent row here is a template.
+                  const isTemplate = extraClass.class_type === "permanent";
                   
                   // Debug: Log the URLs to verify they're different
                   console.log('Extra Class URLs:', {
@@ -1107,16 +1313,32 @@ const ExtraClassesPage = () => {
                   return (
                     <TableRow key={extraClass._id || extraClass.id || `extraclass-${index}`}>
                       <TableCell className="font-medium">
-                        <div className="flex items-center gap-2">
-                          <Calendar className="h-4 w-4 text-gray-500" />
-                          {formatDate(extraClass.date)}
-                        </div>
+                        {isTemplate ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <Badge className="bg-purple-100 text-purple-700 hover:bg-purple-100">
+                              <LinkIcon className="h-3 w-3 mr-1" />
+                              Permanent
+                            </Badge>
+                            {extraClass.qa_form_enabled && (
+                              <Badge variant="outline" className="text-purple-600 border-purple-300">Q&amp;A</Badge>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <Calendar className="h-4 w-4 text-gray-500" />
+                            {formatDate(extraClass.date)}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-1 text-sm">
-                          <Clock className="h-3 w-3 text-gray-400" />
-                          {formatTime(extraClass.start_time)} - {formatTime(extraClass.end_time)}
-                        </div>
+                        {isTemplate ? (
+                          <span className="text-sm text-gray-600">{summarizeRecurrence(extraClass.recurrence)}</span>
+                        ) : (
+                          <div className="flex items-center gap-1 text-sm">
+                            <Clock className="h-3 w-3 text-gray-400" />
+                            {formatTime(extraClass.start_time)} - {formatTime(extraClass.end_time)}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell>
                         {trainer ? (
@@ -1132,7 +1354,9 @@ const ExtraClassesPage = () => {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        {hasStartLink ? (
+                        {isTemplate ? (
+                          <span className="text-gray-400 text-sm">—</span>
+                        ) : hasStartLink ? (
                           <div className="flex items-center gap-1">
                             <Button
                               size="sm"
@@ -1162,7 +1386,9 @@ const ExtraClassesPage = () => {
                         )}
                       </TableCell>
                       <TableCell>
-                        {hasJoinLink ? (
+                        {isTemplate ? (
+                          <span className="text-gray-400 text-sm">—</span>
+                        ) : hasJoinLink ? (
                           <div className="flex items-center gap-1">
                             <Button
                               size="sm"
@@ -1258,6 +1484,21 @@ const ExtraClassesPage = () => {
 
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmitExtraClass)} className="space-y-6">
+              {/* Class type toggle: temporary (default, one-off) vs permanent (recurring) */}
+              <div className="flex items-center justify-between rounded-lg border p-3">
+                <div>
+                  <p className="text-sm font-medium">Permanent (recurring) class</p>
+                  <p className="text-xs text-gray-500">
+                    Off = a one-time class on a specific date. On = recurs on chosen days/timings.
+                  </p>
+                </div>
+                <Switch
+                  checked={classType === "permanent"}
+                  onCheckedChange={(v) => setClassType(v ? "permanent" : "temporary")}
+                />
+              </div>
+
+              {classType === "temporary" && (<>
               {/* Date Selection */}
               <FormField
                 control={form.control}
@@ -1335,6 +1576,148 @@ const ExtraClassesPage = () => {
                   )}
                 />
               </div>
+              </>)}
+
+              {classType === "permanent" && (
+                <div className="space-y-5">
+                  {/* Days (1-7) */}
+                  <div>
+                    <FormLabel>Days</FormLabel>
+                    <p className="text-xs text-gray-500 mb-2">Choose 1–7 weekdays</p>
+                    <div className="flex flex-wrap gap-2">
+                      {DAYS_OF_WEEK.map((d) => {
+                        const active = recurDays.includes(d.value);
+                        return (
+                          <Button
+                            key={d.value}
+                            type="button"
+                            size="sm"
+                            variant={active ? "default" : "outline"}
+                            onClick={() =>
+                              setRecurDays((prev) =>
+                                active ? prev.filter((x) => x !== d.value) : [...prev, d.value]
+                              )
+                            }
+                          >
+                            {d.label}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Timings (1-2) */}
+                  <div>
+                    <FormLabel>Timings</FormLabel>
+                    <p className="text-xs text-gray-500 mb-2">Add 1 or 2 timings (24-hour)</p>
+                    <div className="space-y-2">
+                      {recurTimings.map((t, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <Input
+                            type="time"
+                            value={t.startTime}
+                            onChange={(e) =>
+                              setRecurTimings((prev) => prev.map((x, j) => (j === i ? { ...x, startTime: e.target.value } : x)))
+                            }
+                          />
+                          <span className="text-gray-400 text-sm">to</span>
+                          <Input
+                            type="time"
+                            value={t.endTime}
+                            onChange={(e) =>
+                              setRecurTimings((prev) => prev.map((x, j) => (j === i ? { ...x, endTime: e.target.value } : x)))
+                            }
+                          />
+                          {recurTimings.length > 1 && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 w-8 p-0"
+                              onClick={() => setRecurTimings((prev) => prev.filter((_, j) => j !== i))}
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                      {recurTimings.length < 2 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setRecurTimings((prev) => [...prev, { startTime: "", endTime: "" }])}
+                        >
+                          <Plus className="h-3 w-3 mr-1" /> Add timing
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Combination rule — searchable dropdown */}
+                  <div className="flex flex-col">
+                    <FormLabel>Combination rule</FormLabel>
+                    <p className="text-xs text-gray-500 mb-2">
+                      How sessions are scheduled across the chosen days/timings
+                    </p>
+                    <Popover open={ruleOpen} onOpenChange={setRuleOpen}>
+                      <PopoverTrigger asChild>
+                        <Button type="button" variant="outline" className="justify-between font-normal">
+                          <span className="truncate">{RULE_LABELS[recurRule]}</span>
+                          <Search className="h-4 w-4 opacity-50 shrink-0" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                        <Command>
+                          <CommandInput placeholder="Search rules..." />
+                          <CommandList>
+                            <CommandEmpty>No matching rule.</CommandEmpty>
+                            <CommandGroup>
+                              {getApplicableRules(
+                                recurDays.length,
+                                recurTimings.filter((t) => t.startTime && t.endTime).length
+                              ).map((r) => (
+                                <CommandItem
+                                  key={r}
+                                  value={RULE_LABELS[r]}
+                                  onSelect={() => { setRecurRule(r); setRuleOpen(false); }}
+                                >
+                                  <Check className={`mr-2 h-4 w-4 ${recurRule === r ? "opacity-100" : "opacity-0"}`} />
+                                  {RULE_LABELS[r]}
+                                </CommandItem>
+                              ))}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+
+                  {/* Q&A question-form reminder */}
+                  <div className="rounded-lg border p-3 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium">Send Q&amp;A question-form link (WhatsApp)</p>
+                        <p className="text-xs text-gray-500">
+                          Sent to selected students 2 days before each session. Submission cutoff = 2 hours before start.
+                        </p>
+                      </div>
+                      <Switch checked={qaEnabled} onCheckedChange={setQaEnabled} />
+                    </div>
+                    {qaEnabled && (
+                      <div>
+                        <FormLabel>Question form link</FormLabel>
+                        <Input
+                          className="mt-1"
+                          placeholder="https://docs.google.com/forms/..."
+                          value={qaFormLink}
+                          onChange={(e) => setQaFormLink(e.target.value)}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Trainer Selection */}
               <FormField
@@ -1710,9 +2093,15 @@ const ExtraClassesPage = () => {
                 <Button type="button" variant="outline" onClick={() => setOpenModal(null)} disabled={submitting}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={submitting}>
-                  {submitting ? "Saving..." : (openModal === "edit" ? "Update Extra Class" : "Add Extra Class")}
-                </Button>
+                {classType === "permanent" ? (
+                  <Button type="button" disabled={submitting} onClick={onSubmitPermanent}>
+                    {submitting ? "Saving..." : (openModal === "edit" ? "Update Permanent Class" : "Add Permanent Class")}
+                  </Button>
+                ) : (
+                  <Button type="submit" disabled={submitting}>
+                    {submitting ? "Saving..." : (openModal === "edit" ? "Update Extra Class" : "Add Extra Class")}
+                  </Button>
+                )}
               </DialogFooter>
             </form>
           </Form>

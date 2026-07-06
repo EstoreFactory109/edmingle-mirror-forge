@@ -20,7 +20,8 @@ export type AutomationKey =
     | "post_due_enroll"
     | "trial_reminders"
     | "renewal_expired_reminders"
-    | "video_selection_reminders";
+    | "video_selection_reminders"
+    | "extra_class_qa_reminders";
 
 export interface AutomationDef {
     key: AutomationKey;
@@ -83,6 +84,11 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         key: "video_selection_reminders",
         label: "Video Selection Reminders",
         description: "WhatsApp reminder at 7 PM the evening before an automatic-suggestions start day, prompting students to select their video for the next day."
+    },
+    {
+        key: "extra_class_qa_reminders",
+        label: "Extra Class Q&A Reminders",
+        description: "WhatsApp question-form link sent to a permanent extra class's students 2 days before each session (when Q&A is enabled on the class)."
     }
 ];
 

@@ -237,8 +237,13 @@ const TrainerSupplementaryClasses = () => {
                         <div className="flex items-center gap-2">
                           <Calendar className={`h-4 w-4 ${today ? 'text-green-600' : 'text-gray-500'}`} />
                           <div>
-                            <div className={today ? "text-green-700 font-semibold" : ""}>
+                            <div className={`flex items-center gap-2 ${today ? "text-green-700 font-semibold" : ""}`}>
                               {formatDate(extraClass.date)}
+                              {extraClass.class_type === 'permanent' && (
+                                <Badge variant="outline" className="text-purple-600 border-purple-300 text-[10px] px-1.5 py-0">
+                                  Recurring
+                                </Badge>
+                              )}
                             </div>
                             {today && (
                               <span className="text-xs text-green-600 font-medium">Today</span>

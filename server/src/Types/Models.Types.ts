@@ -376,20 +376,51 @@ export interface IExtraClassRecording {
     expires_at: Date;
 }
 
+// Combination rules for permanent (recurring) extra classes.
+// Cadence (WEEKLY/MONTHLY) × distribution (ALL/ALTERNATE/PER_DAY).
+// "MONTHLY" = the first occurrence of each chosen weekday within each calendar month.
+export type ExtraClassRecurrenceRule =
+    | 'WEEKLY_ALL' | 'WEEKLY_ALTERNATE' | 'WEEKLY_PER_DAY'
+    | 'MONTHLY_ALL' | 'MONTHLY_ALTERNATE' | 'MONTHLY_PER_DAY';
+
+// A single timing (start + end) within a recurrence rule.
+export interface IExtraClassTiming {
+    start_time: string; // HH:MM (24-hour)
+    end_time: string;   // HH:MM (24-hour)
+}
+
+// Recurrence rule stored on a permanent-class TEMPLATE (never on temporary docs or occurrences).
+export interface IExtraClassRecurrence {
+    days: number[];               // weekdays 0-6 (Sun=0), 1-7 entries
+    timings: IExtraClassTiming[]; // 1-2 timings
+    rule: ExtraClassRecurrenceRule;
+    anchor_date: Date;            // defines week/month parity phase (= creation day)
+}
+
 // Extra Class interface (for supplementary/one-time classes)
 export interface IExtraClass extends Document {
     _id: string;
-    date: Date; // Specific date for the extra class
-    start_time: string; // HH:MM format (24-hour)
-    end_time: string; // HH:MM format (24-hour)
+    // Concrete session date. Present on temporary classes and permanent OCCURRENCES;
+    // absent on a permanent TEMPLATE (which is undated and only carries `recurrence`).
+    date?: Date;
+    start_time?: string; // HH:MM format (24-hour) — absent on templates
+    end_time?: string; // HH:MM format (24-hour) — absent on templates
     trainer_id: ObjectId; // references profiles.id
     student_id: ObjectId[]; // Array of student ObjectIds, references profiles.id
     batch_ids?: ObjectId[]; // Optional; batches used to suggest students (multi-batch selection)
+    // Temporary vs permanent. Permanent TEMPLATE = class_type 'permanent' + no parent.
+    // Permanent OCCURRENCE = class_type 'permanent' + parent_extra_class_id set + has date.
+    class_type?: 'temporary' | 'permanent';
+    parent_extra_class_id?: ObjectId | null; // set on generated occurrences → their template
+    recurrence?: IExtraClassRecurrence; // only on permanent templates
+    qa_form_enabled?: boolean; // permanent: send a Q&A question-form WhatsApp 2 days before
+    qa_form_link?: string;     // the Google-Form URL shared in that message
+    qa_reminder_sent?: boolean; // occurrence dedupe flag for the Q&A reminder
     zoom_meeting_id?: string;
     zoom_meeting_password?: string;
     zoom_join_url?: string;
     zoom_start_url?: string;
-    emailForTheMeeting: string; // Email used for Zoom meeting
+    emailForTheMeeting?: string; // Email used for Zoom meeting — absent on templates
     recordings?: IExtraClassRecording[]; // Recordings array
     createdAt?: Date;
     updatedAt?: Date;

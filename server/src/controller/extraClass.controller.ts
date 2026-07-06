@@ -8,6 +8,18 @@ import asyncError from "@/utils/asyncError";
 import asyncResponse from "@/utils/asyncResponse";
 import { IExtraClass } from "@/Types/Models.Types";
 import Profile from "@/models/Profile/profile.model";
+import { validateRecurrence } from "@/utils/extraClassRecurrence";
+import { ExtraClassOccurrenceGeneratorService } from "@/services/BackgroundAutomation/extraClassOccurrenceGenerator.service";
+
+// If the Q&A reminder is enabled, a valid form link must be provided.
+const validateQaForm = (data: Partial<IExtraClass>): string | null => {
+    if (!data.qa_form_enabled) return null;
+    const link = (data.qa_form_link || "").trim();
+    if (!/^https?:\/\/\S+$/i.test(link)) {
+        return "A valid question-form link (http/https URL) is required when Q&A reminders are enabled";
+    }
+    return null;
+};
 
 class ExtraClassController {
     private repository = ExtraClassRepository;
@@ -26,6 +38,37 @@ class ExtraClassController {
         if (!userId) {
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        // Permanent (recurring) class: create an undated template and materialize its
+        // upcoming occurrences immediately. Temporary path below is left unchanged.
+        if (extraClassData.class_type === 'permanent') {
+            const recurrenceError = validateRecurrence(extraClassData.recurrence);
+            if (recurrenceError) {
+                logger.error(`Invalid recurrence: ${recurrenceError}`);
+                return res.status(400).json(new asyncError(400, recurrenceError, []));
+            }
+            if (extraClassData.student_id && !Array.isArray(extraClassData.student_id)) {
+                return res.status(400).json(new asyncError(400, "student_id must be an array", []));
+            }
+            if (extraClassData.batch_ids !== undefined && !Array.isArray(extraClassData.batch_ids)) {
+                return res.status(400).json(new asyncError(400, "batch_ids must be an array", []));
+            }
+            const qaError = validateQaForm(extraClassData);
+            if (qaError) {
+                return res.status(400).json(new asyncError(400, qaError, []));
+            }
+
+            const createResp = await this.service.createPermanentTemplate(userId, extraClassData);
+            if (!createResp?.success || !createResp.data?.extraClass) {
+                return res.status(createResp.status).json(new asyncError(createResp.status, createResp.message, []));
+            }
+            try {
+                await ExtraClassOccurrenceGeneratorService.getInstance().generateForTemplate(createResp.data.extraClass);
+            } catch (e) {
+                logger.error(`Occurrence generation after template create failed: ${e}`);
+            }
+            return res.status(createResp.status).json(new asyncResponse(createResp.status, createResp.message, createResp.data));
         }
 
         // Validate required fields
@@ -216,6 +259,30 @@ class ExtraClassController {
         if (!id) {
             logger.error("Extra Class ID is required");
             return res.status(400).json(new asyncError(400, "Extra Class ID is required", []));
+        }
+
+        // Permanent template edit: validate & update the recurrence rule, then
+        // regenerate future occurrences. Temporary path below is left unchanged.
+        if (extraClassData.class_type === 'permanent') {
+            const recurrenceError = validateRecurrence(extraClassData.recurrence);
+            if (recurrenceError) {
+                logger.error(`Invalid recurrence: ${recurrenceError}`);
+                return res.status(400).json(new asyncError(400, recurrenceError, []));
+            }
+            const qaError = validateQaForm(extraClassData);
+            if (qaError) {
+                return res.status(400).json(new asyncError(400, qaError, []));
+            }
+            const updResp = await this.service.updatePermanentTemplate(id, extraClassData);
+            if (!updResp?.success || !updResp.data?.extraClass) {
+                return res.status(updResp.status).json(new asyncError(updResp.status, updResp.message, []));
+            }
+            try {
+                await ExtraClassOccurrenceGeneratorService.getInstance().generateForTemplate(updResp.data.extraClass);
+            } catch (e) {
+                logger.error(`Occurrence regeneration after template update failed: ${e}`);
+            }
+            return res.status(updResp.status).json(new asyncResponse(updResp.status, updResp.message, updResp.data));
         }
 
         // Validate time format if provided
