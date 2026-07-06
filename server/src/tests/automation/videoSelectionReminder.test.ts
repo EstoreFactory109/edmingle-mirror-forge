@@ -23,12 +23,8 @@ import { env } from '@/config/configurations';
 import { VideoSelectionReminderAutomationService } from '@/services/BackgroundAutomation/videoSelectionReminderAutomation.service';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-// The automation targets sections whose start day is TOMORROW.
-const tomorrowDay = (() => {
-    const t = new Date();
-    t.setDate(t.getDate() + 1);
-    return DAYS[t.getDay()];
-})();
+// The automation targets sections whose start day is TODAY.
+const todayDay = DAYS[new Date().getDay()];
 const daysFromNow = (n: number) => {
     const d = new Date();
     d.setDate(d.getDate() + n);
@@ -56,16 +52,16 @@ describe('VideoSelectionReminderAutomationService.checkAndSend', () => {
         );
     });
 
-    test("targets sections whose start day is TOMORROW and reminds active students", async () => {
+    test("targets sections whose start day is TODAY and reminds active students", async () => {
         await svc.checkAndSend();
 
-        // Section query targets tomorrow's start day + the automatic_suggestions/days config.
+        // Section query targets today's start day + the automatic_suggestions/days config.
         const filter = h.sectionFind.mock.calls[0][0];
         expect(filter).toMatchObject({
             automation: true,
             automation_type: 'automatic_suggestions',
             automation_period: 'days',
-            automation_start_day: tomorrowDay,
+            automation_start_day: todayDay,
         });
 
         expect(h.send).toHaveBeenCalledTimes(1);
@@ -92,7 +88,7 @@ describe('VideoSelectionReminderAutomationService.checkAndSend', () => {
         expect(h.send).not.toHaveBeenCalled();
     });
 
-    test('does nothing when no automatic_suggestions section starts tomorrow', async () => {
+    test('does nothing when no automatic_suggestions section starts today', async () => {
         h.sectionFind.mockReturnValue(selectLean([]));
         await svc.checkAndSend();
         expect(h.curriculumFind).not.toHaveBeenCalled();

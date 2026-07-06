@@ -135,7 +135,7 @@ const SERVICES: Array<{
         name: 'VideoSelectionReminderAutomationService',
         getInstance: () => VideoSelectionReminderAutomationService.getInstance(),
         startMethod: 'startAutomation',
-        expected: [{ expr: '0 19 * * *', tz: IST }],
+        expected: [{ expr: '0 7 * * *', tz: IST }],
     },
 ];
 

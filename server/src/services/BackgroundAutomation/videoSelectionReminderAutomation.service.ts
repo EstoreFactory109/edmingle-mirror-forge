@@ -11,14 +11,14 @@ import logger from '@/utils/logger';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
 /**
- * "Select your video for tomorrow" reminders for automatic_suggestions sections.
+ * "Select your video for today" reminders for automatic_suggestions sections.
  *
  * For a section configured as automation_type='automatic_suggestions' +
  * automation_period='days', the suggested videos unlock at 00:00 on the chosen
  * automation_start_day and stay selectable for 96h. This automation nudges the
- * student to make their selection by sending a WhatsApp reminder at 7 PM IST on
- * the EVENING BEFORE that start day.
- *   e.g. start day = Thursday -> reminder Wednesday 7 PM.
+ * student to make their selection by sending a WhatsApp reminder at 7 AM IST on
+ * the START DAY itself (the videos are already unlocked from 00:00 that day).
+ *   e.g. start day = Thursday -> reminder Thursday 7 AM.
  *
  * Recipients: students with active, non-expired access to the section's course.
  *
@@ -49,14 +49,14 @@ export class VideoSelectionReminderAutomationService {
             logger.warn('Video selection reminder automation service is already running');
             return;
         }
-        // Daily at 7:00 PM IST — the evening before each automatic_suggestions start day.
-        this.cronTask = cron.schedule('0 19 * * *', async () => {
+        // Daily at 7:00 AM IST — the morning of each automatic_suggestions start day.
+        this.cronTask = cron.schedule('0 7 * * *', async () => {
             logger.info('Running daily video-selection reminder check...');
             await this.checkAndSend();
         }, { timezone: 'Asia/Kolkata' });
 
         this.isRunning = true;
-        logger.info('Video selection reminder automation enabled - runs daily at 7 PM IST (evening before each automatic_suggestions start day)');
+        logger.info('Video selection reminder automation enabled - runs daily at 7 AM IST (morning of each automatic_suggestions start day)');
     }
 
     public stopAutomation(): void {
@@ -87,11 +87,9 @@ export class VideoSelectionReminderAutomationService {
                 this.sentTodayDate = todayKey;
             }
 
-            // The reminder fires the evening before the start day, so we target
-            // sections whose start day is TOMORROW.
-            const tomorrow = new Date(now);
-            tomorrow.setDate(now.getDate() + 1);
-            const targetDay = DAYS_OF_WEEK[tomorrow.getDay()];
+            // The reminder fires on the morning of the start day, so we target
+            // sections whose start day is TODAY.
+            const targetDay = DAYS_OF_WEEK[now.getDay()];
 
             const sections = await CurriculumSection.find({
                 automation: true,
@@ -101,7 +99,7 @@ export class VideoSelectionReminderAutomationService {
             }).select('_id name curriculum_id').lean();
 
             if (sections.length === 0) {
-                logger.info(`Video selection reminder: no automatic_suggestions sections start tomorrow (${targetDay}).`);
+                logger.info(`Video selection reminder: no automatic_suggestions sections start today (${targetDay}).`);
                 return;
             }
 
@@ -110,7 +108,7 @@ export class VideoSelectionReminderAutomationService {
             const curriculums = await Curriculum.find({ _id: { $in: curriculumIds } }).select('_id course_id').lean();
             const courseIds = [...new Set(curriculums.map((c: any) => c.course_id?.toString()).filter(Boolean))];
 
-            logger.info(`Video selection reminder: start day '${targetDay}' tomorrow → ${sections.length} section(s), ${courseIds.length} course(s).`);
+            logger.info(`Video selection reminder: start day '${targetDay}' today → ${sections.length} section(s), ${courseIds.length} course(s).`);
 
             for (const courseId of courseIds) {
                 try {
