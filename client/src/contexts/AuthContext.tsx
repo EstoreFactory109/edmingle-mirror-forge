@@ -182,8 +182,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Redirect students to student dashboard
         navigate('/student/dashboard');
       } else {
-        // Default fallback
-        navigate('/');
+        // Default fallback for unrecognized roles — send to login (no home page).
+        navigate('/auth/login');
       }
     } catch (error) {
       console.error('Error in signIn:', error);
@@ -219,7 +219,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (role === 'admin') navigate('/admin/dashboard');
     else if (role === 'trainer') navigate('/trainer/dashboard');
     else if (role === 'student') navigate('/student/dashboard');
-    else navigate('/');
+    else navigate('/auth/login');
   };
 
   // Send a login OTP to the user's WhatsApp (looked up by phone, any saved format).

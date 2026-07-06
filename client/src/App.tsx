@@ -1,6 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from '@/components/ui/sonner';
-import Index from '@/pages/Index';
 import Courses from '@/pages/Courses';
 import CourseDetail from '@/pages/CourseDetail';
 import Login from '@/pages/auth/Login';
@@ -126,7 +125,8 @@ function App() {
       <ImpersonationBanner />
       <Routes>
         {/* Public Pages */}
-        <Route path="/" element={<Index />} />
+        {/* Home page removed — the login page is now the entry point. */}
+        <Route path="/" element={<Navigate to="/auth/login" replace />} />
         <Route path="/courses" element={<Courses />} />
 
         <Route path="/course/:id" element={<CourseDetail />} />

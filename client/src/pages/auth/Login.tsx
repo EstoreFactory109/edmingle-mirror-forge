@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -20,21 +20,30 @@ const Login = () => {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
-  const { signIn, sendLoginOtp, verifyLoginOtp, loading, user } = useAuth();
+  const { signIn, sendLoginOtp, verifyLoginOtp, loading, user, userRole } = useAuth();
   const navigate = useNavigate();
 
   // Capture ?returnTo=... so any auth path (email, signup, OTP, Google) can honour it.
   useEffect(() => { stashReturnToFromUrl(); }, []);
 
-  // If the user is already logged in and arrived via a deep link with ?returnTo
-  // (e.g. the WhatsApp "Enroll Now" button), skip the form and go straight there.
-  // Only redirects when a returnTo is present, so normal /auth/login visits are unaffected.
+  // Now that the home page is gone, the login route doubles as the app's entry
+  // point. Decide ONCE — right after auth state has hydrated — what to do with a
+  // visitor who is ALREADY logged in: never leave them sitting on the login form.
+  // A stashed returnTo (e.g. the WhatsApp "Enroll Now" deep link) wins; otherwise
+  // send them to their role dashboard. Because this runs only on the first settled
+  // render (guarded by entryChecked), it never interferes with the sign-in flows
+  // on this page (password / OTP / Google), which do their own post-login redirect.
+  const entryChecked = useRef(false);
   useEffect(() => {
-    if (user) {
-      const returnTo = popReturnTo();
-      if (returnTo) navigate(returnTo, { replace: true });
-    }
-  }, [user, navigate]);
+    if (loading || entryChecked.current) return;
+    entryChecked.current = true;
+    if (!user) return; // arrived logged out — show the form (the common case)
+    const returnTo = popReturnTo();
+    if (returnTo) { navigate(returnTo, { replace: true }); return; }
+    if (userRole === 'admin') navigate('/admin/dashboard', { replace: true });
+    else if (userRole === 'trainer') navigate('/trainer/dashboard', { replace: true });
+    else if (userRole === 'student') navigate('/student/dashboard', { replace: true });
+  }, [loading, user, userRole, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

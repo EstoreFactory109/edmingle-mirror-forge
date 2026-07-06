@@ -26,7 +26,7 @@ const AuthLayout = ({ title, subtitle, children, footer, wide = false }: AuthLay
         <div className="absolute bottom-0 left-0 w-96 h-96 rounded-full bg-white/5 blur-3xl -translate-x-1/2 translate-y-1/2" />
 
         <div className="relative z-10">
-          <Link to="/" className="inline-flex items-center gap-3 group">
+          <Link to="/auth/login" className="inline-flex items-center gap-3 group">
             <img
               src="/logo.jpg"
               alt="Pregnancy101"
@@ -68,7 +68,7 @@ const AuthLayout = ({ title, subtitle, children, footer, wide = false }: AuthLay
       <div className="flex-1 flex flex-col h-screen min-h-0 bg-gradient-to-b from-pregnancy101-light/30 via-white to-white">
         {/* Mobile header */}
         <div className="lg:hidden px-6 pt-8 pb-4 text-center border-b border-gray-100 bg-white/80 backdrop-blur-sm">
-          <Link to="/" className="inline-flex items-center gap-2">
+          <Link to="/auth/login" className="inline-flex items-center gap-2">
             <img src="/logo.jpg" alt="Pregnancy101" className="h-9 w-9 rounded-full object-cover" />
             <span className="text-lg font-bold text-gray-900">Pregnancy101</span>
           </Link>
@@ -86,12 +86,6 @@ const AuthLayout = ({ title, subtitle, children, footer, wide = false }: AuthLay
             </div>
 
             <div className="mt-6 text-center text-sm">{footer}</div>
-
-            <p className="mt-8 text-center lg:hidden">
-              <Link to="/" className="text-sm text-gray-500 hover:text-pregnancy101-primary transition-colors">
-                ← Back to home
-              </Link>
-            </p>
           </div>
         </div>
       </div>
