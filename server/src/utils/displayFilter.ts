@@ -39,7 +39,13 @@ export function filterMaterialsBySchedule(
     userRole: string,
     userId?: string | null
 ): any[] {
-    if (userRole === 'admin' || userRole === 'trainer') {
+    // Trainer video-schedule sections exist precisely so the trainer sees only the
+    // video scheduled for the current day/date - so trainers are NOT exempt from the
+    // schedule filter here. Every other automation type still shows trainers
+    // everything, and admins always see everything (they configure the schedules).
+    const isTrainerVideoSchedule = !!(section?.automation && section?.automation_type === 'video_schedules_for_trainers');
+
+    if (userRole === 'admin' || (userRole === 'trainer' && !isTrainerVideoSchedule)) {
         return materials;
     }
 

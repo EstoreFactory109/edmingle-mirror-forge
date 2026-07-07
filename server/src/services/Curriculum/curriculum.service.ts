@@ -362,10 +362,14 @@ class CurriculumService {
             // Apply display filtering based on user role
             const filteredMaterials = filterByDisplay(materialsResponse.data, userRole);
 
-            // For students, also enforce schedule/automation visibility server-side
-            // so future materials are never sent to the client
+            // Enforce schedule/automation visibility server-side so future materials
+            // are never sent to the client. Admins are exempt (they configure the
+            // schedules); trainers are exempt too EXCEPT on video_schedules_for_trainers
+            // sections, where the whole point is to surface only the current day's
+            // video. filterMaterialsBySchedule owns that role logic, so we call it for
+            // everyone except admins and let it decide.
             let scheduleFilteredMaterials = filteredMaterials;
-            if (userRole !== 'admin' && userRole !== 'trainer') {
+            if (userRole !== 'admin') {
                 const sectionResponse = await this.sectionRepository.getSectionById(section_id);
                 const section = sectionResponse?.success ? sectionResponse.data : null;
                 scheduleFilteredMaterials = filterMaterialsBySchedule(filteredMaterials, section, userRole, userId);
