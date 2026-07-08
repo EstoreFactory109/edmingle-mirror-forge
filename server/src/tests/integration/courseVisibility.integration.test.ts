@@ -118,17 +118,17 @@ const listTitles = async (roleToken?: string): Promise<string[]> => {
   return (res.body?.data?.courses ?? []).map((c: any) => c.title).sort();
 };
 
-describe('Course catalogue — GET /course/all-course', () => {
-  test('anonymous (public) sees non-hidden + hidden-from-trainers only', async () => {
-    expect(await listTitles()).toEqual(['hidTrainers', 'pub']);
+describe('Course catalogue — GET /course/all-course (public: no hidden courses)', () => {
+  test('anonymous (public) sees only published, non-hidden courses', async () => {
+    expect(await listTitles()).toEqual(['pub']);
   });
 
-  test('student sees the same set as public', async () => {
-    expect(await listTitles(token.student)).toEqual(['hidTrainers', 'pub']);
+  test('student sees only published, non-hidden courses (hidden ones live in their panel)', async () => {
+    expect(await listTitles(token.student)).toEqual(['pub']);
   });
 
-  test('trainer sees non-hidden + hidden-from-students (not hidden-from-trainers)', async () => {
-    expect(await listTitles(token.trainer)).toEqual(['hidStudents', 'pub']);
+  test('trainer on the public catalogue also sees only non-hidden (assigned hidden courses are in /trainer/courses)', async () => {
+    expect(await listTitles(token.trainer)).toEqual(['pub']);
   });
 
   test('admin sees everything, including drafts and every hidden course', async () => {

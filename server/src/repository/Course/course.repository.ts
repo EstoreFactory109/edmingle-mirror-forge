@@ -7,7 +7,7 @@ import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { ICourse } from "@/Types/Models.Types";
 import CourseCascadeDeleteService from "@/services/CascadeDelete/courseCascadeDelete.service";
-import { isCourseHiddenForRole, visibleCourseQuery } from "@/utils/courseVisibility";
+import { isCourseHiddenForRole } from "@/utils/courseVisibility";
 import { Types } from "mongoose";
 
 class CourseRepository{
@@ -66,11 +66,12 @@ class CourseRepository{
         // For admins, query is empty {} to return ALL courses (including those with is_published: undefined, null, false, or true)
         let query: any = {};
         if (!isAdmin) {
-            // For non-admin users: published courses that aren't hidden from this
-            // role. visibleCourseQuery keeps courses that are not hidden OR are hidden
-            // but targeted at the OTHER audience (respects hidden_from; missing =>'all').
+            // The public /courses catalogue is PUBLIC: it lists only published, fully-visible
+            // courses. ANY hidden course (regardless of hidden_from) is excluded here — hidden
+            // courses are reached only via the enrolled-student panel / assigned-trainer panel /
+            // admin, per the hidden_from rules enforced on those endpoints.
             query.is_published = true;
-            Object.assign(query, visibleCourseQuery(role));
+            query.hidden = { $ne: true };
         }
 
         let getCourses = [];
