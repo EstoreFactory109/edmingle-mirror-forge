@@ -189,6 +189,21 @@ const extraClassSchema: Schema<IExtraClass> = new Schema({
         default: undefined
     },
 
+    // How a permanent class resolves its student list. Dynamic modes (all/batch/course)
+    // re-resolve the current members at generation time, so newly-added students are
+    // auto-included in future sessions. 'manual' is a fixed snapshot.
+    student_selection_mode: {
+        type: String,
+        enum: ['all', 'batch', 'course', 'manual'],
+        default: 'manual'
+    },
+    // Courses whose batches' students are used when student_selection_mode = 'course'.
+    selection_course_ids: {
+        type: [Schema.Types.ObjectId],
+        ref: 'Course',
+        default: []
+    },
+
     // Q&A question-form reminder (permanent classes). When enabled, a WhatsApp message
     // with the form link is sent to the students 2 days before each session.
     qa_form_enabled: {

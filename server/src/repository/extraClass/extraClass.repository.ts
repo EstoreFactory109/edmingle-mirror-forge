@@ -528,6 +528,8 @@ class ExtraClassRepository {
                     rule: data.recurrence!.rule,
                     anchor_date: anchorDate,
                 },
+                student_selection_mode: data.student_selection_mode || 'manual',
+                selection_course_ids: data.student_selection_mode === 'course' ? (data.selection_course_ids || []) : [],
                 qa_form_enabled: !!data.qa_form_enabled,
                 qa_form_link: data.qa_form_enabled ? data.qa_form_link : undefined,
             } as Partial<IExtraClass>);
@@ -586,6 +588,10 @@ class ExtraClassRepository {
             if (data.trainer_id) update.trainer_id = data.trainer_id;
             if (data.student_id) update.student_id = data.student_id;
             if (data.batch_ids) update.batch_ids = data.batch_ids;
+            if (data.student_selection_mode !== undefined) {
+                update.student_selection_mode = data.student_selection_mode;
+                update.selection_course_ids = data.student_selection_mode === 'course' ? (data.selection_course_ids || []) : [];
+            }
             if (data.qa_form_enabled !== undefined) {
                 update.qa_form_enabled = !!data.qa_form_enabled;
                 update.qa_form_link = data.qa_form_enabled ? data.qa_form_link : undefined;

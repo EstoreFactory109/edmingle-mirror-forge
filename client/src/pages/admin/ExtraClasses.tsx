@@ -176,6 +176,8 @@ interface ExtraClass {
   class_type?: "temporary" | "permanent";
   parent_extra_class_id?: string | null;
   recurrence?: Recurrence;
+  student_selection_mode?: "all" | "batch" | "course" | "manual";
+  selection_course_ids?: string[];
   qa_form_enabled?: boolean;
   qa_form_link?: string;
   zoom_join_url?: string;
@@ -273,7 +275,7 @@ const ExtraClassesPage = () => {
   
   // Course filter state
   const [allCourses, setAllCourses] = useState<Course[]>([]);
-  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const [selectedCourses, setSelectedCourses] = useState<Course[]>([]);
   const [courseSearchQuery, setCourseSearchQuery] = useState("");
   const [courseSearchResults, setCourseSearchResults] = useState<Course[]>([]);
   const [courseSearchOpen, setCourseSearchOpen] = useState(false);
@@ -634,14 +636,17 @@ const ExtraClassesPage = () => {
           if (!response.ok) return;
           const data = await response.json();
           const batchData = data.data?.batch || data.data;
-          const students = (batchData?.students || []).map((s: any) => ({
-            _id: s._id || s.id || s,
-            id: s._id || s.id || s,
-            first_name: s.first_name || '',
-            last_name: s.last_name || '',
-            email: s.email || '',
-            phone: s.phone || '',
-          })).filter((s: Student) => s.first_name || s.last_name || s.email);
+          const students = (batchData?.students || [])
+            // Exclude trainers / non-students, and students whose course access has expired.
+            .filter((s: any) => (!s.role || s.role === 'student') && !s.is_expired)
+            .map((s: any) => ({
+              _id: s._id || s.id || s,
+              id: s._id || s.id || s,
+              first_name: s.first_name || '',
+              last_name: s.last_name || '',
+              email: s.email || '',
+              phone: s.phone || '',
+            })).filter((s: Student) => s.first_name || s.last_name || s.email);
           students.forEach((s: Student) => {
             const id = String(s._id || s.id);
             if (!seenIds.has(id)) {
@@ -669,15 +674,12 @@ const ExtraClassesPage = () => {
       newSelected = [...selectedBatches, batch];
     }
     setSelectedBatches(newSelected);
-    setSelectedStudents([]);
-    setSelectAllStudents(false);
-    form.setValue("studentId", []);
     if (newSelected.length === 0) {
-      setBatchStudents([]);
+      applyResolvedStudents([], setBatchStudents);
       return;
     }
     const merged = await fetchStudentsFromBatches(newSelected);
-    setBatchStudents(merged);
+    applyResolvedStudents(merged, setBatchStudents);
     if (merged.length === 0 && newSelected.length > 0) {
       toast.info("No students found in selected batches.");
     }
@@ -687,74 +689,104 @@ const ExtraClassesPage = () => {
   const handleBatchRemove = async (batch: Batch) => {
     const newSelected = selectedBatches.filter((b) => b._id !== batch._id);
     setSelectedBatches(newSelected);
-    setSelectedStudents([]);
-    setSelectAllStudents(false);
-    form.setValue("studentId", []);
     if (newSelected.length === 0) {
-      setBatchStudents([]);
+      applyResolvedStudents([], setBatchStudents);
       return;
     }
     const merged = await fetchStudentsFromBatches(newSelected);
-    setBatchStudents(merged);
+    applyResolvedStudents(merged, setBatchStudents);
   };
 
-  // Handle course select
-  const handleCourseSelect = async (course: Course) => {
-    setSelectedCourse(course);
-    setCourseSearchQuery(course.title);
-    setCourseSearchOpen(false);
-    
-    // Reset selected students when course changes
-    setSelectedStudents([]);
-    setSelectAllStudents(false);
-    form.setValue("studentId", []);
-    
-    // Fetch all students from all batches of this course
+  // Fetch + merge (dedupe) students across multiple courses.
+  const fetchStudentsFromCourses = useCallback(async (courses: Course[]): Promise<Student[]> => {
+    if (!user?.accessToken || courses.length === 0) return [];
+    const seenIds = new Set<string>();
+    const merged: Student[] = [];
     try {
-      const response = await fetch(`${API_BASE_URL}/batch/all-students-by-course/${course._id}`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${user?.accessToken}`,
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include'
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch course students');
-      }
-
-      const data = await response.json();
-      const studentsData = data.data?.students || [];
-      
-      console.log("Course students data received:", studentsData);
-      
-      // Map students from the course enrollment
-      const students = studentsData.map((s: any) => {
-        const studentId = s._id || s.id || s.student_id?._id || s.student_id?.id || s.student_id;
-        return {
-          _id: String(studentId),
-          id: String(studentId),
-          first_name: s.first_name || s.student_id?.first_name || '',
-          last_name: s.last_name || s.student_id?.last_name || '',
-          email: s.email || s.student_id?.email || '',
-          phone: s.phone || s.student_id?.phone || '',
-        };
-      }).filter((s: Student) => s.first_name || s.last_name || s.email);
-      
-      setCourseStudents(students);
-      console.log("=== COURSE STUDENTS LOADED ===");
-      console.log(`Loaded ${students.length} students from course "${course.title}"`);
-      console.log("Students:", students);
-      
-      if (students.length === 0) {
-        toast.info(`No students found enrolled in course "${course.title}"`);
-      }
+      await Promise.all(
+        courses.map(async (course) => {
+          const response = await fetch(`${API_BASE_URL}/batch/all-students-by-course/${course._id}`, {
+            method: 'GET',
+            headers: {
+              'Authorization': `Bearer ${user.accessToken}`,
+              'Content-Type': 'application/json'
+            },
+            credentials: 'include'
+          });
+          if (!response.ok) return;
+          const data = await response.json();
+          const studentsData = data.data?.students || [];
+          studentsData.forEach((s: any) => {
+            const studentId = String(s._id || s.id || s.student_id?._id || s.student_id?.id || s.student_id);
+            const student: Student = {
+              _id: studentId,
+              id: studentId,
+              first_name: s.first_name || s.student_id?.first_name || '',
+              last_name: s.last_name || s.student_id?.last_name || '',
+              email: s.email || s.student_id?.email || '',
+              phone: s.phone || s.student_id?.phone || '',
+            };
+            if ((student.first_name || student.last_name || student.email) && !seenIds.has(studentId)) {
+              seenIds.add(studentId);
+              merged.push(student);
+            }
+          });
+        })
+      );
+      return merged;
     } catch (error) {
       console.error("Error fetching course students:", error);
       toast.error("Failed to load course students");
-      setCourseStudents([]);
+      return [];
     }
+  }, [user?.accessToken]);
+
+  // Apply a freshly-resolved course/batch roster: load it AND select everyone by default
+  // (turns on "Select All" → dynamic mode), so picking a course/batch includes its members.
+  const applyResolvedStudents = (
+    merged: Student[],
+    setPool: (s: Student[]) => void,
+  ) => {
+    setPool(merged);
+    if (merged.length > 0) {
+      setSelectedStudents(merged);
+      setSelectAllStudents(true);
+      form.setValue("studentId", merged.map((s) => String(s._id || s.id)));
+    } else {
+      setSelectedStudents([]);
+      setSelectAllStudents(false);
+      form.setValue("studentId", []);
+    }
+  };
+
+  // Toggle a course in the selection (multi-select), then refresh + auto-select the merged roster.
+  const handleCourseSelect = async (course: Course) => {
+    const isAlreadySelected = selectedCourses.some((c) => c._id === course._id);
+    const newSelected = isAlreadySelected
+      ? selectedCourses.filter((c) => c._id !== course._id)
+      : [...selectedCourses, course];
+    setSelectedCourses(newSelected);
+    if (newSelected.length === 0) {
+      applyResolvedStudents([], setCourseStudents);
+      return;
+    }
+    const merged = await fetchStudentsFromCourses(newSelected);
+    applyResolvedStudents(merged, setCourseStudents);
+    if (merged.length === 0) {
+      toast.info("No students found enrolled in the selected course(s).");
+    }
+  };
+
+  // Remove a course from the selection.
+  const handleCourseRemove = async (course: Course) => {
+    const newSelected = selectedCourses.filter((c) => c._id !== course._id);
+    setSelectedCourses(newSelected);
+    if (newSelected.length === 0) {
+      applyResolvedStudents([], setCourseStudents);
+      return;
+    }
+    const merged = await fetchStudentsFromCourses(newSelected);
+    applyResolvedStudents(merged, setCourseStudents);
   };
 
   // Handle filter type change
@@ -768,11 +800,11 @@ const ExtraClassesPage = () => {
       setSelectedBatches([]);
       setBatchSearchQuery("");
       setBatchStudents([]);
-      setSelectedCourse(null);
+      setSelectedCourses([]);
       setCourseSearchQuery("");
       setCourseStudents([]);
     } else if (value === "batch") {
-      setSelectedCourse(null);
+      setSelectedCourses([]);
       setCourseSearchQuery("");
       setCourseStudents([]);
     } else if (value === "course") {
@@ -787,11 +819,11 @@ const ExtraClassesPage = () => {
     if (studentFilterType === "batch" && selectedBatches.length > 0) {
       return batchStudents;
     }
-    if (studentFilterType === "course" && selectedCourse) {
+    if (studentFilterType === "course" && selectedCourses.length > 0) {
       return courseStudents;
     }
     return allStudents;
-  }, [studentFilterType, selectedBatches.length, batchStudents, selectedCourse, courseStudents, allStudents]);
+  }, [studentFilterType, selectedBatches.length, batchStudents, selectedCourses.length, courseStudents, allStudents]);
 
   // Trainer search function
   const searchTrainers = useCallback(() => {
@@ -924,7 +956,7 @@ const ExtraClassesPage = () => {
     setSelectedBatches([]);
     setBatchSearchQuery("");
     setBatchStudents([]);
-    setSelectedCourse(null);
+    setSelectedCourses([]);
     setCourseSearchQuery("");
     setCourseStudents([]);
     form.reset({
@@ -997,23 +1029,53 @@ const ExtraClassesPage = () => {
       setQaFormLink("");
     }
 
-    setStudentFilterType("all");
-    setSelectedCourse(null);
+    // Restore the student-selection mode so re-saving preserves dynamic behavior.
+    const selMode = extraClass.student_selection_mode || "manual";
+    setSelectAllStudents(selMode === "all" || selMode === "batch" || selMode === "course");
+    setSelectedCourses([]);
     setCourseSearchQuery("");
     setCourseStudents([]);
+    setSelectedBatches([]);
+    setBatchSearchQuery("");
+    setBatchStudents([]);
+
     const batchIds = extraClass.batch_ids || [];
-    if (batchIds.length > 0 && allBatches.length > 0) {
+    const courseIds = extraClass.selection_course_ids || [];
+    // For DYNAMIC modes the members are the *live* resolved roster — select all of that
+    // fresh pool (not the stored snapshot), so the form matches reality (e.g. 45/45).
+    const selectAllFresh = (pool: Student[]) => {
+      setSelectedStudents(pool);
+      form.setValue("studentId", pool.map((s) => String(s._id || s.id)));
+    };
+
+    if (selMode === "course") {
+      setStudentFilterType("course");
+      const courses = allCourses.filter((c) => courseIds.includes(c._id));
+      setSelectedCourses(courses);
+      const merged = courses.length > 0 ? await fetchStudentsFromCourses(courses) : [];
+      setCourseStudents(merged);
+      selectAllFresh(merged);
+    } else if (selMode === "batch") {
+      setStudentFilterType("batch");
       const batches = allBatches.filter((b) => batchIds.includes(b._id));
       setSelectedBatches(batches);
-      setBatchSearchQuery("");
+      const merged = batches.length > 0 ? await fetchStudentsFromBatches(batches) : [];
+      setBatchStudents(merged);
+      selectAllFresh(merged);
+    } else if (selMode === "all") {
+      setStudentFilterType("all");
+      selectAllFresh(allStudents);
+    } else if (batchIds.length > 0 && allBatches.length > 0) {
+      // Manual selection saved under a batch filter — show batch context, keep the snapshot selection.
+      const batches = allBatches.filter((b) => batchIds.includes(b._id));
+      setSelectedBatches(batches);
       const merged = await fetchStudentsFromBatches(batches);
       setBatchStudents(merged);
       setStudentFilterType("batch");
     } else {
-      setSelectedBatches([]);
-      setBatchStudents([]);
+      setStudentFilterType("all");
     }
-    
+
     setOpenModal("edit");
   };
 
@@ -1197,6 +1259,12 @@ const ExtraClassesPage = () => {
           timings: timings.map((t) => ({ start_time: t.startTime, end_time: t.endTime })),
           rule: recurRule,
         },
+        // Dynamic selection: when "All" is checked for a filter, future sessions auto-include
+        // newly-added members of that scope (all students / selected batches / selected course).
+        student_selection_mode: selectAllStudents
+          ? (studentFilterType === "all" ? "all" : studentFilterType === "batch" ? "batch" : studentFilterType === "course" ? "course" : "manual")
+          : "manual",
+        selection_course_ids: (selectAllStudents && studentFilterType === "course") ? selectedCourses.map((c) => c._id) : [],
         qa_form_enabled: qaEnabled,
         qa_form_link: qaEnabled ? qaFormLink.trim() : "",
       };
@@ -1903,10 +1971,10 @@ const ExtraClassesPage = () => {
                   </div>
                 )}
 
-                {/* Course Selection - Only shown when course filter is selected */}
+                {/* Course Selection - Only shown when course filter is selected (multi-select) */}
                 {studentFilterType === "course" && (
                   <div className="flex flex-col space-y-2">
-                    <FormLabel>Select Course</FormLabel>
+                    <FormLabel>Select Courses</FormLabel>
                     <Popover open={courseSearchOpen} onOpenChange={setCourseSearchOpen}>
                       <PopoverTrigger asChild>
                         <Button
@@ -1914,9 +1982,9 @@ const ExtraClassesPage = () => {
                           role="combobox"
                           className="w-full justify-between"
                         >
-                          {selectedCourse 
-                            ? selectedCourse.title
-                            : "Search and select a course..."}
+                          {selectedCourses.length > 0
+                            ? `${selectedCourses.length} course${selectedCourses.length === 1 ? "" : "s"} selected`
+                            : "Search and select courses..."}
                           <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                         </Button>
                       </PopoverTrigger>
@@ -1938,8 +2006,8 @@ const ExtraClassesPage = () => {
                                 >
                                   <Check
                                     className={`mr-2 h-4 w-4 ${
-                                      selectedCourse?._id === course._id 
-                                        ? "opacity-100" 
+                                      selectedCourses.some((c) => c._id === course._id)
+                                        ? "opacity-100"
                                         : "opacity-0"
                                     }`}
                                   />
@@ -1955,9 +2023,30 @@ const ExtraClassesPage = () => {
                         </Command>
                       </PopoverContent>
                     </Popover>
-                    {selectedCourse && (
-                      <Badge variant="secondary" className="w-fit">
-                        {courseStudents.length} students enrolled in this course
+                    {selectedCourses.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedCourses.map((course) => (
+                          <Badge
+                            key={course._id}
+                            variant="secondary"
+                            className="pl-2 pr-1 py-1 gap-1"
+                          >
+                            {course.title}
+                            <button
+                              type="button"
+                              onClick={() => handleCourseRemove(course)}
+                              className="rounded-full hover:bg-muted p-0.5"
+                              aria-label={`Remove ${course.title}`}
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                    {selectedCourses.length > 0 && (
+                      <Badge variant="outline" className="w-fit">
+                        {courseStudents.length} student{courseStudents.length === 1 ? "" : "s"} from selected course{selectedCourses.length === 1 ? "" : "s"}
                       </Badge>
                     )}
                   </div>
@@ -1975,9 +2064,9 @@ const ExtraClassesPage = () => {
                       <div className="text-sm text-gray-500 p-4 border rounded-md bg-gray-50">
                         Please select one or more batches to see suggested students.
                       </div>
-                    ) : studentFilterType === "course" && !selectedCourse ? (
+                    ) : studentFilterType === "course" && selectedCourses.length === 0 ? (
                       <div className="text-sm text-gray-500 p-4 border rounded-md bg-gray-50">
-                        Please select a course first to see available students.
+                        Please select one or more courses to see available students.
                       </div>
                     ) : (
                     <Popover open={studentSearchOpen} onOpenChange={setStudentSearchOpen}>

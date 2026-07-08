@@ -1,5 +1,6 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import { IEnrollment } from '../../Types/Models.Types';
+import { addStudentToCourseClasses } from '@/services/PermanentClass/permanentClassMembership.service';
 
 // Enrollment Schema
 const enrollmentSchema = new Schema<IEnrollment>({
@@ -160,6 +161,14 @@ enrollmentSchema.methods.updatePaymentStatus = function(status: string) {
     this.payment_status = status;
     return this.save();
 };
+
+// Event trigger: when a student is enrolled in a course (any path — purchase, manual admin,
+// AI, free, trial — all use Enrollment.create → save), add them to matching permanent classes.
+// Fire-and-forget so a membership-sync error never blocks/aborts the enrollment.
+enrollmentSchema.post('save', function (doc: any) {
+    if (!doc || doc.status === 'inactive') return;
+    addStudentToCourseClasses(doc.student_id, doc.course_id).catch(() => { /* logged inside */ });
+});
 
 // Create and export the model
 const Enrollment = mongoose.model<IEnrollment>('Enrollment', enrollmentSchema);

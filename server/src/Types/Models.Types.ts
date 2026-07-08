@@ -413,6 +413,9 @@ export interface IExtraClass extends Document {
     class_type?: 'temporary' | 'permanent';
     parent_extra_class_id?: ObjectId | null; // set on generated occurrences → their template
     recurrence?: IExtraClassRecurrence; // only on permanent templates
+    // Permanent student-list resolution. Dynamic modes re-resolve current members per occurrence.
+    student_selection_mode?: 'all' | 'batch' | 'course' | 'manual';
+    selection_course_ids?: ObjectId[]; // used when student_selection_mode = 'course'
     qa_form_enabled?: boolean; // permanent: send a Q&A question-form WhatsApp 2 days before
     qa_form_link?: string;     // the Google-Form URL shared in that message
     qa_reminder_sent?: boolean; // occurrence dedupe flag for the Q&A reminder

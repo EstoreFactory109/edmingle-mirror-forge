@@ -1,5 +1,6 @@
 import {Model,model,Schema} from "mongoose"
 import {IUser} from "@/Types/Models.Types"
+import { addStudentToAllClasses } from "@/services/PermanentClass/permanentClassMembership.service"
 
 const userSchema:Schema<IUser> = new Schema({
     first_name:{
@@ -118,6 +119,32 @@ const userSchema:Schema<IUser> = new Schema({
 userSchema.index({ email: 1, phone: 1 });
 userSchema.index({ role: 1 }, { background: true });
 userSchema.index({ createdAt: -1 });
+
+// Event trigger: when a student becomes VERIFIED (new verified student, or verification just
+// flipped true), add them to permanent classes targeting all students. Covers save-based
+// creates (admin/Google → verified at create) and the OTP-verify path (findOneAndUpdate).
+userSchema.pre('save', function (this: any, next) {
+    this.$locals.wasNew = this.isNew;
+    this.$locals.verifiedTurnedTrue = !this.isNew && this.isModified('verified') && this.verified === true;
+    next();
+});
+userSchema.post('save', function (doc: any) {
+    if (!doc || doc.role !== 'student' || doc.verified !== true) return;
+    if (doc.$locals?.wasNew || doc.$locals?.verifiedTurnedTrue) {
+        addStudentToAllClasses(doc._id).catch(() => { /* logged inside */ });
+    }
+});
+userSchema.pre('findOneAndUpdate', function (this: any) {
+    const update = this.getUpdate() || {};
+    const setVerified = update.verified === true || update.$set?.verified === true;
+    this.setOptions({ _verifiedTurnedTrue: !!setVerified });
+});
+userSchema.post('findOneAndUpdate', function (this: any, doc: any) {
+    if (!doc || doc.role !== 'student' || doc.verified !== true) return;
+    if (this.getOptions?.()?._verifiedTurnedTrue) {
+        addStudentToAllClasses(doc._id).catch(() => { /* logged inside */ });
+    }
+});
 
 const Profile:Model<IUser>=model<IUser>("Profile",userSchema)
 

@@ -1,5 +1,6 @@
 import {Model, model, Schema} from "mongoose"
 import {IBatch, IBatchRecording} from "@/Types/Models.Types"
+import { addStudentToBatchClasses } from "@/services/PermanentClass/permanentClassMembership.service"
 
 // Sub-schema for batch recordings
 const batchRecordingSchema = new Schema({
@@ -157,6 +158,28 @@ batchSchema.index({ course_id: 1 })
 batchSchema.index({ trainer_id: 1 })
 batchSchema.index({ start_date: 1 })
 batchSchema.index({ end_date: 1 })
+
+// Event trigger: batch student changes go through findByIdAndUpdate (whole `students` array
+// replaced). Capture the old roster, then after the update add any NEWLY-added students to
+// permanent classes targeting this batch. (Removals are reconciled by the weekly backstop.)
+batchSchema.pre('findOneAndUpdate', async function (this: any) {
+    try {
+        const existing = await this.model.findOne(this.getQuery()).select('students').lean();
+        this.setOptions({ _prevStudents: (existing?.students || []).map((s: any) => String(s)) });
+    } catch {
+        this.setOptions({ _prevStudents: [] });
+    }
+});
+batchSchema.post('findOneAndUpdate', function (this: any, doc: any) {
+    if (!doc) return;
+    const prev: string[] = this.getOptions?.()?._prevStudents || [];
+    const prevSet = new Set(prev);
+    const current = (doc.students || []).map((s: any) => String(s));
+    const added = current.filter((id: string) => !prevSet.has(id));
+    for (const studentId of added) {
+        addStudentToBatchClasses(studentId, doc._id).catch(() => { /* logged inside */ });
+    }
+});
 
 const Batch: Model<IBatch> = model<IBatch>("Batch", batchSchema)
 

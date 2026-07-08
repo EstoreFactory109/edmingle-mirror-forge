@@ -292,7 +292,7 @@ class BatchRepository {
         const batch = await Batch.findById(id)
             .populate('course_id', 'title')
             .populate('trainer_id', 'first_name last_name')
-            .populate('students', 'first_name last_name email phone');
+            .populate('students', 'first_name last_name email phone role');
         if (!batch) {
             logger.error("Batch not found");
             return new serviceResponse<null>(false, 404, "Batch not found", null);
@@ -681,59 +681,50 @@ class BatchRepository {
     // Get all students from all batches of a course
     async getAllStudentsByCourse(courseId: string) {
         try {
-            logger.info(`Fetching all students from all batches for course: ${courseId}`);
-            
+            logger.info(`Fetching all students enrolled in course: ${courseId}`);
+
             // Validate courseId
             if (!courseId || courseId === 'undefined' || courseId === 'null') {
                 logger.error(`Invalid courseId provided: ${courseId}`);
                 return new serviceResponse<{ students: any[] }>(false, 400, "Invalid course ID provided", { students: [] });
             }
-            
-            // Get all batches for this course with populated students
-            const batches = await Batch.find({ course_id: courseId })
-                .populate('students', 'first_name last_name email phone')
-                .select('title students');
-            
-            logger.info(`Found ${batches.length} batches for course ${courseId}`);
-            
-            if (!batches || batches.length === 0) {
-                return new serviceResponse<{ students: any[] }>(true, 200, "No batches found for this course", { students: [] });
-            }
-            
-            // Collect all students from all batches, avoiding duplicates
+
+            // "Students in a course" = everyone ENROLLED in it (independent of batch assignment).
+            const enrollments = await Enrollment.find({ course_id: courseId, status: { $ne: 'inactive' } })
+                .populate('student_id', 'first_name last_name email phone role');
+
+            logger.info(`Found ${enrollments.length} active enrollments for course ${courseId}`);
+
+            // Collect unique students, excluding trainers / non-students and expired-not-renewed.
             const studentMap = new Map<string, any>();
-            
-            batches.forEach(batch => {
-                if (batch.students && Array.isArray(batch.students)) {
-                    logger.info(`Batch "${batch.title}" has ${batch.students.length} students`);
-                    batch.students.forEach((student: any) => {
-                        if (student && student._id) {
-                            const studentId = student._id.toString();
-                            if (!studentMap.has(studentId)) {
-                                studentMap.set(studentId, {
-                                    _id: studentId,
-                                    id: studentId,
-                                    first_name: student.first_name || '',
-                                    last_name: student.last_name || '',
-                                    email: student.email || '',
-                                    phone: student.phone || ''
-                                });
-                            }
-                        }
-                    });
+            enrollments.forEach((enrollment: any) => {
+                if (isEnrollmentExpired(enrollment)) return; // course access expired → not a member
+                const student = enrollment.student_id;
+                if (student && student._id && student.role === 'student') {
+                    const studentId = student._id.toString();
+                    if (!studentMap.has(studentId)) {
+                        studentMap.set(studentId, {
+                            _id: studentId,
+                            id: studentId,
+                            first_name: student.first_name || '',
+                            last_name: student.last_name || '',
+                            email: student.email || '',
+                            phone: student.phone || ''
+                        });
+                    }
                 }
             });
-            
+
             const allStudents = Array.from(studentMap.values());
-            logger.info(`Total unique students from all batches: ${allStudents.length}`);
-            
+            logger.info(`Total unique students enrolled in course: ${allStudents.length}`);
+
             return new serviceResponse<{ students: any[] }>(
-                true, 
-                200, 
-                allStudents.length > 0 ? "Students fetched successfully" : "No students found in any batch", 
+                true,
+                200,
+                allStudents.length > 0 ? "Students fetched successfully" : "No students enrolled in this course",
                 { students: allStudents }
             );
-            
+
         } catch (error) {
             logger.error("Error fetching all students by course: " + (error instanceof Error ? error.message : String(error)));
             return new serviceResponse<null>(false, 500, "Error fetching students by course", null);

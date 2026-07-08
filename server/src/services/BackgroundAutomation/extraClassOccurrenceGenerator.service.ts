@@ -1,7 +1,11 @@
 import cron from 'node-cron';
 import ExtraClass from '@/models/Courses/extraClass.model';
+import Profile from '@/models/Profile/profile.model';
+import Batch from '@/models/Courses/batches.model';
+import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
 import extraClassRepository from '@/repository/extraClass/extraClass.repository';
 import { computeTimingsForDate, startOfDay } from '@/utils/extraClassRecurrence';
+import { isEnrollmentExpired } from '@/utils/enrollmentExpiration';
 import { IExtraClass } from '@/Types/Models.Types';
 import logger from '@/utils/logger';
 
@@ -27,6 +31,7 @@ export class ExtraClassOccurrenceGeneratorService {
     private static instance: ExtraClassOccurrenceGeneratorService;
     private isRunning = false;
     private cronTask: ReturnType<typeof cron.schedule> | null = null;
+    private reconcileTask: ReturnType<typeof cron.schedule> | null = null;
 
     private constructor() {}
 
@@ -48,8 +53,16 @@ export class ExtraClassOccurrenceGeneratorService {
             await this.generateAll();
         }, { timezone: 'Asia/Kolkata' });
 
+        // Weekly membership reconcile (Sunday 00:30 IST) — a low-frequency backstop that
+        // re-resolves dynamic rosters, correcting removals and any event that was missed
+        // (e.g. a write while the process was down). Real-time adds come from event hooks.
+        this.reconcileTask = cron.schedule('30 0 * * 0', async () => {
+            logger.info('Running weekly permanent-class membership reconcile...');
+            await this.reconcileAllMembership();
+        }, { timezone: 'Asia/Kolkata' });
+
         this.isRunning = true;
-        logger.info('Extra class occurrence generator enabled - runs daily at 00:05 IST');
+        logger.info('Extra class occurrence generator enabled - materialize 00:05 IST daily, reconcile Sun 00:30 IST');
     }
 
     public stopAutomation(): void {
@@ -57,8 +70,42 @@ export class ExtraClassOccurrenceGeneratorService {
             this.cronTask.stop();
             this.cronTask = null;
         }
+        if (this.reconcileTask) {
+            this.reconcileTask.stop();
+            this.reconcileTask = null;
+        }
         this.isRunning = false;
         logger.info('Extra class occurrence generator stopped');
+    }
+
+    /**
+     * Backstop: re-resolve every dynamic template's current roster and overwrite its future
+     * occurrences (and template snapshot). Corrects removals and any missed event-hook update.
+     */
+    public async reconcileAllMembership(): Promise<void> {
+        try {
+            const templates = await ExtraClass.find({
+                class_type: 'permanent',
+                parent_extra_class_id: null,
+                student_selection_mode: { $in: ['all', 'batch', 'course'] },
+            });
+            const today = startOfDay(new Date());
+            for (const template of templates) {
+                try {
+                    const studentIds = await this.resolveStudentIds(template as unknown as IExtraClass);
+                    await ExtraClass.updateMany({ _id: template._id }, { $set: { student_id: studentIds } });
+                    await ExtraClass.updateMany(
+                        { parent_extra_class_id: template._id, date: { $gte: today } },
+                        { $set: { student_id: studentIds } }
+                    );
+                } catch (err: any) {
+                    logger.error(`Membership reconcile failed for template ${template._id}: ${err.message}`);
+                }
+            }
+            logger.info(`Membership reconcile complete for ${templates.length} dynamic template(s)`);
+        } catch (error: any) {
+            logger.error(`Error in reconcileAllMembership: ${error.message}`);
+        }
     }
 
     /** Generate occurrences for every permanent template. */
@@ -87,7 +134,25 @@ export class ExtraClassOccurrenceGeneratorService {
         try {
             if (!template?.recurrence) return;
 
+            // Dynamic modes (all/batch/course) resolve the current members so newly-materialized
+            // occurrences start with the right roster. Ongoing membership changes to ALREADY-
+            // materialized occurrences are handled in real time by event hooks (enroll / batch-add
+            // / register), not by a daily poll — see permanentClassMembership.service.ts.
+            const mode = template.student_selection_mode || 'manual';
+            const isDynamic = mode === 'all' || mode === 'batch' || mode === 'course';
+            const studentIds = isDynamic
+                ? await this.resolveStudentIds(template)
+                : (template.student_id as any[]);
+
             const today = startOfDay(new Date());
+
+            // Keep the template's own roster snapshot aligned with the resolved members so the
+            // admin list + edit form reflect the true count. (Cheap: one doc. Occurrence-level
+            // membership stays event-driven; this only refreshes the template doc.)
+            if (isDynamic) {
+                await ExtraClass.updateMany({ _id: template._id }, { $set: { student_id: studentIds } });
+            }
+
             for (let offset = 0; offset <= LOOKAHEAD_DAYS; offset++) {
                 const date = new Date(today);
                 date.setDate(today.getDate() + offset);
@@ -96,7 +161,7 @@ export class ExtraClassOccurrenceGeneratorService {
                 if (timings.length === 0) continue;
 
                 for (const timing of timings) {
-                    await this.upsertOccurrence(template, date, timing.start_time, timing.end_time);
+                    await this.upsertOccurrence(template, date, timing.start_time, timing.end_time, studentIds);
                 }
             }
         } catch (error: any) {
@@ -104,11 +169,78 @@ export class ExtraClassOccurrenceGeneratorService {
         }
     }
 
+    /**
+     * Resolve the current student list for a dynamic template:
+     *  - 'all'    → every student in the system (mirrors the admin "All Students" filter)
+     *  - 'batch'  → batch members who still have ACTIVE (non-expired) access to the batch's course
+     *  - 'course' → everyone with an ACTIVE (non-expired) enrollment in the course(s)
+     * Expired-and-not-renewed students are excluded from batch/course. Falls back to the
+     * stored snapshot for any other mode.
+     */
+    private async resolveStudentIds(template: IExtraClass): Promise<any[]> {
+        const mode = template.student_selection_mode;
+        if (mode === 'all') {
+            const students = await Profile.find({ role: 'student' }).select('_id').lean();
+            return students.map((s: any) => s._id);
+        }
+        if (mode === 'course') {
+            const courseIds = (template.selection_course_ids || []) as any[];
+            if (courseIds.length === 0) return [];
+            const ids: any[] = [];
+            for (const courseId of courseIds) {
+                const activeSet = await this.activeStudentIdsForCourse(courseId);
+                ids.push(...activeSet);
+            }
+            return this.filterToStudents(ids);
+        }
+        if (mode === 'batch') {
+            const batchIds = (template.batch_ids || []) as any[];
+            if (batchIds.length === 0) return [];
+            const batches = await Batch.find({ _id: { $in: batchIds } }).select('students course_id').lean();
+            const activeByCourse = new Map<string, Set<string>>();
+            const ids: any[] = [];
+            for (const batch of batches as any[]) {
+                const courseKey = String(batch.course_id);
+                if (!activeByCourse.has(courseKey)) {
+                    activeByCourse.set(courseKey, await this.activeStudentIdsForCourse(batch.course_id));
+                }
+                const activeSet = activeByCourse.get(courseKey)!;
+                // Only batch members who still have active (non-expired) access to the course.
+                for (const sid of (batch.students || [])) {
+                    if (activeSet.has(String(sid))) ids.push(sid);
+                }
+            }
+            return this.filterToStudents(ids);
+        }
+        return (template.student_id as any[]) || [];
+    }
+
+    /** Student ids with an ACTIVE, non-expired enrollment in the course (expired-not-renewed excluded). */
+    private async activeStudentIdsForCourse(courseId: any): Promise<Set<string>> {
+        const enrollments = await Enrollment.find({
+            course_id: courseId,
+            status: { $ne: 'inactive' },
+        }).select('student_id expire_date').lean();
+        const set = new Set<string>();
+        for (const e of enrollments as any[]) {
+            if (!isEnrollmentExpired(e)) set.add(String(e.student_id));
+        }
+        return set;
+    }
+
+    /** Keep only ids that belong to role:'student' profiles — never message trainers. */
+    private async filterToStudents(ids: any[]): Promise<any[]> {
+        if (ids.length === 0) return [];
+        const students = await Profile.find({ _id: { $in: ids }, role: 'student' }).select('_id').lean();
+        return students.map((s: any) => s._id);
+    }
+
     private async upsertOccurrence(
         template: IExtraClass,
         date: Date,
         startTime: string,
         endTime: string,
+        studentIds: any[],
     ): Promise<void> {
         // Skip if this occurrence already exists.
         const existing = await ExtraClass.findOne({
@@ -133,8 +265,10 @@ export class ExtraClassOccurrenceGeneratorService {
                 start_time: startTime,
                 end_time: endTime,
                 trainer_id: template.trainer_id,
-                student_id: template.student_id,
+                student_id: studentIds,
                 batch_ids: template.batch_ids,
+                student_selection_mode: template.student_selection_mode || 'manual',
+                selection_course_ids: template.selection_course_ids,
                 emailForTheMeeting: emailResp.data.availableEmail,
                 // Carry Q&A settings so the 2-day-before reminder can act on the occurrence.
                 qa_form_enabled: !!template.qa_form_enabled,
