@@ -17,12 +17,9 @@ import {
   ArrowLeft,
   BookOpen,
   Check,
-  CheckCircle2,
   Clock,
   Gift,
-  Shield,
   Users,
-  Video,
   VolumeX,
 } from 'lucide-react';
 import { formatCourseContentHtml } from '@/utils/formatUtils';
@@ -73,12 +70,6 @@ const formatDurationLabel = (duration: number, durationType: string) => {
     durationType === 'daily' ? 'day' : durationType === 'weekly' ? 'week' : 'month';
   return `${duration} ${unit}${duration > 1 ? 's' : ''}`;
 };
-
-const ENROLL_PERKS = [
-  { icon: Video, text: 'Live interactive classes' },
-  { icon: Users, text: 'Certified expert instructors' },
-  { icon: Shield, text: 'Secure checkout' },
-];
 
 const CourseDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -395,14 +386,6 @@ const CourseDetail = () => {
           </>
         )}
 
-        <ul className="space-y-2 pt-1 border-t border-gray-100">
-          {ENROLL_PERKS.map(({ icon: Icon, text }) => (
-            <li key={text} className="flex items-center gap-2 text-xs text-gray-600">
-              <CheckCircle2 className="w-4 h-4 text-pregnancy101-primary flex-shrink-0" />
-              {text}
-            </li>
-          ))}
-        </ul>
       </CardContent>
     </Card>
   ) : null;
@@ -600,16 +583,12 @@ const CourseDetail = () => {
                             free to your doorstep via courier.
                           </p>
                         </div>
-                        <div className="flex justify-center gap-1.5 items-end flex-shrink-0">
-                          {['bg-rose-400', 'bg-teal-400', 'bg-sky-400', 'bg-pink-400', 'bg-violet-400'].map(
-                            (color, i) => (
-                              <div
-                                key={i}
-                                className={`w-11 h-14 md:w-12 md:h-16 ${color} rounded shadow-lg opacity-95`}
-                                style={{ transform: `rotate(${(i - 2) * 8}deg)` }}
-                              />
-                            )
-                          )}
+                        <div className="flex justify-center flex-shrink-0">
+                          <img
+                            src="/books.png"
+                            alt="Monthly Miracle book set"
+                            className="w-40 md:w-48 h-auto object-contain"
+                          />
                         </div>
                       </div>
                     </CardContent>
