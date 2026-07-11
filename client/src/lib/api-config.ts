@@ -194,6 +194,9 @@ export const API_ENDPOINTS = {
     getToday: '/extra-class/today',
     trainerMyClasses: '/extra-class/trainer/my-classes',
     studentMyClasses: '/extra-class/student/my-classes',
+    // POST `${ensureMeeting}/${occurrenceId}/ensure-meeting` — create/refresh the Zoom
+    // meeting on demand and return its links (admin Start / student Join).
+    ensureMeeting: '/extra-class',
   },
   // Add other endpoints as needed
 };

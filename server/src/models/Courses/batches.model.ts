@@ -1,6 +1,6 @@
 import {Model, model, Schema} from "mongoose"
 import {IBatch, IBatchRecording} from "@/Types/Models.Types"
-import { addStudentToBatchClasses } from "@/services/PermanentClass/permanentClassMembership.service"
+import { addStudentToBatchClasses, removeStudentFromBatchClasses } from "@/services/PermanentClass/permanentClassMembership.service"
 
 // Sub-schema for batch recordings
 const batchRecordingSchema = new Schema({
@@ -175,9 +175,15 @@ batchSchema.post('findOneAndUpdate', function (this: any, doc: any) {
     const prev: string[] = this.getOptions?.()?._prevStudents || [];
     const prevSet = new Set(prev);
     const current = (doc.students || []).map((s: any) => String(s));
+    const currentSet = new Set(current);
     const added = current.filter((id: string) => !prevSet.has(id));
     for (const studentId of added) {
         addStudentToBatchClasses(studentId, doc._id).catch(() => { /* logged inside */ });
+    }
+    // Students removed from the batch → drop them from batch-mode permanent classes in real time.
+    const removed = prev.filter((id: string) => !currentSet.has(id));
+    for (const studentId of removed) {
+        removeStudentFromBatchClasses(studentId, doc._id).catch(() => { /* logged inside */ });
     }
 });
 

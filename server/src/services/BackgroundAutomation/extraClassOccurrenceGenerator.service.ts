@@ -146,11 +146,18 @@ export class ExtraClassOccurrenceGeneratorService {
 
             const today = startOfDay(new Date());
 
-            // Keep the template's own roster snapshot aligned with the resolved members so the
-            // admin list + edit form reflect the true count. (Cheap: one doc. Occurrence-level
-            // membership stays event-driven; this only refreshes the template doc.)
+            // Keep the template's roster aligned with the resolved members, AND re-sync the
+            // template's FUTURE occurrences so students who lost access (expired / marked
+            // inactive) are pruned within a day rather than only at the weekly reconcile —
+            // otherwise a just-expired student keeps appearing in the roster (inflating the
+            // count) and keeps receiving the WhatsApp link until Sunday. Real-time adds still
+            // come from the enroll/batch event hooks; this daily pass corrects removals.
             if (isDynamic) {
                 await ExtraClass.updateMany({ _id: template._id }, { $set: { student_id: studentIds } });
+                await ExtraClass.updateMany(
+                    { parent_extra_class_id: template._id, date: { $gte: today } },
+                    { $set: { student_id: studentIds } }
+                );
             }
 
             for (let offset = 0; offset <= LOOKAHEAD_DAYS; offset++) {

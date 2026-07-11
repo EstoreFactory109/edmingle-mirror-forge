@@ -147,25 +147,36 @@ export class ExtraClassZoomAutomationService {
             
             for (const extraClass of allMatchingExtraClasses) {
                 const classStartTime = extraClass.start_time!; // dated docs always have times
+                const classEndTime = extraClass.end_time!;
 
-                // Parse class start time to compare
+                // Parse class start/end times to compare
                 const [classHour, classMin] = classStartTime.split(':').map(Number);
                 const classStartMinutes = classHour * 60 + classMin;
+                const [endHour, endMin] = classEndTime.split(':').map(Number);
+                const classEndMinutes = endHour * 60 + endMin;
                 const [currentHour, currentMin] = currentTime.split(':').map(Number);
                 const currentMinutes = currentHour * 60 + currentMin;
                 const thirtyMinutesFromNowMinutes = currentMinutes + 30;
-                
+
                 logger.info(`Extra class ${extraClass._id} starts at ${classStartTime}, has zoom_meeting_id: ${!!extraClass.zoom_meeting_id}`);
-                
+
+                // Never create/refresh a meeting for a class that has already ended — a link
+                // is useless post-class and this previously produced junk Zoom meetings when
+                // the catch-up window caught a class an hour+ after it finished.
+                if (currentMinutes >= classEndMinutes) {
+                    logger.info(`Extra class ${extraClass._id} (${classStartTime}-${classEndTime}) has already ended - skipping meeting creation`);
+                    continue;
+                }
+
                 // If class starts within next 30 minutes, always include it (to refresh links)
                 if (classStartMinutes >= currentMinutes && classStartMinutes <= thirtyMinutesFromNowMinutes) {
                     logger.info(`Extra class ${extraClass._id} (${classStartTime}) is within next 30 minutes - will create/refresh meeting`);
                     upcomingClasses.push(extraClass);
                 }
-                // If class started in the last 2 hours and doesn't have a meeting, include it
+                // If class started in the last 2 hours (and hasn't ended) and doesn't have a meeting, include it
                 else if (classStartMinutes < currentMinutes && classStartMinutes >= currentMinutes - 120) {
                     if (!extraClass.zoom_meeting_id) {
-                        logger.info(`Extra class ${extraClass._id} (${classStartTime}) started in last 2 hours and has no meeting - will create meeting`);
+                        logger.info(`Extra class ${extraClass._id} (${classStartTime}) started in last 2 hours, is ongoing, and has no meeting - will create meeting`);
                         upcomingClasses.push(extraClass);
                     } else {
                         logger.info(`Extra class ${extraClass._id} (${classStartTime}) started in last 2 hours but already has meeting - skipping`);
@@ -285,16 +296,18 @@ export class ExtraClassZoomAutomationService {
     }
 
     /**
-     * Create a Zoom meeting for a specific extra class
+     * Create a Zoom meeting for a specific extra class.
+     * Returns the created meeting's links on success, or null on failure — callers that
+     * need the links (on-demand creation) use the return value; the cron ignores it.
      */
-    private async createMeetingForExtraClass(extraClass: any): Promise<void> {
+    private async createMeetingForExtraClass(extraClass: any): Promise<{ join_url: string; start_url: string; meeting_id: string; password: string } | null> {
         try {
             logger.info(`Creating Zoom meeting for extra class ${extraClass._id}`);
 
             // Check if extra class has emailForTheMeeting
             if (!extraClass.emailForTheMeeting) {
                 logger.error(`No email for meeting found for extra class ${extraClass._id}`);
-                return;
+                return null;
             }
 
             // Calculate meeting start time
@@ -319,7 +332,7 @@ export class ExtraClassZoomAutomationService {
             const tokenResponse = await ZoomService.getAccessToken();
             if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
                 logger.error(`Failed to get Zoom access token for extra class ${extraClass._id}`);
-                return;
+                return null;
             }
 
             logger.info(`Got Zoom access token for extra class ${extraClass._id}`);
@@ -338,14 +351,87 @@ export class ExtraClassZoomAutomationService {
 
             if (meetingResponse?.success && meetingResponse.data) {
                 logger.info(`Successfully created Zoom meeting for extra class ${extraClass._id} using email ${emailForMeeting}`);
-                
+
                 // Send WhatsApp reminders to all students in the extra class
                 await this.sendRemindersToStudents(extraClass, meetingResponse.data.join_url);
+                return meetingResponse.data;
             } else {
                 logger.error(`Failed to create Zoom meeting for extra class ${extraClass._id}: ${meetingResponse?.message || 'Unknown error'}`);
+                return null;
             }
         } catch (error) {
             logger.error(`Error creating meeting for extra class ${extraClass._id}: ${error}`);
+            return null;
+        }
+    }
+
+    /**
+     * On-demand meeting creation for a single dated occurrence (or temporary class).
+     *
+     * This is the reliability backstop for the just-in-time cron: whenever the admin
+     * opens the Start link or a student opens Join, the UI calls this to guarantee a
+     * LIVE meeting exists right then — so a missed/failed cron tick (e.g. a transient
+     * Zoom error in the narrow pre-class window) never leaves a class with no link.
+     * It also produces a FRESH host start_url, whose ZAK token expires ~2h after
+     * creation, exactly when the admin needs it.
+     *
+     * Rules: the class must exist, be dated, and not have ended. If a live (not-ended)
+     * meeting already exists it is returned as-is; otherwise a new one is created.
+     */
+    public async ensureMeetingForExtraClass(extraClassId: string): Promise<{ success: boolean; status: number; message: string; data?: { join_url: string; start_url: string; meeting_id?: string; password?: string } }> {
+        try {
+            const extraClass: any = await ExtraClass.findById(extraClassId)
+                .populate('trainer_id', 'first_name last_name email phone')
+                .populate('student_id', 'first_name last_name email phone');
+
+            if (!extraClass) {
+                return { success: false, status: 404, message: 'Extra class not found' };
+            }
+            if (!extraClass.date || !extraClass.start_time || !extraClass.end_time) {
+                return { success: false, status: 400, message: 'This is a recurring template, not a scheduled session' };
+            }
+
+            const now = new Date();
+            const classEnd = new Date(extraClass.date);
+            const [endHour, endMin] = extraClass.end_time.split(':').map(Number);
+            classEnd.setHours(endHour, endMin, 0, 0);
+            if (now.getTime() > classEnd.getTime()) {
+                return { success: false, status: 409, message: 'This class has already ended' };
+            }
+
+            // A live meeting already exists → hand back its links (don't churn Zoom meetings).
+            if (extraClass.zoom_meeting_id && extraClass.zoom_join_url && extraClass.zoom_start_url) {
+                return {
+                    success: true,
+                    status: 200,
+                    message: 'Meeting already available',
+                    data: {
+                        join_url: extraClass.zoom_join_url,
+                        start_url: extraClass.zoom_start_url,
+                        meeting_id: extraClass.zoom_meeting_id,
+                        password: extraClass.zoom_meeting_password,
+                    },
+                };
+            }
+
+            const created = await this.createMeetingForExtraClass(extraClass);
+            if (!created) {
+                return { success: false, status: 502, message: 'Could not create the Zoom meeting right now. Please try again in a moment.' };
+            }
+            return {
+                success: true,
+                status: 201,
+                message: 'Meeting created',
+                data: {
+                    join_url: created.join_url,
+                    start_url: created.start_url,
+                    meeting_id: created.meeting_id,
+                    password: created.password,
+                },
+            };
+        } catch (error: any) {
+            logger.error(`ensureMeetingForExtraClass failed for ${extraClassId}: ${error?.message || error}`);
+            return { success: false, status: 500, message: 'Internal error creating meeting' };
         }
     }
 

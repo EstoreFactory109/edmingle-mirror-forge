@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import { IEnrollment } from '../../Types/Models.Types';
-import { addStudentToCourseClasses } from '@/services/PermanentClass/permanentClassMembership.service';
+import { addStudentToCourseClasses, removeStudentFromCourseClasses } from '@/services/PermanentClass/permanentClassMembership.service';
 
 // Enrollment Schema
 const enrollmentSchema = new Schema<IEnrollment>({
@@ -166,8 +166,14 @@ enrollmentSchema.methods.updatePaymentStatus = function(status: string) {
 // AI, free, trial — all use Enrollment.create → save), add them to matching permanent classes.
 // Fire-and-forget so a membership-sync error never blocks/aborts the enrollment.
 enrollmentSchema.post('save', function (doc: any) {
-    if (!doc || doc.status === 'inactive') return;
-    addStudentToCourseClasses(doc.student_id, doc.course_id).catch(() => { /* logged inside */ });
+    if (!doc) return;
+    // Inactive/expired enrollment → drop them from matching course-mode permanent classes
+    // in real time (expiry also runs through .save(), so this covers both). Active → add.
+    if (doc.status === 'inactive') {
+        removeStudentFromCourseClasses(doc.student_id, doc.course_id).catch(() => { /* logged inside */ });
+    } else {
+        addStudentToCourseClasses(doc.student_id, doc.course_id).catch(() => { /* logged inside */ });
+    }
 });
 
 // Create and export the model

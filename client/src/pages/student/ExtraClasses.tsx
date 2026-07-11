@@ -53,6 +53,7 @@ interface UnifiedExtraClass {
   recordings?: any[];
   trainerName?: string;
   isRecurring?: boolean; // true for occurrences of a permanent (recurring) class
+  parentId?: string; // template id for permanent occurrences (used to collapse to one row)
   originalData: any; // Keep original data for popup details
 }
 
@@ -61,6 +62,9 @@ const ExtraClasses = () => {
   const reduxUser = useAppSelector((state) => state.user.user);
   const [unifiedClasses, setUnifiedClasses] = useState<UnifiedExtraClass[]>([]);
   const [loading, setLoading] = useState(true);
+  // Distinguishes a genuine "no classes" from a failed load (auth/network). Without this,
+  // a 401/expired session silently rendered the "No Extra Classes" empty state.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [schedulePopupOpen, setSchedulePopupOpen] = useState(false);
   const [selectedClassForSchedule, setSelectedClassForSchedule] = useState<UnifiedExtraClass | null>(null);
   const [recordingDialogOpen, setRecordingDialogOpen] = useState(false);
@@ -83,14 +87,19 @@ const ExtraClasses = () => {
   }, [user, reduxUser?.userId]);
 
   const fetchAllClasses = async () => {
-    if (!reduxUser?.userId || !reduxUser?.accessToken) {
+    // Only require a logged-in user. Auth rides the httpOnly `accessToken` cookie
+    // (sent via credentials:'include'), so we must NOT gate on reduxUser.accessToken —
+    // Google-login users have no token in Redux/localStorage (it's cookie-only), and
+    // this guard was silently blocking their fetch, showing "No Extra Classes".
+    if (!reduxUser?.userId) {
       setLoading(false);
       return;
     }
 
     try {
       setLoading(true);
-      
+      setLoadFailed(false);
+
       // Fetch both SubBatches and ExtraClasses in parallel
       const [subBatchesResult, extraClassesResult] = await Promise.all([
         fetchSubBatches(),
@@ -136,7 +145,8 @@ const ExtraClasses = () => {
       setUnifiedClasses(allClasses);
     } catch (error) {
       console.error("Error fetching classes:", error);
-      toast.error("Error loading classes");
+      setLoadFailed(true);
+      toast.error("Couldn't load your classes. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -263,25 +273,29 @@ const ExtraClasses = () => {
 
   const fetchExtraClasses = async (): Promise<UnifiedExtraClass[]> => {
     try {
+      // Send the Bearer token only when we actually have one; auth otherwise rides the
+      // httpOnly cookie (credentials:'include'). Avoids sending "Bearer undefined" for
+      // Google-login users whose token is cookie-only.
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (reduxUser?.accessToken) headers['Authorization'] = `Bearer ${reduxUser.accessToken}`;
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.extraClass.studentMyClasses}`, {
         method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${reduxUser?.accessToken}`,
-          'Content-Type': 'application/json'
-        },
+        headers,
         credentials: 'include'
       });
 
       if (!response.ok) {
-        console.error('Failed to fetch extra classes');
-        return [];
+        // Surface the failure (auth/network) instead of silently returning [] — that
+        // made an expired session look identical to "you have no extra classes".
+        console.error('Failed to fetch extra classes:', response.status);
+        throw new Error(`extra-class fetch failed (${response.status})`);
       }
 
       const data = await response.json();
       const extraClasses = data.data || [];
       
       // Format to unified structure
-      return extraClasses.map((ec: any): UnifiedExtraClass => {
+      const mapped: UnifiedExtraClass[] = extraClasses.map((ec: any): UnifiedExtraClass => {
         const trainer = ec.trainer_id;
         const trainerName = trainer 
           ? `${trainer.first_name || ''} ${trainer.last_name || ''}`.trim() 
@@ -314,13 +328,89 @@ const ExtraClasses = () => {
           recordings: ec.recordings,
           trainerName: trainerName,
           isRecurring: ec.class_type === 'permanent',
+          parentId: ec.parent_extra_class_id || undefined,
           originalData: ec
         };
       });
+
+      // Collapse permanent (recurring) classes to ONE row each: the backend materializes a
+      // rolling 45-day window of occurrences, but showing all of them is confusing. We show
+      // a single row per recurring class whose date/time/join-link is the current-or-next
+      // session (and it rolls forward as sessions pass). Temporary classes are untouched —
+      // each temporary class stays its own row.
+      return collapsePermanentOccurrences(mapped);
     } catch (error) {
+      // Re-throw so fetchAllClasses can show a distinct "couldn't load" state and retry,
+      // rather than masking a failed load as an empty class list.
       console.error("Error fetching extra classes:", error);
-      return [];
+      throw error;
     }
+  };
+
+  // Combine a UnifiedExtraClass's date + "HH:MM" into an IST Date for comparison.
+  const sessionDateTime = (c: UnifiedExtraClass, time?: string): Date | null => {
+    if (!c.date || !time) return null;
+    const [h, m] = time.split(':').map(Number);
+    return createISTDate(new Date(c.date), h, m);
+  };
+
+  // Keep temporary classes as-is; for each permanent class (grouped by template) keep only
+  // the current/next session (earliest one that hasn't ended), falling back to the most
+  // recent past session. Recordings from all sessions are merged onto the surviving row so
+  // students can still watch previous sessions.
+  const collapsePermanentOccurrences = (items: UnifiedExtraClass[]): UnifiedExtraClass[] => {
+    const now = getNowIST();
+    const temporary = items.filter((i) => !i.isRecurring);
+    const groups = new Map<string, UnifiedExtraClass[]>();
+    for (const i of items.filter((i) => i.isRecurring)) {
+      const key = i.parentId || i.id;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(i);
+    }
+
+    const nowMs = now.getTime();
+    const THIRTY_MIN = 30 * 60 * 1000;
+    const SEVENTYTWO_H = 72 * 60 * 60 * 1000;
+
+    const collapsed: UnifiedExtraClass[] = [];
+    for (const group of groups.values()) {
+      group.sort((a, b) => (sessionDateTime(a, a.startTime)?.getTime() ?? 0) - (sessionDateTime(b, b.startTime)?.getTime() ?? 0));
+
+      // Which single session to surface, in priority order:
+      //  1) a session that's ongoing or within its 30-min join window (so Join is live),
+      //  2) the most recent session that ended within the last 72h (keep it visible so the
+      //     student can still watch its recording — matches the 72h recording retention),
+      //  3) otherwise the next upcoming session.
+      const ongoing = group.find((g) => {
+        const s = sessionDateTime(g, g.startTime);
+        const e = sessionDateTime(g, g.endTime);
+        return s && e && nowMs >= s.getTime() - THIRTY_MIN && nowMs <= e.getTime();
+      });
+      const recentlyCompleted = [...group].reverse().find((g) => {
+        const e = sessionDateTime(g, g.endTime);
+        return e ? e.getTime() < nowMs && nowMs - e.getTime() <= SEVENTYTWO_H : false;
+      });
+      const upcoming = group.find((g) => {
+        const e = sessionDateTime(g, g.endTime);
+        return e ? e.getTime() >= nowMs : true;
+      });
+      const currentOrNext = ongoing || recentlyCompleted || upcoming || group[group.length - 1];
+
+      // Merge every session's recordings (latest first) so past recordings stay accessible.
+      const allRecordings = group
+        .flatMap((g) => g.recordings || [])
+        .sort((a: any, b: any) => new Date(b.recorded_at || 0).getTime() - new Date(a.recorded_at || 0).getTime());
+      const latest = allRecordings[0];
+
+      collapsed.push({
+        ...currentOrNext,
+        recordings: allRecordings,
+        recordingUrl: latest?.recording_url || currentOrNext.recordingUrl,
+        recordingPassword: latest?.recording_password || currentOrNext.recordingPassword,
+      });
+    }
+
+    return [...temporary, ...collapsed];
   };
 
   // Format time helper
@@ -386,10 +476,13 @@ const ExtraClasses = () => {
     }
 
     const timeDiff = classStart.getTime() - nowIST.getTime();
-    const fifteenMinutesInMs = 15 * 60 * 1000; // 15 minutes in milliseconds
+    // Reveal the join link 30 min before start to match the backend, which creates the
+    // Zoom meeting ~30 min ahead. A tighter 15-min gate hid the link during the window
+    // where it already existed, so students saw "Pending" while the class was ready.
+    const thirtyMinutesInMs = 30 * 60 * 1000;
 
-    // Return true if meeting is within 15 minutes (and not in the past)
-    return timeDiff >= 0 && timeDiff <= fifteenMinutesInMs;
+    // Return true if meeting is within 30 minutes (and not in the past)
+    return timeDiff >= 0 && timeDiff <= thirtyMinutesInMs;
   };
 
   // Handle view schedule/details
@@ -482,7 +575,20 @@ const ExtraClasses = () => {
         </p>
       </div>
 
-      {unifiedClasses.length === 0 ? (
+      {loadFailed ? (
+        <Card>
+          <CardContent className="py-12">
+            <div className="text-center">
+              <GraduationCap className="h-16 w-16 mx-auto mb-4 text-gray-400" />
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">Couldn't load your classes</h3>
+              <p className="text-gray-500 mb-4">
+                Something went wrong loading your extra classes. If this keeps happening, try signing out and back in.
+              </p>
+              <Button variant="outline" onClick={() => fetchAllClasses()}>Retry</Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : unifiedClasses.length === 0 ? (
         <Card>
           <CardContent className="py-12">
             <div className="text-center">
@@ -513,7 +619,15 @@ const ExtraClasses = () => {
                   const hasRecording = !!classItem.recordingUrl || (classItem.recordings && classItem.recordings.length > 0);
                   const today = classItem.type === 'extraclass' && isToday(classItem.date);
                   const upcoming = isUpcoming(classItem.date);
-                  
+                  // Has this class's end time already passed (in IST)? Used so a class that
+                  // ended earlier TODAY shows "Completed" instead of a misleading "Pending"
+                  // (isUpcoming is calendar-day based, so same-day-but-ended read as upcoming).
+                  const hasEnded = (() => {
+                    if (classItem.type !== 'extraclass' || !classItem.date || !classItem.endTime) return false;
+                    const [eh, em] = classItem.endTime.split(':').map(Number);
+                    return getNowIST() > createISTDate(new Date(classItem.date), eh, em);
+                  })();
+
                   return (
                     <TableRow 
                       key={classItem.id}
@@ -618,7 +732,7 @@ const ExtraClasses = () => {
                             Join Class
                             <ExternalLink className="h-4 w-4 ml-2" />
                           </Button>
-                        ) : classItem.zoomJoinUrl && !upcoming ? (
+                        ) : hasEnded ? (
                           <Badge variant="secondary" className="text-gray-500">
                             Completed
                           </Badge>

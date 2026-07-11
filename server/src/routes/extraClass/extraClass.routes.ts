@@ -23,6 +23,10 @@ router.get("/trainer/my-classes", authenticate, extraClassController.getExtraCla
 // Student-specific endpoints
 router.get("/student/my-classes", authenticate, extraClassController.getExtraClassesByStudentId);
 
+// On-demand meeting creation: guarantees a live Zoom meeting exists for a session
+// right when the admin (Start) or student (Join) needs it — backstop for the cron.
+router.post("/:id/ensure-meeting", authenticate, extraClassController.ensureMeeting);
+
 // Admin manual cleanup trigger
 router.post("/trigger-clear-zoom-links", authenticate, extraClassController.triggerClearZoomLinks);
 

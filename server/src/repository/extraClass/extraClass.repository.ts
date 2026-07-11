@@ -246,16 +246,52 @@ class ExtraClassRepository {
         try {
             // Admin list: show temporary classes and permanent templates (both parent-less),
             // but hide the generated occurrence docs (they're an implementation detail).
-            const extraClasses = await ExtraClass.find({ parent_extra_class_id: null })
+            const parentless = await ExtraClass.find({ parent_extra_class_id: null })
                 .populate('trainer_id', 'first_name last_name email phone')
                 .populate('student_id', 'first_name last_name email phone')
-                .sort({ date: 1, start_time: 1 });
-            
+                .sort({ date: 1, start_time: 1 })
+                .lean();
+
+            // A permanent template is undated, so its own Zoom fields are always empty —
+            // the start/join links live on the dated OCCURRENCE. Attach the current/next
+            // occurrence's Zoom links + timing to each template row so the admin can Start
+            // or Join the imminent session directly (previously templates showed "—",
+            // leaving the admin with no way to start a recurring class).
+            const now = new Date();
+            const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+            const extraClasses = await Promise.all((parentless as any[]).map(async (ec: any) => {
+                if (ec.class_type !== 'permanent') return ec;
+
+                const occ: any = await ExtraClass.findOne({
+                    parent_extra_class_id: ec._id,
+                    date: { $gte: startOfToday },
+                })
+                    .sort({ date: 1, start_time: 1 })
+                    .select('date start_time end_time zoom_meeting_id zoom_start_url zoom_join_url zoom_meeting_password')
+                    .lean();
+
+                if (!occ) return ec;
+
+                return {
+                    ...ec,
+                    // Surface the imminent session so the admin row can render Start/Join.
+                    active_occurrence_id: occ._id,
+                    occurrence_date: occ.date,
+                    occurrence_start_time: occ.start_time,
+                    occurrence_end_time: occ.end_time,
+                    zoom_meeting_id: occ.zoom_meeting_id,
+                    zoom_start_url: occ.zoom_start_url,
+                    zoom_join_url: occ.zoom_join_url,
+                    zoom_meeting_password: occ.zoom_meeting_password,
+                };
+            }));
+
             return new serviceResponse<{ extraClasses: IExtraClass[] }>(
-                true, 
-                200, 
-                extraClasses.length > 0 ? "Extra classes found successfully" : "No extra classes found", 
-                { extraClasses: extraClasses }
+                true,
+                200,
+                extraClasses.length > 0 ? "Extra classes found successfully" : "No extra classes found",
+                { extraClasses: extraClasses as any }
             );
         } catch (error: any) {
             logger.error(`Error fetching extra classes: ${error.message}`);
@@ -458,12 +494,16 @@ class ExtraClassRepository {
                 return new serviceResponse<null>(false, 404, "Extra class not found", null);
             }
 
-            // If this was a permanent template, also remove its future (un-started)
-            // occurrences so no more sessions are generated. Past/ongoing occurrences
-            // are left to expire naturally via the 3-day cleanup (keeps recordings live).
+            // If this was a permanent template, remove ALL of its occurrences (past, current
+            // and future) so the class disappears everywhere — admin, trainer AND student —
+            // immediately. An explicit admin delete means "remove it entirely"; the 3-day
+            // recording retention only applies to the automatic expiry cleanup, not to a
+            // manual delete. (Previously only future occurrences were removed, so today's /
+            // recent sessions lingered and stayed visible to trainers and students.)
             const isTemplate = deletedExtraClass.class_type === 'permanent' && !deletedExtraClass.parent_extra_class_id;
             if (isTemplate) {
-                await this.deleteFutureOccurrences(id);
+                const result = await ExtraClass.deleteMany({ parent_extra_class_id: id });
+                logger.info(`Deleted ${result.deletedCount} occurrence(s) for permanent template ${id}`);
             }
 
             logger.info(`Successfully deleted extra class ${id}`);
@@ -480,6 +520,28 @@ class ExtraClassRepository {
      * dated sessions from it. Reuses the same admin/trainer/student validation as a
      * temporary class but skips date/time and Zoom-email selection.
      */
+    /**
+     * Anchor the WEEKLY/MONTHLY_ALTERNATE parity to the FIRST occurrence date (first date on
+     * or after `from` that matches the recurrence's days), NOT the creation day. Using the
+     * creation day was wrong whenever the first matching weekday fell in a later week/month
+     * than creation — e.g. a Sunday-only class created on a Saturday got timing #2 first
+     * instead of the #1 the admin entered. Anchoring to the first occurrence guarantees the
+     * first session uses the first timing, and alternation proceeds from there.
+     */
+    private computeAnchorDate(recurrence: any, from: Date): Date {
+        const start = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+        if (!recurrence?.days?.length) return start;
+        const isMonthly = String(recurrence.rule || '').startsWith('MONTHLY');
+        for (let off = 0; off <= 366; off++) {
+            const d = new Date(start);
+            d.setDate(start.getDate() + off);
+            if (!recurrence.days.includes(d.getDay())) continue;
+            if (isMonthly && d.getDate() > 7) continue; // monthly rules fire on the first matching weekday
+            return d;
+        }
+        return start;
+    }
+
     async createPermanentTemplate(userId: string, data: Partial<IExtraClass>) {
         try {
             const user = await Profile.findById(userId);
@@ -513,8 +575,8 @@ class ExtraClassRepository {
                 }
             }
 
-            const now = new Date();
-            const anchorDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            // Anchor to the first occurrence so the first session uses the first timing.
+            const anchorDate = this.computeAnchorDate(data.recurrence, new Date());
 
             const template = await ExtraClass.create({
                 class_type: 'permanent',
@@ -601,8 +663,10 @@ class ExtraClassRepository {
                     days: data.recurrence.days,
                     timings: data.recurrence.timings,
                     rule: data.recurrence.rule,
-                    // Preserve the original anchor so alternation phase stays stable.
-                    anchor_date: existing.recurrence?.anchor_date || new Date(),
+                    // Re-anchor to the first upcoming occurrence so the next session uses the
+                    // first timing (consistent with create; also corrects any legacy anchor
+                    // that made the first session pick the wrong timing).
+                    anchor_date: this.computeAnchorDate(data.recurrence, new Date()),
                 };
             }
 

@@ -10,6 +10,7 @@ import { IExtraClass } from "@/Types/Models.Types";
 import Profile from "@/models/Profile/profile.model";
 import { validateRecurrence } from "@/utils/extraClassRecurrence";
 import { ExtraClassOccurrenceGeneratorService } from "@/services/BackgroundAutomation/extraClassOccurrenceGenerator.service";
+import extraClassZoomAutomation from "@/services/BackgroundAutomation/extraClassZoomAutomation.service";
 
 // If the Q&A reminder is enabled, a valid form link must be provided.
 const validateQaForm = (data: Partial<IExtraClass>): string | null => {
@@ -357,6 +358,26 @@ class ExtraClassController {
         }
 
         return res.status(deleteExtraClassResponse.status).json(new asyncResponse(deleteExtraClassResponse.status, deleteExtraClassResponse.message, deleteExtraClassResponse.data));
+    });
+
+    // On-demand meeting creation for a scheduled session (occurrence or temporary class).
+    // Called by the admin "Start" and student "Join" buttons so a live Zoom meeting is
+    // guaranteed at click time, independent of the just-in-time cron.
+    ensureMeeting = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params;
+
+        if (!req.User) {
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+        if (!id) {
+            return res.status(400).json(new asyncError(400, "Extra Class ID is required", []));
+        }
+
+        const result = await extraClassZoomAutomation.ensureMeetingForExtraClass(id);
+        if (!result.success) {
+            return res.status(result.status).json(new asyncError(result.status, result.message, []));
+        }
+        return res.status(result.status).json(new asyncResponse(result.status, result.message, result.data));
     });
 
     // Manual trigger for clearing Zoom links (admin only)

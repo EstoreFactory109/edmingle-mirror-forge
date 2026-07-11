@@ -186,6 +186,12 @@ interface ExtraClass {
   zoom_meeting_password?: string;
   emailForTheMeeting?: string;
   recordings?: any[];
+  // For permanent templates: the current/next occurrence whose Zoom links are surfaced
+  // on the template row so the admin can Start/Join the imminent recurring session.
+  active_occurrence_id?: string;
+  occurrence_date?: string | Date;
+  occurrence_start_time?: string;
+  occurrence_end_time?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -346,6 +352,34 @@ const ExtraClassesPage = () => {
       setLoading(false);
     }
   }, [user?.accessToken]);
+
+  // On-demand: guarantee a live Zoom meeting exists for this session, then open the given
+  // URL kind. Works for temporary classes and (via active_occurrence_id) permanent
+  // occurrences. This is the admin's reliability backstop — if the cron missed/failed,
+  // clicking Start creates the meeting (with a fresh host ZAK) right now.
+  const openMeeting = useCallback(async (extraClass: ExtraClass, kind: 'start' | 'join') => {
+    const targetId = extraClass.active_occurrence_id || extraClass._id || extraClass.id;
+    if (!targetId || !user?.accessToken) return;
+    const toastId = toast.loading(kind === 'start' ? 'Starting class…' : 'Opening meeting…');
+    try {
+      const resp = await fetch(`${API_BASE_URL}${API_ENDPOINTS.extraClass.ensureMeeting}/${targetId}/ensure-meeting`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${user.accessToken}`, 'Content-Type': 'application/json' },
+        credentials: 'include',
+      });
+      const json = await resp.json();
+      const url = kind === 'start' ? json?.data?.start_url : json?.data?.join_url;
+      if (resp.ok && url) {
+        window.open(url, '_blank');
+        toast.dismiss(toastId);
+        fetchExtraClasses(); // refresh so the row reflects the now-live meeting
+      } else {
+        toast.error(json?.message || 'Could not open the meeting. Please try again.', { id: toastId });
+      }
+    } catch {
+      toast.error('Could not open the meeting. Please try again.', { id: toastId });
+    }
+  }, [user?.accessToken, fetchExtraClasses]);
 
   // Fetch extra classes on mount
   useEffect(() => {
@@ -1360,7 +1394,28 @@ const ExtraClassesPage = () => {
                   const hasJoinLink = !!extraClass.zoom_join_url;
                   // Admin list only returns parent-less docs, so any permanent row here is a template.
                   const isTemplate = extraClass.class_type === "permanent";
-                  
+
+                  // The concrete session this row acts on: the template's next occurrence,
+                  // or the temporary class itself. Used to decide if the admin can start now.
+                  const sessionDate = isTemplate ? extraClass.occurrence_date : extraClass.date;
+                  const sessionStart = isTemplate ? extraClass.occurrence_start_time : extraClass.start_time;
+                  const sessionEnd = isTemplate ? extraClass.occurrence_end_time : extraClass.end_time;
+                  // Can the admin start the meeting on demand right now? Only within 30 min of
+                  // start (through end) — aligned with when the cron creates the link anyway.
+                  // A wider window let a just-created class show Start and mint a meeting far
+                  // ahead (whose host ZAK token would also expire before class). Outside this
+                  // window a class correctly shows "Pending" — no early link.
+                  const START_LEAD_MS = 30 * 60 * 1000;
+                  const canStartNow = (() => {
+                    if (!sessionDate || !sessionStart || !sessionEnd) return false;
+                    const now = new Date();
+                    const [sh, sm] = String(sessionStart).split(':').map(Number);
+                    const [eh, em] = String(sessionEnd).split(':').map(Number);
+                    const start = new Date(sessionDate); start.setHours(sh, sm, 0, 0);
+                    const end = new Date(sessionDate); end.setHours(eh, em, 0, 0);
+                    return now.getTime() >= start.getTime() - START_LEAD_MS && now.getTime() <= end.getTime();
+                  })();
+
                   // Debug: Log the URLs to verify they're different
                   console.log('Extra Class URLs:', {
                     id: extraClass._id,
@@ -1400,7 +1455,15 @@ const ExtraClassesPage = () => {
                       </TableCell>
                       <TableCell>
                         {isTemplate ? (
-                          <span className="text-sm text-gray-600">{summarizeRecurrence(extraClass.recurrence)}</span>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-sm text-gray-600">{summarizeRecurrence(extraClass.recurrence)}</span>
+                            {extraClass.occurrence_date && (
+                              <span className="flex items-center gap-1 text-xs text-gray-500">
+                                <Clock className="h-3 w-3 text-gray-400" />
+                                Next: {formatDate(extraClass.occurrence_date)} {formatTime(extraClass.occurrence_start_time)}–{formatTime(extraClass.occurrence_end_time)}
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <div className="flex items-center gap-1 text-sm">
                             <Clock className="h-3 w-3 text-gray-400" />
@@ -1422,9 +1485,7 @@ const ExtraClassesPage = () => {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        {isTemplate ? (
-                          <span className="text-gray-400 text-sm">—</span>
-                        ) : hasStartLink ? (
+                        {hasStartLink ? (
                           <div className="flex items-center gap-1">
                             <Button
                               size="sm"
@@ -1447,6 +1508,16 @@ const ExtraClassesPage = () => {
                               <Copy className="h-3 w-3 text-gray-500" />
                             </Button>
                           </div>
+                        ) : canStartNow ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700"
+                            onClick={() => openMeeting(extraClass, 'start')}
+                          >
+                            <Play className="h-3 w-3 mr-1" />
+                            Start
+                          </Button>
                         ) : (
                           <Badge variant="outline" className="text-gray-400">
                             Pending
@@ -1454,9 +1525,7 @@ const ExtraClassesPage = () => {
                         )}
                       </TableCell>
                       <TableCell>
-                        {isTemplate ? (
-                          <span className="text-gray-400 text-sm">—</span>
-                        ) : hasJoinLink ? (
+                        {hasJoinLink ? (
                           <div className="flex items-center gap-1">
                             <Button
                               size="sm"
@@ -1479,6 +1548,16 @@ const ExtraClassesPage = () => {
                               <Copy className="h-3 w-3 text-gray-500" />
                             </Button>
                           </div>
+                        ) : canStartNow ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs bg-green-50 hover:bg-green-100 border-green-200 text-green-700"
+                            onClick={() => openMeeting(extraClass, 'join')}
+                          >
+                            <LinkIcon className="h-3 w-3 mr-1" />
+                            Join
+                          </Button>
                         ) : (
                           <Badge variant="outline" className="text-gray-400">
                             Pending

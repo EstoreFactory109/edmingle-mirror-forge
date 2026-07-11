@@ -32,7 +32,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 import { useAppSelector } from "@/store/hooks";
-import { getISTDateNumber } from "@/utils/istTimeUtils";
+import { getISTDateNumber, createISTDate, getNowIST } from "@/utils/istTimeUtils";
 
 interface ExtraClass {
   _id?: string;
@@ -42,6 +42,8 @@ interface ExtraClass {
   end_time?: string;
   trainer_id?: any;
   student_id?: any[];
+  class_type?: "temporary" | "permanent";
+  parent_extra_class_id?: string | null;
   zoom_join_url?: string;
   zoom_start_url?: string;
   zoom_meeting_id?: string;
@@ -51,6 +53,60 @@ interface ExtraClass {
   createdAt?: string;
   updatedAt?: string;
 }
+
+// Combine an occurrence's date + "HH:MM" into an IST Date for comparison.
+const sessionDateTime = (c: ExtraClass, time?: string): Date | null => {
+  if (!c.date || !time) return null;
+  const [h, m] = time.split(":").map(Number);
+  return createISTDate(new Date(c.date), h, m);
+};
+
+// Collapse permanent (recurring) classes to ONE row each — the backend materializes a
+// rolling window of occurrences, but the trainer only needs the current/next session.
+// Priority: ongoing or within its 30-min join window → most recent session that ended in
+// the last 72h (so its recording stays visible) → next upcoming. Temporary classes are
+// left untouched (each stays its own row). Mirrors the student page behaviour.
+const collapsePermanent = (items: ExtraClass[]): ExtraClass[] => {
+  const nowMs = getNowIST().getTime();
+  const THIRTY_MIN = 30 * 60 * 1000;
+  const SEVENTYTWO_H = 72 * 60 * 60 * 1000;
+
+  const temporary = items.filter((i) => i.class_type !== "permanent");
+  const groups = new Map<string, ExtraClass[]>();
+  for (const i of items.filter((i) => i.class_type === "permanent")) {
+    const key = String(i.parent_extra_class_id || i._id || i.id);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(i);
+  }
+
+  const collapsed: ExtraClass[] = [];
+  for (const group of groups.values()) {
+    group.sort((a, b) => (sessionDateTime(a, a.start_time)?.getTime() ?? 0) - (sessionDateTime(b, b.start_time)?.getTime() ?? 0));
+    const ongoing = group.find((g) => {
+      const s = sessionDateTime(g, g.start_time);
+      const e = sessionDateTime(g, g.end_time);
+      return !!s && !!e && nowMs >= s.getTime() - THIRTY_MIN && nowMs <= e.getTime();
+    });
+    const recentlyCompleted = [...group].reverse().find((g) => {
+      const e = sessionDateTime(g, g.end_time);
+      return e ? e.getTime() < nowMs && nowMs - e.getTime() <= SEVENTYTWO_H : false;
+    });
+    const upcoming = group.find((g) => {
+      const e = sessionDateTime(g, g.end_time);
+      return e ? e.getTime() >= nowMs : true;
+    });
+    const chosen = ongoing || recentlyCompleted || upcoming || group[group.length - 1];
+
+    // Keep all sessions' recordings (latest first) on the surviving row.
+    const allRecordings = group
+      .flatMap((g) => g.recordings || [])
+      .sort((a: any, b: any) => new Date(b.recorded_at || 0).getTime() - new Date(a.recorded_at || 0).getTime());
+
+    collapsed.push({ ...chosen, recordings: allRecordings.length ? allRecordings : chosen.recordings });
+  }
+
+  return [...temporary, ...collapsed];
+};
 
 const TrainerSupplementaryClasses = () => {
   const [searchTerm, setSearchTerm] = useState("");
@@ -85,7 +141,8 @@ const TrainerSupplementaryClasses = () => {
 
       const data = await response.json();
       console.log("Trainer extra classes fetched:", data);
-      setExtraClasses(data.data || []);
+      // Collapse recurring classes to one row each; temporary classes stay individual rows.
+      setExtraClasses(collapsePermanent(data.data || []));
     } catch (error) {
       console.error("Error fetching extra classes:", error);
       toast.error("Failed to load supplementary classes");
