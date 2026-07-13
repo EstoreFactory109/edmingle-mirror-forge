@@ -15,6 +15,7 @@ type ImpersonationState = {
   adminEmail: string;
   userName: string;
   userEmail: string;
+  userRole?: string;
 } | null;
 
 const IMPERSONATION_KEY = 'impersonation';
@@ -415,6 +416,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         adminEmail: admin?.email || '',
         userName: `${target.first_name || ''} ${target.last_name || ''}`.trim() || target.email,
         userEmail: target.email,
+        userRole: target.role,
       };
       localStorage.setItem(IMPERSONATION_KEY, JSON.stringify(impState));
       setImpersonation(impState);
@@ -476,6 +478,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const backupRaw = localStorage.getItem(IMPERSONATION_BACKUP_KEY);
     const backup = backupRaw ? JSON.parse(backupRaw) : null;
 
+    // Return the admin to the management page for the role they were impersonating
+    // (captured before restoreAdmin clears the impersonation markers).
+    const impRaw = localStorage.getItem(IMPERSONATION_KEY);
+    const impRole = impRaw ? (JSON.parse(impRaw)?.userRole as string | undefined) : undefined;
+    const returnPath = impRole === 'trainer' ? '/admin/admins-instructors' : '/admin/learners';
+
     try {
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.admin.impersonateExit}`, {
         method: 'POST',
@@ -491,7 +499,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Server restored the cookie and issued a fresh admin token — prefer it.
         restoreAdmin(data.data);
         toast.success('Returned to your admin account');
-        window.location.href = '/admin/learners';
+        window.location.href = returnPath;
         return;
       }
 
@@ -501,7 +509,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (backup) {
         restoreAdmin(backup);
         toast.success('Returned to your admin account');
-        window.location.href = '/admin/learners';
+        window.location.href = returnPath;
         return;
       }
 
@@ -511,7 +519,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (backup) {
         restoreAdmin(backup);
         toast.success('Returned to your admin account');
-        window.location.href = '/admin/learners';
+        window.location.href = returnPath;
         return;
       }
       toast.error('An error occurred while exiting impersonation');

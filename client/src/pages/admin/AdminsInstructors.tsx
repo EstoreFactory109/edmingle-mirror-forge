@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAuth } from '@/contexts/AuthContext';
 
 type Instructor = {
   id: string;
@@ -25,6 +26,7 @@ type Instructor = {
 
 const AdminsInstructors: React.FC = () => {
   const navigate = useNavigate();
+  const { startImpersonation } = useAuth();
   const [loading, setLoading] = useState(true);
   const [adminInstructors, setAdminInstructors] = useState<Instructor[]>([]);
   const [allTrainers, setAllTrainers] = useState<Instructor[]>([]);
@@ -281,6 +283,12 @@ const AdminsInstructors: React.FC = () => {
     navigate(`/admin/admins-instructors/${trainer.id}`);
   };
 
+  // Handle "login as trainer" impersonation
+  const handleLoginAsTrainer = async (trainer: Instructor) => {
+    await startImpersonation(trainer.id);
+    // startImpersonation surfaces its own error toast and handles the redirect.
+  };
+
 
   // Handle delete user
   const handleDeleteUser = (userId: string) => {
@@ -467,6 +475,9 @@ const AdminsInstructors: React.FC = () => {
                       <DropdownMenuContent>
                         <DropdownMenuItem onClick={() => handleViewTrainer(person)}>
                           View Details
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleLoginAsTrainer(person)}>
+                          Login as trainer
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleDeleteUser(person.id)} className="text-red-600">
                           Delete
