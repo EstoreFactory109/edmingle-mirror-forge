@@ -26,6 +26,7 @@ export interface Course {
   who_is_suitable_for?: string;
   program_structure?: string;
   intro_video_url?: string;
+  types?: 'live' | 'video' | 'webinar';
   createdAt?: string;
   updatedAt?: string;
 }
@@ -254,4 +255,3 @@ const coursesSlice = createSlice({
 
 export const { clearCourses, clearError } = coursesSlice.actions;
 export default coursesSlice.reducer;
-

@@ -61,7 +61,7 @@ export interface ICourse extends Document{
     free_trial?:boolean; // If true, users can start a one-time 7-day free trial
     categories?:string[]; // Array of category ObjectIds
     curriculums?:string[]; // Array of curriculum ObjectIds
-    types:'live' | 'video';
+    types:'live' | 'video' | 'webinar';
     price:IPricing[];
     who_is_suitable_for?:string;
     program_structure?:string;
@@ -113,6 +113,7 @@ export interface IBatchSchedule extends Document{
     start_time:string; // time format
     end_time:string; // time format
     emailforTheMeeting?:string;
+    webinar_link?:string;
     createdAt?:Date;
     updatedAt?:Date;
 }

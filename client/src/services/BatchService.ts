@@ -1,6 +1,8 @@
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { fetchWithCredentials, getAccessToken } from '@/lib/utils';
 
+export type CourseType = 'live' | 'video' | 'webinar';
+
 // Types for batch operations
 export interface Batch {
   id?: string;
@@ -20,6 +22,7 @@ export interface Batch {
     day_of_week: number;
     start_time: string;
     end_time: string;
+    webinar_link?: string;
   }>; // Populated schedule data
   students?: string[] | any[]; // Array of student IDs or populated student objects
 }
@@ -31,6 +34,8 @@ export interface BatchSchedule {
   day_of_week: number; // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
   start_time: string; // HH:MM format
   end_time: string; // HH:MM format
+  webinar_link?: string;
+  emailforTheMeeting?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -60,6 +65,7 @@ export interface CreateBatchScheduleRequest {
   day_of_week: number;
   start_time: string;
   end_time: string;
+  webinar_link?: string;
 }
 
 export interface UpdateBatchScheduleRequest {
@@ -67,6 +73,7 @@ export interface UpdateBatchScheduleRequest {
   day_of_week?: number;
   start_time?: string;
   end_time?: string;
+  webinar_link?: string;
 }
 
 export interface TodaySchedule {
@@ -75,10 +82,12 @@ export interface TodaySchedule {
   batch_title: string;
   course_title: string;
   course_description: string;
+  course_type: CourseType | null;
   day_of_week: number;
   day_name: string;
   start_time: string;
   end_time: string;
+  webinar_link: string | null;
   zoom_join_url: string | null;
   zoom_start_url: string | null;
   zoom_meeting_id: string | null;
@@ -286,6 +295,30 @@ class BatchService {
         message: 'Network error occurred while creating batch schedule',
       };
     }
+  }
+
+  /**
+   * Creates several schedules in one go (e.g. the same time slot on Mon/Wed/Fri),
+   * each with its own optional webinar link. This is a thin convenience wrapper
+   * over createBatchSchedule — it issues one independent request per day and
+   * reports the per-day outcome, so a day that already has a slot (409 from the
+   * unique index) is surfaced without aborting the others.
+   */
+  static async createBatchSchedules(
+    schedules: CreateBatchScheduleRequest[]
+  ): Promise<Array<{ day_of_week: number; success: boolean; status: number; message: string; data?: BatchSchedule }>> {
+    const results: Array<{ day_of_week: number; success: boolean; status: number; message: string; data?: BatchSchedule }> = [];
+    for (const schedule of schedules) {
+      const response = await this.createBatchSchedule(schedule);
+      results.push({
+        day_of_week: schedule.day_of_week,
+        success: response.success,
+        status: response.status,
+        message: response.message,
+        data: response.data,
+      });
+    }
+    return results;
   }
 
   static async getBatchScheduleById(id: string): Promise<ApiResponse<BatchSchedule>> {

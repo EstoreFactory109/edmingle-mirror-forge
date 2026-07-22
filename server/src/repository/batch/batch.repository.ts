@@ -224,15 +224,23 @@ class BatchRepository {
         }
 
         console.log("DEBUG: Repository - Looking for batch with ID:", batchSchedule.batch_id);
-        const batch = await Batch.findById(batchSchedule.batch_id);
+        const batch = await Batch.findById(batchSchedule.batch_id).populate('course_id', 'title types');
         
         if(!batch){
             logger.error("Batch not found");
             return new serviceResponse<null>(false, 404, "Batch not found", null);
         }
 
-        // Dynamically select email based on time conflicts
-        // Calculate meeting start and end times for the schedule
+        const courseType = (batch.course_id as any)?.types;
+        const isWebinarCourse = courseType === 'webinar';
+        if (isWebinarCourse && !batchSchedule.webinar_link) {
+            logger.error("Webinar link is required for webinar course schedules");
+            return new serviceResponse<null>(false, 400, "Webinar link is required for webinar course schedules", null);
+        }
+
+        // Dynamically select email based on time conflicts for Zoom-backed schedules.
+        // Webinar courses use a permanent webinar link and do not need a Zoom host email.
+        // Calculate meeting start and end times for the schedule.
         const today = new Date();
         const [startHour, startMin] = batchSchedule.start_time.split(':').map(Number);
         const [endHour, endMin] = batchSchedule.end_time.split(':').map(Number);
@@ -243,20 +251,25 @@ class BatchRepository {
         const meetingEndTime = new Date(today);
         meetingEndTime.setHours(endHour, endMin, 0, 0);
 
-        // Get available email for this time slot and day
-        const availableEmailResponse = await this.checkAvailableEmailForTheMeeting(
-            meetingStartTime,
-            meetingEndTime,
-            batchSchedule.day_of_week
-        );
+        if (!isWebinarCourse) {
+            // Get available email for this time slot and day
+            const availableEmailResponse = await this.checkAvailableEmailForTheMeeting(
+                meetingStartTime,
+                meetingEndTime,
+                batchSchedule.day_of_week
+            );
 
-        if (!availableEmailResponse?.success || !availableEmailResponse.data?.availableEmail) {
-            logger.error(`No available email found for schedule at ${batchSchedule.start_time}-${batchSchedule.end_time} on day ${batchSchedule.day_of_week}`);
-            return new serviceResponse<null>(false, 409, "No available email found for this time slot", null);
+            if (!availableEmailResponse?.success || !availableEmailResponse.data?.availableEmail) {
+                logger.error(`No available email found for schedule at ${batchSchedule.start_time}-${batchSchedule.end_time} on day ${batchSchedule.day_of_week}`);
+                return new serviceResponse<null>(false, 409, "No available email found for this time slot", null);
+            }
+
+            batchSchedule.emailforTheMeeting = availableEmailResponse.data.availableEmail;
+            batchSchedule.webinar_link = undefined;
+            console.log(`DEBUG: Repository - Selected email ${batchSchedule.emailforTheMeeting} for schedule ${batchSchedule.start_time}-${batchSchedule.end_time}`)
+        } else {
+            batchSchedule.emailforTheMeeting = undefined;
         }
-
-        batchSchedule.emailforTheMeeting = availableEmailResponse.data.availableEmail;
-        console.log(`DEBUG: Repository - Selected email ${batchSchedule.emailforTheMeeting} for schedule ${batchSchedule.start_time}-${batchSchedule.end_time}`)
         
         let newBatchSchedule;
         try {
@@ -290,7 +303,7 @@ class BatchRepository {
 
     async getBatchById(id: string) {
         const batch = await Batch.findById(id)
-            .populate('course_id', 'title')
+            .populate('course_id', 'title types')
             .populate('trainer_id', 'first_name last_name')
             .populate('students', 'first_name last_name email phone role');
         if (!batch) {
@@ -300,7 +313,7 @@ class BatchRepository {
 
         // Enhance students with expiration info from their enrollments
         const now = new Date();
-        const courseId = batch.course_id?._id || batch.course_id;
+        const courseId = (batch.course_id as any)?._id || batch.course_id;
         
         if (batch.students && batch.students.length > 0 && courseId) {
             const studentIds = batch.students.map((s: any) => s._id);
@@ -384,10 +397,27 @@ class BatchRepository {
 
     async updateBatchSchedule(id: string, batchSchedule: IBatchSchedule) {
         // Get the existing schedule to check if time/day changed
-        const existingSchedule = await BatchSchedule.findById(id);
+        const existingSchedule = await BatchSchedule.findById(id).populate({
+            path: 'batch_id',
+            select: 'course_id',
+            populate: {
+                path: 'course_id',
+                select: 'types'
+            }
+        });
         if (!existingSchedule) {
             logger.error("Batch schedule not found for update");
             return new serviceResponse<null>(false, 404, "Batch schedule not found", null);
+        }
+
+        const batch = existingSchedule.batch_id as any;
+        const courseType = batch?.course_id?.types;
+        const isWebinarCourse = courseType === 'webinar';
+        const nextWebinarLink = batchSchedule.webinar_link ?? existingSchedule.webinar_link;
+
+        if (isWebinarCourse && !nextWebinarLink) {
+            logger.error("Webinar link is required for webinar course schedules");
+            return new serviceResponse<null>(false, 400, "Webinar link is required for webinar course schedules", null);
         }
 
         // Check if day_of_week, start_time, or end_time changed - if so, re-validate email
@@ -395,7 +425,7 @@ class BatchRepository {
         const startTimeChanged = batchSchedule.start_time !== undefined && batchSchedule.start_time !== existingSchedule.start_time;
         const endTimeChanged = batchSchedule.end_time !== undefined && batchSchedule.end_time !== existingSchedule.end_time;
 
-        if (dayChanged || startTimeChanged || endTimeChanged) {
+        if (!isWebinarCourse && (dayChanged || startTimeChanged || endTimeChanged)) {
             // Time or day changed - need to re-check email availability
             const newDayOfWeek = batchSchedule.day_of_week ?? existingSchedule.day_of_week;
             const newStartTime = batchSchedule.start_time ?? existingSchedule.start_time;
@@ -428,6 +458,12 @@ class BatchRepository {
             // Update the email for the schedule
             batchSchedule.emailforTheMeeting = availableEmailResponse.data.availableEmail;
             logger.info(`Updated email for schedule ${id}: ${existingSchedule.emailforTheMeeting} -> ${availableEmailResponse.data.availableEmail}`);
+        }
+
+        if (isWebinarCourse) {
+            batchSchedule.emailforTheMeeting = undefined;
+        } else {
+            batchSchedule.webinar_link = undefined;
         }
 
         const updatedBatchSchedule = await BatchSchedule.findByIdAndUpdate(id, batchSchedule, { new: true });
@@ -511,11 +547,11 @@ class BatchRepository {
 
     async getAllBatches() {
         const batches = await Batch.find()
-            .populate('course_id', 'title')
+            .populate('course_id', 'title types')
             .populate('trainer_id', 'first_name last_name')
             .populate({
                 path: 'schedule',
-                select: 'day_of_week start_time end_time',
+                select: 'day_of_week start_time end_time webinar_link',
                 options: { sort: { day_of_week: 1 } } // Sort by day of week
             });
         if (!batches) {
@@ -538,11 +574,11 @@ class BatchRepository {
 
     async getAllBatchesByCourseId(courseId: string) {
         const batches = await Batch.find({ course_id: courseId })
-            .populate('course_id', 'title')
+            .populate('course_id', 'title types')
             .populate('trainer_id', 'first_name last_name')
             .populate({
                 path: 'schedule',
-                select: 'day_of_week start_time end_time',
+                select: 'day_of_week start_time end_time webinar_link',
                 options: { sort: { day_of_week: 1 } } // Sort by day of week
             });
         if (!batches) {
@@ -565,7 +601,7 @@ class BatchRepository {
                 select: 'title course_id',
                 populate: {
                     path: 'course_id',
-                    select: 'title'
+                    select: 'title types'
                 }
             });
         if(!batchSchedules || batchSchedules.length === 0){
@@ -742,7 +778,7 @@ class BatchRepository {
             const enrollments = await Enrollment.find({ 
                 student_id: studentId,
                 payment_status: 'paid'
-            }).populate('course_id', 'title description');
+            }).populate('course_id', 'title description types');
             
             console.log('Found enrollments for student:', enrollments.length);
             
@@ -799,7 +835,7 @@ class BatchRepository {
                 select: 'title course_id zoom_join_url zoom_meeting_id zoom_meeting_password',
                 populate: {
                     path: 'course_id',
-                    select: 'title'
+                    select: 'title types'
                 }
             });
             
@@ -831,7 +867,7 @@ class BatchRepository {
             const enrollments = await Enrollment.find({ 
                 student_id: studentId,
                 payment_status: 'paid'
-            }).populate('course_id', 'title description');
+            }).populate('course_id', 'title description types');
             
             console.log('Found enrollments for student:', enrollments.length);
             
@@ -876,7 +912,7 @@ class BatchRepository {
                 select: 'title course_id zoom_join_url zoom_meeting_id',
                 populate: {
                     path: 'course_id',
-                    select: 'title'
+                    select: 'title types'
                 }
             });
             
@@ -934,10 +970,10 @@ class BatchRepository {
                 day_of_week: currentDayOfWeek
             }).populate({
                 path: 'batch_id',
-                select: 'title course_id zoom_join_url zoom_start_url zoom_meeting_id zoom_meeting_password emailforTheMeeting start_date end_date',
+                select: 'title course_id zoom_join_url zoom_start_url zoom_meeting_id zoom_meeting_password start_date end_date',
                 populate: {
                     path: 'course_id',
-                    select: 'title description'
+                    select: 'title description types'
                 }
             });
             
@@ -995,10 +1031,12 @@ class BatchRepository {
                     batch_title: batch?.title || 'Unknown Batch',
                     course_title: course?.title || 'Unknown Course',
                     course_description: course?.description || '',
+                    course_type: course?.types || null,
                     day_of_week: schedule.day_of_week,
                     day_name: this.getDayName(schedule.day_of_week),
                     start_time: schedule.start_time,
                     end_time: schedule.end_time,
+                    webinar_link: schedule.webinar_link || null,
                     zoom_join_url: batch?.zoom_join_url || null,
                     zoom_start_url: batch?.zoom_start_url || null,
                     zoom_meeting_id: batch?.zoom_meeting_id || null,

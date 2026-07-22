@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 import { useAppSelector } from "@/store/hooks";
-import { Upload, Users, Clock, BookOpen, Calendar, Video } from "lucide-react";
+import { Upload, Users, Clock, BookOpen, Calendar, Video, ExternalLink } from "lucide-react";
 import MDEditor from '@uiw/react-md-editor';
 
 // Function to convert Markdown to HTML
@@ -57,7 +57,7 @@ interface DetailsTabProps {
     duration_hours: number | null;
     image_url: string | null;
     is_published: boolean | null;
-    types: 'live' | 'video';
+    types: 'live' | 'video' | 'webinar';
     trainers: Array<{
       _id: string;
       first_name: string;
@@ -79,7 +79,7 @@ interface FormData {
   title: string;
   description: string;
   duration_hours: number;
-  types: 'live' | 'video';
+  types: 'live' | 'video' | 'webinar';
   image_url: string | null;
   is_published: boolean;
   price: Pricing[];
@@ -473,7 +473,7 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
             </Label>
             <Select 
               value={formData.types}
-              onValueChange={(value: 'live' | 'video') => setFormData(prev => ({ ...prev, types: value }))}
+              onValueChange={(value: 'live' | 'video' | 'webinar') => setFormData(prev => ({ ...prev, types: value }))}
             >
               <SelectTrigger className="w-full md:w-1/2">
                 <SelectValue />
@@ -489,6 +489,12 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
                   <div className="flex items-center gap-2">
                     <Video className="h-4 w-4" />
                     Video Course
+                  </div>
+                </SelectItem>
+                <SelectItem value="webinar">
+                  <div className="flex items-center gap-2">
+                    <ExternalLink className="h-4 w-4" />
+                    Webinar Course
                   </div>
                 </SelectItem>
               </SelectContent>

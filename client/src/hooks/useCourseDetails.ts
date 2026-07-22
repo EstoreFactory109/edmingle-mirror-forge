@@ -12,7 +12,7 @@ interface Course {
   image_url: string | null;
   is_published: boolean;
   duration_hours: number | null;
-  types: 'live' | 'video';
+  types: 'live' | 'video' | 'webinar';
   trainers: Array<{
     _id: string;
     first_name: string;

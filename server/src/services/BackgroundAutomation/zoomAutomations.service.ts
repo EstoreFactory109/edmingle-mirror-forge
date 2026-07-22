@@ -129,7 +129,13 @@ export class ZoomAutomationService {
                         }
                     }
                 ]
-            }).populate('batch_id');
+            }).populate({
+                path: 'batch_id',
+                populate: {
+                    path: 'course_id',
+                    select: 'types'
+                }
+            });
 
             // Filter schedules based on whether they need meetings
             const upcomingSchedules = [];
@@ -175,6 +181,12 @@ export class ZoomAutomationService {
 
             for (const schedule of upcomingSchedules) {
                 const batch = schedule.batch_id as any;
+                const courseType = batch?.course_id?.types;
+
+                if (courseType === 'webinar') {
+                    logger.info(`Batch ${batch._id} belongs to a webinar course, skipping Zoom meeting creation`);
+                    continue;
+                }
                 
                 logger.info(`Processing schedule for batch ${batch._id} (${batch.title})`);
                 
@@ -319,7 +331,8 @@ export class ZoomAutomationService {
                 return;
             }
 
-            if (!batch.course_id) {
+            const courseId = batch.course_id?._id ?? batch.course_id;
+            if (!courseId) {
                 logger.error(`No course_id found for batch ${batch._id}`);
                 return;
             }
@@ -359,7 +372,7 @@ export class ZoomAutomationService {
                 duration,
                 `${batch.title} - ${today.toDateString()}`,
                 batch._id,
-                batch.course_id,
+                courseId,
                 emailForMeeting
             );
 

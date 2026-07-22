@@ -102,7 +102,7 @@ const courseSchema: Schema<ICourse> = new Schema({
     types: {
         type: String,
         required: true,
-        enum: ['live', 'video'],
+        enum: ['live', 'video', 'webinar'],
         default: 'live'
     },
     price: {

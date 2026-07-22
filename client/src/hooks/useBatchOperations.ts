@@ -156,6 +156,36 @@ export const useBatchOperations = () => {
     }
   }, []);
 
+  const createBatchSchedules = useCallback(async (
+    schedules: CreateBatchScheduleRequest[]
+  ): Promise<{ successCount: number; failures: Array<{ day_of_week: number; message: string }> }> => {
+    const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    setLoading(true);
+    try {
+      const results = await BatchService.createBatchSchedules(schedules);
+      const successCount = results.filter(r => r.success).length;
+      const failures = results
+        .filter(r => !r.success)
+        .map(r => ({ day_of_week: r.day_of_week, message: r.message }));
+
+      if (failures.length === 0) {
+        toast.success(`${successCount} schedule${successCount === 1 ? '' : 's'} created successfully`);
+      } else if (successCount === 0) {
+        toast.error(`Could not create schedules: ${failures.map(f => `${DAY_NAMES[f.day_of_week] ?? f.day_of_week} (${f.message})`).join('; ')}`);
+      } else {
+        toast.warning(`${successCount} created, ${failures.length} skipped: ${failures.map(f => `${DAY_NAMES[f.day_of_week] ?? f.day_of_week} (${f.message})`).join('; ')}`);
+      }
+
+      return { successCount, failures };
+    } catch (error) {
+      console.error('Error creating batch schedules:', error);
+      toast.error('Failed to create batch schedules');
+      return { successCount: 0, failures: schedules.map(s => ({ day_of_week: s.day_of_week, message: 'Network error' })) };
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   const updateBatchSchedule = useCallback(async (id: string, scheduleData: UpdateBatchScheduleRequest): Promise<BatchSchedule | null> => {
     setLoading(true);
     try {
@@ -264,6 +294,7 @@ export const useBatchOperations = () => {
     getBatchesByCourseId,
     // Batch Schedule operations
     createBatchSchedule,
+    createBatchSchedules,
     updateBatchSchedule,
     deleteBatchSchedule,
     getBatchScheduleById,

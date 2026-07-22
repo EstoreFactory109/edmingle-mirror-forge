@@ -53,7 +53,19 @@ const batchScheduleSchema: Schema<IBatchSchedule> = new Schema({
     },
     emailforTheMeeting:{
         type: String,
-        required: true,
+        required: false,
+    },
+    webinar_link: {
+        type: String,
+        required: false,
+        trim: true,
+        validate: {
+            validator: function(v: string) {
+                if (!v) return true;
+                return /^https?:\/\/.+/i.test(v);
+            },
+            message: "Webinar link must be a valid URL"
+        }
     }
 }, {
     timestamps: { createdAt: true, updatedAt: false } // Only track creation time

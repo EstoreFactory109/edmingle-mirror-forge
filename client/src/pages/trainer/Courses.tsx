@@ -34,7 +34,7 @@ interface Course {
   duration_hours: number;
   category: { name: string } | null;
   is_published: boolean;
-  types: 'live' | 'video';
+  types: 'live' | 'video' | 'webinar';
   price: number;
   createdAt: string;
   trainers?: string[];

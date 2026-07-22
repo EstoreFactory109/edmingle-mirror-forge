@@ -711,7 +711,7 @@ function isLiveClassQuestion(text: string): boolean {
 
 interface CourseWithAutomation {
     courseTitle: string;
-    courseType: 'live' | 'video' | 'unknown';
+    courseType: 'live' | 'video' | 'webinar' | 'unknown';
     isExpired: boolean;
     automationSections: Array<{
         sectionName: string;
@@ -745,8 +745,8 @@ async function fetchUserCoursesWithType(studentId: string): Promise<CourseWithAu
             const course = e.course_id;
             if (!course) continue;
 
-            const courseType: 'live' | 'video' | 'unknown' =
-                course.types === 'live' || course.types === 'video' ? course.types : 'unknown';
+            const courseType: 'live' | 'video' | 'webinar' | 'unknown' =
+                course.types === 'live' || course.types === 'video' || course.types === 'webinar' ? course.types : 'unknown';
 
             // Determine expired same way as elsewhere: status flag or expire_date past.
             let isExpired = false;

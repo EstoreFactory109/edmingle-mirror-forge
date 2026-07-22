@@ -17,7 +17,7 @@ class CourseController{
 
     createCourse = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const userId = req.User?.userId;
-        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price,who_is_suitable_for,program_structure,intro_video_url,hidden,hidden_from,free_trial}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video',trainers?:string,price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean|string,hidden_from?:string,free_trial?:boolean|string} = req.body;
+        const {title,description,duration_hours,category,is_published,types,trainers:trainersString,price,who_is_suitable_for,program_structure,intro_video_url,hidden,hidden_from,free_trial}:{title:string,description:string,duration_hours:number,category:string,is_published?:boolean,types?:'live'|'video'|'webinar',trainers?:string,price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean|string,hidden_from?:string,free_trial?:boolean|string} = req.body;
         
         // Parse trainers from JSON string
         let trainers: string[] = [];
@@ -151,7 +151,7 @@ class CourseController{
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }           
-        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure,intro_video_url,hidden,hidden_from,free_trial,category}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean,hidden_from?:string,free_trial?:boolean,category?:string} = req.body;
+        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure,intro_video_url,hidden,hidden_from,free_trial,category}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video'|'webinar',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean,hidden_from?:string,free_trial?:boolean,category?:string} = req.body;
 
         // Only accept a valid hidden_from; leave unchanged (undefined) otherwise.
         const parsedHiddenFrom: 'all'|'students'|'trainers'|undefined =

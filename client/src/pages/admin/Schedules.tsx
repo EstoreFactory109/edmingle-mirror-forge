@@ -16,13 +16,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Clock, Calendar, Pencil, Trash2, Plus, Search, Mail, MoreVertical, Filter, X, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import { Clock, Calendar, Pencil, Trash2, Plus, Search, Mail, MoreVertical, Filter, X, ArrowUpDown, ArrowUp, ArrowDown, Link as LinkIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useBatchOperations } from "@/hooks/useBatchOperations";
-import { BatchSchedule, CreateBatchScheduleRequest, UpdateBatchScheduleRequest } from "@/services/BatchService";
+import BatchService, { BatchSchedule, CreateBatchScheduleRequest, UpdateBatchScheduleRequest } from "@/services/BatchService";
 
 const scheduleFormSchema = z.object({
   batchId: z.string().min(1, "Please select a batch"),
@@ -34,6 +36,7 @@ const scheduleFormSchema = z.object({
   }, "Please select valid days"),
   startTime: z.string().min(1, "Start time is required").regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format (HH:MM)"),
   endTime: z.string().min(1, "End time is required").regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format (HH:MM)"),
+  webinarLink: z.string().optional(),
 }).refine((data) => {
   const start = data.startTime.split(':').map(Number);
   const end = data.endTime.split(':').map(Number);
@@ -64,12 +67,14 @@ interface Batch {
   course_id: {
     _id: string;
     title: string;
+    types?: 'live' | 'video' | 'webinar';
   };
   schedule?: Array<{
     _id: string;
     day_of_week: number;
     start_time: string;
     end_time: string;
+    webinar_link?: string;
   }>;
 }
 
@@ -82,6 +87,11 @@ const Schedules = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedDay, setSelectedDay] = useState<string>("all");
   const [timeSortOrder, setTimeSortOrder] = useState<"none" | "asc" | "desc">("none");
+  // Webinar link handling: one shared link vs. a different link per day (create),
+  // and which other days to copy the link to (edit — Option A).
+  const [sameLinkForAllDays, setSameLinkForAllDays] = useState(true);
+  const [perDayLinks, setPerDayLinks] = useState<Record<string, string>>({});
+  const [applyToScheduleIds, setApplyToScheduleIds] = useState<string[]>([]);
 
   const {
     loading,
@@ -99,6 +109,7 @@ const Schedules = () => {
       daysOfWeek: [],
       startTime: "",
       endTime: "",
+      webinarLink: "",
     },
   });
 
@@ -140,7 +151,11 @@ const Schedules = () => {
       daysOfWeek: [],
       startTime: "",
       endTime: "",
+      webinarLink: "",
     });
+    setSameLinkForAllDays(true);
+    setPerDayLinks({});
+    setApplyToScheduleIds([]);
     setOpenModal("create");
   };
 
@@ -151,8 +166,16 @@ const Schedules = () => {
       daysOfWeek: [schedule.day_of_week.toString()],
       startTime: schedule.start_time,
       endTime: schedule.end_time,
+      webinarLink: schedule.webinar_link || "",
     });
+    setApplyToScheduleIds([]);
     setOpenModal("edit");
+  };
+
+  const toggleApplyTo = (scheduleId: string) => {
+    setApplyToScheduleIds((prev) =>
+      prev.includes(scheduleId) ? prev.filter((id) => id !== scheduleId) : [...prev, scheduleId]
+    );
   };
 
   const handleDeleteConfirm = (schedule: BatchSchedule) => {
@@ -170,6 +193,9 @@ const Schedules = () => {
           return;
         }
 
+        const selectedBatch = getBatchById(values.batchId);
+        const isWebinarBatch = selectedBatch?.course_id?.types === "webinar";
+
         // Filter out days that already have schedules for this batch
         const newDays = values.daysOfWeek.filter(dayStr => {
           const dayOfWeek = parseInt(dayStr);
@@ -179,6 +205,25 @@ const Schedules = () => {
         if (newDays.length === 0) {
           toast.error("All selected days already have schedules for this batch");
           return;
+        }
+
+        // Resolve the webinar link for a given day (shared vs. per-day).
+        const sharedLink = values.webinarLink?.trim() || undefined;
+        const linkForDay = (dayStr: string): string | undefined =>
+          sameLinkForAllDays ? sharedLink : (perDayLinks[dayStr]?.trim() || undefined);
+
+        // Webinar batches must have a link for every day we're about to create.
+        if (isWebinarBatch) {
+          const missing = newDays.filter((dayStr) => !linkForDay(dayStr));
+          if (missing.length > 0) {
+            const missingNames = missing.map((d) => getDayName(parseInt(d))).join(', ');
+            toast.error(
+              sameLinkForAllDays
+                ? "Webinar link is required for webinar course schedules"
+                : `Webinar link is required for: ${missingNames}`
+            );
+            return;
+          }
         }
 
         if (newDays.length < values.daysOfWeek.length) {
@@ -202,6 +247,7 @@ const Schedules = () => {
             day_of_week: dayOfWeek,
             start_time: values.startTime,
             end_time: values.endTime,
+            webinar_link: linkForDay(dayStr),
           };
 
           return createBatchSchedule(scheduleData);
@@ -235,10 +281,19 @@ const Schedules = () => {
           return;
         }
 
+        const selectedBatch = getBatchById(values.batchId);
+        const isWebinarBatch = selectedBatch?.course_id?.types === "webinar";
+        if (isWebinarBatch && !values.webinarLink?.trim()) {
+          toast.error("Webinar link is required for webinar course schedules");
+          return;
+        }
+
+        const link = values.webinarLink?.trim() || undefined;
         const scheduleData: UpdateBatchScheduleRequest = {
           day_of_week: dayOfWeek,
           start_time: values.startTime,
           end_time: values.endTime,
+          webinar_link: link,
         };
 
         const scheduleId = selectedSchedule.id || selectedSchedule._id;
@@ -246,11 +301,49 @@ const Schedules = () => {
           toast.error("Cannot update schedule: Missing schedule ID");
           return;
         }
-        const result = await updateBatchSchedule(scheduleId, scheduleData);
-        if (result) {
-          toast.success("Schedule updated successfully");
-          setOpenModal(null);
-          fetchSchedules();
+
+        // No extra days ticked → original single-update path, unchanged.
+        if (applyToScheduleIds.length === 0) {
+          const result = await updateBatchSchedule(scheduleId, scheduleData);
+          if (result) {
+            toast.success("Schedule updated successfully");
+            setOpenModal(null);
+            fetchSchedules();
+          }
+        } else {
+          // Update this schedule fully, then copy just the link to the ticked days
+          // (each keeps its own day/time). One summary toast for all.
+          const nameForId = (id: string) => {
+            const s = schedules.find((sc) => (sc.id || sc._id) === id);
+            return s ? getDayName(s.day_of_week) : id;
+          };
+
+          const primary = await BatchService.updateBatchSchedule(scheduleId, scheduleData);
+          const applied = await Promise.all(
+            applyToScheduleIds.map(async (id) => ({
+              id,
+              res: await BatchService.updateBatchSchedule(id, { webinar_link: link }),
+            }))
+          );
+
+          const failures = [
+            ...(primary.success ? [] : [`${nameForId(scheduleId)} (${primary.message})`]),
+            ...applied.filter((a) => !a.res.success).map((a) => `${nameForId(a.id)} (${a.res.message})`),
+          ];
+          const successCount = (primary.success ? 1 : 0) + applied.filter((a) => a.res.success).length;
+
+          if (failures.length === 0) {
+            toast.success(`Updated ${successCount} schedule${successCount === 1 ? '' : 's'}`);
+          } else if (successCount === 0) {
+            toast.error(`Could not update: ${failures.join('; ')}`);
+          } else {
+            toast.warning(`Updated ${successCount}, ${failures.length} failed: ${failures.join('; ')}`);
+          }
+
+          if (successCount > 0) {
+            setOpenModal(null);
+            fetchSchedules();
+          }
         }
       }
     } catch (error) {
@@ -302,8 +395,8 @@ const Schedules = () => {
   };
 
   const getBatchInfo = (batchId: string) => {
-    const batch = batches.find(b => b._id === batchId || b.id === batchId);
-    if (!batch) return { batchTitle: "Unknown Batch", courseName: "Unknown Course", scheduleInfo: "No schedule" };
+    const batch = getBatchById(batchId);
+    if (!batch) return { batchTitle: "Unknown Batch", courseName: "Unknown Course", courseType: undefined, scheduleInfo: "No schedule" };
     
     // Format schedule information
     let scheduleInfo = "No schedule";
@@ -317,8 +410,14 @@ const Schedules = () => {
     return {
       batchTitle: batch.title,
       courseName: batch.course_id?.title || "Unknown Course",
+      courseType: batch.course_id?.types,
       scheduleInfo
     };
+  };
+
+  const getBatchById = (batchId: string) => {
+    const batch = batches.find(b => b._id === batchId || b.id === batchId);
+    return batch;
   };
 
   // Check if a schedule already exists for the given batch and day
@@ -345,7 +444,8 @@ const Schedules = () => {
       batchTitle.toLowerCase().includes(searchLower) ||
       courseName.toLowerCase().includes(searchLower) ||
       getDayName(schedule.day_of_week).toLowerCase().includes(searchLower) ||
-      (schedule.emailforTheMeeting?.toLowerCase().includes(searchLower) ?? false)
+      (schedule.emailforTheMeeting?.toLowerCase().includes(searchLower) ?? false) ||
+      (schedule.webinar_link?.toLowerCase().includes(searchLower) ?? false)
     );
     
     // Day filter
@@ -556,13 +656,13 @@ const Schedules = () => {
                       <TableHead>Day</TableHead>
                       <TableHead>Start Time</TableHead>
                       <TableHead>End Time</TableHead>
-                      <TableHead>Email</TableHead>
+                      <TableHead>Meeting Link</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {paginatedSchedules.map((schedule, index) => {
-                      const { batchTitle, courseName, scheduleInfo } = getBatchInfo(schedule.batch_id);
+                      const { batchTitle, courseName, courseType } = getBatchInfo(schedule.batch_id);
 
                       // Create a unique key using multiple properties to ensure uniqueness
                       const uniqueKey = schedule.id || schedule._id || `${schedule.batch_id}-${schedule.day_of_week}-${schedule.start_time}-${schedule.end_time}-${index}`;
@@ -590,7 +690,14 @@ const Schedules = () => {
                             </div>
                           </TableCell>
                           <TableCell>
-                            {schedule.emailforTheMeeting ? (
+                            {courseType === "webinar" && schedule.webinar_link ? (
+                              <div className="flex items-center gap-2">
+                                <LinkIcon className="h-3 w-3 text-muted-foreground" />
+                                <span className="max-w-[220px] truncate text-sm font-mono" title={schedule.webinar_link}>
+                                  {schedule.webinar_link}
+                                </span>
+                              </div>
+                            ) : schedule.emailforTheMeeting ? (
                               <div className="flex items-center gap-2">
                                 <Mail className="h-3 w-3 text-muted-foreground" />
                                 <span className="text-sm font-mono">{schedule.emailforTheMeeting}</span>
@@ -735,6 +842,119 @@ const Schedules = () => {
                   )}
                 />
 
+                {/* Webinar link(s) — only for webinar batches; live/video use Zoom. */}
+                {(() => {
+                  const watchedBatchId = form.watch("batchId");
+                  const isWebinarSelected = getBatchById(watchedBatchId)?.course_id?.types === "webinar";
+                  if (!isWebinarSelected) return null;
+
+                  if (openModal === "create") {
+                    const selectedDayValues = (form.watch("daysOfWeek") || []) as string[];
+                    return (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between rounded-md border p-3">
+                          <Label htmlFor="same-link" className="cursor-pointer">Use the same link for all days</Label>
+                          <Switch id="same-link" checked={sameLinkForAllDays} onCheckedChange={setSameLinkForAllDays} />
+                        </div>
+
+                        {sameLinkForAllDays ? (
+                          <FormField
+                            control={form.control}
+                            name="webinarLink"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Webinar Link</FormLabel>
+                                <FormControl>
+                                  <Input type="url" placeholder="https://..." {...field} />
+                                </FormControl>
+                                <FormDescription>Applied to every selected day.</FormDescription>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        ) : (
+                          <div className="space-y-2">
+                            <FormLabel>Webinar Link per Day</FormLabel>
+                            {selectedDayValues.length === 0 ? (
+                              <p className="text-sm text-muted-foreground">Select one or more days above to set a link for each.</p>
+                            ) : (
+                              [...selectedDayValues]
+                                .sort((a, b) => parseInt(a) - parseInt(b))
+                                .map((dayVal) => (
+                                  <div key={dayVal} className="space-y-1">
+                                    <Label className="text-xs text-muted-foreground">{getDayName(parseInt(dayVal))}</Label>
+                                    <Input
+                                      type="url"
+                                      placeholder="https://..."
+                                      value={perDayLinks[dayVal] || ""}
+                                      onChange={(e) => setPerDayLinks((prev) => ({ ...prev, [dayVal]: e.target.value }))}
+                                    />
+                                  </div>
+                                ))
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  // Edit mode: single link field + Option A "apply to other days".
+                  const currentId = selectedSchedule ? (selectedSchedule.id || selectedSchedule._id) : undefined;
+                  const otherBatchSchedules = schedules.filter(
+                    (s) => s.batch_id === selectedSchedule?.batch_id && (s.id || s._id) !== currentId
+                  );
+                  const linkPresent = (form.watch("webinarLink")?.trim() || "") !== "";
+
+                  return (
+                    <>
+                      <FormField
+                        control={form.control}
+                        name="webinarLink"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Webinar Link</FormLabel>
+                            <FormControl>
+                              <Input type="url" placeholder="https://..." {...field} />
+                            </FormControl>
+                            <FormDescription>Required for webinar course schedules.</FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      {linkPresent && otherBatchSchedules.length > 0 && (
+                        <div className="space-y-2 rounded-md border p-3">
+                          <FormLabel>Also apply this link to</FormLabel>
+                          <p className="text-xs text-muted-foreground">
+                            Copies the link above to the selected days. Each of those days keeps its own time.
+                          </p>
+                          <div className="flex flex-col gap-2 pt-1">
+                            {[...otherBatchSchedules]
+                              .sort((a, b) => a.day_of_week - b.day_of_week)
+                              .map((s) => {
+                                const sid = (s.id || s._id) as string;
+                                return (
+                                  <label key={sid} className="flex items-center gap-2 text-sm cursor-pointer">
+                                    <Checkbox
+                                      checked={applyToScheduleIds.includes(sid)}
+                                      onCheckedChange={() => toggleApplyTo(sid)}
+                                    />
+                                    <span>
+                                      {getDayName(s.day_of_week)}{" "}
+                                      <span className="text-muted-foreground">
+                                        ({formatTime(s.start_time)}–{formatTime(s.end_time)})
+                                      </span>
+                                    </span>
+                                  </label>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+
                 <div className="grid grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
@@ -811,6 +1031,12 @@ const Schedules = () => {
                       <p className="text-sm text-muted-foreground">
                         <Mail className="inline h-3 w-3 mr-1" />
                         Email: {selectedSchedule.emailforTheMeeting}
+                      </p>
+                    )}
+                    {selectedSchedule.webinar_link && (
+                      <p className="text-sm text-muted-foreground break-all">
+                        <LinkIcon className="inline h-3 w-3 mr-1" />
+                        Webinar: {selectedSchedule.webinar_link}
                       </p>
                     )}
                   </div>

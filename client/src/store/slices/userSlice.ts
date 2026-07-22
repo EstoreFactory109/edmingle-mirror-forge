@@ -11,7 +11,7 @@ interface Course {
     name: string;
   } | null;
   is_published: boolean;
-  types: 'live' | 'video';
+  types: 'live' | 'video' | 'webinar';
   price: number;
   createdAt: string;
   trainers?: string[];

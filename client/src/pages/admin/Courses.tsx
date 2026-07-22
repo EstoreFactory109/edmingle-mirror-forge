@@ -55,7 +55,8 @@ import {
   ChevronDown,
   Upload,
   Image as ImageIcon,
-  MoreVertical
+  MoreVertical,
+  ExternalLink
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
@@ -1000,6 +1001,7 @@ const Courses = () => {
     (tabView === "all" || 
       (tabView === "live" && course.type === "live") ||
       (tabView === "video" && course.type === "video") ||
+      (tabView === "webinar" && course.type === "webinar") ||
       (tabView === "draft" && course.status === "draft"))
   );
 
@@ -1194,6 +1196,7 @@ const Courses = () => {
                 <TabsTrigger value="all">All Courses</TabsTrigger>
                 <TabsTrigger value="live">Live Courses</TabsTrigger>
                 <TabsTrigger value="video">Video Courses</TabsTrigger>
+                <TabsTrigger value="webinar">Webinars</TabsTrigger>
                 <TabsTrigger value="draft">Drafts</TabsTrigger>
               </TabsList>
             </Tabs>
@@ -1250,6 +1253,11 @@ const Courses = () => {
                           <>
                             <Calendar className="h-3 w-3" />
                             Live
+                          </>
+                        ) : course.type === "webinar" ? (
+                          <>
+                            <ExternalLink className="h-3 w-3" />
+                            Webinar
                           </>
                         ) : (
                           <>
@@ -1648,6 +1656,7 @@ const Courses = () => {
                   <SelectContent>
                     <SelectItem value="live">Live Course</SelectItem>
                     <SelectItem value="video">Video Course</SelectItem>
+                    <SelectItem value="webinar">Webinar Course</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -1966,6 +1975,7 @@ const Courses = () => {
                   <SelectContent>
                     <SelectItem value="live">Live Course</SelectItem>
                     <SelectItem value="video">Video Course</SelectItem>
+                    <SelectItem value="webinar">Webinar Course</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
