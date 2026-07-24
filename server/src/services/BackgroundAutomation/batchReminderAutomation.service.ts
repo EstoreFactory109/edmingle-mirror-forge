@@ -3,7 +3,6 @@ import cron from 'node-cron';
 import BatchSchedule from '@/models/Courses/batch_schedules';
 import Batch from '@/models/Courses/batches.model';
 import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
-import '@/models/Profile/profile.model';
 import { isEnrollmentExpired } from '@/utils/enrollmentExpiration';
 import SendReminderService from '@/services/Whatsapp/sendReminder.service';
 import logger from '@/utils/logger';
@@ -134,7 +133,7 @@ export class BatchReminderAutomationService {
                     const key = `${schedule._id}:${dateStr}:${offset}`;
                     if (this.sentReminders.has(key)) continue;
 
-                    const phones = await this.getActiveStudentPhones(batch, courseType);
+                    const phones = await this.getActiveStudentPhones(batch);
                     if (phones.length === 0) {
                         // No active students with a phone right now. Don't mark — if an
                         // enrollment changes within the window, a later tick can still send.
@@ -177,25 +176,18 @@ export class BatchReminderAutomationService {
      * Returns phone numbers of students with active, non-expired enrollments
      * in this batch's course.
      *
-     * Live/video courses are ROSTER-driven: a student only receives a reminder
-     * once an admin has assigned them to this specific batch (batch.students),
-     * because a course can run several batches at different times.
-     *
-     * Webinar courses are ENROLLMENT-driven: a webinar is a single session that
-     * every enrolled student attends, so requiring a manual per-batch roster
-     * assignment just meant nobody ever got the reminder. For webinars we send
-     * to everyone with an active, non-expired enrollment in the course.
+     * ROSTER-driven for every course type (live, video, webinar): a student
+     * only receives a reminder once they are on THIS batch's roster
+     * (batch.students). This is required because a course can run several
+     * batches at different times (cohorts) — e.g. a webinar offered at 7 AM,
+     * 9 AM, 2 PM … — and a student assigned to the 2 PM cohort must not receive
+     * the 7 AM / 9 AM reminders. The roster is the only thing that records which
+     * time slot a student attends (enrollments carry no batch reference).
      */
-    private async getActiveStudentPhones(batch: any, courseType?: string): Promise<string[]> {
+    private async getActiveStudentPhones(batch: any): Promise<string[]> {
         const courseId = batch.course_id?._id ?? batch.course_id;
-        if (!courseId) return [];
-
-        if (courseType === 'webinar') {
-            return this.getEnrolledStudentPhones(courseId);
-        }
-
         const students: any[] = Array.isArray(batch.students) ? batch.students : [];
-        if (students.length === 0) return [];
+        if (!courseId || students.length === 0) return [];
 
         const studentIds = students.map((s: any) => s._id);
         const enrollments = await Enrollment.find({
@@ -214,33 +206,6 @@ export class BatchReminderAutomationService {
             if (!activeStudentIds.has(student._id.toString())) continue;
             const phone = student.phone || student.contact_number;
             if (phone) phones.push(phone.toString());
-        }
-        return phones;
-    }
-
-    /**
-     * All phone numbers for students with an active, non-expired enrollment in
-     * the course — independent of any batch roster. Used for webinar courses.
-     */
-    private async getEnrolledStudentPhones(courseId: any): Promise<string[]> {
-        const enrollments = await Enrollment.find({ course_id: courseId })
-            .select('student_id expire_date status')
-            .populate('student_id', 'phone contact_number');
-
-        const phones: string[] = [];
-        const seen = new Set<string>();
-        for (const enrollment of enrollments as any[]) {
-            if (isEnrollmentExpired(enrollment) || enrollment.status === 'inactive') continue;
-            const student = enrollment.student_id;
-            if (!student) continue;
-            const phone = student.phone || student.contact_number;
-            if (!phone) continue;
-            const p = phone.toString();
-            // A student may hold more than one enrollment for the same course
-            // (e.g. after a renewal) — only remind them once.
-            if (seen.has(p)) continue;
-            seen.add(p);
-            phones.push(p);
         }
         return phones;
     }
