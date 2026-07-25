@@ -34,7 +34,7 @@ export const env = {
     // Approved WhatsApp Authentication template names in MSG91.
     msg91WaOtpTemplate: process.env.MSG91_WA_OTP_TEMPLATE,
     msg91WaForgotTemplate: process.env.MSG91_WA_FORGOT_TEMPLATE,
-    // Class/meeting reminder template (body variable = Zoom join link).
+    // Class/meeting reminder template (Zoom join link = "Join Now" button URL variable, not a body variable).
     msg91WaReminderTemplate: process.env.MSG91_WA_REMINDER_TEMPLATE,
     // Course expiry / renewal reminder template (body variable = payment link).
     msg91WaExpiryTemplate: process.env.MSG91_WA_EXPIRY_TEMPLATE,

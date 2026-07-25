@@ -58,9 +58,9 @@ async function main() {
     } else if (type === "reminder") {
         const link = cliArgs[2] || "https://zoom.us/j/0000000000";
         console.log("  Template:          ", env.msg91WaReminderTemplate || "MISSING ❌");
-        console.log("  Meeting link:      ", link);
+        console.log("  Join Now button:   ", link);
         console.log("");
-        result = await sendMsg91WaTemplate(phone, env.msg91WaReminderTemplate, { bodyValues: [link] });
+        result = await sendMsg91WaTemplate(phone, env.msg91WaReminderTemplate, { buttonValue: link });
     } else if (type === "expiry") {
         // expiry args: <phone> expiry <paymentLink> [courseName]
         const link = cliArgs[2] || "https://pay.example.com/renew";

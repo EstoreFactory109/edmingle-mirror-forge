@@ -15,10 +15,10 @@ class SendReminderService {
     async sendReminder() {
         logger.info(`Sending WhatsApp reminder to ${this.phoneNumber} with meeting link: ${this.meetingLink}`);
 
-        // Deliver via MSG91 WhatsApp using the reminder template
-        // (body variable = Zoom join/meeting link).
+        // Deliver via MSG91 WhatsApp using the reminder template.
+        // The Zoom/meeting link is the "Join Now" button's URL variable, not body text.
         const result = await sendMsg91WaTemplate(this.phoneNumber, env.msg91WaReminderTemplate, {
-            bodyValues: [this.meetingLink]
+            buttonValue: this.meetingLink
         });
 
         if (result.success) {
