@@ -7,17 +7,19 @@
  * Usage (from project root):
  *   pnpm test:msg91 -- <phone> [type] [value]
  *
- *   type defaults to "otp". Supported types: otp | reminder | expiry | routine
+ *   type defaults to "otp". Supported types: otp | reminder | webinar | expiry | routine
  *
  * Examples:
  *   pnpm test:msg91 -- 919876543210                       # OTP, random code
  *   pnpm test:msg91 -- 919876543210 otp 123456            # OTP with a fixed code
- *   pnpm test:msg91 -- 919876543210 reminder https://zoom.us/j/123   # class reminder
+ *   pnpm test:msg91 -- 919876543210 reminder https://zoom.us/j/123   # live-class reminder
+ *   pnpm test:msg91 -- 919876543210 webinar 6mnk54ag                # webinar reminder (arg = URL or its last segment)
  *   pnpm test:msg91 -- 919876543210 expiry https://pay.link/abc      # expiry/renewal reminder
  *   pnpm test:msg91 -- 919876543210 routine 14 Jane       # squats routine, EDD-14wk milestone
  */
 import { env } from "@/config/configurations";
 import { sendMsg91Otp, sendMsg91WaTemplate } from "@/services/Msg91/sendMsg91Otp.service";
+import { webinarButtonSuffix } from "@/services/Whatsapp/sendWebinarReminder.service";
 
 // Squats routine line ({{2}}) per milestone (weeks before EDD).
 const ROUTINE_LINES: Record<number, string> = {
@@ -61,6 +63,19 @@ async function main() {
         console.log("  Meeting link:      ", link);
         console.log("");
         result = await sendMsg91WaTemplate(phone, env.msg91WaReminderTemplate, { bodyValues: [link] });
+    } else if (type === "webinar") {
+        // The webinar template has no body variables — the link is the "Join Now"
+        // URL button, whose variable is the TRAILING SEGMENT of the webinar URL.
+        // Pass either a full webinar URL or just the segment.
+        const arg = cliArgs[2] || "6mnk54ag";
+        const suffix = webinarButtonSuffix(arg) || arg;
+        const base = (env.msg91WaWebinarButtonBaseUrl || "").replace(/\/+$/, "");
+        console.log("  Template:          ", env.msg91WaWebinarTemplate || "MISSING ❌");
+        console.log("  Button base URL:   ", base || "MISSING ❌");
+        console.log("  Button {{1}}:      ", suffix);
+        console.log("  Button resolves to:", `${base}/${suffix}`);
+        console.log("");
+        result = await sendMsg91WaTemplate(phone, env.msg91WaWebinarTemplate, { buttonValue: suffix });
     } else if (type === "expiry") {
         // expiry args: <phone> expiry <paymentLink> [courseName]
         const link = cliArgs[2] || "https://pay.example.com/renew";
@@ -111,7 +126,7 @@ async function main() {
         console.log("");
         result = await sendMsg91WaTemplate(phone, env.msg91WaTrialTemplate, { bodyValues: [name, line], buttonValue: courseId });
     } else {
-        console.error(`❌ Unknown type "${type}". Use one of: otp | reminder | expiry | routine | postdue | trial`);
+        console.error(`❌ Unknown type "${type}". Use one of: otp | reminder | webinar | expiry | routine | postdue | trial`);
         process.exit(1);
     }
 

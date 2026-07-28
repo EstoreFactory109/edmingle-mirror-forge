@@ -22,6 +22,7 @@
     "test:msg91": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/test-msg91-otp.ts",
     "diag:today": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/diag-today-schedule.ts",
     "diag:reminders": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/diag-batch-reminders.ts",
+    "diag:webinar-links": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/diag-webinar-links.ts",
     "diag:trainer-curriculum": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/diag-trainer-curriculum.ts",
     "whatsapp:logs": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/whatsapp-logs.ts",
     "migrate:vidhi-to-support": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/migrate-vidhi-to-support-email.ts",

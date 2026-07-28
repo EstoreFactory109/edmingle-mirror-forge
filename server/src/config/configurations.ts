@@ -34,8 +34,17 @@ export const env = {
     // Approved WhatsApp Authentication template names in MSG91.
     msg91WaOtpTemplate: process.env.MSG91_WA_OTP_TEMPLATE,
     msg91WaForgotTemplate: process.env.MSG91_WA_FORGOT_TEMPLATE,
-    // Class/meeting reminder template (body variable = Zoom join link).
+    // Live-class / meeting reminder template (body variable = Zoom join link).
     msg91WaReminderTemplate: process.env.MSG91_WA_REMINDER_TEMPLATE,
+    // Webinar reminder template. Unlike the live-class one above it has NO body
+    // variables — the link is a "Join Now" URL button.
+    msg91WaWebinarTemplate: process.env.MSG91_WA_WEBINAR_TEMPLATE,
+    // Fixed part of every webinar URL, shared by the template's button. A WhatsApp
+    // URL button is <base>/{{1}}, so we send only the trailing segment of
+    // webinar_link as the button value. Must match the template's button URL, minus
+    // the "/{{1}}". Trailing slashes are ignored.
+    msg91WaWebinarButtonBaseUrl:
+        process.env.MSG91_WA_WEBINAR_BUTTON_BASE_URL || "https://event.webinarjam.com/k50r1k/register",
     // Course expiry / renewal reminder template (body variable = payment link).
     msg91WaExpiryTemplate: process.env.MSG91_WA_EXPIRY_TEMPLATE,
     // Pregnancy squats routine template ({{1}} = name, {{2}} = routine line).

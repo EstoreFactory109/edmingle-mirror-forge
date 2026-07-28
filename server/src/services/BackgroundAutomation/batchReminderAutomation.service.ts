@@ -5,6 +5,7 @@ import Batch from '@/models/Courses/batches.model';
 import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
 import { isEnrollmentExpired } from '@/utils/enrollmentExpiration';
 import SendReminderService from '@/services/Whatsapp/sendReminder.service';
+import SendWebinarReminderService from '@/services/Whatsapp/sendWebinarReminder.service';
 import logger from '@/utils/logger';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
@@ -111,7 +112,8 @@ export class BatchReminderAutomationService {
                     if (!this.isBatchActiveToday(batch, todayDate)) continue;
 
                     const courseType = batch.course_id?.types;
-                    const reminderLink = courseType === 'webinar'
+                    const isWebinar = courseType === 'webinar';
+                    const reminderLink = isWebinar
                         ? schedule.webinar_link
                         : batch.zoom_join_url;
 
@@ -150,7 +152,12 @@ export class BatchReminderAutomationService {
                     // reminder.
                     this.sentReminders.add(key);
 
-                    SendReminderService.sendBulkReminders(phones, reminderLink)
+                    // Webinars use their own template, where the link is a
+                    // "Join Now" button. Live/Zoom classes keep the original
+                    // template with the join link inline in the body.
+                    const reminderSender = isWebinar ? SendWebinarReminderService : SendReminderService;
+
+                    reminderSender.sendBulkReminders(phones, reminderLink)
                         .then(result => {
                             if (result.success) {
                                 logger.info(`Batch ${batch._id} ${offset}-min reminders sent: ${result.message}`);
