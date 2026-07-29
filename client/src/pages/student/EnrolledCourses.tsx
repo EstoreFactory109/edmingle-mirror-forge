@@ -168,6 +168,10 @@ const EnrolledCourses = () => {
     }
     navigate(`/renew?${params.toString()}`);
   };
+
+  const canRenew = (course: EnrolledCourse) => (
+    course.payment_status === 'paid' && !course.is_trial
+  );
   
   // Render course card
   const renderCourseCard = (course: EnrolledCourse) => (
@@ -239,9 +243,7 @@ const EnrolledCourses = () => {
             </div>
           )}
 
-          {/* Expiring soon warning — visible during the same window the reminder cron operates in.
-              Gives users a portal-side path to renew before expiry, instead of relying solely
-              on the WhatsApp reminder link. (Trials show their own badge above.) */}
+          {/* Expiring soon warning — trials show their own badge above. */}
           {!course.isExpired && course.isExpiringSoon && !course.is_trial && (
             <div className="my-2 px-3 py-1 bg-amber-50 border border-amber-200 text-amber-700 rounded-md text-sm inline-block flex items-center gap-1">
               <AlertCircle className="h-4 w-4" />
@@ -289,14 +291,14 @@ const EnrolledCourses = () => {
                 >
                   {course.payment_status === 'pending' ? 'Complete Payment' : 'Start Learning'}
                 </Button>
-                {course.isExpiringSoon && course.payment_status !== 'pending' && (
+                {canRenew(course) && (
                   <Button
                     variant="outline"
                     className="border-amber-400 text-amber-700 hover:bg-amber-50 w-full md:w-56"
                     onClick={() => handleRenew(course)}
                   >
                     <CreditCard className="h-4 w-4 mr-2" />
-                    Renew Now
+                    {course.isExpiringSoon ? 'Renew Now' : 'Renew Package'}
                   </Button>
                 )}
               </>
