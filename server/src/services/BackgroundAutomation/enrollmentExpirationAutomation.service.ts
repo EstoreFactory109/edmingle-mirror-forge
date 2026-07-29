@@ -8,6 +8,37 @@ import { checkAndUpdateExpiredEnrollments } from '@/utils/enrollmentExpiration';
 import logger from '@/utils/logger';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
+const PRODUCTION_RENEWAL_BASE_URL = 'https://app.pregnancy101.in';
+
+export const resolveRenewalBaseUrl = (): string => {
+    const configuredBaseUrl =
+        process.env.CLIENT_BASE_URI ||
+        process.env.FRONTEND_URL ||
+        process.env.CLIENT_URL ||
+        PRODUCTION_RENEWAL_BASE_URL;
+
+    const trimmedBaseUrl = configuredBaseUrl.trim().replace(/\/+$/, '');
+
+    try {
+        const url = new URL(trimmedBaseUrl);
+        const isLocalhost =
+            url.hostname === 'localhost' ||
+            url.hostname === '127.0.0.1' ||
+            url.hostname === '0.0.0.0' ||
+            url.hostname.endsWith('.localhost');
+
+        if (isLocalhost) {
+            logger.warn(`Ignoring localhost renewal base URL (${trimmedBaseUrl}); using ${PRODUCTION_RENEWAL_BASE_URL} for outbound renewal links.`);
+            return PRODUCTION_RENEWAL_BASE_URL;
+        }
+
+        return trimmedBaseUrl;
+    } catch {
+        logger.warn(`Invalid renewal base URL (${configuredBaseUrl}); using ${PRODUCTION_RENEWAL_BASE_URL} for outbound renewal links.`);
+        return PRODUCTION_RENEWAL_BASE_URL;
+    }
+};
+
 class EnrollmentExpirationAutomationService {
     private static instance: EnrollmentExpirationAutomationService;
     private isRunning = false;
@@ -76,11 +107,7 @@ class EnrollmentExpirationAutomationService {
             // Prefer CLIENT_BASE_URI (the env var actually used elsewhere in the codebase),
             // then legacy fallbacks, then a hardcoded production URL — NEVER localhost,
             // because the cron runs in production and a localhost link is a dead link to every user.
-            const baseUrl =
-                process.env.CLIENT_BASE_URI ||
-                process.env.FRONTEND_URL ||
-                process.env.CLIENT_URL ||
-                'https://app.pregnancy101.in';
+            const baseUrl = resolveRenewalBaseUrl();
             
             // Find enrollments expiring in 3 days (using local dates)
             const threeDaysStart = new Date(threeDaysLater.getFullYear(), threeDaysLater.getMonth(), threeDaysLater.getDate());
@@ -305,4 +332,3 @@ class EnrollmentExpirationAutomationService {
 
 export { EnrollmentExpirationAutomationService };
 export default EnrollmentExpirationAutomationService.getInstance();
-

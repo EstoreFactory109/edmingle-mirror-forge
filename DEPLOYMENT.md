@@ -37,6 +37,9 @@ double-sends if a second worker is ever started by mistake.
    - `MSG91_WA_WEBINAR_TEMPLATE` and `MSG91_WA_WEBINAR_BUTTON_BASE_URL` — the
      webinar-only reminder template and its button base (see "Webinar reminders"
      below). Live/Zoom classes keep using `MSG91_WA_REMINDER_TEMPLATE`.
+   - `CLIENT_BASE_URI=https://app.pregnancy101.in` — used by renewal reminder
+     links. Do not set this to `localhost`; the worker now falls back to the
+     production app URL if a localhost value is accidentally present.
    - `MONGODB_URI`, `DB_NAME`, and the rest of the app config.
 3. **Timezone — mandatory:** run every process with `TZ=Asia/Kolkata`. Schedules
    store IST wall-clock times (e.g. `07:00`) and the reminder loop compares them
