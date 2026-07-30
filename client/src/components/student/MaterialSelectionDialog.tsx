@@ -12,7 +12,7 @@ import { Material } from "@/types/curriculum";
 import { BookOpen, FileText, Video, Link, FileQuestion, History, Calendar } from "lucide-react";
 import { API_BASE_URL, API_ENDPOINTS } from "@/lib/api-config";
 import { toast } from "sonner";
-import { useAppSelector } from "@/store/hooks";
+import { getAccessToken } from "@/lib/utils";
 import { format } from "date-fns";
 import { getAvailableMaterials } from "@/utils/automationUtils";
 
@@ -63,26 +63,32 @@ export const MaterialSelectionDialog = ({
 }: MaterialSelectionDialogProps) => {
   const [selectedMaterialId, setSelectedMaterialId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const user = useAppSelector(state => state.user.user);
 
   // Filter out materials that are already in the selection history
   const availableMaterials = getAvailableMaterials(materials, selectionHistory);
 
   const handleSelectMaterial = async () => {
-    if (!selectedMaterialId || !user?.accessToken) {
+    if (!selectedMaterialId) {
       toast.error("Please select a material");
       return;
     }
 
     try {
       setLoading(true);
-      
+
+      // Token comes from localStorage (same source as the rest of the app), NOT
+      // Redux: Redux is only hydrated by AuthProvider's effect and can be empty
+      // on a refresh / deep link while the session is still valid — which used
+      // to surface here as a bogus "Please select a material". A missing token
+      // is not fatal either; the accessToken cookie authenticates the request.
+      const token = getAccessToken();
+
       // Add material to materialSelected array
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.curriculum.updateSectionAutomation}/${sectionId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${user.accessToken}`
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         credentials: 'include',
         body: JSON.stringify({
