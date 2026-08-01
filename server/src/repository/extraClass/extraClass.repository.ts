@@ -263,13 +263,27 @@ class ExtraClassRepository {
             const extraClasses = await Promise.all((parentless as any[]).map(async (ec: any) => {
                 if (ec.class_type !== 'permanent') return ec;
 
-                const occ: any = await ExtraClass.findOne({
+                // Skip sessions that have already ENDED today, otherwise the row keeps
+                // advertising a finished session as "Next" for the rest of the day (e.g. at
+                // 9:50 PM it still showed a 10:00-11:00 class that ended 11 hours earlier).
+                const candidates: any[] = await ExtraClass.find({
                     parent_extra_class_id: ec._id,
                     date: { $gte: startOfToday },
                 })
                     .sort({ date: 1, start_time: 1 })
                     .select('date start_time end_time zoom_meeting_id zoom_start_url zoom_join_url zoom_meeting_password')
                     .lean();
+
+                const startOfTomorrow = new Date(startOfToday);
+                startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
+                const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+                const occ: any = candidates.find((o) => {
+                    const d = new Date(o.date);
+                    const isToday = d >= startOfToday && d < startOfTomorrow;
+                    // Future dates always qualify; today's only while it hasn't ended yet.
+                    return !isToday || o.end_time > nowHHMM;
+                });
 
                 if (!occ) return ec;
 
@@ -659,14 +673,26 @@ class ExtraClassRepository {
                 update.qa_form_link = data.qa_form_enabled ? data.qa_form_link : undefined;
             }
             if (data.recurrence) {
+                // PRESERVE the existing anchor. For *_ALTERNATE rules the anchor defines the
+                // alternation PHASE (which week gets which timing), so re-anchoring to "the
+                // next occurrence" on every edit silently shifts the whole schedule by one
+                // week — e.g. a Sat 10-11am / 7-8pm alternating class flipped to the wrong
+                // slot just because an admin changed the roster. Only compute an anchor when
+                // there isn't one yet (legacy templates), or when the recurrence changed in a
+                // way that makes the old phase meaningless (different weekdays or rule).
+                const prev: any = existing.recurrence || {};
+                const daysChanged = JSON.stringify([...(data.recurrence.days || [])].sort())
+                    !== JSON.stringify([...(prev.days || [])].sort());
+                const ruleChanged = data.recurrence.rule !== prev.rule;
+                const keepAnchor = prev.anchor_date && !daysChanged && !ruleChanged;
+
                 update.recurrence = {
                     days: data.recurrence.days,
                     timings: data.recurrence.timings,
                     rule: data.recurrence.rule,
-                    // Re-anchor to the first upcoming occurrence so the next session uses the
-                    // first timing (consistent with create; also corrects any legacy anchor
-                    // that made the first session pick the wrong timing).
-                    anchor_date: this.computeAnchorDate(data.recurrence, new Date()),
+                    anchor_date: keepAnchor
+                        ? prev.anchor_date
+                        : this.computeAnchorDate(data.recurrence, new Date()),
                 };
             }
 
