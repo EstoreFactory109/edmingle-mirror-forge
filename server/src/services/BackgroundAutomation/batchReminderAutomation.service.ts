@@ -153,11 +153,19 @@ export class BatchReminderAutomationService {
                     this.sentReminders.add(key);
 
                     // Webinars use their own template, where the link is a
-                    // "Join Now" button. Live/Zoom classes keep the original
-                    // template with the join link inline in the body.
-                    const reminderSender = isWebinar ? SendWebinarReminderService : SendReminderService;
+                    // "Join Now" button — which of the two webinar templates depends
+                    // on whether the link is one webinar or a page listing several.
+                    // Live/Zoom classes keep the original template with the join link
+                    // inline in the body.
+                    const sending = isWebinar
+                        ? SendWebinarReminderService.sendBulkReminders(
+                            phones,
+                            reminderLink,
+                            schedule.webinar_link_mode ?? 'single'
+                          )
+                        : SendReminderService.sendBulkReminders(phones, reminderLink);
 
-                    reminderSender.sendBulkReminders(phones, reminderLink)
+                    sending
                         .then(result => {
                             if (result.success) {
                                 logger.info(`Batch ${batch._id} ${offset}-min reminders sent: ${result.message}`);

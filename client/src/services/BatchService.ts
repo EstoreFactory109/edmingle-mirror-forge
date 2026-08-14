@@ -3,6 +3,14 @@ import { fetchWithCredentials, getAccessToken } from '@/lib/utils';
 
 export type CourseType = 'live' | 'video' | 'webinar';
 
+/**
+ * What a schedule's `webinar_link` points at:
+ *   'single'   -> the webinar itself (a WebinarJam registration URL)
+ *   'multiple' -> a page listing several webinar links for that slot
+ * The two sit under different base URLs, so each uses its own WhatsApp template.
+ */
+export type WebinarLinkMode = 'single' | 'multiple';
+
 // Types for batch operations
 export interface Batch {
   id?: string;
@@ -23,6 +31,7 @@ export interface Batch {
     start_time: string;
     end_time: string;
     webinar_link?: string;
+    webinar_link_mode?: WebinarLinkMode;
   }>; // Populated schedule data
   students?: string[] | any[]; // Array of student IDs or populated student objects
 }
@@ -35,6 +44,7 @@ export interface BatchSchedule {
   start_time: string; // HH:MM format
   end_time: string; // HH:MM format
   webinar_link?: string;
+  webinar_link_mode?: WebinarLinkMode;
   emailforTheMeeting?: string;
   created_at?: string;
   updated_at?: string;
@@ -66,6 +76,7 @@ export interface CreateBatchScheduleRequest {
   start_time: string;
   end_time: string;
   webinar_link?: string;
+  webinar_link_mode?: WebinarLinkMode;
 }
 
 export interface UpdateBatchScheduleRequest {
@@ -74,6 +85,7 @@ export interface UpdateBatchScheduleRequest {
   start_time?: string;
   end_time?: string;
   webinar_link?: string;
+  webinar_link_mode?: WebinarLinkMode;
 }
 
 export interface TodaySchedule {
@@ -88,6 +100,7 @@ export interface TodaySchedule {
   start_time: string;
   end_time: string;
   webinar_link: string | null;
+  webinar_link_mode: WebinarLinkMode;
   zoom_join_url: string | null;
   zoom_start_url: string | null;
   zoom_meeting_id: string | null;

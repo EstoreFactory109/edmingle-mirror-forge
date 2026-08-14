@@ -114,6 +114,10 @@ export interface IBatchSchedule extends Document{
     end_time:string; // time format
     emailforTheMeeting?:string;
     webinar_link?:string;
+    // 'single'   -> webinar_link is the webinar itself (WebinarJam registration URL)
+    // 'multiple' -> webinar_link is a page listing several webinars for this slot
+    // Decides which MSG91 template / button base the reminder uses.
+    webinar_link_mode?:'single'|'multiple';
     createdAt?:Date;
     updatedAt?:Date;
 }

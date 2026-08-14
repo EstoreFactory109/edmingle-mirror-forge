@@ -45,6 +45,16 @@ export const env = {
     // the "/{{1}}". Trailing slashes are ignored.
     msg91WaWebinarButtonBaseUrl:
         process.env.MSG91_WA_WEBINAR_BUTTON_BASE_URL || "https://event.webinarjam.com/k50r1k/register",
+    // Multi-webinar reminder template, used when a schedule's webinar_link points at a
+    // page listing several webinars instead of one webinar. Same shape as the template
+    // above (no body variables, one "Join Now" URL button) — it exists only because that
+    // page sits under a DIFFERENT base URL, and a template's button base is fixed at
+    // approval time.
+    msg91WaWebinarMultiTemplate: process.env.MSG91_WA_WEBINAR_MULTI_TEMPLATE,
+    // Fixed part of the multi-webinar page URL, shared by that template's button.
+    // Must match its button URL minus the "/{{1}}". Trailing slashes are ignored.
+    msg91WaWebinarMultiButtonBaseUrl:
+        process.env.MSG91_WA_WEBINAR_MULTI_BUTTON_BASE_URL || "https://pregnancy-101.netlify.app",
     // Course expiry / renewal reminder template (body variable = payment link).
     msg91WaExpiryTemplate: process.env.MSG91_WA_EXPIRY_TEMPLATE,
     // Pregnancy squats routine template ({{1}} = name, {{2}} = routine line).

@@ -1,13 +1,16 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest';
 
 /**
- * Guards the split between the two class-reminder templates:
+ * Guards the split between the three class-reminder templates:
  *
- *   webinar     -> MSG91_WA_WEBINAR_TEMPLATE, link as a "Join Now" button variable
- *   live / Zoom -> MSG91_WA_REMINDER_TEMPLATE, link inline in the message body
+ *   webinar, single link   -> MSG91_WA_WEBINAR_TEMPLATE,       "Join Now" button variable
+ *   webinar, multiple links-> MSG91_WA_WEBINAR_MULTI_TEMPLATE, "Join Now" button variable
+ *   live / Zoom            -> MSG91_WA_REMINDER_TEMPLATE,      link inline in the body
  *
- * The live-class path must stay exactly as it was — that is the point of having
- * a separate webinar template.
+ * The two webinar templates differ only in their button's base URL, which is
+ * fixed at approval time — that is the whole reason the mode exists.
+ *
+ * The live-class path must stay exactly as it was.
  */
 
 const msg91Mock = vi.hoisted(() => ({
@@ -24,6 +27,8 @@ vi.mock('@/config/configurations', () => ({
         msg91WaReminderTemplate: 'class_remainder',
         msg91WaWebinarTemplate: 'webinar_remainder',
         msg91WaWebinarButtonBaseUrl: 'https://event.webinarjam.com/k50r1k/register',
+        msg91WaWebinarMultiTemplate: 'webinar_multi_remainder',
+        msg91WaWebinarMultiButtonBaseUrl: 'https://pregnancy-101.netlify.app',
     },
 }));
 
@@ -103,6 +108,65 @@ describe('webinar reminder — "Join Now" button', () => {
         const [, template, options] = msg91Mock.sendMsg91WaTemplate.mock.calls[0] as any[];
         expect(template).toBe('class_remainder');
         expect(options).toEqual({ bodyValues: [odd] });
+    });
+});
+
+describe('multi-webinar reminder — its own template and base', () => {
+    const MULTI_PAGE = 'https://pregnancy-101.netlify.app/webinars-october';
+
+    beforeEach(() => {
+        msg91Mock.sendMsg91WaTemplate.mockClear();
+    });
+
+    test('suffix is resolved against the multi base, not the single one', () => {
+        expect(webinarButtonSuffix(MULTI_PAGE, 'multiple')).toBe('webinars-october');
+        // The same link under the other mode belongs to neither base.
+        expect(webinarButtonSuffix(MULTI_PAGE, 'single')).toBeNull();
+        expect(webinarButtonSuffix(WEBINAR_LINKS.monTue, 'multiple')).toBeNull();
+    });
+
+    test('the bare page root has no suffix to send, so it falls back', () => {
+        expect(webinarButtonSuffix('https://pregnancy-101.netlify.app/', 'multiple')).toBeNull();
+        expect(webinarButtonSuffix('https://pregnancy-101.netlify.app', 'multiple')).toBeNull();
+    });
+
+    test('sends the multi template with only the trailing segment', async () => {
+        await new SendWebinarReminderService('919876543210', MULTI_PAGE, 'multiple').sendReminder();
+
+        const [, template, options] = msg91Mock.sendMsg91WaTemplate.mock.calls[0] as any[];
+        expect(template).toBe('webinar_multi_remainder');
+        expect(options).toEqual({ buttonValue: 'webinars-october' });
+        expect(options.bodyValues).toBeUndefined();
+    });
+
+    test('bulk send uses the multi template for every recipient', async () => {
+        const result = await SendWebinarReminderService.sendBulkReminders(
+            ['919876543210', '918888888888'],
+            MULTI_PAGE,
+            'multiple'
+        );
+
+        expect(result.success).toBe(true);
+        expect(msg91Mock.sendMsg91WaTemplate).toHaveBeenCalledTimes(2);
+        for (const call of msg91Mock.sendMsg91WaTemplate.mock.calls as any[]) {
+            expect(call[1]).toBe('webinar_multi_remainder');
+            expect(call[2]).toEqual({ buttonValue: 'webinars-october' });
+        }
+    });
+
+    test('single mode is unaffected by the multi config', async () => {
+        await SendWebinarReminderService.sendBulkReminders(['919876543210'], WEBINAR_LINKS.monTue, 'single');
+
+        const [, template, options] = msg91Mock.sendMsg91WaTemplate.mock.calls[0] as any[];
+        expect(template).toBe('webinar_remainder');
+        expect(options).toEqual({ buttonValue: '6mnk54ag' });
+    });
+
+    test('defaults to single mode when none is given', async () => {
+        await new SendWebinarReminderService('919876543210', WEBINAR_LINKS.wedThu).sendReminder();
+
+        const [, template] = msg91Mock.sendMsg91WaTemplate.mock.calls[0] as any[];
+        expect(template).toBe('webinar_remainder');
     });
 });
 

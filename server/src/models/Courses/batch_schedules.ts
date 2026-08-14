@@ -66,6 +66,18 @@ const batchScheduleSchema: Schema<IBatchSchedule> = new Schema({
             },
             message: "Webinar link must be a valid URL"
         }
+    },
+    webinar_link_mode: {
+        // What `webinar_link` points at:
+        //   'single'   -> the webinar itself (a WebinarJam registration URL)
+        //   'multiple' -> a page that lists several webinar links for this slot
+        // The two live under different base URLs, and a WhatsApp URL button has a
+        // FIXED base baked into the approved template, so each mode needs its own
+        // template. Documents without this field are treated as 'single'
+        // (previous behaviour).
+        type: String,
+        enum: ['single', 'multiple'],
+        default: 'single'
     }
 }, {
     timestamps: { createdAt: true, updatedAt: false } // Only track creation time

@@ -266,9 +266,13 @@ class BatchRepository {
 
             batchSchedule.emailforTheMeeting = availableEmailResponse.data.availableEmail;
             batchSchedule.webinar_link = undefined;
+            batchSchedule.webinar_link_mode = undefined;
             console.log(`DEBUG: Repository - Selected email ${batchSchedule.emailforTheMeeting} for schedule ${batchSchedule.start_time}-${batchSchedule.end_time}`)
         } else {
             batchSchedule.emailforTheMeeting = undefined;
+            // Anything other than an explicit 'multiple' means the link is a single
+            // webinar — the pre-existing behaviour for schedules created before this field.
+            batchSchedule.webinar_link_mode = batchSchedule.webinar_link_mode === 'multiple' ? 'multiple' : 'single';
         }
         
         let newBatchSchedule;
@@ -464,6 +468,7 @@ class BatchRepository {
             batchSchedule.emailforTheMeeting = undefined;
         } else {
             batchSchedule.webinar_link = undefined;
+            batchSchedule.webinar_link_mode = undefined;
         }
 
         const updatedBatchSchedule = await BatchSchedule.findByIdAndUpdate(id, batchSchedule, { new: true });
@@ -551,7 +556,7 @@ class BatchRepository {
             .populate('trainer_id', 'first_name last_name')
             .populate({
                 path: 'schedule',
-                select: 'day_of_week start_time end_time webinar_link',
+                select: 'day_of_week start_time end_time webinar_link webinar_link_mode',
                 options: { sort: { day_of_week: 1 } } // Sort by day of week
             });
         if (!batches) {
@@ -578,7 +583,7 @@ class BatchRepository {
             .populate('trainer_id', 'first_name last_name')
             .populate({
                 path: 'schedule',
-                select: 'day_of_week start_time end_time webinar_link',
+                select: 'day_of_week start_time end_time webinar_link webinar_link_mode',
                 options: { sort: { day_of_week: 1 } } // Sort by day of week
             });
         if (!batches) {
@@ -1037,6 +1042,7 @@ class BatchRepository {
                     start_time: schedule.start_time,
                     end_time: schedule.end_time,
                     webinar_link: schedule.webinar_link || null,
+                    webinar_link_mode: schedule.webinar_link_mode || 'single',
                     zoom_join_url: batch?.zoom_join_url || null,
                     zoom_start_url: batch?.zoom_start_url || null,
                     zoom_meeting_id: batch?.zoom_meeting_id || null,

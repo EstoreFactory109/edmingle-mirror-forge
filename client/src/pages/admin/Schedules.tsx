@@ -24,7 +24,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useBatchOperations } from "@/hooks/useBatchOperations";
-import BatchService, { BatchSchedule, CreateBatchScheduleRequest, UpdateBatchScheduleRequest } from "@/services/BatchService";
+import BatchService, { BatchSchedule, CreateBatchScheduleRequest, UpdateBatchScheduleRequest, WebinarLinkMode } from "@/services/BatchService";
 
 const scheduleFormSchema = z.object({
   batchId: z.string().min(1, "Please select a batch"),
@@ -37,6 +37,9 @@ const scheduleFormSchema = z.object({
   startTime: z.string().min(1, "Start time is required").regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format (HH:MM)"),
   endTime: z.string().min(1, "End time is required").regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format (HH:MM)"),
   webinarLink: z.string().optional(),
+  // Whether the link above is one webinar or a page listing several. Each mode
+  // has its own WhatsApp template, because their URLs sit under different bases.
+  webinarLinkMode: z.enum(["single", "multiple"]),
 }).refine((data) => {
   const start = data.startTime.split(':').map(Number);
   const end = data.endTime.split(':').map(Number);
@@ -75,6 +78,7 @@ interface Batch {
     start_time: string;
     end_time: string;
     webinar_link?: string;
+    webinar_link_mode?: WebinarLinkMode;
   }>;
 }
 
@@ -110,6 +114,7 @@ const Schedules = () => {
       startTime: "",
       endTime: "",
       webinarLink: "",
+      webinarLinkMode: "single",
     },
   });
 
@@ -152,6 +157,7 @@ const Schedules = () => {
       startTime: "",
       endTime: "",
       webinarLink: "",
+      webinarLinkMode: "single",
     });
     setSameLinkForAllDays(true);
     setPerDayLinks({});
@@ -167,6 +173,7 @@ const Schedules = () => {
       startTime: schedule.start_time,
       endTime: schedule.end_time,
       webinarLink: schedule.webinar_link || "",
+      webinarLinkMode: schedule.webinar_link_mode || "single",
     });
     setApplyToScheduleIds([]);
     setOpenModal("edit");
@@ -248,6 +255,7 @@ const Schedules = () => {
             start_time: values.startTime,
             end_time: values.endTime,
             webinar_link: linkForDay(dayStr),
+            webinar_link_mode: values.webinarLinkMode,
           };
 
           return createBatchSchedule(scheduleData);
@@ -294,6 +302,7 @@ const Schedules = () => {
           start_time: values.startTime,
           end_time: values.endTime,
           webinar_link: link,
+          webinar_link_mode: values.webinarLinkMode,
         };
 
         const scheduleId = selectedSchedule.id || selectedSchedule._id;
@@ -322,7 +331,10 @@ const Schedules = () => {
           const applied = await Promise.all(
             applyToScheduleIds.map(async (id) => ({
               id,
-              res: await BatchService.updateBatchSchedule(id, { webinar_link: link }),
+              res: await BatchService.updateBatchSchedule(id, {
+                webinar_link: link,
+                webinar_link_mode: values.webinarLinkMode,
+              }),
             }))
           );
 
@@ -691,11 +703,18 @@ const Schedules = () => {
                           </TableCell>
                           <TableCell>
                             {courseType === "webinar" && schedule.webinar_link ? (
-                              <div className="flex items-center gap-2">
-                                <LinkIcon className="h-3 w-3 text-muted-foreground" />
-                                <span className="max-w-[220px] truncate text-sm font-mono" title={schedule.webinar_link}>
-                                  {schedule.webinar_link}
-                                </span>
+                              <div className="flex flex-col gap-1">
+                                <div className="flex items-center gap-2">
+                                  <LinkIcon className="h-3 w-3 text-muted-foreground" />
+                                  <span className="max-w-[220px] truncate text-sm font-mono" title={schedule.webinar_link}>
+                                    {schedule.webinar_link}
+                                  </span>
+                                </div>
+                                {schedule.webinar_link_mode === "multiple" && (
+                                  <Badge variant="secondary" className="w-fit text-xs font-normal">
+                                    Multiple links page
+                                  </Badge>
+                                )}
                               </div>
                             ) : schedule.emailforTheMeeting ? (
                               <div className="flex items-center gap-2">
@@ -848,10 +867,44 @@ const Schedules = () => {
                   const isWebinarSelected = getBatchById(watchedBatchId)?.course_id?.types === "webinar";
                   if (!isWebinarSelected) return null;
 
+                  const isMultiLink = form.watch("webinarLinkMode") === "multiple";
+                  const linkLabel = isMultiLink ? "Webinar Page Link" : "Webinar Link";
+                  const linkHelp = isMultiLink
+                    ? "Link to the page that lists this slot's webinars."
+                    : "Direct registration link for the webinar.";
+
+                  const modeField = (
+                    <FormField
+                      control={form.control}
+                      name="webinarLinkMode"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Link Type</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="single">Single link — one webinar</SelectItem>
+                              <SelectItem value="multiple">Multiple links — a page listing several webinars</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormDescription>
+                            Decides which WhatsApp reminder template the "Join Now" button uses.
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  );
+
                   if (openModal === "create") {
                     const selectedDayValues = (form.watch("daysOfWeek") || []) as string[];
                     return (
                       <div className="space-y-3">
+                        {modeField}
                         <div className="flex items-center justify-between rounded-md border p-3">
                           <Label htmlFor="same-link" className="cursor-pointer">Use the same link for all days</Label>
                           <Switch id="same-link" checked={sameLinkForAllDays} onCheckedChange={setSameLinkForAllDays} />
@@ -863,18 +916,18 @@ const Schedules = () => {
                             name="webinarLink"
                             render={({ field }) => (
                               <FormItem>
-                                <FormLabel>Webinar Link</FormLabel>
+                                <FormLabel>{linkLabel}</FormLabel>
                                 <FormControl>
                                   <Input type="url" placeholder="https://..." {...field} />
                                 </FormControl>
-                                <FormDescription>Applied to every selected day.</FormDescription>
+                                <FormDescription>{linkHelp} Applied to every selected day.</FormDescription>
                                 <FormMessage />
                               </FormItem>
                             )}
                           />
                         ) : (
                           <div className="space-y-2">
-                            <FormLabel>Webinar Link per Day</FormLabel>
+                            <FormLabel>{linkLabel} per Day</FormLabel>
                             {selectedDayValues.length === 0 ? (
                               <p className="text-sm text-muted-foreground">Select one or more days above to set a link for each.</p>
                             ) : (
@@ -907,16 +960,18 @@ const Schedules = () => {
 
                   return (
                     <>
+                      {modeField}
+
                       <FormField
                         control={form.control}
                         name="webinarLink"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Webinar Link</FormLabel>
+                            <FormLabel>{linkLabel}</FormLabel>
                             <FormControl>
                               <Input type="url" placeholder="https://..." {...field} />
                             </FormControl>
-                            <FormDescription>Required for webinar course schedules.</FormDescription>
+                            <FormDescription>{linkHelp} Required for webinar course schedules.</FormDescription>
                             <FormMessage />
                           </FormItem>
                         )}
@@ -1036,7 +1091,8 @@ const Schedules = () => {
                     {selectedSchedule.webinar_link && (
                       <p className="text-sm text-muted-foreground break-all">
                         <LinkIcon className="inline h-3 w-3 mr-1" />
-                        Webinar: {selectedSchedule.webinar_link}
+                        {selectedSchedule.webinar_link_mode === "multiple" ? "Webinar page" : "Webinar"}:{" "}
+                        {selectedSchedule.webinar_link}
                       </p>
                     )}
                   </div>
