@@ -12,6 +12,6 @@ router.get("/all-course",optionalAuthenticate,nextTokenMiddleware,courseControll
 router.get("/course-by-id/:id",optionalAuthenticate,courseController.getCourseById);
 router.get("/course-deletion-summary/:id",authenticate,courseController.getCourseDeletionSummary);
 router.delete("/delete-course",authenticate,courseController.deleteCourse);
-router.put("/update-course/:id",authenticate,courseController.updateCourse);
+router.put("/update-course/:id",authenticate,upload.single('image'),courseController.updateCourse);
 
 export default  router;

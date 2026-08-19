@@ -177,6 +177,11 @@ const Courses = () => {
   const [categories, setCategories] = useState<{_id: string, name: string}[]>([]);
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  // Edit-dialog thumbnail: editImagePreview shows the course's current image_url
+  // until the admin picks a new file; editSelectedImage is only set once they do.
+  const [editSelectedImage, setEditSelectedImage] = useState<File | null>(null);
+  const [editImagePreview, setEditImagePreview] = useState<string | null>(null);
+  const [editOriginalImageUrl, setEditOriginalImageUrl] = useState<string | null>(null);
   const [batchCounts, setBatchCounts] = useState<Record<string, number>>({});
   const user = useAppSelector(state => state.user.user);
   const dispatch = useAppDispatch();
@@ -852,8 +857,45 @@ const Courses = () => {
         hidden_from: course.hidden_from || 'all',
         free_trial: course.free_trial || false
       });
+      setEditSelectedImage(null);
+      setEditImagePreview(course.image_url || null);
+      setEditOriginalImageUrl(course.image_url || null);
       setOpenModal("edit");
     }
+  };
+
+  const handleEditImageSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      toast.error("Please select a valid image file");
+      event.target.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image size must be less than 5MB");
+      event.target.value = '';
+      return;
+    }
+
+    setEditSelectedImage(file);
+    const reader = new FileReader();
+    reader.onload = (e) => setEditImagePreview((e.target?.result as string) || null);
+    reader.onerror = () => {
+      toast.error("Failed to create image preview");
+      setEditSelectedImage(null);
+      event.target.value = '';
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Cancels the pending local selection and reverts to the course's saved image —
+  // this does not delete the saved image itself (the backend never clears image_url
+  // on an update where none is provided, so there is no "remove image" action here).
+  const cancelEditImageChange = () => {
+    setEditSelectedImage(null);
+    setEditImagePreview(editOriginalImageUrl);
   };
 
   const handleUpdateCourse = async () => {
@@ -869,37 +911,46 @@ const Courses = () => {
 
     try {
       setLoading(true);
-      
-      // Prepare update data for API
-      const updateData = {
+
+      // multipart/form-data, matching handleCreateCourse — this is what lets a newly
+      // selected thumbnail (editSelectedImage) reach the backend as a real file upload.
+      // When no new file was picked, `image` is simply omitted: the backend only
+      // touches image_url when a file (or a non-empty image_url) is actually sent.
+      const formData = new FormData();
+      formData.append('title', editCourse.title);
+      formData.append('description', markdownToHtml(editCourse.description));
+      formData.append('duration_hours', editCourse.duration_hours.toString());
+      formData.append('is_published', (editCourse.status === 'active').toString());
+      formData.append('category', editCourse.category);
+      formData.append('types', editCourse.type);
+      formData.append('trainers', JSON.stringify(editCourse.trainers));
+      formData.append('price', JSON.stringify(editCourse.price));
+      formData.append('who_is_suitable_for', markdownToHtml(editCourse.who_is_suitable_for));
+      formData.append('program_structure', markdownToHtml(editCourse.program_structure));
+      formData.append('intro_video_url', (editCourse.intro_video_url || '').trim());
+      formData.append('hidden', editCourse.hidden.toString());
+      formData.append('hidden_from', editCourse.hidden ? (editCourse.hidden_from || 'all') : 'all');
+      formData.append('free_trial', editCourse.free_trial.toString());
+      if (editSelectedImage) {
+        formData.append('image', editSelectedImage);
+      }
+
+      console.log("Update Course - Sending data:", {
         title: editCourse.title,
-        description: markdownToHtml(editCourse.description),
         duration_hours: editCourse.duration_hours,
-        image_url: "", // TODO: Add image upload functionality
-        is_published: editCourse.status === 'active',
         category: editCourse.category,
         types: editCourse.type,
-        trainers: editCourse.trainers,
-        price: JSON.stringify(editCourse.price),
-        who_is_suitable_for: markdownToHtml(editCourse.who_is_suitable_for),
-        program_structure: markdownToHtml(editCourse.program_structure),
-        intro_video_url: (editCourse.intro_video_url || '').trim(),
-        hidden: editCourse.hidden,
-        hidden_from: editCourse.hidden ? (editCourse.hidden_from || 'all') : 'all',
-        free_trial: editCourse.free_trial
-      };
-
-      console.log("Update Course - Sending data:", updateData);
+        hasNewImage: !!editSelectedImage
+      });
 
       // Make API call to update course
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.update}/${selectedCourseId}`, {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json',
           'Authorization': `Bearer ${user?.accessToken}`
         },
         credentials: 'include',
-        body: JSON.stringify(updateData)
+        body: formData
       });
 
       const responseData = await response.json();
@@ -936,6 +987,9 @@ const Courses = () => {
         hidden_from: 'all',
         free_trial: false
       });
+      setEditSelectedImage(null);
+      setEditImagePreview(null);
+      setEditOriginalImageUrl(null);
 
       // Refresh course list from the beginning
       fetchCourses(true);
@@ -1927,7 +1981,74 @@ const Courses = () => {
                 placeholder="e.g., Prenatal Yoga for Beginners"
               />
             </div>
-            
+
+            <div className="space-y-2">
+              <Label htmlFor="edit_course_image">Course Image</Label>
+              <div className="space-y-4">
+                {!editImagePreview ? (
+                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-gray-400 transition-colors">
+                    <input
+                      type="file"
+                      id="edit_course_image"
+                      accept="image/*"
+                      onChange={handleEditImageSelect}
+                      className="hidden"
+                    />
+                    <label htmlFor="edit_course_image" className="cursor-pointer">
+                      <Upload className="mx-auto h-12 w-12 text-gray-400" />
+                      <p className="mt-2 text-sm text-gray-600">
+                        Click to upload an image
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        PNG or JPG up to 5MB
+                      </p>
+                    </label>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="relative">
+                      <div className="w-full h-48 bg-gray-100 rounded-lg border flex items-center justify-center">
+                        <img
+                          key={editImagePreview}
+                          src={editImagePreview}
+                          alt="Course preview"
+                          className="max-w-full max-h-full object-contain"
+                          onError={() => toast.error("Failed to load image preview")}
+                        />
+                      </div>
+                      {editSelectedImage && (
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          className="absolute top-2 right-2"
+                          onClick={cancelEditImageChange}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+
+                    <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-gray-400 transition-colors">
+                      <input
+                        type="file"
+                        id="edit_course_image_change"
+                        accept="image/*"
+                        onChange={handleEditImageSelect}
+                        className="hidden"
+                      />
+                      <label htmlFor="edit_course_image_change" className="cursor-pointer">
+                        <Upload className="mx-auto h-8 w-8 text-gray-400" />
+                        <p className="mt-1 text-sm text-gray-600">
+                          Click to change image
+                        </p>
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div className="space-y-2">
               <Label htmlFor="description">Course Description</Label>
               <div className="border rounded-md">
@@ -1942,7 +2063,7 @@ const Courses = () => {
                 />
               </div>
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="edit-category">Category</Label>
               <Select

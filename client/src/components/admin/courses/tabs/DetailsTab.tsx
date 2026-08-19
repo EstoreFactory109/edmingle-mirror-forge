@@ -196,52 +196,58 @@ export const DetailsTab = ({ courseId, courseData, onUpdateSuccess }: DetailsTab
     };
     reader.readAsDataURL(file);
     
+    if (!user?.accessToken) {
+      toast.error("Not authenticated");
+      return;
+    }
+
     setIsUploading(true);
-    
+
     try {
-      
-      // Create a unique file path for the image
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${courseId}-${Math.random().toString(36).substring(2)}.${fileExt}`;
-      const filePath = `course-thumbnails/${fileName}`;
-      
-      console.log("Uploading file to:", filePath);
-      
-      // Upload the file to Supabase Storage
-      const { error: uploadError, data: uploadData } = await supabase.storage
-        .from('course-assets')
-        .upload(filePath, file);
+      // Uploads immediately (separately from the rest of this tab's unsaved fields,
+      // which are only sent when "Save" is clicked) via the same Cloudinary path
+      // course creation uses — multer parses `image` server-side and returns the
+      // resulting hosted URL.
+      const body = new FormData();
+      body.append('image', file);
 
-      if (uploadError) {
-        console.error("Upload error:", uploadError);
-        throw uploadError;
-      }
-      
-      console.log("File uploaded successfully:", uploadData);
-      
-      // Get the public URL for the uploaded file
-      const { data: publicUrlData } = supabase.storage
-        .from('course-assets')
-        .getPublicUrl(filePath);
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.update}/${courseId}`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${user.accessToken}`
+        },
+        credentials: 'include',
+        body
+      });
 
-      if (publicUrlData) {
-        console.log("Public URL:", publicUrlData.publicUrl);
-        
-        // Update the form data with the new image URL
-        setFormData(prev => ({ ...prev, image_url: publicUrlData.publicUrl }));
-        setPreviewUrl(publicUrlData.publicUrl);
-        toast.success("Image uploaded successfully");
+      const responseData = await response.json();
+
+      if (!response.ok) {
+        throw new Error(responseData.message || "Error uploading image");
       }
+
+      const uploadedUrl: string | undefined = responseData.data?.course?.image_url;
+      if (!uploadedUrl) {
+        throw new Error("Upload succeeded but no image URL was returned");
+      }
+
+      setFormData(prev => ({ ...prev, image_url: uploadedUrl }));
+      setPreviewUrl(uploadedUrl);
+      toast.success("Image uploaded successfully");
     } catch (error) {
       console.error("Error uploading image:", error);
       toast.error(error instanceof Error ? error.message : "Error uploading image");
-      // Reset preview on error - keep the local preview but don't update form data
-      // The user can try uploading again
+      // Revert the local preview — the upload didn't actually persist anything.
+      setPreviewUrl(formData.image_url);
     } finally {
       setIsUploading(false);
     }
   };
 
+  // Clears the thumbnail locally; only takes effect once "Save" sends the updated
+  // form. (The backend leaves image_url untouched when it receives an empty value,
+  // so this cannot be used to delete an already-saved image — only to skip setting
+  // one before the first save.)
   const handleRemoveImage = () => {
     setPreviewUrl(null);
     setFormData(prev => ({ ...prev, image_url: null }));

@@ -150,13 +150,16 @@ class CourseController{
         if(!userId){
             logger.error("User not authenticated");
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
-        }           
-        const {title,description,image_url,duration_hours,is_published,types,trainers,price,who_is_suitable_for,program_structure,intro_video_url,hidden,hidden_from,free_trial,category}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean,types?:'live'|'video'|'webinar',trainers?:string[],price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean,hidden_from?:string,free_trial?:boolean,category?:string} = req.body;
+        }
+        // image_url/trainers/is_published/hidden/free_trial may arrive either as native
+        // JSON types (existing JSON-body callers) or as strings (multipart/form-data,
+        // used when a new thumbnail file is attached) — parsed below to handle both.
+        const {title,description,image_url,duration_hours,is_published:isPublishedInput,types,trainers:trainersInput,price,who_is_suitable_for,program_structure,intro_video_url,hidden:hiddenInput,hidden_from,free_trial:freeTrialInput,category}:{title?:string,description?:string,image_url?:string,duration_hours?:number,is_published?:boolean|string,types?:'live'|'video'|'webinar',trainers?:string[]|string,price?:string,who_is_suitable_for?:string,program_structure?:string,intro_video_url?:string,hidden?:boolean|string,hidden_from?:string,free_trial?:boolean|string,category?:string} = req.body;
 
         // Only accept a valid hidden_from; leave unchanged (undefined) otherwise.
         const parsedHiddenFrom: 'all'|'students'|'trainers'|undefined =
             (hidden_from === 'all' || hidden_from === 'students' || hidden_from === 'trainers') ? hidden_from : undefined;
-        
+
         // Parse price from JSON string if provided
         let parsedPrice: Array<{duration:number,durationType:'daily'|'weekly'|'monthly',amount:number}> | undefined = undefined;
         if(price){
@@ -167,12 +170,42 @@ class CourseController{
                 parsedPrice = [];
             }
         }
-        
-        console.log("Update Course Controller - Received data:", {
-            id, title, description, image_url, duration_hours, is_published, types, trainers, price: parsedPrice, hidden
-        });
-        
-        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,image_url,duration_hours,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,hidden,free_trial,intro_video_url,parsedHiddenFrom,category);
+
+        // trainers arrives as a real array from a JSON body, or a JSON-encoded string
+        // from multipart/form-data (like createCourse's trainersString).
+        let trainers: string[] | undefined = undefined;
+        if(Array.isArray(trainersInput)){
+            trainers = trainersInput;
+        } else if(typeof trainersInput === 'string' && trainersInput){
+            try {
+                trainers = JSON.parse(trainersInput);
+            } catch (error) {
+                console.error("Error parsing trainers:", error);
+            }
+        }
+
+        // Booleans arrive as real booleans (JSON body) or "true"/"false" strings
+        // (multipart/form-data). undefined stays undefined either way, so the
+        // repository's `!== undefined` guards correctly leave the field unchanged.
+        const toOptionalBool = (v: boolean|string|undefined): boolean|undefined =>
+            v === undefined ? undefined : (typeof v === 'string' ? v === 'true' : v);
+        const is_published = toOptionalBool(isPublishedInput);
+        const hidden = toOptionalBool(hiddenInput);
+        const free_trial = toOptionalBool(freeTrialInput);
+
+        // A newly attached thumbnail always wins over any image_url passed in the body.
+        let finalImageUrl = image_url;
+        if(req.file){
+            const fileInput = req.file.buffer || req.file.path;
+            const uploadedUrl = await uploadToCloudinary(fileInput, req.file.mimetype);
+            if(!uploadedUrl){
+                logger.error("Image could not be uploaded");
+                return res.status(400).json(new asyncError(400,"Image could not be uploaded",[]));
+            }
+            finalImageUrl = uploadedUrl;
+        }
+
+        const updateCourseResponse = await this.service.updateCourseService(id,userId,title,description,finalImageUrl,duration_hours,is_published,types,trainers,parsedPrice,who_is_suitable_for,program_structure,hidden,free_trial,intro_video_url,parsedHiddenFrom,category);
         if(!updateCourseResponse?.success){
             logger.error("Course could not be updated");
             return res.status(updateCourseResponse.status).json(new asyncError(updateCourseResponse.status,updateCourseResponse.message,[]));
