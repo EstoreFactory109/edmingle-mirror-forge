@@ -32,7 +32,9 @@
     "seed:webinar-meditation-section": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-webinar-meditation-section.ts",
     "seed:webinar-meditation-section:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-webinar-meditation-section.ts --dry-run",
     "seed:webinar-batches": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-webinar-batches.ts",
-    "seed:webinar-batches:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-webinar-batches.ts --dry-run"
+    "seed:webinar-batches:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-webinar-batches.ts --dry-run",
+    "seed:webinar-batches-thursday": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-webinar-batches-thursday.ts",
+    "seed:webinar-batches-thursday:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-webinar-batches-thursday.ts --dry-run"
   },
   "keywords": [],
   "author": "",
