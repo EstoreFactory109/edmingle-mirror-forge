@@ -12,9 +12,14 @@ const extractUserId = (uid: any): string => {
 
 /**
  * Filters materials by schedule/automation visibility for students.
- * Admins and trainers always see everything.
+ * Admins always see everything; trainers see everything except on
+ * video_schedules_for_trainers sections (see below).
  *
  * Rules (dates compared by IST calendar day):
+ * - webinar_schedules_for_students sections: ALWAYS hidden from students. These
+ *   sections are delivered over WhatsApp by WebinarScheduleAutomationService,
+ *   never rendered in the dashboard, and their materials carry a webinar link
+ *   that must not reach a student in an API payload.
  * - monthly_schedule sections: a material is visible only when the requesting
  *   user has a user_display_dates entry whose display_date has arrived
  *   (and it stays visible afterwards).
@@ -47,6 +52,14 @@ export function filterMaterialsBySchedule(
 
     if (userRole === 'admin' || (userRole === 'trainer' && !isTrainerVideoSchedule)) {
         return materials;
+    }
+
+    // Webinar-schedule sections are delivered over WhatsApp, never rendered: the
+    // material carries a webinar link that must not reach a student in an API
+    // payload. Admins and trainers returned above still see them to configure and
+    // verify what is going out.
+    if (section?.automation && section?.automation_type === 'webinar_schedules_for_students') {
+        return [];
     }
 
     const isMonthlySchedule = !!(section?.automation && section?.automation_type === 'monthly_schedule');

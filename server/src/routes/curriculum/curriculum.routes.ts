@@ -23,6 +23,7 @@ router.post("/cleanup-material-selected",optionalAuthenticate,curriculumControll
 router.delete("/delete-section",authenticate,curriculumController.deleteSection);
 router.get("/reorder-section",authenticate,curriculumController.reorderSections);
 router.post("/enable-video-schedules-automation/:sectionId",authenticate,curriculumController.enableVideoSchedulesAutomation);
+router.post("/enable-webinar-schedules-automation/:sectionId",authenticate,curriculumController.enableWebinarSchedulesAutomation);
 
 //Materials Controllers
 router.post("/materials-curriculum",authenticate,curriculumController.createMaterial);

@@ -19,7 +19,7 @@ export interface Section {
   automation_end_day?: string;
   automation_start_date?: string | Date;
   automation_end_date?: string | Date;
-  automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule';
+  automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule' | 'webinar_schedules_for_students';
   materialSelected?: {userId: string | {_id: string, name?: string, email?: string}, materialId: string | {_id: string, title?: string, type?: string}, selectedAt?: string | Date}[];
   createdAt?: string;
   updatedAt?: string;
@@ -180,7 +180,7 @@ export const updateSectionAutomation = createAsyncThunk<
     automation_end_day?: string;
     automation_start_date?: string | Date;
     automation_end_date?: string | Date;
-    automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule';
+    automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule' | 'webinar_schedules_for_students';
     materialSelected?: {userId: string | {_id: string, name?: string, email?: string}, materialId: string | {_id: string, title?: string, type?: string}, selectedAt?: string | Date}[];
   },
   { state: RootState }

@@ -65,7 +65,7 @@ interface Section {
   created_at: string;
   materials?: Material[];
   automation?: boolean;
-  automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule';
+  automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule' | 'webinar_schedules_for_students';
 }
 
 interface MaterialsTabProps {
@@ -201,8 +201,14 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
     selectedSection?.automation_type === 'video_schedules_for_trainers';
   
   // Check if selected section has monthly_schedule automation enabled
-  const hasMonthlyScheduleAutomation = selectedSection?.automation === true && 
+  const hasMonthlyScheduleAutomation = selectedSection?.automation === true &&
     selectedSection?.automation_type === 'monthly_schedule';
+
+  // Webinar send config (link + send schedule) is only editable on the dedicated
+  // Materials page — this tab intentionally leaves those fields untouched rather
+  // than saving partial config that would stop a link from going out.
+  const hasWebinarSchedulesAutomation = selectedSection?.automation === true &&
+    selectedSection?.automation_type === 'webinar_schedules_for_students';
 
   const handleAddMaterial = async (data: any) => {
     if (!user?.accessToken) {
@@ -844,6 +850,11 @@ export const MaterialsTab = ({ courseId, curriculum, onUpdateSuccess }: Material
                   </FormItem>
                 )}
               />
+              {hasWebinarSchedulesAutomation && (
+                <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  This section sends webinar links to students on WhatsApp. Set each material's webinar link and send schedule from the Materials page — until then, no link goes out for this material.
+                </div>
+              )}
               {hasVideoSchedulesAutomation && !hasMonthlyScheduleAutomation && (
                 <FormItem className="mb-4">
                   <FormLabel>Material Visibility Date <span className="text-red-500">*</span></FormLabel>

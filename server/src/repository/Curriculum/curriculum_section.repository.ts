@@ -259,6 +259,14 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             }
 
             if (automationData.automation === false) {
+                // A webinar section gets its own teardown: the shared reset below
+                // clears automate/schedule_date/user_display_dates, which belong to
+                // the video automation and must not run for a webinar section.
+                const current = await CurriculumSection.findById(id).select("automation_type").lean();
+                if ((current as any)?.automation_type === 'webinar_schedules_for_students') {
+                    logger.info("Webinar schedules section detected, using dedicated disable method");
+                    return await this.disableWebinarSchedulesAutomation(id, userId);
+                }
                 return await this.disableSectionAutomation(id, userId);
             }
 
@@ -267,6 +275,13 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             if (automationData.automation_type === 'video_schedules_for_trainers') {
                 logger.info("Video schedules for trainers automation type detected, using dedicated method");
                 return await this.enableVideoSchedulesAutomation(id, userId);
+            }
+
+            // Check if automation_type is 'webinar_schedules_for_students'
+            // If so, call the dedicated method instead
+            if (automationData.automation_type === 'webinar_schedules_for_students') {
+                logger.info("Webinar schedules for students automation type detected, using dedicated method");
+                return await this.enableWebinarSchedulesAutomation(id, userId);
             }
 
             // Log if monthly_schedule automation type is being set
@@ -790,6 +805,127 @@ class CurriculumSectionRepository implements ICurriculumSectionRepository {
             return new serviceResponse<any>(true, 200, "Video schedules automation enabled successfully", updatedSection);
         } catch (error: any) {
             logger.error(`Error enabling video schedules automation: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    /**
+     * Enable webinar_schedules_for_students on a section.
+     *
+     * Deliberately does NOT touch `automate` on the section's materials — that
+     * flag belongs to video_schedules_for_trainers (dashboard visibility). A
+     * webinar material is driven purely by webinar_link + webinar_schedule_*,
+     * so the two automations share no state.
+     *
+     * Send state (webinar_sent_date / webinar_sent_student_ids) is cleared so a
+     * re-enable always starts clean — otherwise a stale same-day stamp would
+     * suppress the first send after re-enabling.
+     */
+    enableWebinarSchedulesAutomation = async (sectionId: string, userId: string) => {
+        try {
+            const getUser = await User.findById(userId).select("role");
+            if(!getUser){
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            if(getUser.role !== "admin" && getUser.role !== "trainer"){
+                logger.error("User is not an admin or trainer");
+                return new serviceResponse<null>(false, 403, "User is not authorized to enable automation", null);
+            }
+
+            if (!Types.ObjectId.isValid(sectionId)) {
+                logger.error("Invalid section ID format");
+                return new serviceResponse<null>(false, 400, "Invalid section ID format", null);
+            }
+
+            const section = await CurriculumSection.findById(sectionId).populate('materials');
+            if (!section) {
+                logger.error(`Curriculum section not found with ID: ${sectionId}`);
+                return new serviceResponse<null>(false, 404, "Curriculum section not found", null);
+            }
+
+            section.automation = true;
+            section.automation_type = 'webinar_schedules_for_students';
+            await section.save();
+
+            const CurriculumMaterial = (await import('@/models/Curriculum/curriculum_materials.model')).default;
+
+            const materialIds = section.materials;
+            if (materialIds && materialIds.length > 0) {
+                await CurriculumMaterial.updateMany(
+                    { _id: { $in: materialIds } },
+                    { $unset: { webinar_sent_date: "", webinar_sent_student_ids: "" } }
+                );
+                logger.info(`Cleared webinar send state on ${materialIds.length} material(s) for section ${sectionId}`);
+            }
+
+            const updatedSection = await CurriculumSection.findById(sectionId)
+                .populate('curriculum_id', 'name course_id')
+                .populate('materials');
+
+            logger.info(`Webinar schedules automation enabled for section: ${sectionId}`);
+            return new serviceResponse<any>(true, 200, "Webinar schedules automation enabled successfully", updatedSection);
+        } catch (error: any) {
+            logger.error(`Error enabling webinar schedules automation: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    /**
+     * Disable automation on a webinar_schedules_for_students section.
+     *
+     * Separate from the shared disableSectionAutomation so that turning a webinar
+     * section off never runs the video path's material reset (which clears
+     * automate/schedule_date/user_display_dates). Only send STATE is cleared here;
+     * webinar_link / webinar_link_mode / webinar_schedule_* are admin
+     * configuration and are preserved so the section can be re-enabled as-is.
+     */
+    disableWebinarSchedulesAutomation = async (sectionId: string, userId: string) => {
+        try {
+            const getUser = await User.findById(userId).select("role");
+            if(!getUser){
+                logger.error("User not found");
+                return new serviceResponse<null>(false, 404, "User not found", null);
+            }
+            if(getUser.role !== "admin" && getUser.role !== "trainer"){
+                logger.error("User is not an admin or trainer");
+                return new serviceResponse<null>(false, 403, "User is not authorized to disable automation", null);
+            }
+
+            if (!Types.ObjectId.isValid(sectionId)) {
+                logger.error("Invalid section ID format");
+                return new serviceResponse<null>(false, 400, "Invalid section ID format", null);
+            }
+
+            const section = await CurriculumSection.findByIdAndUpdate(
+                sectionId,
+                {
+                    $set: { automation: false },
+                    $unset: { automation_type: "" }
+                },
+                { new: true, runValidators: false }
+            ).populate('materials');
+
+            if (!section) {
+                logger.error(`Curriculum section not found with ID: ${sectionId}`);
+                return new serviceResponse<null>(false, 404, "Curriculum section not found", null);
+            }
+
+            try {
+                const CurriculumMaterial = (await import('@/models/Curriculum/curriculum_materials.model')).default;
+                const updateResult = await CurriculumMaterial.updateMany(
+                    { section_id: new Types.ObjectId(sectionId) },
+                    { $unset: { webinar_sent_date: "", webinar_sent_student_ids: "" } }
+                );
+                logger.info(`Disabled webinar automation on section ${sectionId}; cleared send state on ${updateResult.modifiedCount} material(s)`);
+            } catch (materialError: any) {
+                logger.error(`Error clearing webinar send state after disabling automation: ${materialError.message}`);
+            }
+
+            logger.info(`Webinar schedules automation disabled for section: ${sectionId}`);
+            return new serviceResponse<any>(true, 200, "Webinar schedules automation removed successfully", section);
+        } catch (error: any) {
+            logger.error(`Error disabling webinar schedules automation: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
         }
     }

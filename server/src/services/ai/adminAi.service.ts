@@ -492,7 +492,7 @@ CRITICAL enrollment edit rules:
                 { label: "Course Name", type: "text", placeholder: "e.g. Advanced React" },
                 { label: "Curriculum Name", type: "text", placeholder: "e.g. React Curriculum" },
                 { label: "Section Name", type: "text", placeholder: "e.g. Introduction" },
-                { label: "Automation Type", type: "select:automatic_suggestions,video_schedules_for_trainers,monthly_schedule", placeholder: "Select automation type" },
+                { label: "Automation Type", type: "select:automatic_suggestions,video_schedules_for_trainers,monthly_schedule,webinar_schedules_for_students", placeholder: "Select automation type" },
                 { label: "Period", type: "select:days,months", placeholder: "Select period", optional: true, showWhen: { field: "Automation Type", value: "automatic_suggestions" } },
                 { label: "Start Day", type: "select:Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday", placeholder: "Select start day", optional: true, showWhen: { field: "Period", value: "days" } },
                 { label: "End Day", type: "select:Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday", placeholder: "Select end day", optional: true, showWhen: { field: "Period", value: "days" } },
@@ -650,10 +650,10 @@ STRICT RULES:
   - "set up / configure / enable automation" → endpoint_key: "updateAutomation"
   - "disable / remove / turn off automation" → endpoint_key: "disableAutomation"
   - "add automation to X" / "automate X" / "enable automation on X" → extract section_name: "X"
-  - Extract automation_type if mentioned (automatic_suggestions, video_schedules_for_trainers, monthly_schedule)
+  - Extract automation_type if mentioned (automatic_suggestions, video_schedules_for_trainers, monthly_schedule, webinar_schedules_for_students)
   - Extract period, start_day, end_day, start_date, end_date if provided
   - Extract course_name, curriculum_name, section_name from context
-  - IMPORTANT: For video_schedules_for_trainers and monthly_schedule, ONLY section_name, course_name, curriculum_name, and automation_type are needed. Do NOT list period, start_day, end_day, start_date, end_date as missing for these types.
+  - IMPORTANT: For video_schedules_for_trainers, monthly_schedule and webinar_schedules_for_students, ONLY section_name, course_name, curriculum_name, and automation_type are needed. Do NOT list period, start_day, end_day, start_date, end_date as missing for these types.
 - For "Material Management" when setting schedule dates / visibility dates:
   - "set schedule date" / "set visibility date for material X" → endpoint_key: "setScheduleDate"
   - Extract schedule_date as YYYY-MM-DD format

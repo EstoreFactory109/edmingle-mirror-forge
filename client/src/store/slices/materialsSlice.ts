@@ -20,6 +20,12 @@ export interface Material {
   schedule_type?: 'date' | 'day'; // 'date' = fixed date (48h window), 'day' = recurring weekday(s)
   schedule_date?: string;
   schedule_days?: string[]; // IST weekdays for day-wise automation
+  // webinar_schedules_for_students: sent over WhatsApp, never rendered to students
+  webinar_link?: string;
+  webinar_link_mode?: 'single' | 'multiple';
+  webinar_schedule_type?: 'date' | 'day';
+  webinar_schedule_date?: string;
+  webinar_schedule_days?: string[];
   display?: 'all' | 'trainer' | 'student' | 'none';
   user_display_dates?: Array<{
     user_id: string | {_id: string, first_name?: string, last_name?: string, email?: string};

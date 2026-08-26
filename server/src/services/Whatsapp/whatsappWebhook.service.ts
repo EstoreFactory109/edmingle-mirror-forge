@@ -815,6 +815,8 @@ function describeAutomation(automationType: string | null, period: string | null
             return period === 'months'
                 ? "Materials are released gradually — one batch per month, starting from your enrollment date."
                 : "Materials are released gradually based on a scheduled drop, starting from your enrollment date.";
+        case 'webinar_schedules_for_students':
+            return "You'll get the webinar link for this section right here on WhatsApp on each scheduled day — there's nothing to open in the dashboard.";
         default:
             return "Materials in this section have an automation rule — your trainer can clarify the exact timing.";
     }

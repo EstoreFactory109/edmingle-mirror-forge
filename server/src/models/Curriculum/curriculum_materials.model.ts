@@ -131,6 +131,82 @@ const curriculumMaterialSchema: Schema<ICurriculumMaterial> = new Schema({
         type: [userDisplayDateSchema],
         required: false,
         default: []
+    },
+
+    // ---- webinar_schedules_for_students -------------------------------------
+    // Kept deliberately separate from automate/schedule_type/schedule_date/
+    // schedule_days above, which drive DASHBOARD visibility for
+    // video_schedules_for_trainers. These fields drive a WhatsApp SEND instead:
+    // nothing below is read by displayFilter, and `automate` is never set for a
+    // webinar material, so the two automations cannot interfere.
+    webinar_link: {
+        // The webinar URL sent to students. Its absence is the safety interlock:
+        // the cron skips (and warns about) any material without one, so a section
+        // switched between automation types can never send a stale link.
+        type: String,
+        required: false,
+        trim: true,
+        validate: {
+            validator: function(v: string) {
+                if (!v) return true; // Allow empty/null values
+                return /^https?:\/\/.+/i.test(v);
+            },
+            message: "Webinar link must be a valid URL"
+        }
+    },
+    webinar_link_mode: {
+        // 'single'   -> webinar_link is the webinar itself (WebinarJam registration URL)
+        // 'multiple' -> webinar_link is a page listing several webinars for the slot
+        // Decides which MSG91 template / button base the send uses.
+        type: String,
+        enum: ['single', 'multiple'],
+        required: false,
+        default: 'single'
+    },
+    webinar_schedule_type: {
+        // 'date' = one-off calendar date (sends once, on that IST day)
+        // 'day'  = recurring weekday(s) (sends every matching IST weekday)
+        type: String,
+        enum: ['date', 'day'],
+        required: false,
+        default: 'date'
+    },
+    webinar_schedule_date: {
+        type: Date,
+        required: false,
+        default: undefined
+    },
+    webinar_schedule_days: {
+        // Weekdays (IST) on which a day-wise webinar link is sent
+        type: [String],
+        required: false,
+        default: [],
+        validate: {
+            validator: function(value: string[]) {
+                const validDays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+                if (value && value.some((day: string) => !validDays.includes(day))) {
+                    return false;
+                }
+                return true;
+            },
+            message: 'webinar_schedule_days must contain valid lowercase weekday names'
+        }
+    },
+    webinar_sent_date: {
+        // IST calendar day (YYYYMMDD) of the most recent send. Together with
+        // webinar_sent_student_ids this makes each 15-minute tick idempotent and
+        // lets a partially-failed batch retry only the students that failed.
+        type: Number,
+        required: false,
+        default: undefined
+    },
+    webinar_sent_student_ids: {
+        // Students already sent to on webinar_sent_date. Treated as empty
+        // whenever webinar_sent_date is not today (IST), so it resets daily.
+        type: [Schema.Types.ObjectId],
+        ref: "Profile",
+        required: false,
+        default: []
     }
 }, {
     timestamps: true

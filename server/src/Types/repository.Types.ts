@@ -49,6 +49,8 @@ export interface ICurriculumSectionRepository{
     deleteSection:(id:string)=>Promise<serviceResponse<any> | undefined>;
     reorderSections:(curriculum_id:string,sectionOrders:Array<{id:string,order:number}>)=>Promise<serviceResponse<any> | undefined>;
     enableVideoSchedulesAutomation:(sectionId:string,userId:string)=>Promise<serviceResponse<any> | undefined>;
+    enableWebinarSchedulesAutomation:(sectionId:string,userId:string)=>Promise<serviceResponse<any> | undefined>;
+    disableWebinarSchedulesAutomation:(sectionId:string,userId:string)=>Promise<serviceResponse<any> | undefined>;
 }
 
 export interface ICurriculumMaterialRepository{

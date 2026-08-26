@@ -46,7 +46,7 @@ interface Section {
   automation_end_day?: string;
   automation_start_date?: string | Date;
   automation_end_date?: string | Date;
-  automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule';
+  automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule' | 'webinar_schedules_for_students';
 }
 
 interface Material {
@@ -846,12 +846,18 @@ export const SectionsTab = ({ courseId, curriculum, onUpdateSuccess }: SectionsT
                   <SelectItem value="automatic_suggestions">Automatic Suggestions</SelectItem>
                   <SelectItem value="video_schedules_for_trainers">Video Schedules</SelectItem>
                   <SelectItem value="monthly_schedule">Monthly Schedule</SelectItem>
+                  <SelectItem value="webinar_schedules_for_students">Webinar Schedules (WhatsApp)</SelectItem>
                 </SelectContent>
               </Select>
+              {automationType === 'webinar_schedules_for_students' && (
+                <p className="text-xs text-muted-foreground">
+                  Webinar links are sent to enrolled students on WhatsApp on each scheduled date or weekday. Configure each material's link and schedule from the Materials page.
+                </p>
+              )}
             </div>
 
-            {/* Only show Period, Start Day, End Day fields if NOT Video Schedules or Monthly Schedule */}
-            {automationType !== 'video_schedules_for_trainers' && automationType !== 'monthly_schedule' && (
+            {/* Only show Period, Start Day, End Day fields if NOT Video Schedules, Monthly Schedule or Webinar Schedules */}
+            {automationType !== 'video_schedules_for_trainers' && automationType !== 'monthly_schedule' && automationType !== 'webinar_schedules_for_students' && (
               <>
                 {/* Period Dropdown */}
                 <div className="space-y-2">

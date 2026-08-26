@@ -21,6 +21,12 @@ export interface Material {
   schedule_type?: 'date' | 'day'; // 'date' = fixed date (48h window), 'day' = recurring weekday(s)
   schedule_date?: string;
   schedule_days?: string[]; // IST weekdays for day-wise automation (e.g. ['monday', 'thursday'])
+  // webinar_schedules_for_students: sent over WhatsApp, never rendered to students
+  webinar_link?: string;
+  webinar_link_mode?: 'single' | 'multiple';
+  webinar_schedule_type?: 'date' | 'day';
+  webinar_schedule_date?: string;
+  webinar_schedule_days?: string[];
   user_display_dates?: UserDisplayDate[];
   // Format for frontend usage
   order?: number;
@@ -62,7 +68,7 @@ export interface Section {
   automation_end_day?: string;
   automation_start_date?: string | Date;
   automation_end_date?: string | Date;
-  automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule';
+  automation_type?: 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule' | 'webinar_schedules_for_students';
   materialSelected?: {userId: string | {_id: string, name?: string, email?: string}, materialId: string | {_id: string, title?: string, type?: string}, selectedAt?: string | Date}[];
 }
 

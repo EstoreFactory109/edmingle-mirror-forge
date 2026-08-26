@@ -136,7 +136,11 @@ export interface ICurriculum extends Document{
 }
 
 // Automation type enum
-export type AutomationType = 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule';
+export type AutomationType = 'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule' | 'webinar_schedules_for_students';
+
+// Which MSG91 webinar template a link uses. Mirrors IBatchSchedule.webinar_link_mode:
+// 'single' -> the webinar itself, 'multiple' -> a page listing several webinars.
+export type WebinarLinkModeType = 'single' | 'multiple';
 
 // User display date sub-document interface
 export interface IUserDisplayDate {
@@ -186,6 +190,17 @@ export interface ICurriculumMaterial extends Document{
     schedule_days?:string[]; // IST weekdays for day-wise automation (e.g. ['monday', 'thursday'])
     automation_type?:AutomationType; // Type of automation
     user_display_dates?:IUserDisplayDate[]; // Array of user-specific display dates
+    // --- webinar_schedules_for_students ---------------------------------------
+    // Deliberately separate from the automate/schedule_* fields above, which
+    // belong to video_schedules_for_trainers (dashboard visibility). These drive
+    // a WhatsApp send instead, and nothing here is read by the display filter.
+    webinar_link?:string; // Webinar URL sent to students over WhatsApp
+    webinar_link_mode?:WebinarLinkModeType; // Which approved MSG91 template to use
+    webinar_schedule_type?:'date' | 'day'; // 'date' = one-off calendar date, 'day' = recurring weekday(s)
+    webinar_schedule_date?:Date; // Send date when webinar_schedule_type is 'date'
+    webinar_schedule_days?:string[]; // IST weekdays when webinar_schedule_type is 'day'
+    webinar_sent_date?:number; // IST YYYYMMDD of the last send — per-day dedup stamp
+    webinar_sent_student_ids?:ObjectId[]; // Students already sent to on webinar_sent_date
     createdAt?:Date;
     updatedAt?:Date;
 }

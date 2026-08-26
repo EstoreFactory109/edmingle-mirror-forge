@@ -304,14 +304,14 @@ class CurriculumService {
     }
 
     // Material Services
-    createMaterialService = async (userId: string,section_id: string, title: string, type?: string, description?: string, url?: string, content?: string, is_required?: boolean, material_order?: number, display: string = 'all', automate?: boolean, schedule_date?: Date, user_display_dates?: any[], schedule_type?: string, schedule_days?: string[]) => {
+    createMaterialService = async (userId: string,section_id: string, title: string, type?: string, description?: string, url?: string, content?: string, is_required?: boolean, material_order?: number, display: string = 'all', automate?: boolean, schedule_date?: Date, user_display_dates?: any[], schedule_type?: string, schedule_days?: string[], webinar_link?: string, webinar_link_mode?: string, webinar_schedule_type?: string, webinar_schedule_date?: Date, webinar_schedule_days?: string[]) => {
         try {
             if (!section_id || !title) {
                 logger.error("Section ID and title are required");
                 return new serviceResponse<null>(false, 400, "Section ID and title are required", null);
             }
 
-            return await this.materialRepository.createMaterial(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_date, user_display_dates, schedule_type, schedule_days);
+            return await this.materialRepository.createMaterial(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_date, user_display_dates, schedule_type, schedule_days, webinar_link, webinar_link_mode, webinar_schedule_type, webinar_schedule_date, webinar_schedule_days);
         } catch (error: any) {
             logger.error(`Error in createMaterialService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
@@ -447,6 +447,25 @@ class CurriculumService {
             return await this.sectionRepository.enableVideoSchedulesAutomation(sectionId, userId);
         } catch (error: any) {
             logger.error(`Error in enableVideoSchedulesAutomationService: ${error.message}`);
+            return new serviceResponse<null>(false, 500, "Internal server error", null);
+        }
+    }
+
+    enableWebinarSchedulesAutomationService = async (sectionId: string, userId: string) => {
+        try {
+            if (!sectionId) {
+                logger.error("Section ID is required");
+                return new serviceResponse<null>(false, 400, "Section ID is required", null);
+            }
+
+            if (!userId) {
+                logger.error("User ID is required");
+                return new serviceResponse<null>(false, 400, "User ID is required", null);
+            }
+
+            return await this.sectionRepository.enableWebinarSchedulesAutomation(sectionId, userId);
+        } catch (error: any) {
+            logger.error(`Error in enableWebinarSchedulesAutomationService: ${error.message}`);
             return new serviceResponse<null>(false, 500, "Internal server error", null);
         }
     }

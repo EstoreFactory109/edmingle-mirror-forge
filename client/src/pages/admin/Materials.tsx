@@ -126,6 +126,18 @@ const MaterialsPage: React.FC = () => {
   const [editMaterialScheduleType, setEditMaterialScheduleType] = useState<'date' | 'day'>('date');
   const [editMaterialScheduleDays, setEditMaterialScheduleDays] = useState<string[]>([]);
   const [editingMaterialHasAutomation, setEditingMaterialHasAutomation] = useState(false);
+  // Webinar send schedule (webinar_schedules_for_students) — deliberately separate
+  // state from the video schedule above, so the two features never share a field.
+  const [webinarLink, setWebinarLink] = useState<string>('');
+  const [webinarLinkMode, setWebinarLinkMode] = useState<'single' | 'multiple'>('single');
+  const [webinarScheduleType, setWebinarScheduleType] = useState<'date' | 'day'>('date');
+  const [webinarScheduleDate, setWebinarScheduleDate] = useState<Date | undefined>(undefined);
+  const [webinarScheduleDays, setWebinarScheduleDays] = useState<string[]>([]);
+  const [editWebinarLink, setEditWebinarLink] = useState<string>('');
+  const [editWebinarLinkMode, setEditWebinarLinkMode] = useState<'single' | 'multiple'>('single');
+  const [editWebinarScheduleType, setEditWebinarScheduleType] = useState<'date' | 'day'>('date');
+  const [editWebinarScheduleDate, setEditWebinarScheduleDate] = useState<Date | undefined>(undefined);
+  const [editWebinarScheduleDays, setEditWebinarScheduleDays] = useState<string[]>([]);
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [studentDisplayDate, setStudentDisplayDate] = useState<Date | undefined>(undefined);
   const [enrolledStudents, setEnrolledStudents] = useState<Array<{_id: string, first_name: string, last_name: string, email: string, display_date: Date}>>([]);
@@ -139,8 +151,12 @@ const MaterialsPage: React.FC = () => {
     currentSection?.automation_type === 'video_schedules_for_trainers';
   
   // Check if section has monthly_schedule automation enabled
-  const hasMonthlyScheduleAutomation = currentSection?.automation === true && 
+  const hasMonthlyScheduleAutomation = currentSection?.automation === true &&
     currentSection?.automation_type === 'monthly_schedule';
+
+  // Check if section sends webinar links over WhatsApp instead of showing materials
+  const hasWebinarSchedulesAutomation = currentSection?.automation === true &&
+    currentSection?.automation_type === 'webinar_schedules_for_students';
   
   const form = useForm<MaterialFormData>({
     defaultValues: {
@@ -243,7 +259,25 @@ const MaterialsPage: React.FC = () => {
         return;
       }
     }
-    
+
+    // Validate the webinar send schedule. Without a link there is nothing to send,
+    // and without a schedule the link would silently never go out.
+    if (hasWebinarSchedulesAutomation) {
+      if (!webinarLink.trim()) {
+        toast.error('Please enter a webinar link');
+        return;
+      }
+      if (webinarScheduleType === 'day') {
+        if (webinarScheduleDays.length === 0) {
+          toast.error('Please select at least one day to send the webinar link');
+          return;
+        }
+      } else if (!webinarScheduleDate) {
+        toast.error('Please select a date to send the webinar link');
+        return;
+      }
+    }
+
     try {
       // Set the order to be after the last material
       const maxOrder = materials.reduce((max, material) => 
@@ -277,6 +311,21 @@ const MaterialsPage: React.FC = () => {
         }
       }
 
+      // If section sends webinar links, include the link and its send schedule.
+      // Note these are separate fields from the video schedule above, and
+      // `automate` is deliberately NOT set — a webinar material is never rendered.
+      if (hasWebinarSchedulesAutomation) {
+        materialData.webinar_link = webinarLink.trim();
+        materialData.webinar_link_mode = webinarLinkMode;
+        if (webinarScheduleType === 'day') {
+          materialData.webinar_schedule_type = 'day';
+          materialData.webinar_schedule_days = webinarScheduleDays;
+        } else if (webinarScheduleDate) {
+          materialData.webinar_schedule_type = 'date';
+          materialData.webinar_schedule_date = format(webinarScheduleDate, 'yyyy-MM-dd');
+        }
+      }
+
       // If monthly_schedule, include user_display_dates
       if (hasMonthlyScheduleAutomation && selectedStudentId && studentDisplayDate) {
         materialData.user_display_dates = [{
@@ -297,6 +346,11 @@ const MaterialsPage: React.FC = () => {
       setMaterialVisibilityDate(undefined);
       setMaterialScheduleType('date');
       setMaterialScheduleDays([]);
+      setWebinarLink('');
+      setWebinarLinkMode('single');
+      setWebinarScheduleType('date');
+      setWebinarScheduleDate(undefined);
+      setWebinarScheduleDays([]);
       setSelectedStudentId('');
       setStudentDisplayDate(undefined);
       setStudentSearchQuery('');
@@ -334,7 +388,24 @@ const MaterialsPage: React.FC = () => {
         return;
       }
     }
-    
+
+    // Validate the webinar send schedule
+    if (hasWebinarSchedulesAutomation) {
+      if (!editWebinarLink.trim()) {
+        toast.error('Please enter a webinar link');
+        return;
+      }
+      if (editWebinarScheduleType === 'day') {
+        if (editWebinarScheduleDays.length === 0) {
+          toast.error('Please select at least one day to send the webinar link');
+          return;
+        }
+      } else if (!editWebinarScheduleDate) {
+        toast.error('Please select a date to send the webinar link');
+        return;
+      }
+    }
+
     try {
       const updateData: any = {
         id: selectedMaterial.id,
@@ -402,6 +473,21 @@ const MaterialsPage: React.FC = () => {
         }
       }
 
+      // Webinar send config. Separate from the video schedule above; `automate` is
+      // never touched here so the two features stay independent.
+      if (hasWebinarSchedulesAutomation) {
+        updateData.webinar_link = editWebinarLink.trim();
+        updateData.webinar_link_mode = editWebinarLinkMode;
+        if (editWebinarScheduleType === 'day') {
+          updateData.webinar_schedule_type = 'day';
+          updateData.webinar_schedule_days = editWebinarScheduleDays;
+        } else if (editWebinarScheduleDate) {
+          updateData.webinar_schedule_type = 'date';
+          updateData.webinar_schedule_date = format(editWebinarScheduleDate, 'yyyy-MM-dd');
+          updateData.webinar_schedule_days = [];
+        }
+      }
+
       await dispatch(updateMaterial(updateData)).unwrap();
       
       // Re-fetch all materials to pick up cascaded date changes from monthly_schedule
@@ -416,6 +502,11 @@ const MaterialsPage: React.FC = () => {
       setEditMaterialScheduleType('date');
       setEditMaterialScheduleDays([]);
       setEditingMaterialHasAutomation(false);
+      setEditWebinarLink('');
+      setEditWebinarLinkMode('single');
+      setEditWebinarScheduleType('date');
+      setEditWebinarScheduleDate(undefined);
+      setEditWebinarScheduleDays([]);
       setSelectedStudentId('');
       setStudentDisplayDate(undefined);
       form.reset();
@@ -564,7 +655,13 @@ const MaterialsPage: React.FC = () => {
                         setEditMaterialScheduleType(currentMaterial.schedule_type === 'day' ? 'day' : 'date');
                         setEditMaterialScheduleDays(currentMaterial.schedule_days || []);
                         setEditMaterialVisibilityDate(currentMaterial.schedule_date ? istDateToLocalPickerDate(currentMaterial.schedule_date) : undefined);
-                        
+                        // Webinar send config (webinar_schedules_for_students)
+                        setEditWebinarLink((currentMaterial as any).webinar_link || '');
+                        setEditWebinarLinkMode((currentMaterial as any).webinar_link_mode === 'multiple' ? 'multiple' : 'single');
+                        setEditWebinarScheduleType((currentMaterial as any).webinar_schedule_type === 'day' ? 'day' : 'date');
+                        setEditWebinarScheduleDays((currentMaterial as any).webinar_schedule_days || []);
+                        setEditWebinarScheduleDate((currentMaterial as any).webinar_schedule_date ? istDateToLocalPickerDate((currentMaterial as any).webinar_schedule_date) : undefined);
+
                         // Check if section has monthly_schedule automation
                         if (hasMonthlyScheduleAutomation) {
                           fetchAllStudents();
@@ -849,6 +946,120 @@ const MaterialsPage: React.FC = () => {
                       </div>
                       <FormDescription>
                         The material will be visible every selected day (midnight to midnight) and hidden on all other days
+                      </FormDescription>
+                    </FormItem>
+                  )}
+                </>
+              )}
+              {hasWebinarSchedulesAutomation && (
+                <>
+                  <FormItem className="mt-4">
+                    <FormLabel>Webinar Link <span className="text-red-500">*</span></FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="https://event.webinarjam.com/k50r1k/register/abc123"
+                        value={webinarLink}
+                        onChange={(e) => setWebinarLink(e.target.value)}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      Sent to enrolled students on WhatsApp as a "Join Now" button. A link outside the approved base URL still sends, but with the link written in the message body instead.
+                    </FormDescription>
+                  </FormItem>
+                  <FormItem className="mt-4">
+                    <FormLabel>Link Type <span className="text-red-500">*</span></FormLabel>
+                    <Select
+                      value={webinarLinkMode}
+                      onValueChange={(value) => setWebinarLinkMode(value as 'single' | 'multiple')}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select link type" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="single">Single webinar (registration link)</SelectItem>
+                        <SelectItem value="multiple">Multiple webinars (listing page)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      Chooses which approved WhatsApp template is used
+                    </FormDescription>
+                  </FormItem>
+                  <FormItem className="mt-4">
+                    <FormLabel>Send Schedule <span className="text-red-500">*</span></FormLabel>
+                    <Select
+                      value={webinarScheduleType}
+                      onValueChange={(value) => setWebinarScheduleType(value as 'date' | 'day')}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select schedule type" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="date">Date-wise (send once, on a specific date)</SelectItem>
+                        <SelectItem value="day">Day-wise (send every week on chosen days)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      The link goes out from 8:00 AM IST on each scheduled day
+                    </FormDescription>
+                  </FormItem>
+                  {webinarScheduleType === 'date' ? (
+                    <FormItem className="mt-4">
+                      <FormLabel>Send Date <span className="text-red-500">*</span></FormLabel>
+                      <FormControl>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              className={cn(
+                                "w-full justify-start text-left font-normal",
+                                !webinarScheduleDate && "text-muted-foreground"
+                              )}
+                            >
+                              <CalendarIcon className="mr-2 h-4 w-4" />
+                              {webinarScheduleDate ? format(webinarScheduleDate, "PPP") : "Pick a date"}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <Calendar
+                              mode="single"
+                              selected={webinarScheduleDate}
+                              onSelect={setWebinarScheduleDate}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      </FormControl>
+                      <FormDescription>
+                        The link is sent once, on this date only
+                      </FormDescription>
+                    </FormItem>
+                  ) : (
+                    <FormItem className="mt-4">
+                      <FormLabel>Send On Days <span className="text-red-500">*</span></FormLabel>
+                      <div className="grid grid-cols-2 gap-2 mt-1">
+                        {WEEKDAY_OPTIONS.map((day) => (
+                          <label
+                            key={day.value}
+                            className="flex items-center gap-2 text-sm font-normal cursor-pointer"
+                          >
+                            <Checkbox
+                              checked={webinarScheduleDays.includes(day.value)}
+                              onCheckedChange={(checked) => {
+                                setWebinarScheduleDays((prev) =>
+                                  checked ? [...prev, day.value] : prev.filter((d) => d !== day.value)
+                                );
+                              }}
+                            />
+                            {day.label}
+                          </label>
+                        ))}
+                      </div>
+                      <FormDescription>
+                        The link is sent every selected weekday
                       </FormDescription>
                     </FormItem>
                   )}
@@ -1228,6 +1439,117 @@ const MaterialsPage: React.FC = () => {
                   )}
                 </>
               )}
+              {hasWebinarSchedulesAutomation && (
+                <>
+                  <FormItem className="mt-4">
+                    <FormLabel>Webinar Link <span className="text-red-500">*</span></FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="https://event.webinarjam.com/k50r1k/register/abc123"
+                        value={editWebinarLink}
+                        onChange={(e) => setEditWebinarLink(e.target.value)}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      Sent to enrolled students on WhatsApp as a "Join Now" button
+                    </FormDescription>
+                  </FormItem>
+                  <FormItem className="mt-4">
+                    <FormLabel>Link Type <span className="text-red-500">*</span></FormLabel>
+                    <Select
+                      value={editWebinarLinkMode}
+                      onValueChange={(value) => setEditWebinarLinkMode(value as 'single' | 'multiple')}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select link type" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="single">Single webinar (registration link)</SelectItem>
+                        <SelectItem value="multiple">Multiple webinars (listing page)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </FormItem>
+                  <FormItem className="mt-4">
+                    <FormLabel>Send Schedule <span className="text-red-500">*</span></FormLabel>
+                    <Select
+                      value={editWebinarScheduleType}
+                      onValueChange={(value) => setEditWebinarScheduleType(value as 'date' | 'day')}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select schedule type" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="date">Date-wise (send once, on a specific date)</SelectItem>
+                        <SelectItem value="day">Day-wise (send every week on chosen days)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      The link goes out from 8:00 AM IST on each scheduled day
+                    </FormDescription>
+                  </FormItem>
+                  {editWebinarScheduleType === 'date' ? (
+                    <FormItem className="mt-4">
+                      <FormLabel>Send Date <span className="text-red-500">*</span></FormLabel>
+                      <FormControl>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              className={cn(
+                                "w-full justify-start text-left font-normal",
+                                !editWebinarScheduleDate && "text-muted-foreground"
+                              )}
+                            >
+                              <CalendarIcon className="mr-2 h-4 w-4" />
+                              {editWebinarScheduleDate ? format(editWebinarScheduleDate, "PPP") : "Pick a date"}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <Calendar
+                              mode="single"
+                              selected={editWebinarScheduleDate}
+                              onSelect={setEditWebinarScheduleDate}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      </FormControl>
+                      <FormDescription>
+                        The link is sent once, on this date only
+                      </FormDescription>
+                    </FormItem>
+                  ) : (
+                    <FormItem className="mt-4">
+                      <FormLabel>Send On Days <span className="text-red-500">*</span></FormLabel>
+                      <div className="grid grid-cols-2 gap-2 mt-1">
+                        {WEEKDAY_OPTIONS.map((day) => (
+                          <label
+                            key={day.value}
+                            className="flex items-center gap-2 text-sm font-normal cursor-pointer"
+                          >
+                            <Checkbox
+                              checked={editWebinarScheduleDays.includes(day.value)}
+                              onCheckedChange={(checked) => {
+                                setEditWebinarScheduleDays((prev) =>
+                                  checked ? [...prev, day.value] : prev.filter((d) => d !== day.value)
+                                );
+                              }}
+                            />
+                            {day.label}
+                          </label>
+                        ))}
+                      </div>
+                      <FormDescription>
+                        The link is sent every selected weekday
+                      </FormDescription>
+                    </FormItem>
+                  )}
+                </>
+              )}
               {hasMonthlyScheduleAutomation && (
                 <>
                   <FormItem className="mt-4">
@@ -1354,6 +1676,11 @@ const MaterialsPage: React.FC = () => {
                     setEditMaterialScheduleType('date');
                     setEditMaterialScheduleDays([]);
                     setEditingMaterialHasAutomation(false);
+                    setEditWebinarLink('');
+                    setEditWebinarLinkMode('single');
+                    setEditWebinarScheduleType('date');
+                    setEditWebinarScheduleDate(undefined);
+                    setEditWebinarScheduleDays([]);
                     setSelectedStudentId('');
                     setStudentDisplayDate(undefined);
                     setStudentSearchQuery('');

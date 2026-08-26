@@ -135,9 +135,13 @@ const adminPortalServicesConfig = {
           method: "POST",
           path: "/api/curriculum/enable-video-schedules-automation/:sectionId",
         },
+        enableWebinarSchedulesAutomation: {
+          method: "POST",
+          path: "/api/curriculum/enable-webinar-schedules-automation/:sectionId",
+        },
       },
       description:
-        "Configure section-level automation (release timing, monthly schedules, automatic suggestions). Use updateAutomation to enable and disableAutomation to turn off automation. Supports three types: automatic_suggestions (with day/date ranges), video_schedules_for_trainers, and monthly_schedule.",
+        "Configure section-level automation (release timing, monthly schedules, automatic suggestions). Use updateAutomation to enable and disableAutomation to turn off automation. Supports four types: automatic_suggestions (with day/date ranges), video_schedules_for_trainers, monthly_schedule, and webinar_schedules_for_students (sends each material's webinar link to enrolled students on WhatsApp on its scheduled date/weekday instead of showing it in the dashboard).",
     },
     {
       service_name: "Material Management",

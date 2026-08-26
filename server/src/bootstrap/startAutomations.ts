@@ -14,6 +14,7 @@ import { RenewalExpiredReminderAutomationService } from "@/services/BackgroundAu
 import { VideoSelectionReminderAutomationService } from "@/services/BackgroundAutomation/videoSelectionReminderAutomation.service"
 import { ExtraClassOccurrenceGeneratorService } from "@/services/BackgroundAutomation/extraClassOccurrenceGenerator.service"
 import { ExtraClassQaReminderAutomationService } from "@/services/BackgroundAutomation/extraClassQaReminderAutomation.service"
+import { WebinarScheduleAutomationService } from "@/services/BackgroundAutomation/webinarScheduleAutomation.service"
 
 /**
  * Registers every scheduled background automation (node-cron jobs).
@@ -162,6 +163,15 @@ export function startAllAutomations(): void {
         logger.info('Extra class Q&A reminder automation initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize extra class Q&A reminder automation: ${error}`);
+    }
+
+    // Start the webinar link schedule automation (every 15 min, sends from 8 AM IST on each scheduled date/weekday)
+    try {
+        const webinarScheduleService = WebinarScheduleAutomationService.getInstance();
+        webinarScheduleService.startAutomation();
+        logger.info('Webinar schedule automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize webinar schedule automation service: ${error}`);
     }
 }
 

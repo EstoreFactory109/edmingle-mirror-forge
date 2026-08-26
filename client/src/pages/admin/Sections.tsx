@@ -68,7 +68,7 @@ const SectionsPage: React.FC = () => {
   const [isRemovingAutomation, setIsRemovingAutomation] = useState(false);
   const [selectedSection, setSelectedSection] = useState<Section | null>(null);
   const [automationPeriod, setAutomationPeriod] = useState<'days' | 'months'>('days');
-  const [automationType, setAutomationType] = useState<'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule'>('automatic_suggestions');
+  const [automationType, setAutomationType] = useState<'automatic_suggestions' | 'video_schedules_for_trainers' | 'monthly_schedule' | 'webinar_schedules_for_students'>('automatic_suggestions');
   const [startDay, setStartDay] = useState<string>('');
   const [endDay, setEndDay] = useState<string>('');
   const [startDate, setStartDate] = useState<Date>();
@@ -763,7 +763,7 @@ const SectionsPage: React.FC = () => {
               <Select 
                 value={automationType} 
                 onValueChange={(value) => {
-                  if (value === 'automatic_suggestions' || value === 'video_schedules_for_trainers' || value === 'monthly_schedule') {
+                  if (value === 'automatic_suggestions' || value === 'video_schedules_for_trainers' || value === 'monthly_schedule' || value === 'webinar_schedules_for_students') {
                     setAutomationType(value);
                   }
                 }}
@@ -775,12 +775,18 @@ const SectionsPage: React.FC = () => {
                   <SelectItem value="automatic_suggestions">Automatic Suggestions</SelectItem>
                   <SelectItem value="video_schedules_for_trainers">Video Schedules</SelectItem>
                   <SelectItem value="monthly_schedule">Monthly Schedule</SelectItem>
+                  <SelectItem value="webinar_schedules_for_students">Webinar Schedules (WhatsApp)</SelectItem>
                 </SelectContent>
               </Select>
+              {automationType === 'webinar_schedules_for_students' && (
+                <p className="text-xs text-muted-foreground">
+                  Webinar links are sent to enrolled students on WhatsApp on each scheduled date or weekday. These materials are not shown in the student dashboard. Set each material's link and schedule below.
+                </p>
+              )}
             </div>
 
-            {/* Only show Period, Start Day, End Day fields if NOT Video Schedules or Monthly Schedule */}
-            {automationType !== 'video_schedules_for_trainers' && automationType !== 'monthly_schedule' && (
+            {/* Only show Period, Start Day, End Day fields if NOT Video Schedules, Monthly Schedule or Webinar Schedules */}
+            {automationType !== 'video_schedules_for_trainers' && automationType !== 'monthly_schedule' && automationType !== 'webinar_schedules_for_students' && (
               <>
                 {/* Period Dropdown */}
                 <div className="space-y-2">

@@ -21,7 +21,8 @@ export type AutomationKey =
     | "trial_reminders"
     | "renewal_expired_reminders"
     | "video_selection_reminders"
-    | "extra_class_qa_reminders";
+    | "extra_class_qa_reminders"
+    | "webinar_link_schedules";
 
 export interface AutomationDef {
     key: AutomationKey;
@@ -89,6 +90,11 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         key: "extra_class_qa_reminders",
         label: "Extra Class Q&A Reminders",
         description: "WhatsApp question-form link sent to a permanent extra class's students 2 days before each session (when Q&A is enabled on the class)."
+    },
+    {
+        key: "webinar_link_schedules",
+        label: "Webinar Link Schedules",
+        description: "WhatsApp webinar link sent to a course's enrolled students on each date or weekday configured on a webinar-schedule curriculum section."
     }
 ];
 

@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => {
         trial: make('startAutomation'),
         renewalExpired: make('startAutomation'),
         videoSelection: make('startAutomation'),
+        webinarSchedule: make('startAutomation'),
     };
 });
 
@@ -68,6 +69,9 @@ vi.mock('@/services/BackgroundAutomation/renewalExpiredReminderAutomation.servic
 vi.mock('@/services/BackgroundAutomation/videoSelectionReminderAutomation.service', () => ({
     VideoSelectionReminderAutomationService: { getInstance: mocks.videoSelection.getInstance },
 }));
+vi.mock('@/services/BackgroundAutomation/webinarScheduleAutomation.service', () => ({
+    WebinarScheduleAutomationService: { getInstance: mocks.webinarSchedule.getInstance },
+}));
 
 import { startAllAutomations } from '@/bootstrap/startAutomations';
 
@@ -78,10 +82,10 @@ describe('startAllAutomations (worker bootstrap)', () => {
         vi.clearAllMocks();
     });
 
-    test('starts all 13 automations exactly once', () => {
+    test('starts all 14 mocked automations exactly once', () => {
         startAllAutomations();
 
-        expect(allSpies).toHaveLength(13);
+        expect(allSpies).toHaveLength(14);
         for (const spy of allSpies) {
             expect(spy).toHaveBeenCalledTimes(1);
         }

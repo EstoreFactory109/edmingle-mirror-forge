@@ -306,14 +306,14 @@ class CurriculumController {
             return res.status(401).json(new asyncError(401,"User not authenticated",[]));
         }
 
-        const { section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_type, schedule_date, schedule_days, user_display_dates } = req.body;
+        const { section_id, title, type, description, url, content, is_required, material_order, display, automate, schedule_type, schedule_date, schedule_days, user_display_dates, webinar_link, webinar_link_mode, webinar_schedule_type, webinar_schedule_date, webinar_schedule_days } = req.body;
 
         if (!section_id || !title) {
             logger.error("Section ID and title are required");
             return res.status(400).json(new asyncError(400, "Section ID and title are required", []));
         }
 
-        const createMaterialResponse = await this.service.createMaterialService(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, parseScheduleDate(schedule_date), user_display_dates, schedule_type, schedule_days);
+        const createMaterialResponse = await this.service.createMaterialService(userId,section_id, title, type, description, url, content, is_required, material_order, display, automate, parseScheduleDate(schedule_date), user_display_dates, schedule_type, schedule_days, webinar_link, webinar_link_mode, webinar_schedule_type, parseScheduleDate(webinar_schedule_date), webinar_schedule_days);
         if (!createMaterialResponse?.success) {
             logger.error("Material could not be created");
             return res.status(createMaterialResponse.status).json(new asyncError(createMaterialResponse.status, createMaterialResponse.message, []));
@@ -385,6 +385,11 @@ class CurriculumController {
             updateData.schedule_date = parseScheduleDate(updateData.schedule_date);
         }
 
+        // Same for the webinar send date (webinar_schedules_for_students)
+        if (updateData.webinar_schedule_date && typeof updateData.webinar_schedule_date === 'string') {
+            updateData.webinar_schedule_date = parseScheduleDate(updateData.webinar_schedule_date);
+        }
+
         const updateMaterialResponse = await this.service.updateMaterialService(id, userId, updateData);
         if (!updateMaterialResponse?.success) {
             logger.error("Material could not be updated");
@@ -446,6 +451,29 @@ class CurriculumController {
         const enableAutomationResponse = await this.service.enableVideoSchedulesAutomationService(sectionId, userId);
         if (!enableAutomationResponse?.success) {
             logger.error("Video schedules automation could not be enabled");
+            return res.status(enableAutomationResponse.status).json(new asyncError(enableAutomationResponse.status, enableAutomationResponse.message, []));
+        }
+
+        return res.status(enableAutomationResponse.status).json(new asyncResponse(enableAutomationResponse.status, enableAutomationResponse.message, enableAutomationResponse.data));
+    });
+
+    enableWebinarSchedulesAutomation = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        const { sectionId } = req.params;
+
+        if (!sectionId) {
+            logger.error("Section ID is required");
+            return res.status(400).json(new asyncError(400, "Section ID is required", []));
+        }
+
+        const enableAutomationResponse = await this.service.enableWebinarSchedulesAutomationService(sectionId, userId);
+        if (!enableAutomationResponse?.success) {
+            logger.error("Webinar schedules automation could not be enabled");
             return res.status(enableAutomationResponse.status).json(new asyncError(enableAutomationResponse.status, enableAutomationResponse.message, []));
         }
 

@@ -6,10 +6,28 @@ import CurriculumSection from "@/models/Curriculum/curriculum_sections.model";
 import { Types } from "mongoose";
 import User from "@/models/Profile/profile.model";
 import { parseScheduleDate, sanitizeScheduleDays } from "@/utils/istDateUtils";
+import { webinarButtonSuffix, type WebinarLinkMode } from "@/services/Whatsapp/sendWebinarReminder.service";
+
+/**
+ * Warn at save time when a webinar link won't produce a "Join Now" button.
+ *
+ * The approved WhatsApp templates bake in a fixed base URL and append only the
+ * trailing segment, so a link under a different base silently falls back to the
+ * live-class template (link inline in the body) at send time. Logging here means
+ * the mistake surfaces when an admin saves it, not weeks later when it sends.
+ */
+const warnIfWebinarLinkOffBase = (webinarLink: string, mode: WebinarLinkMode): void => {
+    if (!webinarButtonSuffix(webinarLink, mode)) {
+        logger.warn(
+            `Webinar link "${webinarLink}" (mode "${mode}") is not under the configured button base — ` +
+            `WhatsApp sends for this material will fall back to the live-class template with the link inline in the body`
+        );
+    }
+};
 
 class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
 
-    createMaterial = async (userId: string,section_id: string, title: string, type: string = 'other', description?: string, url?: string, content?: string, is_required: boolean = false, material_order: number = 0, display: string = 'all', automate?: boolean, schedule_date?: Date, user_display_dates?: any[], schedule_type?: string, schedule_days?: string[]) => {
+    createMaterial = async (userId: string,section_id: string, title: string, type: string = 'other', description?: string, url?: string, content?: string, is_required: boolean = false, material_order: number = 0, display: string = 'all', automate?: boolean, schedule_date?: Date, user_display_dates?: any[], schedule_type?: string, schedule_days?: string[], webinar_link?: string, webinar_link_mode?: string, webinar_schedule_type?: string, webinar_schedule_date?: Date, webinar_schedule_days?: string[]) => {
         try {
             const getUser = await User.findById(userId).select("role");
             if(!getUser){
@@ -55,6 +73,18 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 return new serviceResponse<null>(false, 400, "At least one valid weekday is required for day-wise scheduling", null);
             }
 
+            // Normalize the webinar-send fields (webinar_schedules_for_students).
+            // Independent of the automate/schedule_* fields above — a webinar
+            // material drives a WhatsApp send, not dashboard visibility.
+            const webinarLink = (webinar_link || '').trim();
+            const webinarLinkMode = webinar_link_mode === 'multiple' ? 'multiple' : 'single';
+            const webinarScheduleType = webinar_schedule_type === 'day' ? 'day' : 'date';
+            const webinarScheduleDays = webinarScheduleType === 'day' ? sanitizeScheduleDays(webinar_schedule_days) : [];
+            const webinarScheduleDate = webinarScheduleType === 'date' ? (webinar_schedule_date || undefined) : undefined;
+            if (webinarLink) {
+                warnIfWebinarLinkOffBase(webinarLink, webinarLinkMode);
+            }
+
             // If section has monthly_schedule automation, set automate to true
             let shouldAutomate = automate !== undefined ? automate : false;
             let materialScheduleDate = schedule_date || undefined;
@@ -96,7 +126,12 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                 schedule_type: materialScheduleType,
                 schedule_date: materialScheduleDate,
                 schedule_days: materialScheduleDays,
-                user_display_dates: processedUserDisplayDates
+                user_display_dates: processedUserDisplayDates,
+                webinar_link: webinarLink || undefined,
+                webinar_link_mode: webinarLinkMode,
+                webinar_schedule_type: webinarScheduleType,
+                webinar_schedule_date: webinarScheduleDate,
+                webinar_schedule_days: webinarScheduleDays
             });
 
             if (!material) {
@@ -210,6 +245,36 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
                     logger.error("Day-wise automation requires at least one valid weekday");
                     return new serviceResponse<null>(false, 400, "At least one valid weekday is required for day-wise scheduling", null);
                 }
+            }
+
+            // Send state is owned by the webinar cron alone — never accept it from a
+            // client, or a caller could suppress a send or force a duplicate one.
+            delete updateData.webinar_sent_date;
+            delete updateData.webinar_sent_student_ids;
+
+            // Normalize the webinar-send fields if provided
+            if (updateData.webinar_link !== undefined) {
+                updateData.webinar_link = (updateData.webinar_link || '').trim();
+            }
+            if (updateData.webinar_link_mode !== undefined) {
+                updateData.webinar_link_mode = updateData.webinar_link_mode === 'multiple' ? 'multiple' : 'single';
+            }
+            if (updateData.webinar_schedule_type !== undefined) {
+                updateData.webinar_schedule_type = updateData.webinar_schedule_type === 'day' ? 'day' : 'date';
+            }
+            if (updateData.webinar_schedule_days !== undefined) {
+                updateData.webinar_schedule_days = sanitizeScheduleDays(updateData.webinar_schedule_days);
+            }
+            if (updateData.webinar_schedule_type === 'day') {
+                // A day-wise webinar with no weekday would silently never send.
+                if (Array.isArray(updateData.webinar_schedule_days) && updateData.webinar_schedule_days.length === 0) {
+                    logger.error("Day-wise webinar scheduling requires at least one valid weekday");
+                    return new serviceResponse<null>(false, 400, "At least one valid weekday is required for day-wise webinar scheduling", null);
+                }
+                updateData.webinar_schedule_date = undefined;
+            }
+            if (updateData.webinar_link) {
+                warnIfWebinarLinkOffBase(updateData.webinar_link, updateData.webinar_link_mode === 'multiple' ? 'multiple' : 'single');
             }
 
             // Get the material before update to compare user_display_dates

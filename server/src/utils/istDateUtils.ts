@@ -61,6 +61,25 @@ export const isScheduleDateActive = (scheduleDate: Date | string, now: Date = ne
 };
 
 /**
+ * Minutes elapsed since IST midnight (0-1439).
+ *
+ * Use this instead of Date#getHours() for any "has this time of day arrived"
+ * check: getHours() is only correct while the process happens to run with
+ * TZ=Asia/Kolkata, so it fails silently on a UTC host.
+ */
+export const getISTMinutesOfDay = (date: Date = new Date()): number => {
+    const parts = date.toLocaleString('en-GB', {
+        timeZone: IST_TIMEZONE,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+    });
+    const [hours, minutes] = parts.split(':').map((part) => parseInt(part, 10));
+    if (isNaN(hours) || isNaN(minutes)) return 0;
+    return hours * 60 + minutes;
+};
+
+/**
  * Valid weekday names for day-wise schedules (lowercase)
  */
 export const WEEKDAY_NAMES = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;

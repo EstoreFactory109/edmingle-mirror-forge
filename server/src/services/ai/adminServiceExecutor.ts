@@ -454,7 +454,7 @@ class AdminServiceExecutor {
                 const automationType = String(p.automation_type || "");
                 if (!automationType) return { success: false, data: null, note: "Automation Type is required." };
 
-                const validTypes = ["automatic_suggestions", "video_schedules_for_trainers", "monthly_schedule"];
+                const validTypes = ["automatic_suggestions", "video_schedules_for_trainers", "monthly_schedule", "webinar_schedules_for_students"];
                 if (!validTypes.includes(automationType)) {
                     return { success: false, data: null, note: `Invalid automation type. Must be one of: ${validTypes.join(", ")}` };
                 }

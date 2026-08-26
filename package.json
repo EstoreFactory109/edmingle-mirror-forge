@@ -28,7 +28,9 @@
     "migrate:vidhi-to-support": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/migrate-vidhi-to-support-email.ts",
     "migrate:vidhi-to-support:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/migrate-vidhi-to-support-email.ts --dry-run",
     "seed:permanent-zoom": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-permanent-zoom-meeting.ts",
-    "seed:permanent-zoom:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-permanent-zoom-meeting.ts --dry-run"
+    "seed:permanent-zoom:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-permanent-zoom-meeting.ts --dry-run",
+    "seed:webinar-meditation-section": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-webinar-meditation-section.ts",
+    "seed:webinar-meditation-section:dry-run": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-webinar-meditation-section.ts --dry-run"
   },
   "keywords": [],
   "author": "",
