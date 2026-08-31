@@ -4,11 +4,18 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { CheckCircle2 } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 
+// Renewals reach this page as /payment/success/:id with no query string, so there
+// is no courseId to send anyone to batch selection with. Falling back to "/" used
+// to dump them on the login page ("/" redirects to /auth/login) right after a
+// successful payment — their course list is the right landing spot, and it now
+// carries the batch-selection CTA.
+const FALLBACK_PATH = '/student/courses';
+
 const PaymentSuccess = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [countdown, setCountdown] = useState(5);
-  
+
   const orderId = searchParams.get('order_id');
   const paymentId = searchParams.get('payment_id');
   const amount = searchParams.get('amount');
@@ -16,7 +23,8 @@ const PaymentSuccess = () => {
   const courseId = searchParams.get('courseId');
 
   useEffect(() => {
-    // Countdown timer - redirect to batch selection if courseId is available, otherwise home
+    // Countdown timer - redirect to batch selection if courseId is available,
+    // otherwise to the student's course list.
     const timer = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
@@ -30,7 +38,7 @@ const PaymentSuccess = () => {
             }
             navigate(`/batch-selection?${batchParams.toString()}`);
           } else {
-            navigate('/');
+            navigate(FALLBACK_PATH);
           }
           return 0;
         }
@@ -104,16 +112,17 @@ const PaymentSuccess = () => {
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
               <span className="text-gray-600">
-                {courseId ? 'Redirecting to batch selection in' : 'Redirecting to home page in'}
+                {courseId ? 'Redirecting to batch selection in' : 'Redirecting to your courses in'}
               </span>
               <span className="font-semibold text-primary">{countdown}s</span>
             </div>
             <Progress value={progressValue} className="h-2" />
           </div>
 
-          {/* Action Buttons */}
+          {/* Action Buttons. Without a courseId there is no batch to pick, so the
+              course list is the only action — don't show it twice. */}
           <div className="flex gap-2">
-            {courseId ? (
+            {courseId && (
               <button
                 onClick={() => {
                   const batchParams = new URLSearchParams({
@@ -128,17 +137,14 @@ const PaymentSuccess = () => {
               >
                 Select Batch
               </button>
-            ) : (
-              <button
-                onClick={() => navigate('/')}
-                className="flex-1 bg-primary text-white py-2 px-4 rounded-lg hover:bg-primary/90 transition-colors"
-              >
-                Go to Home
-              </button>
             )}
             <button
-              onClick={() => navigate('/student/courses')}
-              className="flex-1 bg-gray-200 text-gray-800 py-2 px-4 rounded-lg hover:bg-gray-300 transition-colors"
+              onClick={() => navigate(FALLBACK_PATH)}
+              className={`flex-1 py-2 px-4 rounded-lg transition-colors ${
+                courseId
+                  ? 'bg-gray-200 text-gray-800 hover:bg-gray-300'
+                  : 'bg-primary text-white hover:bg-primary/90'
+              }`}
             >
               My Courses
             </button>

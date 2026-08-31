@@ -16,9 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import BatchService, { Batch } from '@/services/BatchService';
-import { API_BASE_URL } from '@/lib/api-config';
-import { useAppSelector } from '@/store/hooks';
-import { getAccessToken } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
 
 const STATUS_STYLES = {
   upcoming: 'bg-blue-50 text-pregnancy101-primary border-pregnancy101-light',
@@ -29,7 +27,14 @@ const STATUS_STYLES = {
 const BatchSelection = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const reduxUser = useAppSelector((state) => state.user.user);
+  // Auth comes from useAuth, NOT straight from Redux: the store has no
+  // persistence, so on a refresh / deep link / redirect back from the payment
+  // gateway it is empty until AuthProvider's effect rehydrates it from
+  // localStorage. AuthProvider is a parent, so its effect runs AFTER this one —
+  // reading Redux directly here logged valid sessions out mid-purchase. `loading`
+  // is what tells us hydration has actually settled. (Same fix as commit 9273e0f
+  // for MaterialSelectionDialog.)
+  const { user, loading: authLoading } = useAuth();
   const [batches, setBatches] = useState<Batch[]>([]);
   const [loading, setLoading] = useState(true);
   const [enrollingBatchId, setEnrollingBatchId] = useState<string | null>(null);
@@ -37,6 +42,7 @@ const BatchSelection = () => {
   const courseId = searchParams.get('courseId');
   const courseName = searchParams.get('courseName');
   const decodedCourseName = courseName ? decodeURIComponent(courseName) : null;
+  const studentId = user?.id;
 
   useEffect(() => {
     if (!courseId) {
@@ -45,14 +51,17 @@ const BatchSelection = () => {
       return;
     }
 
-    if (!reduxUser?.userId) {
+    // Wait for auth to settle before deciding the user is logged out.
+    if (authLoading) return;
+
+    if (!studentId) {
       toast.error('Please log in to select a batch');
       navigate('/auth/login');
       return;
     }
 
     fetchBatches();
-  }, [courseId, reduxUser]);
+  }, [courseId, authLoading, studentId]);
 
   const fetchBatches = async () => {
     try {
@@ -73,7 +82,7 @@ const BatchSelection = () => {
   };
 
   const handleEnroll = async (batch: Batch) => {
-    if (!reduxUser?.userId) {
+    if (!studentId) {
       toast.error('Please log in to enroll');
       return;
     }
@@ -84,13 +93,14 @@ const BatchSelection = () => {
       return;
     }
 
+    // Cheap UX pre-checks off the list we already fetched. The server re-checks
+    // both — it is the authority, since this list can be seconds out of date.
     const currentStudents = Array.isArray(batch.students) ? batch.students.length : 0;
     if (currentStudents >= batch.max_students) {
       toast.error('This batch is full. Please select another batch.');
       return;
     }
 
-    const studentId = reduxUser.userId;
     if (Array.isArray(batch.students)) {
       const isAlreadyEnrolled = batch.students.some(
         (id: string) => id?.toString() === studentId?.toString()
@@ -105,42 +115,18 @@ const BatchSelection = () => {
     try {
       setEnrollingBatchId(batchId);
 
-      const batchResponse = await fetch(`${API_BASE_URL}/batch/batch-by-id/${batchId}`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
-        },
-        credentials: 'include',
-      });
+      const response = await BatchService.joinBatch(batchId);
 
-      if (!batchResponse.ok) {
-        throw new Error('Failed to fetch current batch data');
-      }
-
-      const batchData = await batchResponse.json();
-      const currentBatch = batchData.data?.batch || batchData.data;
-
-      if (!currentBatch) {
-        throw new Error('Batch data not found');
-      }
-
-      const existingStudents = currentBatch.students || [];
-      const updatedStudents = [...existingStudents, studentId];
-
-      const updateResponse = await fetch(`${API_BASE_URL}/batch/update-batch/${batchId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${reduxUser.accessToken || ''}`,
-        },
-        credentials: 'include',
-        body: JSON.stringify({ students: updatedStudents }),
-      });
-
-      if (!updateResponse.ok) {
-        const errorText = await updateResponse.text();
-        throw new Error(`Failed to enroll: ${errorText}`);
+      if (!response.success) {
+        // The server owns capacity, enrollment and expiry checks, so its message
+        // is the useful one ("This batch is full", "…has expired", …).
+        toast.error(response.message || 'Failed to enroll in batch. Please try again.');
+        // A full or otherwise stale batch means our list is behind — refresh it
+        // so seat counts reflect reality before the next attempt.
+        if (response.status === 409) {
+          fetchBatches();
+        }
+        return;
       }
 
       toast.success('Successfully enrolled in the batch!');
@@ -213,7 +199,9 @@ const BatchSelection = () => {
     </div>
   );
 
-  if (loading) {
+  // authLoading keeps the skeleton up while the session rehydrates, so the page
+  // never flashes the "No batches available" empty state at a logged-in user.
+  if (authLoading || loading) {
     return (
       <PageShell>
         <main className="flex-1 max-w-5xl mx-auto w-full px-4 py-10">
@@ -289,7 +277,6 @@ const BatchSelection = () => {
             const currentStudents = Array.isArray(batch.students) ? batch.students.length : 0;
             const isFull = currentStudents >= batch.max_students;
             const status = getBatchStatus(batch.start_date, batch.end_date);
-            const studentId = reduxUser?.userId;
             const isAlreadyEnrolled =
               Array.isArray(batch.students) &&
               studentId &&

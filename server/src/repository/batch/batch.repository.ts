@@ -599,6 +599,92 @@ class BatchRepository {
         return new serviceResponse<{ batches: IBatch[] }>(true, 200, batches.length > 0 ? "Batches found successfully" : "No batches found", { batches: batches });
     }
 
+    /**
+     * A STUDENT puts themselves on a batch roster (time-slot selection).
+     *
+     * Deliberately separate from updateBatch(): that one is an admin route which
+     * takes a whole `students` array, so letting students call it meant any
+     * logged-in user could rewrite any roster, and two students choosing at the
+     * same moment clobbered each other (read-modify-write, last write wins).
+     * Here the student comes from the token, and the append is atomic.
+     *
+     * A course can run many batches (7 AM / 9 AM / 2 PM …) and the roster is the
+     * ONLY record of which slot a student attends — reminders are driven off it
+     * (see batchReminderAutomation.service.ts). So re-selecting MOVES the
+     * student instead of adding a second membership.
+     */
+    async joinBatch(studentId: string, batchId: string) {
+        if (!mongoose.Types.ObjectId.isValid(batchId)) {
+            logger.error(`joinBatch: invalid batch id ${batchId}`);
+            return new serviceResponse<null>(false, 400, "Invalid batch ID", null);
+        }
+
+        const batch = await Batch.findById(batchId).select('course_id title students max_students');
+        if (!batch) {
+            logger.error(`joinBatch: batch ${batchId} not found`);
+            return new serviceResponse<null>(false, 404, "Batch not found", null);
+        }
+
+        // The student must actually own an active, paid, unexpired enrollment on
+        // this batch's course — otherwise a valid token alone would be enough to
+        // join any batch of any course.
+        const enrollment = await Enrollment.findOne({
+            student_id: studentId,
+            course_id: batch.course_id
+        });
+
+        if (!enrollment) {
+            logger.error(`joinBatch: student ${studentId} has no enrollment on course ${batch.course_id}`);
+            return new serviceResponse<null>(false, 403, "You are not enrolled in this course", null);
+        }
+
+        if (enrollment.payment_status !== 'paid' || enrollment.status !== 'active') {
+            logger.error(`joinBatch: enrollment ${enrollment._id} is ${enrollment.status}/${enrollment.payment_status}`);
+            return new serviceResponse<null>(false, 403, "Your enrollment for this course is not active", null);
+        }
+
+        if (isEnrollmentExpired(enrollment)) {
+            logger.error(`joinBatch: enrollment ${enrollment._id} expired on ${enrollment.expire_date}`);
+            return new serviceResponse<null>(false, 403, "Your enrollment for this course has expired. Please renew to select a batch.", null);
+        }
+
+        const alreadyOnThisBatch = (batch.students || []).some(
+            (id: any) => id?.toString() === studentId.toString()
+        );
+        if (alreadyOnThisBatch) {
+            return new serviceResponse<{ batch: IBatch }>(true, 200, "You are already in this batch", { batch });
+        }
+
+        // Drop the student from any OTHER batch of the same course first, so a
+        // change of slot doesn't leave them receiving both slots' reminders.
+        // Done before the join so a failure here can't strand them in two slots.
+        await Batch.updateMany(
+            { course_id: batch.course_id, _id: { $ne: batch._id }, students: studentId },
+            { $pull: { students: studentId } }
+        );
+
+        // Atomic seat claim: the capacity check and the append happen in one
+        // document update, so concurrent joins can't oversubscribe the batch.
+        // findOneAndUpdate (not updateOne) keeps the roster hooks on
+        // batches.model.ts firing, which sync permanent-class membership.
+        const updated = await Batch.findOneAndUpdate(
+            {
+                _id: batch._id,
+                $expr: { $lt: [{ $size: { $ifNull: ["$students", []] } }, "$max_students"] }
+            },
+            { $addToSet: { students: studentId } },
+            { new: true }
+        );
+
+        if (!updated) {
+            logger.error(`joinBatch: batch ${batchId} is full`);
+            return new serviceResponse<null>(false, 409, "This batch is full. Please select another batch.", null);
+        }
+
+        logger.info(`Student ${studentId} joined batch ${updated._id} ("${updated.title}")`);
+        return new serviceResponse<{ batch: IBatch }>(true, 200, "Batch selected successfully", { batch: updated });
+    }
+
     async getAllBatchSchedulesByBatchId(batchId: string) {
         const batchSchedules = await BatchSchedule.find({batch_id:batchId})
             .populate({

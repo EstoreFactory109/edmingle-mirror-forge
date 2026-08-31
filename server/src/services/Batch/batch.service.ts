@@ -37,6 +37,10 @@ class BatchService {
         return await this.repository.getAllBatchesByCourseId(courseId);
     }
 
+    joinBatch = async (studentId: string, batchId: string) => {
+        return await this.repository.joinBatch(studentId, batchId);
+    }
+
     // Batch Schedule CRUD operations
     createBatchSchedule = async (userId: string, batchSchedule: IBatchSchedule) => {
         return await this.repository.createBatchSchedule(userId, batchSchedule);

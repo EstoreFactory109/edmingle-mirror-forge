@@ -248,6 +248,31 @@ class BatchController {
         return res.status(getBatchesResponse.status).json(new asyncResponse(getBatchesResponse.status, getBatchesResponse.message, batches));
     });
 
+    // Student self-service time-slot selection. The student is taken from the
+    // token, never the body — see BatchRepository.joinBatch for the rules.
+    joinBatch = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const { batchId } = req.params;
+        const userId = req.User?.userId;
+
+        if (!userId) {
+            logger.error("User not authenticated");
+            return res.status(401).json(new asyncError(401, "User not authenticated", []));
+        }
+
+        if (!batchId) {
+            logger.error("Batch ID is required");
+            return res.status(400).json(new asyncError(400, "Batch ID is required", []));
+        }
+
+        const joinResponse = await this.service.joinBatch(userId, batchId);
+        if (!joinResponse?.success) {
+            logger.error(`Batch could not be joined: ${joinResponse.message}`);
+            return res.status(joinResponse.status).json(new asyncError(joinResponse.status, joinResponse.message, []));
+        }
+
+        return res.status(joinResponse.status).json(new asyncResponse(joinResponse.status, joinResponse.message, joinResponse.data));
+    });
+
     // Batch Schedule CRUD Operations
     createBatchSchedule = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const userId = req.User?.userId;

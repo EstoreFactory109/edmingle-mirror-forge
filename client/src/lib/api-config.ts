@@ -116,6 +116,9 @@ export const API_ENDPOINTS = {
     getAll: '/batch/all-batches',
     getByCourseId: '/batch/batches-by-courseid',
     getTodaySchedules: '/batch/today-schedules',
+    // Student self-service slot pick — the server takes the student from the
+    // token and appends atomically. Do NOT use `update` for this.
+    join: '/batch/join-batch',
   },
   whatsappLogs: {
     getAll: '/whatsapp-logs',

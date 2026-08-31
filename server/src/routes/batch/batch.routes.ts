@@ -2,16 +2,26 @@ import express from "express";
 import batchController from "@/controller/batch.controller";
 import subBatchController from "@/controller/subBatch.controller";
 import authenticate from "@/middleware/auth/auth.middleware";
+import requireRole from "@/middleware/auth/requireRole.middleware";
 
 const router=express.Router();
 
+// Batch mutations are staff-only. They take whole documents (update-batch
+// replaces the entire `students` roster), so an authenticated-only guard let any
+// student rewrite any batch. Students change their own time slot through
+// /join-batch below, which is scoped to the caller.
+const staffOnly = requireRole('admin', 'trainer');
+
 //Batch CRUD Operations
-router.post("/create-batch",authenticate,batchController.createBatch);
+router.post("/create-batch",authenticate,staffOnly,batchController.createBatch);
 router.get("/batch-by-id/:id",batchController.getBatchById);
-router.put("/update-batch/:id",authenticate,batchController.updateBatch);
-router.delete("/delete-batch/:id",authenticate,batchController.deleteBatch);
+router.put("/update-batch/:id",authenticate,staffOnly,batchController.updateBatch);
+router.delete("/delete-batch/:id",authenticate,staffOnly,batchController.deleteBatch);
 router.get("/all-batches",batchController.getAllBatches);
 router.get("/batches-by-courseid/:courseId",batchController.getBatchesByCourseId);
+
+// Student self-service: put the caller on this batch's roster (time-slot pick).
+router.post("/join-batch/:batchId",authenticate,batchController.joinBatch);
 router.get("/available-students/:courseId",authenticate,batchController.getAvailableStudentsForCourse);
 router.get("/all-students-by-course/:courseId",authenticate,batchController.getAllStudentsByCourse);
 

@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '@/lib/api-config';
 import { getAccessToken } from '@/lib/utils';
 import { computeEnrollmentExpiry } from '@/utils/enrollmentExpiry';
-import { AlertCircle, CreditCard } from 'lucide-react';
+import { AlertCircle, CalendarClock, CreditCard } from 'lucide-react';
 import { formatDescription } from '@/utils/formatUtils';
 
 interface EnrolledCourse {
@@ -26,7 +26,9 @@ interface EnrolledCourse {
       name: string;
     };
     price: number;
+    types?: 'live' | 'video' | 'webinar';
   };
+  // null when the student is on no batch roster for this course yet.
   batch_id: {
     _id: string;
     title: string;
@@ -35,7 +37,10 @@ interface EnrolledCourse {
     zoom_join_url: string;
     zoom_meeting_id: string;
     zoom_meeting_password: string;
-  };
+  } | null;
+  // Whether the course runs any batches at all — distinct from batch_id, which
+  // only says whether THIS student has picked one.
+  has_batches?: boolean;
   pricing_plan_id: {
     _id: string;
     name: string;
@@ -103,6 +108,7 @@ const EnrolledCourses = () => {
               _id: enrollment._id,
               course_id: enrollment.course_id,
               batch_id: enrollment.batch_id,
+              has_batches: enrollment.has_batches,
               pricing_plan_id: enrollment.pricing_plan_id,
               payment_status: enrollment.payment_status,
               status: enrollment.status,
@@ -172,7 +178,27 @@ const EnrolledCourses = () => {
   const canRenew = (course: EnrolledCourse) => (
     course.payment_status === 'paid' && !course.is_trial
   );
-  
+
+  const goToBatchSelection = (course: EnrolledCourse) => {
+    const params = new URLSearchParams({ courseId: course.course_id._id });
+    if (course.course_id.title) {
+      params.append('courseName', encodeURIComponent(course.course_id.title));
+    }
+    navigate(`/batch-selection?${params.toString()}`);
+  };
+
+  // Batch selection used to be reachable ONLY from the ~5s redirect after
+  // payment, so anyone who closed that tab, renewed, or was enrolled by an admin
+  // could never pick a time slot. has_batches keeps the CTA off courses that run
+  // no batches at all, which would otherwise lead to an empty page.
+  const canPickBatch = (course: EnrolledCourse) => (
+    !course.batch_id &&
+    !!course.has_batches &&
+    course.payment_status === 'paid' &&
+    !course.isExpired
+  );
+
+
   // Render course card
   const renderCourseCard = (course: EnrolledCourse) => (
     <Card key={course._id} className="overflow-hidden mb-6">
@@ -216,8 +242,30 @@ const EnrolledCourses = () => {
           
           {/* Batch Information */}
           {course.batch_id && (
-            <div className="my-2 px-3 py-1 bg-blue-50 border border-blue-200 text-blue-600 rounded-md text-sm inline-block">
-              Batch: {course.batch_id.title}
+            <div className="my-2 px-3 py-1 bg-blue-50 border border-blue-200 text-blue-600 rounded-md text-sm inline-flex items-center gap-2">
+              <span>Batch: {course.batch_id.title}</span>
+              {!!course.has_batches && !course.isExpired && (
+                <button
+                  onClick={() => goToBatchSelection(course)}
+                  className="text-xs underline text-blue-700 hover:text-blue-900"
+                >
+                  Change
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* No slot picked yet — this is the only lasting way back into batch selection. */}
+          {canPickBatch(course) && (
+            <div className="my-2 px-3 py-1 bg-amber-50 border border-amber-200 text-amber-700 rounded-md text-sm inline-flex items-center gap-2">
+              <CalendarClock className="h-4 w-4" />
+              <span>No batch selected yet</span>
+              <button
+                onClick={() => goToBatchSelection(course)}
+                className="text-xs font-semibold underline text-amber-800 hover:text-amber-900"
+              >
+                Select your batch
+              </button>
             </div>
           )}
           

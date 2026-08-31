@@ -272,6 +272,38 @@ class BatchService {
     }
   }
 
+  /**
+   * Student self-service: join (or move to) a batch of a course they own.
+   *
+   * The server derives the student from the token and appends to the roster
+   * atomically, so this is safe under concurrent selection. The old flow read
+   * the batch, appended locally and PUT the whole roster back through the admin
+   * update-batch route — two students picking at once dropped one of them.
+   */
+  static async joinBatch(batchId: string): Promise<ApiResponse<{ batch: Batch }>> {
+    try {
+      const response = await fetchWithCredentials(`${API_BASE_URL}${API_ENDPOINTS.batch.join}/${batchId}`, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+      });
+
+      const result = await response.json();
+      return {
+        success: response.ok,
+        status: response.status,
+        message: result.message || (response.ok ? 'Batch selected successfully' : 'Failed to select batch'),
+        data: result.data,
+      };
+    } catch (error) {
+      console.error('Error joining batch:', error);
+      return {
+        success: false,
+        status: 500,
+        message: 'Network error occurred while selecting the batch',
+      };
+    }
+  }
+
   // Batch Schedule CRUD Operations
   static async createBatchSchedule(scheduleData: CreateBatchScheduleRequest): Promise<ApiResponse<BatchSchedule>> {
     try {

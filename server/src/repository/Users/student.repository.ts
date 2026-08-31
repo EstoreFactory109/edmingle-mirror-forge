@@ -532,7 +532,8 @@ class StudentRepository implements IStudentRepository {
                         console.log('Skipping enrollment with null course_id:', enrollment._id);
                         return {
                             ...enrollment.toObject(),
-                            batch_id: null
+                            batch_id: null,
+                            has_batches: false
                         };
                     }
 
@@ -542,6 +543,12 @@ class StudentRepository implements IStudentRepository {
                         students: studentId
                     }).select('title start_date end_date zoom_join_url zoom_meeting_id zoom_meeting_password');
 
+                    // Whether the course runs ANY batch at all. batch_id === null
+                    // only says the student has no slot yet; the course list needs
+                    // to know if there is a slot to offer before it shows a
+                    // "Select your batch" CTA, or the CTA leads to an empty page.
+                    const has_batches = !!(await Batch.exists({ course_id: enrollment.course_id }));
+
                     console.log('Batch found for enrollment:', {
                         course: (enrollment.course_id as any)?.title,
                         batch: batch?.title || 'No batch found',
@@ -550,7 +557,8 @@ class StudentRepository implements IStudentRepository {
 
                     return {
                         ...enrollment.toObject(),
-                        batch_id: batch
+                        batch_id: batch,
+                        has_batches
                     };
                 })
             );
