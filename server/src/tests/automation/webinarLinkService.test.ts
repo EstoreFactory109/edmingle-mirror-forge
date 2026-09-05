@@ -23,6 +23,7 @@ beforeAll(async () => {
     process.env.LINK_BASE_URL = 'https://app.pregnancy101.in';
     process.env.LINK_MAX_CLICKS = '3';
     process.env.LINK_TTL_HOURS = '48';
+    process.env.LINK_REUSE_HOURS = '1';
 
     mongo = await MongoMemoryServer.create();
     await mongoose.connect(mongo.getUri());
@@ -112,6 +113,35 @@ describe('reuse', () => {
 
         expect(second.get(PHONES[0])!.token).toBe(token);
         expect(await ShortLink.countDocuments({})).toBe(1);
+    });
+
+    test('does NOT reuse a token minted before the reuse window', async () => {
+        // The bug this fixes: one webinar_link is shared by 14 schedules, so
+        // reusing for the link's full 48h lifetime gave a student ONE 3-click
+        // budget across every session in two days. A later class must mint fresh.
+        const first = await mintForRecipients([PHONES[0]], WEBINAR);
+        const token = first.get(PHONES[0])!.token;
+        // Still well inside its 48h lifetime, but older than the 1h reuse window.
+        // Mongoose marks createdAt immutable under `timestamps`, so go via the driver.
+        await ShortLink.collection.updateOne({ token }, { $set: { createdAt: new Date(Date.now() - 2 * 3600 * 1000) } });
+
+        const second = await mintForRecipients([PHONES[0]], WEBINAR);
+
+        expect(second.get(PHONES[0])!.token).not.toBe(token);
+        // The old one is untouched and still valid until its own deadline.
+        const old: any = await ShortLink.findOne({ token }).lean();
+        expect(old).not.toBeNull();
+    });
+
+    test('DOES reuse within the window, so a class\'s two reminders share a budget', async () => {
+        const first = await mintForRecipients([PHONES[0]], WEBINAR);
+        const token = first.get(PHONES[0])!.token;
+        // 15 minutes later — the gap between the 30- and 15-minute reminders.
+        await ShortLink.collection.updateOne({ token }, { $set: { createdAt: new Date(Date.now() - 15 * 60 * 1000) } });
+
+        const second = await mintForRecipients([PHONES[0]], WEBINAR);
+
+        expect(second.get(PHONES[0])!.token).toBe(token);
     });
 
     test('does NOT reuse a token past its deadline', async () => {

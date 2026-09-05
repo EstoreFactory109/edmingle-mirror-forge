@@ -66,13 +66,17 @@ export function urlForToken(token: string): string {
 /**
  * Expiring links for one webinar URL, one per recipient.
  *
- * Reuses any live link a recipient already holds for this URL rather than
- * minting a second one. Note this ignores `click_count` on purpose — a recipient
- * who has spent all 3 clicks gets the same exhausted token back, so the budget
- * is per recipient per webinar rather than per message. The delivery paths send
- * the same link at 30 and 15 minutes before a session, again after a worker
- * restart, and again if one phone in the cohort fails; minting fresh on each
- * would hand out 3 more clicks every time and defeat the limit.
+ * Reuses a token the recipient was given for this URL within the last
+ * linkReuseHours, rather than minting a second one. Note this ignores
+ * `click_count` on purpose — inside that window a recipient who has spent all 3
+ * clicks gets the same exhausted token back, because the delivery paths send the
+ * same link at 30 and 15 minutes before a session, again after a worker restart,
+ * and again if one phone in the cohort fails. Minting fresh on each would hand
+ * out 3 more clicks every time and defeat the limit.
+ *
+ * The window is deliberately about one class long, NOT the link's 48h lifetime:
+ * one webinar_link is shared by 14 schedules, so reusing for the full lifetime
+ * gave a student a single budget across every session in two days.
  *
  * @returns a map keyed by the phone strings exactly as passed in. A phone is
  *          ABSENT whenever minting did not work for it; the caller must then
@@ -108,19 +112,31 @@ export async function mintForRecipients(
             }
         };
 
-        // 1. Reuse links that have not passed their deadline.
+        // 1. Reuse a token this recipient was given RECENTLY for this webinar.
+        //
+        // Bounded by linkReuseHours, not by the link's 48h lifetime. The same
+        // webinar_link is shared by 14 schedules — every time slot for a weekday
+        // pair — so reusing for the full lifetime handed a student one 3-click
+        // budget across every session in two days. Bounding it to roughly one
+        // class means the 30- and 15-minute reminders still share a budget while
+        // the next session mints a fresh token.
+        const reuseSince = new Date(Date.now() - env.linkReuseHours * 60 * 60 * 1000);
         const existing = await ShortLink.find({
             phone: { $in: [...byNormalized.keys()] },
             original_url: originalURL,
-            expires_at: { $gt: new Date() }
+            expires_at: { $gt: new Date() },
+            createdAt: { $gt: reuseSince }
         })
-            .sort({ expires_at: -1 })
+            .sort({ createdAt: -1 })
             .lean();
 
         for (const row of existing as any[]) {
             // Sorted newest-first, so the first row wins and later ones are skipped.
             if (results.has(row.phone)) continue;
             record(row.phone, row.token);
+        }
+        if (existing.length > 0) {
+            logger.info(`Webinar links: reused ${existing.length} token(s) minted within the last ${env.linkReuseHours}h`);
         }
 
         // 2. Mint for whoever is left.

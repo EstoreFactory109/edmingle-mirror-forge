@@ -110,10 +110,23 @@ export const env = {
     // Clicks one recipient's link survives. Stored per link at mint time, so
     // changing this never retroactively revives or kills links already sent.
     linkMaxClicks: Number(process.env.LINK_MAX_CLICKS || 3),
-    // Link lifetime in hours. Doubles as the reuse window: the same recipient
-    // asking for the same webinar link inside it gets the SAME token back, so the
-    // click budget is per recipient per webinar rather than per message.
+    // How long a minted link keeps working, in hours. The "or 2 days" half of the
+    // rule; the click limit is the other half.
     linkTtlHours: Number(process.env.LINK_TTL_HOURS || 48),
+    // How long a token is REUSED for, in hours — deliberately much shorter than
+    // linkTtlHours.
+    //
+    // Reuse exists so the 30- and 15-minute reminders for ONE class share a click
+    // budget; without it each message would grant a fresh 3 clicks and the limit
+    // would mean nothing. But reuse keys on (phone, webinar link), and the SAME
+    // webinar_link is shared by 14 schedules — every time slot for a weekday pair.
+    // Reusing for the full 48h therefore gave a student ONE budget across every
+    // session in two days, locking out anyone attending more than once.
+    //
+    // Must stay shorter than the gap between consecutive sessions a student might
+    // attend (currently >= 2h), and longer than the 15 minutes between a class's
+    // two reminders.
+    linkReuseHours: Number(process.env.LINK_REUSE_HOURS || 1),
     // Where a dead link redirects. Blank = a built-in minimal "link expired" page,
     // so this works with no frontend route needing to exist.
     linkExpiredUrl: process.env.LINK_EXPIRED_URL
