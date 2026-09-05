@@ -52,8 +52,13 @@ function sendExpiredPage(res: Response): Response {
         res.redirect(302, env.linkExpiredUrl);
         return res;
     }
+    // Deliberately 200, not 410. This page is for a person, not a machine — no
+    // caller inspects the status — and WhatsApp's in-app browser (plus some
+    // mobile browsers) replace the body of a 4xx with their own generic error
+    // screen, which reads as "404" and hides the real explanation. 200 renders
+    // everywhere.
     return res
-        .status(410)
+        .status(200)
         .type("html")
         .send(
             `<!doctype html><meta charset="utf-8">` +

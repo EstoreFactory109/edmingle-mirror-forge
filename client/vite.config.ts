@@ -75,6 +75,17 @@ export default defineConfig(({ mode }) => ({
         clientsClaim: true,
         skipWaiting: true,
         cleanupOutdatedCaches: true,
+        // Paths the service worker must NOT answer from the app shell.
+        //
+        // Workbox's navigateFallback serves index.html for EVERY navigation in
+        // scope, which is right for SPA routes and wrong for server routes: a tap
+        // on /r/<token> never reached the network, so the shell loaded and React
+        // Router rendered its 404 instead of the expiring-link redirect. The
+        // request looked fine server-side because it never arrived.
+        //
+        // /r/  — expiring webinar links, must hit Express to be counted and redirected
+        // /api/ — the REST API; fetches aren't navigations, but never serve a shell for it
+        navigateFallbackDenylist: [/^\/r\//, /^\/api\//],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/api\./i,
