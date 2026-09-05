@@ -52,7 +52,21 @@ const failSend = () => ({ success: false, status: 500, message: 'nope', data: nu
 
 const LINK = 'https://event.webinarjam.com/k50r1k/register/abc123';
 
-const TODAY_IST_WEEKDAY = new Date()
+/**
+ * The clock is pinned to midday IST.
+ *
+ * WebinarScheduleAutomationService refuses to send before DEFAULT_SEND_HOUR_IST
+ * (08:00), so against the real clock these tests only pass between 08:00 and
+ * midnight IST — they failed every night, and because `pnpm test` gates the
+ * deploy workflow, an overnight push could not ship.
+ */
+const FIXED_NOW = (() => {
+    const d = new Date();
+    d.setUTCHours(6, 30, 0, 0); // 12:00 IST
+    return d;
+})();
+
+const TODAY_IST_WEEKDAY = FIXED_NOW
     .toLocaleString('en-US', { timeZone: 'Asia/Kolkata', weekday: 'long' })
     .toLowerCase();
 
@@ -80,9 +94,14 @@ beforeAll(async () => {
 
     const mod = await import('@/services/BackgroundAutomation/webinarScheduleAutomation.service');
     service = mod.WebinarScheduleAutomationService.getInstance();
+
+    // Only Date is faked; timers stay real so async Mongo work still settles.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(FIXED_NOW);
 }, 120000);
 
 afterAll(async () => {
+    vi.useRealTimers();
     await mongoose.disconnect();
     await mongo?.stop();
 });
