@@ -37,6 +37,16 @@ vi.mock('@/services/Msg91/sendMsg91Otp.service', () => ({
     sendMsg91WaTemplate: sendMock,
 }));
 
+// Belt and braces. Expiring links are already inert here (LINK_EXPIRY_ENABLED is
+// never set below), but this file otherwise runs the real service graph, so
+// stubbing the mint keeps this test about the send path only.
+const mintMock = vi.hoisted(() => vi.fn(async () => new Map()));
+
+vi.mock('@/services/WebinarLink/webinarLink.service', () => ({
+    isLinkExpiryConfigured: () => false,
+    mintForRecipients: mintMock,
+}));
+
 const okSend = () => ({ success: true, status: 200, message: 'sent', data: {} });
 const failSend = () => ({ success: false, status: 500, message: 'nope', data: null });
 

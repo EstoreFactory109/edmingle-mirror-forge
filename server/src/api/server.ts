@@ -29,6 +29,7 @@ import adminAiRoutes from "@/routes/ai/adminAi.routes"
 import whatsappWebhookRoutes from "@/routes/whatsapp/whatsappWebhook.routes"
 import whatsappLogRoutes from "@/routes/whatsappLog/whatsappLog.routes"
 import automationControlRoutes from "@/routes/automationControl/automationControl.routes"
+import linkRoutes from "@/routes/link/link.routes"
 
 const app = express();
 
@@ -88,6 +89,11 @@ app.use("/api/ai",adminAiRoutes);
 app.use("/api/whatsapp",whatsappWebhookRoutes);
 app.use("/api/whatsapp-logs",whatsappLogRoutes);
 app.use("/api/automation-control",automationControlRoutes);
+// Expiring webinar links: GET /r/:token, public, redirects to the real webinar.
+// NOT under /api because the token goes in a WhatsApp button students tap — and
+// it MUST stay above staticRoutes below, whose "*" handler would otherwise
+// swallow it and serve index.html with a 200.
+app.use("/r",linkRoutes);
 // Static routes (SPA) - must come after API routes
 app.use("/",staticRoutes);
 

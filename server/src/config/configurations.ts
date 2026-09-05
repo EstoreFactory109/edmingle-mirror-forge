@@ -39,10 +39,15 @@ export const env = {
     // Webinar reminder template. Unlike the live-class one above it has NO body
     // variables — the link is a "Join Now" URL button.
     msg91WaWebinarTemplate: process.env.MSG91_WA_WEBINAR_TEMPLATE,
-    // Fixed part of every webinar URL, shared by the template's button. A WhatsApp
-    // URL button is <base>/{{1}}, so we send only the trailing segment of
-    // webinar_link as the button value. Must match the template's button URL, minus
-    // the "/{{1}}". Trailing slashes are ignored.
+    // Base URL a stored `webinar_link` is expected to sit under. A WhatsApp URL
+    // button is <base>/{{1}}, so only the trailing segment of webinar_link is sent
+    // as the button value. Trailing slashes are ignored.
+    //
+    // NOTE: when expiring links are on (linkDelivery === 'button') the value
+    // actually sent is our own token and the template's button base is
+    // <LINK_BASE_URL>/r, not this. This var then serves only to validate STORED
+    // links — warnIfWebinarLinkOffBase() at save time and `pnpm diag:webinar-links`
+    // — so it must keep pointing at the real webinar host.
     msg91WaWebinarButtonBaseUrl:
         process.env.MSG91_WA_WEBINAR_BUTTON_BASE_URL || "https://event.webinarjam.com/k50r1k/register",
     // Multi-webinar reminder template, used when a schedule's webinar_link points at a
@@ -51,8 +56,9 @@ export const env = {
     // page sits under a DIFFERENT base URL, and a template's button base is fixed at
     // approval time.
     msg91WaWebinarMultiTemplate: process.env.MSG91_WA_WEBINAR_MULTI_TEMPLATE,
-    // Fixed part of the multi-webinar page URL, shared by that template's button.
-    // Must match its button URL minus the "/{{1}}". Trailing slashes are ignored.
+    // Base URL a 'multiple' mode webinar_link is expected to sit under. Same
+    // validation-only caveat as msg91WaWebinarButtonBaseUrl above once expiring
+    // links are on — keep it pointing at the listing page.
     msg91WaWebinarMultiButtonBaseUrl:
         process.env.MSG91_WA_WEBINAR_MULTI_BUTTON_BASE_URL || "https://pregnancy-101.netlify.app",
     // Course expiry / renewal reminder template (body variable = payment link).
@@ -76,7 +82,41 @@ export const env = {
     // Sent 9 AM IST, 2 days before each session, to the class's selected students.
     msg91WaQaFormTemplate: process.env.MSG91_WA_QA_FORM_TEMPLATE,
     // Template language code as configured in MSG91 (e.g. en, en_US).
-    msg91WaLang: process.env.MSG91_WA_LANG || "en_US"
+    msg91WaLang: process.env.MSG91_WA_LANG || "en_US",
+
+    // ---- expiring webinar links (self-hosted) -------------------------------
+    // Each recipient gets their OWN link, served by GET /r/:token on this app,
+    // that stops working after linkMaxClicks clicks or linkTtlHours hours. A link
+    // a student forwards to a non-payer therefore dies quickly. No third party is
+    // involved — see webinarLink.service.ts and linkRedirect.controller.ts.
+    //
+    // Entirely optional and fails open: with LINK_EXPIRY_ENABLED unset/false, or
+    // linkBaseUrl missing, webinar sends behave exactly as they did before.
+    linkExpiryEnabled: process.env.LINK_EXPIRY_ENABLED === "true",
+    // Public origin this app is reachable at, WITHOUT a trailing slash. Tokens are
+    // handed out as `${linkBaseUrl}/r/${token}`, so in 'button' delivery this must
+    // match the MSG91 templates' approved button URL minus the "/{{1}}":
+    //   template button = https://app.pregnancy101.in/r/{{1}}
+    //   LINK_BASE_URL   = https://app.pregnancy101.in
+    linkBaseUrl: (process.env.LINK_BASE_URL || "").replace(/\/+$/, ""),
+    // How the link reaches the student:
+    //   'button' -> the existing webinar templates, token as the URL button value.
+    //               Requires their button URL to have been edited to
+    //               <LINK_BASE_URL>/r/{{1}} and re-approved by Meta.
+    //   'inline' -> the existing live-class template, full link in the message
+    //               body. Needs NO template edit, because a body variable accepts
+    //               any URL. Use this while the webinar templates are In Review.
+    linkDelivery: process.env.LINK_DELIVERY === "button" ? "button" : "inline",
+    // Clicks one recipient's link survives. Stored per link at mint time, so
+    // changing this never retroactively revives or kills links already sent.
+    linkMaxClicks: Number(process.env.LINK_MAX_CLICKS || 3),
+    // Link lifetime in hours. Doubles as the reuse window: the same recipient
+    // asking for the same webinar link inside it gets the SAME token back, so the
+    // click budget is per recipient per webinar rather than per message.
+    linkTtlHours: Number(process.env.LINK_TTL_HOURS || 48),
+    // Where a dead link redirects. Blank = a built-in minimal "link expired" page,
+    // so this works with no frontend route needing to exist.
+    linkExpiredUrl: process.env.LINK_EXPIRED_URL
 }
 
 export const razorpayConfig = {

@@ -28,10 +28,10 @@ router.get("/all-students-by-course/:courseId",authenticate,batchController.getA
 
 //Batch Schedule CRUD Operations
 router.post("/create-batchschedule",authenticate,batchController.createBatchSchedule);
-router.get("/batchscheduled-by-id/:id",batchController.getBatchScheduleById);
+router.get("/batchscheduled-by-id/:id",authenticate,batchController.getBatchScheduleById);
 router.put("/update-batchschedule/:id",authenticate,batchController.updateBatchSchedule);
 router.delete("/delete-batchschedule/:id",authenticate,batchController.deleteBatchSchedule);
-router.get("/all-batchschedules",batchController.getAllBatchSchedules);
+router.get("/all-batchschedules",authenticate,batchController.getAllBatchSchedules);
 router.get("/all-batchschedule-by-batchid/:batchId",batchController.getBatchSchedulesByBatchId);
 
 // Student-specific batch endpoints
@@ -39,7 +39,7 @@ router.get("/student/schedules", authenticate, batchController.getStudentSchedul
 router.get("/student/upcoming-meetings", authenticate, batchController.getUpcomingMeetingsForStudent);
 
 // Today's schedules endpoint
-router.get("/today-schedules", batchController.getTodaySchedules);
+router.get("/today-schedules", authenticate, batchController.getTodaySchedules);
 
 // Manual automation trigger (admin only)
 router.post("/trigger-automation", authenticate, batchController.triggerAutomation);
