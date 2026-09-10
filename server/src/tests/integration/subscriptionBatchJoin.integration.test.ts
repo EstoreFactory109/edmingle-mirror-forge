@@ -181,3 +181,79 @@ describe('status poll self-heals without a webhook', () => {
         expect((res.data as any).state).toBe('created');
     });
 });
+
+/**
+ * The status poll runs every ~2s during precisely the window the
+ * `subscription.authenticated` webhook lands in, and both call
+ * handleAuthenticated. {student_id, course_id} is deliberately non-unique, so
+ * whichever loses the race must still not create a second enrollment for a
+ * customer who paid once.
+ */
+describe('handleAuthenticated is safe when the poll and the webhook collide', () => {
+    let Enrollment: typeof import('@/models/EnrollmentAndStudentManagement/enrollments.model').default;
+    let repo2: InstanceType<typeof import('@/repository/Payments/subscriptions.repository').default>;
+
+    beforeAll(async () => {
+        Enrollment = (await import('@/models/EnrollmentAndStudentManagement/enrollments.model')).default;
+        const Repo = (await import('@/repository/Payments/subscriptions.repository')).default;
+        repo2 = new Repo();
+    });
+
+    const authEntity = (id: string) => ({
+        payload: { subscription: { entity: { id, status: 'authenticated', paid_count: 1 } } }
+    });
+
+    test('two concurrent callers leave exactly one enrollment', async () => {
+        const student = new mongoose.Types.ObjectId();
+        const course = new mongoose.Types.ObjectId();
+        await Enrollment.deleteMany({ student_id: student });
+
+        const mk = () => RazorpaySubscription.create({
+            student_id: student, user_id: String(student), course_id: course,
+            razorpay_subscription_id: 'sub_RACE01', razorpay_plan_id: 'plan_x',
+            upfront_amount_paise: 9900, recurring_amount_paise: 89900, mandate_max_paise: 150000,
+            total_count: 120, state: 'created', start_at: new Date(),
+            expire_by: new Date(Date.now() + 30 * 864e5),
+        });
+        const sub = await mk();
+        // Two independent in-memory copies, exactly as the webhook and the poll
+        // each load the row for themselves.
+        const copyA = await RazorpaySubscription.findById(sub._id);
+        const copyB = await RazorpaySubscription.findById(sub._id);
+
+        await Promise.all([
+            repo2.handleAuthenticated(copyA as never, authEntity('sub_RACE01'), 'webhook:evt_1'),
+            repo2.handleAuthenticated(copyB as never, authEntity('sub_RACE01'), 'poll:1'),
+        ]);
+
+        const rows = await Enrollment.find({ student_id: student, course_id: course });
+        expect(rows).toHaveLength(1);
+        expect(rows[0].status).toBe('active');
+        expect(rows[0].payment_status).toBe('paid');
+        // And the mandate points at that one row.
+        expect(String((await RazorpaySubscription.findById(sub._id))!.enrollment_id)).toBe(String(rows[0]._id));
+    });
+
+    test('re-running over an existing enrollment updates it rather than adding one', async () => {
+        const student = new mongoose.Types.ObjectId();
+        const course = new mongoose.Types.ObjectId();
+        await Enrollment.deleteMany({ student_id: student });
+        // A prior manual/one-time enrollment already exists.
+        await Enrollment.create({ student_id: student, course_id: course, status: 'pending', payment_status: 'pending' });
+
+        const sub = await RazorpaySubscription.create({
+            student_id: student, user_id: String(student), course_id: course,
+            razorpay_subscription_id: 'sub_RACE02', razorpay_plan_id: 'plan_x',
+            upfront_amount_paise: 9900, recurring_amount_paise: 89900, mandate_max_paise: 150000,
+            total_count: 120, state: 'created', start_at: new Date(),
+            expire_by: new Date(Date.now() + 30 * 864e5),
+        });
+
+        await repo2.handleAuthenticated(sub as never, authEntity('sub_RACE02'), 'webhook:evt_2');
+
+        const rows = await Enrollment.find({ student_id: student, course_id: course });
+        expect(rows).toHaveLength(1);
+        expect(rows[0].status).toBe('active');
+        expect(rows[0].payment_status).toBe('paid');
+    });
+});

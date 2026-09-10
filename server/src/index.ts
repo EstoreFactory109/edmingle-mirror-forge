@@ -81,6 +81,35 @@ if (!env.razorpayWebhookSecret) {
     );
 }
 
+/**
+ * Same rule for the funnel's WhatsApp sends: warn, never throw.
+ *
+ * Each of these degrades quietly — the demo popup answers "please message us",
+ * the welcome message just never arrives — which is correct for a customer but
+ * invisible to whoever deployed. Saying it once at boot is the difference
+ * between finding out here and finding out from a customer.
+ */
+if (!env.msg91WaDemoTemplate) {
+    logger.error(
+        "MSG91_WA_DEMO_TEMPLATE is not set — the exit-intent 'Book my free demo class' button " +
+        "will fail for every visitor. Set it to the approved MSG91 template name."
+    );
+} else if (!env.linkExpiryEnabled || !env.linkBaseUrl) {
+    // The demo button carries a minted token and nothing else, so without
+    // expiring links there is no valid value for it and the send is refused.
+    logger.error(
+        "MSG91_WA_DEMO_TEMPLATE is set but expiring links are not (LINK_EXPIRY_ENABLED=true " +
+        "and LINK_BASE_URL are both required) — every demo class request will be refused."
+    );
+}
+
+if (!env.msg91WaFunnelWelcomeTemplate) {
+    logger.error(
+        "MSG91_WA_FUNNEL_WELCOME_TEMPLATE is not set — the thank-you WhatsApp after a student " +
+        "verifies her number will never be sent. Verification itself still succeeds."
+    );
+}
+
 if (runApi) {
     app.listen(port, () => {
         logger.info(`Server is running on port: ${port} (role=${effectiveRole})`);

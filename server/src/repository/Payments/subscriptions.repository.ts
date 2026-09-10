@@ -247,35 +247,45 @@ class SubscriptionsRepository {
         // out while the day-8 charge is still settling.
         const { date: expireDate, from } = this.computeExpireDate(sub, sub.start_at, 'start_at');
 
-        let enrollment = await Enrollment.findOne({
+        const prior = await Enrollment.findOne({
             student_id: sub.student_id,
             course_id: sub.course_id
-        });
+        }).select('expire_date').lean();
 
-        const oldExpire = enrollment?.expire_date ?? null;
+        const oldExpire = prior?.expire_date ?? null;
 
-        if (enrollment) {
-            enrollment.status = 'active';
-            enrollment.payment_status = 'paid';
-            enrollment.expire_date = expireDate;
-            (enrollment as any).razorpay_subscription_id = sub.razorpay_subscription_id;
-            (enrollment as any).billing_mode = 'recurring';
-            // A paid first week is NOT a free trial: leaving is_trial set would
-            // make the trial automations treat a paying customer as a trialist.
-            (enrollment as any).is_trial = false;
-            await enrollment.save();
-        } else {
-            enrollment = await Enrollment.create({
-                student_id: sub.student_id,
-                course_id: sub.course_id,
-                status: 'active',
-                payment_status: 'paid',
-                expire_date: expireDate,
-                razorpay_subscription_id: sub.razorpay_subscription_id,
-                billing_mode: 'recurring',
-                is_trial: false
-            });
-        }
+        /**
+         * Settle WHICH enrollment row this mandate owns atomically.
+         *
+         * Three callers reach this concurrently for the same mandate — the
+         * webhook, the status poll and the reconciliation cron — and
+         * {student_id, course_id} is deliberately non-unique. A find-then-create
+         * therefore had a window where two of them both saw "no enrollment" and
+         * both inserted, leaving a paying customer with two rows and firing the
+         * class-membership hook and monthly scheduling twice. The window used to
+         * be theoretical (the cron runs hourly); the status poll made it real by
+         * running every two seconds during exactly the moment the webhook lands.
+         *
+         * $setOnInsert leaves an existing row untouched, so this only decides
+         * identity. The real state is applied below through .save(), because the
+         * post('save') hook is what puts the student into the course's permanent
+         * classes and findOneAndUpdate would not fire it.
+         */
+        const enrollment = await Enrollment.findOneAndUpdate(
+            { student_id: sub.student_id, course_id: sub.course_id },
+            { $setOnInsert: { student_id: sub.student_id, course_id: sub.course_id } },
+            { upsert: true, new: true }
+        );
+
+        enrollment.status = 'active';
+        enrollment.payment_status = 'paid';
+        enrollment.expire_date = expireDate;
+        (enrollment as any).razorpay_subscription_id = sub.razorpay_subscription_id;
+        (enrollment as any).billing_mode = 'recurring';
+        // A paid first week is NOT a free trial: leaving is_trial set would
+        // make the trial automations treat a paying customer as a trialist.
+        (enrollment as any).is_trial = false;
+        await enrollment.save();
 
         sub.enrollment_id = enrollment._id as any;
         await sub.save();
