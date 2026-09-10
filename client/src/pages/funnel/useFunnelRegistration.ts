@@ -154,5 +154,34 @@ export function useFunnelRegistration(funnelSlug: string, funnelId?: string) {
         return body?.data;
     }, []);
 
-    return { register, saveAddress, error, setError, submitting };
+    /**
+     * Sends a WhatsApp code to the number the customer wants to be reached on,
+     * post-purchase. May be a DIFFERENT number than they registered with —
+     * correcting a typo here is the point, since the product is delivered over
+     * WhatsApp.
+     *
+     * Rejects with the server's own message so the caller can show the real
+     * reason (number already taken, rate limited) rather than a generic one.
+     */
+    const sendPhoneOtp = useCallback(async (phone: string, countryCode: string) => {
+        const res = await fetchWithCredentials(`${API_BASE_URL}${API_ENDPOINTS.student.funnelPhoneOtp}`, {
+            method: 'POST',
+            body: JSON.stringify({ phone, country_code: countryCode }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(body?.message || 'We could not send the code. Please try again.');
+        return body?.data;
+    }, []);
+
+    const confirmPhoneOtp = useCallback(async (otp: string) => {
+        const res = await fetchWithCredentials(`${API_BASE_URL}${API_ENDPOINTS.student.funnelPhoneVerify}`, {
+            method: 'POST',
+            body: JSON.stringify({ otp }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(body?.message || 'That code was not right.');
+        return body?.data;
+    }, []);
+
+    return { register, saveAddress, sendPhoneOtp, confirmPhoneOtp, error, setError, submitting };
 }

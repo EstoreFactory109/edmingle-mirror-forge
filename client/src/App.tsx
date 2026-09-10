@@ -135,6 +135,13 @@ function App() {
             /p101 was the original standalone page; it now redirects to the
             configured default funnel so links already shared keep working. */}
         <Route path="/f/:slug" element={<FunnelPage />} />
+        {/* Deep link straight to the plan screen, for the "Continue my plan"
+            button in the demo-class WhatsApp message. A real path rather than
+            ?screen=plan because a WhatsApp url button appends its variable to
+            a fixed base, and a "?" inside that variable is unreliable. Safe to
+            expose: the plan screen is auth-gated like every screen past the
+            quiz, so this shows the funnel's own OTP card to a stranger. */}
+        <Route path="/f/:slug/plan" element={<FunnelPage initialScreen="plan" />} />
         <Route
           path="/p101"
           element={<Navigate to={`/f/${import.meta.env.VITE_FUNNEL_DEFAULT_SLUG || 'p101'}`} replace />}

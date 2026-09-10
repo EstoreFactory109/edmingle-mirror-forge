@@ -41,11 +41,10 @@ const WARNING_COPY: Record<FunnelWarning, string> = {
     trainer_missing: 'No trainer is assigned to this course, so the trainer block is hidden.',
     trainer_bio_missing: "The trainer's bio is empty.",
     trainer_photo_missing: "The trainer's photo is missing, so initials are shown instead.",
-    book_photo_missing: 'No photo of the printed guide has been added.',
     mandate_max_below_recurring: 'The mandate ceiling is below the monthly price — the first recurring debit would be declined.',
 };
 
-const emptyForm = { first_period_amount: '99', recurring_amount: '', slug: '', name: '', mandate_max_amount: '' };
+const emptyForm = { first_period_amount: '99', recurring_amount: '', slug: '', name: '', mandate_max_amount: '', demo_video_url: '' };
 
 export default function Funnels() {
     const [funnels, setFunnels] = useState<FunnelSummary[]>([]);
@@ -138,6 +137,7 @@ export default function Funnels() {
                 first_period_amount: Number(form.first_period_amount) || undefined,
                 recurring_amount: Number(form.recurring_amount) || undefined,
                 mandate_max_amount: Number(form.mandate_max_amount) || undefined,
+                demo_video_url: form.demo_video_url.trim() || undefined,
             });
             if (!res.success) { toast.error(res.message); return; }
 
@@ -158,6 +158,7 @@ export default function Funnels() {
             first_period_amount: funnel.offer?.first_period_amount ? String(funnel.offer.first_period_amount / 100) : '',
             recurring_amount: funnel.offer?.recurring_amount ? String(funnel.offer.recurring_amount / 100) : '',
             mandate_max_amount: '',
+            demo_video_url: funnel.demo_video_url ?? '',
         });
     };
 
@@ -171,6 +172,8 @@ export default function Funnels() {
                 first_period_amount: Number(editForm.first_period_amount) || undefined,
                 recurring_amount: Number(editForm.recurring_amount) || undefined,
                 mandate_max_amount: Number(editForm.mandate_max_amount) || undefined,
+                // Sent even when empty: '' is how an admin removes the demo.
+                demo_video_url: editForm.demo_video_url.trim(),
             });
             if (!res.success) { toast.error(res.message); return; }
 
@@ -478,6 +481,14 @@ export default function Funnels() {
                             </div>
 
                             <div className="space-y-2">
+                                <Label htmlFor="c-demo">Free demo class link (optional)</Label>
+                                <Input id="c-demo" type="url" placeholder="https://event.webinarjam.com/..."
+                                    value={form.demo_video_url}
+                                    onChange={(e) => setForm((f) => ({ ...f, demo_video_url: e.target.value }))} />
+                                <p className="text-xs text-muted-foreground">The webinar link for the free demo class, offered in the exit popup when a visitor leaves without paying. Sent to their WhatsApp as a private link that stops working after 3 clicks or 48 hours. Leave empty and the popup falls back to “message us”.</p>
+                            </div>
+
+                            <div className="space-y-2">
                                 <Label htmlFor="c-slug">Link (optional)</Label>
                                 <Input id="c-slug" placeholder="derived from the name"
                                     value={form.slug}
@@ -538,6 +549,14 @@ export default function Funnels() {
                             A price change affects new customers only. Existing mandates keep billing the amount they
                             were set up with.
                         </p>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="e-demo">Free demo class link</Label>
+                            <Input id="e-demo" type="url" placeholder="https://event.webinarjam.com/..."
+                                value={editForm.demo_video_url}
+                                onChange={(e) => setEditForm((f) => ({ ...f, demo_video_url: e.target.value }))} />
+                            <p className="text-xs text-muted-foreground">The webinar link for the free demo class, offered in the exit popup when a visitor leaves without paying. Sent to their WhatsApp as a private link that stops working after 3 clicks or 48 hours. Leave empty and the popup falls back to “message us”.</p>
+                        </div>
                     </div>
 
                     <DialogFooter>

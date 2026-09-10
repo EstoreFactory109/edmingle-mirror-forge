@@ -114,6 +114,30 @@ class FunnelRegisterService {
         });
     };
 
+    /**
+     * Post-purchase WhatsApp verification, offered on the thank-you screen.
+     *
+     * The number is validated the same way registration validates it, so a
+     * customer cannot change to a number the funnel would have refused at
+     * sign-up.
+     */
+    startPhoneVerificationService = async (userId: string, phone: string, countryCode?: string) => {
+        const rawPhone = (phone ?? "").replace(/\D/g, "");
+        const cc = (countryCode ?? "").replace(/\D/g, "");
+        const national = cc && rawPhone.length > cc.length ? rawPhone.slice(cc.length) : rawPhone.slice(-10);
+        if (!isValidFunnelPhone(cc || DEFAULT_FUNNEL_COUNTRY_CODE, national)) {
+            return new serviceResponse<null>(false, 400, "Enter a valid WhatsApp number", null);
+        }
+        return await this.repository.startPhoneVerification(userId, rawPhone);
+    };
+
+    confirmPhoneVerificationService = async (userId: string, otp: string) => {
+        if (!/^\d{4,8}$/.test(String(otp ?? ""))) {
+            return new serviceResponse<null>(false, 400, "Enter the code we sent you", null);
+        }
+        return await this.repository.confirmPhoneVerification(userId, String(otp));
+    };
+
     updateFunnelProfileService = async (
         userId: string,
         patch: { address?: string; city?: string; pincode?: string; medical_conditions?: string; email?: string }

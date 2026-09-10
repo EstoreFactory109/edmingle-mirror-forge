@@ -477,3 +477,108 @@ describe('create-student is unaffected by the relaxed validators', () => {
         expect(noLastName.status).toBe(400);
     });
 });
+
+/**
+ * Post-purchase WhatsApp verification, on the thank-you screen.
+ *
+ * This is the highest-risk surface added to the funnel: it can MOVE an
+ * account to a different phone number, and the number is the login identity.
+ * The property that must never regress is that the swap happens only after a
+ * code sent to the NEW number comes back — otherwise typing a stranger's
+ * number here, then using OTP login, is a complete account takeover.
+ */
+describe('POST /api/student/funnel-phone-otp + funnel-phone-verify', () => {
+    const authed = async () => {
+        const res = await register();
+        return res.body.data.accessToken as string;
+    };
+    const readOtp = async () => (await Profile.findOne({ email: { $regex: '@' } }).sort({ createdAt: -1 }))?.otp;
+
+    const sendOtp = (token: string, body: Record<string, unknown>) =>
+        request(app).post('/api/student/funnel-phone-otp').set('Authorization', `Bearer ${token}`).send(body);
+    const verifyOtp = (token: string, otp: string) =>
+        request(app).post('/api/student/funnel-phone-verify').set('Authorization', `Bearer ${token}`).send({ otp });
+
+    test('both endpoints require authentication', async () => {
+        await register();
+        await request(app).post('/api/student/funnel-phone-otp').send({ phone: NORMALISED, country_code: '91' }).expect(401);
+        await request(app).post('/api/student/funnel-phone-verify').send({ otp: '123456' }).expect(401);
+    });
+
+    test('verifying the SAME number marks it verified and leaves the number alone', async () => {
+        const token = await authed();
+        expect((await Profile.findOne({ phone: NORMALISED }))!.verified).toBe(false);
+
+        await sendOtp(token, { phone: NORMALISED, country_code: '91' }).expect(200);
+        const otp = await readOtp();
+        await verifyOtp(token, otp!).expect(200);
+
+        const profile = await Profile.findOne({ phone: NORMALISED });
+        expect(profile!.verified).toBe(true);
+        expect(profile!.phone).toBe(NORMALISED);
+        expect(profile!.pending_phone ?? null).toBeNull();
+    });
+
+    test('a DIFFERENT number is parked, NOT applied, until the code comes back', async () => {
+        const token = await authed();
+        const NEW = '919812345678';
+
+        await sendOtp(token, { phone: NEW, country_code: '91' }).expect(200);
+
+        // The account still answers to the old number at this point. This is
+        // the takeover guard: no code, no swap.
+        const midway = await Profile.findOne({ phone: NORMALISED });
+        expect(midway).not.toBeNull();
+        expect(midway!.pending_phone).toBe(NEW);
+        expect(await Profile.findOne({ phone: NEW })).toBeNull();
+
+        await verifyOtp(token, midway!.otp!).expect(200);
+
+        const after = await Profile.findOne({ _id: midway!._id });
+        expect(after!.phone).toBe(NEW);
+        expect(after!.verified).toBe(true);
+        expect(after!.pending_phone ?? null).toBeNull();
+    });
+
+    test('refuses a number another account already owns', async () => {
+        const token = await authed();
+        await Profile.create({
+            first_name: 'Someone', last_name: 'Else', email: `other-${Math.random()}@example.com`,
+            phone: '919888777666', role: 'student', password: 'hashed-password-placeholder', verified: true,
+        });
+
+        const res = await sendOtp(token, { phone: '919888777666', country_code: '91' });
+        expect(res.status).toBe(409);
+        // And nothing was parked, so a later correct code cannot complete it.
+        expect((await Profile.findOne({ phone: NORMALISED }))!.pending_phone ?? null).toBeNull();
+    });
+
+    test('a wrong code is refused, and the account locks after the attempt budget', async () => {
+        const token = await authed();
+        await sendOtp(token, { phone: NORMALISED, country_code: '91' }).expect(200);
+
+        for (let i = 0; i < 4; i++) {
+            expect((await verifyOtp(token, '000000')).status).toBe(400);
+        }
+        expect((await verifyOtp(token, '000000')).status).toBe(429);
+
+        expect((await Profile.findOne({ phone: NORMALISED }))!.verified).toBe(false);
+    });
+
+    /** A login code must not be spendable on a number change. */
+    test('a code issued for login cannot complete a phone change', async () => {
+        const token = await authed();
+        await request(app).post('/api/student/login-otp').send({ phone: NORMALISED }).expect(200);
+        const loginOtp = (await Profile.findOne({ phone: NORMALISED }))!.otp!;
+
+        const res = await verifyOtp(token, loginOtp);
+        expect(res.status).toBe(400);
+        expect(res.body.message).toMatch(/different action/i);
+    });
+
+    test('rejects a number that fails the funnel\'s own validation', async () => {
+        const token = await authed();
+        // 9 digits under +91, which requires 10.
+        await sendOtp(token, { phone: '91987654321', country_code: '91' }).expect(400);
+    });
+});

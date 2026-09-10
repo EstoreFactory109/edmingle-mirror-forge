@@ -62,6 +62,29 @@ export function flagEmoji(iso: string): string {
  * extra check the product already had and that is cheap to keep; every other
  * country is digit-count only, which is what the dropdown itself promises.
  */
+/**
+ * "919876543210" -> { countryCode: '91', phone: '9876543210' }.
+ *
+ * Stored numbers are dial code + national digits with nothing separating
+ * them, so the split is ambiguous in principle: '1' and '91' are both real
+ * dial codes. Resolved by preferring the LONGEST dial code whose remainder is
+ * exactly the right national length for that country — which is unambiguous
+ * for every entry in the list above. Falls back to India, the default, so a
+ * malformed stored value still lands somewhere editable rather than blank.
+ */
+export function splitDialCode(fullDigits: string | null | undefined): { countryCode: string; phone: string } {
+    const digits = (fullDigits ?? '').replace(/\D/g, '');
+    if (!digits) return { countryCode: DEFAULT_COUNTRY_CODE.code, phone: '' };
+
+    const match = [...COUNTRY_CODES]
+        .sort((a, b) => b.code.length - a.code.length)
+        .find((c) => digits.startsWith(c.code) && digits.length - c.code.length === c.digits);
+
+    if (match) return { countryCode: match.code, phone: digits.slice(match.code.length) };
+    // Unrecognised shape: show the last 10 under the default so it can be corrected.
+    return { countryCode: DEFAULT_COUNTRY_CODE.code, phone: digits.slice(-DEFAULT_COUNTRY_CODE.digits) };
+}
+
 export function isValidNationalNumber(countryCode: string, digits: string): boolean {
     const country = countryByCode(countryCode);
     if (digits.length !== country.digits) return false;

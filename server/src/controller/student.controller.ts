@@ -268,6 +268,46 @@ class StudentController{
      * Separate from mandatory-info/update, which would wipe the pregnancy fields
      * the quiz derived — see updateFunnelProfile for the detail.
      */
+    /**
+     * POST /api/student/funnel-phone-otp  (authenticated)
+     *
+     * Sends a WhatsApp code to the number the customer wants to be reached
+     * on, which may differ from the one they signed up with. Authenticated so
+     * the target account comes from the token, never from the body.
+     */
+    funnelPhoneOtp = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const userId = req.User?.userId;
+        if(!userId){
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+
+        const {phone,country_code} = req.body;
+        const result = await this.funnelService.startPhoneVerificationService(userId,phone,country_code);
+        if(!result?.success){
+            return res.status(result.status).json(new asyncError(result.status,result.message,[]));
+        }
+        return res.status(result.status).json(new asyncResponse(result.status,result.message,result.data));
+    })
+
+    /**
+     * POST /api/student/funnel-phone-verify  (authenticated)
+     *
+     * Confirms the code, marks the phone verified and — if the customer
+     * entered a different number — moves the account to it.
+     */
+    funnelPhoneVerify = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const userId = req.User?.userId;
+        if(!userId){
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+
+        const result = await this.funnelService.confirmPhoneVerificationService(userId,req.body?.otp);
+        if(!result?.success){
+            return res.status(result.status).json(new asyncError(result.status,result.message,[]));
+        }
+        return res.status(result.status).json(new asyncResponse(result.status,result.message,result.data));
+    })
+
     funnelProfile = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
         const userId = req.User?.userId;
         if(!userId){

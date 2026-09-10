@@ -23,6 +23,14 @@ interface Msg91WaTemplateOptions {
     bodyValues?: string[];
     // Value for a single copy-code / URL button -> button_1 (used by Authentication templates).
     buttonValue?: string;
+    /**
+     * Value for a SECOND url button -> button_2.
+     *
+     * A WhatsApp url button is `<base>/{{1}}` with the base fixed when the
+     * template is approved, so each button carries its own single variable —
+     * they are not shared or numbered globally.
+     */
+    buttonValue2?: string;
 }
 
 export function normalizeMobile(phoneNumber: string): string {
@@ -42,6 +50,9 @@ function buildComponents(options: Msg91WaTemplateOptions): Record<string, any> {
     });
     if (options.buttonValue !== undefined) {
         components.button_1 = { subtype: "url", type: "text", value: options.buttonValue };
+    }
+    if (options.buttonValue2 !== undefined) {
+        components.button_2 = { subtype: "url", type: "text", value: options.buttonValue2 };
     }
     return components;
 }

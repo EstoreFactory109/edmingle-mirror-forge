@@ -6,6 +6,7 @@ import asyncError from "@/utils/asyncError";
 import logger from "@/utils/logger";
 import FunnelRepository from "@/repository/Funnel/funnel.repository";
 import FunnelService from "@/services/Funnel/funnel.service";
+import FunnelDemoService from "@/services/Funnel/funnelDemo.service";
 import Profile from "@/models/Profile/profile.model";
 
 const TRACKABLE_EVENTS = new Set(['view', 'start', 'checkout']);
@@ -13,6 +14,7 @@ const TRACKABLE_EVENTS = new Set(['view', 'start', 'checkout']);
 class FunnelController {
     private repository = new FunnelRepository();
     private service = new FunnelService(this.repository);
+    private demoService = new FunnelDemoService();
 
     /**
      * POST /api/funnel/generate-funnel
@@ -23,7 +25,7 @@ class FunnelController {
      */
     generateFunnel = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const userId = req.User?.userId;
-        const { course_id, slug, name, first_period_amount, first_period_days, recurring_amount, mandate_max_amount } = req.body;
+        const { course_id, slug, name, first_period_amount, first_period_days, recurring_amount, mandate_max_amount, demo_video_url } = req.body;
 
         if (!userId) {
             return res.status(401).json(new asyncError(401, "User not authenticated", []));
@@ -45,7 +47,8 @@ class FunnelController {
             firstPeriodAmountPaise: toPaise(first_period_amount),
             firstPeriodDays: first_period_days ? Number(first_period_days) : null,
             recurringAmountPaise: toPaise(recurring_amount),
-            mandateMaxPaise: toPaise(mandate_max_amount)
+            mandateMaxPaise: toPaise(mandate_max_amount),
+            demoVideoUrl: demo_video_url ? String(demo_video_url) : null
         });
 
         if (!result?.success) {
@@ -134,7 +137,7 @@ class FunnelController {
         const userId = req.User?.userId;
         if (!userId) return res.status(401).json(new asyncError(401, "User not authenticated", []));
 
-        const { name, slug, first_period_amount, first_period_days, recurring_amount, mandate_max_amount } = req.body;
+        const { name, slug, first_period_amount, first_period_days, recurring_amount, mandate_max_amount, demo_video_url } = req.body;
 
         const toPaise = (rupees: unknown): number | null => {
             if (rupees === undefined || rupees === null || rupees === "") return null;
@@ -149,7 +152,9 @@ class FunnelController {
             first_period_amount: toPaise(first_period_amount),
             first_period_days: first_period_days ? Number(first_period_days) : null,
             recurring_amount: toPaise(recurring_amount),
-            mandate_max_amount: toPaise(mandate_max_amount)
+            mandate_max_amount: toPaise(mandate_max_amount),
+            // undefined leaves it untouched; an empty string clears it.
+            demo_video_url: demo_video_url === undefined ? undefined : String(demo_video_url)
         });
 
         if (!result?.success) {
@@ -224,6 +229,37 @@ class FunnelController {
         if (!result?.success) {
             return res.status(result.status).json(new asyncError(result.status, result.message, result.data ? [result.data] : []));
         }
+        return res.status(result.status).json(new asyncResponse(result.status, result.message, result.data));
+    });
+
+    /**
+     * GET /api/funnel/my-answers/:key  (authenticated)
+     *
+     * The visitor's own saved quiz answers, so a deep link into the plan
+     * screen renders THEIR plan instead of the template's defaults.
+     */
+    getMyAnswers = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        if (!userId) return res.status(401).json(new asyncError(401, "User not authenticated", []));
+
+        const result = await this.service.getMyAnswersService(userId, req.params.key);
+        if (!result?.success) return res.status(result.status).json(new asyncError(result.status, result.message, []));
+        return res.status(result.status).json(new asyncResponse(result.status, result.message, result.data));
+    });
+
+    /**
+     * POST /api/funnel/request-demo/:key  (authenticated)
+     *
+     * Sends the free demo class to the logged-in visitor's WhatsApp. Fired by
+     * the exit-intent popup, so it must be authenticated — the number comes
+     * from the session, never from the request.
+     */
+    requestDemo = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        if (!userId) return res.status(401).json(new asyncError(401, "User not authenticated", []));
+
+        const result = await this.demoService.requestDemo(userId, req.params.key);
+        if (!result?.success) return res.status(result.status).json(new asyncError(result.status, result.message, []));
         return res.status(result.status).json(new asyncResponse(result.status, result.message, result.data));
     });
 

@@ -96,6 +96,16 @@ export const env = {
     msg91WaMandateFailedTemplate: process.env.MSG91_WA_MANDATE_FAILED_TEMPLATE,
     // Win-back once the retry ladder is exhausted.
     msg91WaMandateHaltedTemplate: process.env.MSG91_WA_MANDATE_HALTED_TEMPLATE,
+    // Free demo class, sent from the funnel's exit-intent popup. Three body
+    // variables (first name, demo length, first-period price) and TWO url
+    // buttons: <LINK_BASE_URL>/r/{{1}} for the expiring demo link, and
+    // <LINK_BASE_URL>/f/{{1}} for "<slug>/plan", which is permanent.
+    msg91WaDemoTemplate: process.env.MSG91_WA_DEMO_TEMPLATE,
+    // Sent once the customer's WhatsApp number is verified, at the end of the
+    // funnel. Two body variables: first name and org name. No buttons.
+    msg91WaFunnelWelcomeTemplate: process.env.MSG91_WA_FUNNEL_WELCOME_TEMPLATE,
+    // Shown in the message body as the demo's length, e.g. "40 minutes".
+    funnelDemoLengthLabel: process.env.FUNNEL_DEMO_LENGTH_LABEL || "40 minutes",
     // Template language code as configured in MSG91 (e.g. en, en_US).
     msg91WaLang: process.env.MSG91_WA_LANG || "en_US",
 

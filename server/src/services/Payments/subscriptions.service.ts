@@ -5,6 +5,7 @@ import { env, razorpayConfig } from "@/config/configurations";
 import Course from "@/models/Courses/course.model";
 import Funnel from "@/models/Funnel/funnel.model";
 import RazorpayPlan from "@/models/Payments/razorpay_plan.model";
+import SubscriptionsRepository from "@/repository/Payments/subscriptions.repository";
 import RazorpaySubscription from "@/models/Payments/subscription.model";
 import Profile from "@/models/Profile/profile.model";
 import logger from "@/utils/logger";
@@ -57,6 +58,9 @@ interface ResolvedOffer {
 
 class SubscriptionsService {
     private razorpay = new Razorpay(razorpayConfig);
+    // Shares the webhook handlers, so a status-poll repair takes exactly the
+    // same path a real subscription.authenticated event would.
+    private repository = new SubscriptionsRepository();
 
     /**
      * Resolves the offer authoritatively from the database.
@@ -359,12 +363,55 @@ class SubscriptionsService {
      * Reads OUR state, which the webhook populates, so it is correct regardless
      * of what the browser did after handing off to the UPI app.
      */
+    /** How stale a still-`created` mandate may be before the poll asks Razorpay. */
+    private static readonly LIVE_SYNC_AFTER_MS = 4000;
+
     getStatus = async (localId: string, userId: string) => {
         const sub = await RazorpaySubscription.findOne({ _id: localId, student_id: userId });
         if (!sub) {
             // Scoped by owner in the same query, so this doubles as the authz
             // check: another customer's mandate is simply not found.
             return new serviceResponse<null>(false, 404, "Subscription not found", null);
+        }
+
+        /**
+         * Still `created` means no webhook has arrived. Ask Razorpay directly
+         * rather than waiting for one.
+         *
+         * The webhook is the fast path, not the only path. It can be delayed,
+         * dropped, or — on a developer machine — impossible, because Razorpay
+         * cannot reach localhost at all. Without this the 'paying' screen spins
+         * forever after a perfectly good payment, and in production a customer
+         * who has paid waits on someone else's infrastructure.
+         *
+         * Bounded by LIVE_SYNC_AFTER_MS against last_synced_at so a 2-second
+         * poll loop cannot turn into a Razorpay API flood: at most one fetch
+         * per subscription per window, and only while nothing has confirmed it.
+         */
+        if (sub.state === 'created' && sub.razorpay_subscription_id) {
+            const lastSynced = sub.last_synced_at ? new Date(sub.last_synced_at).getTime() : 0;
+            if (Date.now() - lastSynced > SubscriptionsService.LIVE_SYNC_AFTER_MS) {
+                try {
+                    const remote: any = await this.razorpay.subscriptions.fetch(sub.razorpay_subscription_id);
+                    this.repository.mirrorEntity(sub, remote);
+                    sub.last_synced_at = new Date();
+                    await sub.save();
+
+                    // Same self-heal reconciliation does: the upfront cleared, so
+                    // the enrollment must exist even though no webhook said so.
+                    if (['authenticated', 'active'].includes(sub.state) && !sub.enrollment_id) {
+                        await this.repository.handleAuthenticated(
+                            sub,
+                            { payload: { subscription: { entity: remote } } },
+                            `status-poll:${sub._id}:${Date.now()}`
+                        );
+                    }
+                } catch (error: any) {
+                    // Never fail the poll on this: the local state is still a
+                    // truthful answer, and the retry cron remains the backstop.
+                    logger.error(`Status poll live-sync failed for ${sub.razorpay_subscription_id}: ${error?.message ?? error}`);
+                }
+            }
         }
 
         return new serviceResponse(true, 200, "ok", {

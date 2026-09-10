@@ -106,9 +106,11 @@
    line-height so it reads as a sentence, not as fine print. */
 .p101-form-error { margin: 0; font-size: 16px; line-height: 1.6; color: var(--p101-primary); }
 
-/* Real printed-guide photograph, when one has been uploaded. Same 4/3 box as
-   the placeholder block it replaces, so the card does not resize. */
-.p101-book-image { display: block; width: 100%; aspect-ratio: 4/3; object-fit: cover; }
+/* The printed-guide photograph — the bundled product shot by default, or an
+   admin-uploaded one. object-position and scale match the design: the books
+   sit slightly above centre and the shot is scaled up to fill the 4/3 card,
+   which .p101-book-card clips via overflow:hidden. */
+.p101-book-image { display: block; width: 100%; aspect-ratio: 4/3; object-fit: cover; object-position: center 40%; transform: scale(1.35); }
 
 .p101-submit-btn:disabled { background: var(--p101-disabled-bg); color: var(--p101-disabled-text); cursor: default; }
 
@@ -209,9 +211,9 @@
 
 .p101-book-section { padding: 30px 20px; }
 .p101-book-card { border-radius: 18px; overflow: hidden; border: 1px solid var(--p101-border-2); background: #fff; }
-.p101-book-photo { aspect-ratio: 4/3; background: repeating-linear-gradient(135deg, #F1E9DD, #F1E9DD 14px, #EBE1D2 14px, #EBE1D2 28px); display: flex; align-items: center; justify-content: center; padding: 20px; text-align: center; }
-.p101-book-photo span { font-size: 15px; font-weight: 600; color: var(--p101-muted-2); line-height: 1.5; }
 .p101-book-caption { margin: 0; padding: 18px; font-size: 17px; line-height: 1.6; }
+/* Inline call / WhatsApp links in the final thank-you copy. */
+.p101-thanks-inline-link { color: var(--p101-primary); font-weight: 600; text-decoration: underline; }
 
 .p101-faq-section { padding: 4px 20px 36px 20px; }
 .p101-faq-section h3 { margin: 0 0 14px 0; font-size: 20px; font-weight: 700; }
@@ -247,10 +249,6 @@
 .p101-save-address-btn { min-height: 56px; border: 0; border-radius: 14px; background: var(--p101-green); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; }
 .p101-save-address-btn:active { background: var(--p101-green-active); }
 .p101-cta-col { display: flex; flex-direction: column; gap: 10px; }
-.p101-cta-solid { min-height: 56px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: var(--p101-primary); color: #fff; font-size: 18px; font-weight: 700; }
-.p101-cta-solid:active { background: var(--p101-primary-active); color: #fff; }
-.p101-cta-outline { min-height: 56px; display: flex; align-items: center; justify-content: center; border-radius: 14px; border: 1.5px solid #C6BCAB; background: #fff; color: var(--p101-ink); font-size: 18px; font-weight: 700; }
-.p101-cta-outline:active { color: var(--p101-ink); }
 .p101-restart-btn { align-self: flex-start; min-height: 48px; padding: 0 4px; border: 0; background: transparent; color: var(--p101-muted); font-size: 15px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
 /* Checkout screen */
@@ -299,5 +297,11 @@
 .p101-exit-sheet p { margin: 12px 0 0 0; font-size: 17px; line-height: 1.6; color: var(--p101-body-strong); }
 .p101-exit-sheet p + p { margin: 8px 0 20px 0; }
 .p101-exit-demo-link { min-height: 60px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: var(--p101-green); color: #fff; font-size: 18px; font-weight: 700; }
-.p101-exit-demo-link:active { background: var(--p101-green-active); color: #fff; }
+.p101-exit-demo-link:active:not(:disabled) { background: var(--p101-green-active); color: #fff; }
+/* The same class now styles a <button> as well as the original <a>: a button
+   needs the width, the border reset and the cursor that an <a> got for free. */
+.p101-exit-demo-link { width: 100%; border: 0; cursor: pointer; font-family: inherit; }
+.p101-exit-demo-link:disabled { background: var(--p101-disabled-bg); color: var(--p101-disabled-text); cursor: default; }
+/* Confirmation that replaces the button once the demo is on its way. */
+.p101-exit-demo-sent { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--p101-green-tint-bg); border: 1px solid var(--p101-green-tint-border); font-size: 16px; line-height: 1.55; color: var(--p101-body-strong); }
 .p101-exit-dismiss-btn { width: 100%; min-height: 52px; margin-top: 10px; border: 0; background: transparent; color: var(--p101-muted); font-size: 16px; font-weight: 600; cursor: pointer; }

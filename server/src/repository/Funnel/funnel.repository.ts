@@ -25,7 +25,6 @@ export type PublishWarning =
     | 'trainer_missing'
     | 'trainer_bio_missing'
     | 'trainer_photo_missing'
-    | 'book_photo_missing'
     | 'mandate_max_below_recurring';
 
 class FunnelRepository {
@@ -62,9 +61,9 @@ class FunnelRepository {
             if (!funnel.trainer?.bio) w.push('trainer_bio_missing');
             if (!funnel.trainer?.photo_url) w.push('trainer_photo_missing');
         }
-        // The order rows promise a couriered physical guide, so a missing photo
-        // is a credibility problem rather than a cosmetic one.
-        if (!funnel.content?.assets?.some((a) => a.slot === 'book_photo' && a.url)) w.push('book_photo_missing');
+        // No book_photo warning: the template ships the product shot as its
+        // default, so the page always shows a real photograph. Warning about a
+        // photo the admin can plainly see on the page would be noise.
         if (funnel.offer && funnel.offer.mandate_max_amount < funnel.offer.recurring_amount) {
             w.push('mandate_max_below_recurring');
         }
@@ -135,6 +134,7 @@ class FunnelRepository {
                     created_by: userId,
                     source_synced_at: new Date(),
                     source_fingerprint: fingerprint,
+                    demo_video_url: overrides?.demoVideoUrl?.trim() || "",
                     offer: payload.offer,
                     theme: payload.theme,
                     branding: payload.branding,
@@ -244,7 +244,7 @@ class FunnelRepository {
         }
 
         const funnels = await Funnel.find(query)
-            .select("_id course_id slug share_token status name view_count start_count checkout_count published_at source_synced_at createdAt updatedAt offer.recurring_amount offer.first_period_amount")
+            .select("_id course_id slug share_token status name view_count start_count checkout_count published_at source_synced_at createdAt updatedAt demo_video_url offer.recurring_amount offer.first_period_amount")
             .populate({ path: "course_id", select: "_id title" })
             .sort({ createdAt: -1 })
             .lean();
@@ -329,6 +329,7 @@ class FunnelRepository {
             first_period_days?: number | null;
             recurring_amount?: number | null;
             mandate_max_amount?: number | null;
+                    demo_video_url?: string;
         }
     ) => {
         const denied = await this.requireAdmin(userId);
@@ -345,6 +346,8 @@ class FunnelRepository {
         if (typeof patch.first_period_days === 'number') funnel.offer.first_period_days = patch.first_period_days;
         if (typeof patch.recurring_amount === 'number') funnel.offer.recurring_amount = patch.recurring_amount;
         if (typeof patch.mandate_max_amount === 'number') funnel.offer.mandate_max_amount = patch.mandate_max_amount;
+        // Explicit undefined check: '' is a deliberate "remove the demo".
+        if (patch.demo_video_url !== undefined) funnel.demo_video_url = patch.demo_video_url.trim();
 
         const wantedSlug = patch.slug?.trim().toLowerCase();
         const slugChanged = !!wantedSlug && wantedSlug !== funnel.slug;
@@ -372,6 +375,62 @@ class FunnelRepository {
         logger.info(`Funnel ${funnel.slug} updated by ${userId}${slugChanged ? ' (slug changed)' : ''}`);
         return new serviceResponse<{ funnel: IFunnel; warnings: PublishWarning[] }>(
             true, 200, "Funnel updated", { funnel, warnings: this.collectWarnings(funnel) }
+        );
+    };
+
+    /**
+     * The signed-in visitor's own quiz answers for this funnel.
+     *
+     * Exists because the funnel's quiz state is COMPONENT state: arriving from
+     * a WhatsApp link is a fresh page load, so without this the plan screen
+     * would render its defaults and tell someone in week 32 that they are in
+     * week 24. A wrong week on a money page is worse than a generic one.
+     *
+     * Reads the newest lead for this funnel belonging to THIS user — never a
+     * lead identified by anything in the request — and returns only what the
+     * plan screen needs to render.
+     */
+    getMyAnswers = async (userId: string, key: string) => {
+        const FunnelLead = (await import("@/models/Funnel/funnelLead.model")).default;
+
+        const funnel = await Funnel.findOne({
+            status: 'published',
+            $or: [{ slug: key }, { previous_slugs: key }, { share_token: key }]
+        }).select("_id slug previous_slugs");
+        if (!funnel) return new serviceResponse<null>(false, 404, "Funnel not found", null);
+
+        const slugs = [funnel.slug, ...(funnel.previous_slugs ?? [])];
+        const lead = await FunnelLead.findOne({
+            profile_id: userId,
+            $or: [{ funnel_id: funnel._id }, { funnel_slug: { $in: slugs } }]
+        }).sort({ createdAt: -1 }).select("answers week").lean();
+
+        if (!lead) {
+            // Not an error: a visitor can reach the plan screen without ever
+            // having completed the quiz on this device.
+            return new serviceResponse<{ answers: Record<string, string>; week: number | null; due_date: string | null }>(
+                true, 200, "No saved answers", { answers: {}, week: null, due_date: null }
+            );
+        }
+
+        const answers: Record<string, string> = {};
+        let dueDate: string | null = null;
+        for (const a of (lead as any).answers ?? []) {
+            const key_ = String(a?.question_key ?? '');
+            const value = String(a?.answer ?? '');
+            if (!key_ || !value) continue;
+            if (key_ === 'due_date' || key_ === 'dueDate') { dueDate = value; continue; }
+            // `week` is numeric and travels in its own field.
+            if (key_ === 'week') continue;
+            answers[key_] = value;
+        }
+
+        return new serviceResponse<{ answers: Record<string, string>; week: number | null; due_date: string | null }>(
+            true, 200, "Saved answers", {
+                answers,
+                week: typeof (lead as any).week === 'number' ? (lead as any).week : null,
+                due_date: dueDate
+            }
         );
     };
 
@@ -430,6 +489,49 @@ class FunnelRepository {
         funnel.content.modules = built.payload.content.modules as typeof funnel.content.modules;
         funnel.content.modules_incomplete = built.payload.content.modules_incomplete;
         funnel.content.bands = built.payload.content.bands as typeof funnel.content.bands;
+
+        /**
+         * Seeded COPY, refreshed from the current seed.
+         *
+         * A funnel is a snapshot, so every copy correction shipped after it
+         * was generated was invisible on it forever — the only way to pick one
+         * up was to regenerate, which mints a new slug and breaks any live ad.
+         * Refreshing copy here is what makes a copy fix deployable.
+         *
+         * The list is an explicit ALLOWLIST of copy fields rather than a
+         * spread of built.payload.offer, because that object also carries the
+         * AMOUNTS. Copying those would silently reprice a live funnel from the
+         * course on every refresh, which is exactly what this method has
+         * always promised not to do.
+         */
+        const offerCopyFields = [
+            'first_period_label', 'offer_label', 'disclosure', 'includes', 'order_rows',
+            'mandate_facts', 'cta_primary', 'cta_sticky_title', 'cta_sticky_sub',
+            'cta_sticky_button', 'footnote', 'pay_footnote', 'consent_text',
+            'partner_bonus_text'
+        ] as const;
+        for (const field of offerCopyFields) {
+            (funnel.offer as unknown as Record<string, unknown>)[field] =
+                (built.payload.offer as unknown as Record<string, unknown>)[field];
+        }
+
+        funnel.content.hero = built.payload.content.hero as typeof funnel.content.hero;
+        funnel.content.quiz = built.payload.content.quiz as typeof funnel.content.quiz;
+        funnel.content.concerns = built.payload.content.concerns as typeof funnel.content.concerns;
+        funnel.content.restriction_note = built.payload.content.restriction_note;
+        funnel.content.week_one.heading = built.payload.content.week_one.heading;
+        funnel.content.week_one.note = built.payload.content.week_one.note;
+        funnel.content.week_one.note_restricted = built.payload.content.week_one.note_restricted;
+        funnel.content.band_labels = built.payload.content.band_labels as typeof funnel.content.band_labels;
+        funnel.content.testimonials_heading = built.payload.content.testimonials_heading;
+        funnel.content.faq = built.payload.content.faq as typeof funnel.content.faq;
+        funnel.content.faq_heading = built.payload.content.faq_heading;
+        funnel.content.book_caption = built.payload.content.book_caption;
+        funnel.content.thanks = built.payload.content.thanks as typeof funnel.content.thanks;
+        funnel.content.exit_intent = built.payload.content.exit_intent as typeof funnel.content.exit_intent;
+        // Testimonials and assets are NOT refreshed: those are the two things an
+        // admin replaces by hand, and resetting real reviews back to the seeded
+        // examples would put invented-looking quotes on a live page.
 
         if (built.payload.trainer) {
             funnel.trainer = {

@@ -106,3 +106,78 @@ describe('joinPickedBatch', () => {
         expect((await RazorpaySubscription.findById(sub._id))?.batch_joined).toBe(false);
     });
 });
+
+/**
+ * The status poll must not depend on the webhook arriving.
+ *
+ * Razorpay cannot reach a developer's localhost at all, and in production a
+ * webhook can be delayed or dropped. Either way the 'paying' screen would spin
+ * forever after a payment that actually succeeded, so the poll asks Razorpay
+ * directly while nothing has confirmed the mandate yet.
+ */
+describe('status poll self-heals without a webhook', () => {
+    let SubscriptionsService: typeof import('@/services/Payments/subscriptions.service').default;
+
+    beforeAll(async () => {
+        SubscriptionsService = (await import('@/services/Payments/subscriptions.service')).default;
+    });
+
+    const AUTHENTICATED = { id: 'sub_POLLTEST01', status: 'authenticated', paid_count: 1, current_end: Math.floor(Date.now() / 1000) + 2592000 };
+
+    test('fetches from Razorpay when the local state is still "created"', async () => {
+        const sub = await RazorpaySubscription.create({
+            student_id: studentId, user_id: String(studentId), course_id: courseId,
+            razorpay_subscription_id: 'sub_POLLTEST01', razorpay_plan_id: 'plan_x',
+            upfront_amount_paise: 9900, recurring_amount_paise: 89900, mandate_max_paise: 150000,
+            total_count: 120, state: 'created', start_at: new Date(),
+            expire_by: new Date(Date.now() + 30 * 864e5),
+        });
+
+        const svc = new SubscriptionsService();
+        // Stand in for Razorpay: no webhook ever arrives in this scenario.
+        (svc as any).razorpay = { subscriptions: { fetch: async () => AUTHENTICATED } };
+
+        const res = await svc.getStatus(String(sub._id), String(studentId));
+
+        expect(res.success).toBe(true);
+        expect((res.data as any).state).toBe('authenticated');
+        expect((res.data as any).upfrontCaptured).toBe(true);
+        // And it was persisted, so the next poll needs no second fetch.
+        expect((await RazorpaySubscription.findById(sub._id))!.state).toBe('authenticated');
+    });
+
+    test('does not re-fetch on every poll — a 2s loop must not flood Razorpay', async () => {
+        const sub = await RazorpaySubscription.create({
+            student_id: studentId, user_id: String(studentId), course_id: courseId,
+            razorpay_subscription_id: 'sub_POLLTEST02', razorpay_plan_id: 'plan_x',
+            upfront_amount_paise: 9900, recurring_amount_paise: 89900, mandate_max_paise: 150000,
+            total_count: 120, state: 'created', start_at: new Date(),
+            expire_by: new Date(Date.now() + 30 * 864e5),
+            last_synced_at: new Date(), // just synced
+        });
+
+        let calls = 0;
+        const svc = new SubscriptionsService();
+        (svc as any).razorpay = { subscriptions: { fetch: async () => { calls++; return AUTHENTICATED; } } };
+
+        await svc.getStatus(String(sub._id), String(studentId));
+        expect(calls).toBe(0);
+    });
+
+    test('a Razorpay outage never fails the poll — local state is still a true answer', async () => {
+        const sub = await RazorpaySubscription.create({
+            student_id: studentId, user_id: String(studentId), course_id: courseId,
+            razorpay_subscription_id: 'sub_POLLTEST03', razorpay_plan_id: 'plan_x',
+            upfront_amount_paise: 9900, recurring_amount_paise: 89900, mandate_max_paise: 150000,
+            total_count: 120, state: 'created', start_at: new Date(),
+            expire_by: new Date(Date.now() + 30 * 864e5),
+        });
+
+        const svc = new SubscriptionsService();
+        (svc as any).razorpay = { subscriptions: { fetch: async () => { throw new Error('razorpay down'); } } };
+
+        const res = await svc.getStatus(String(sub._id), String(studentId));
+        expect(res.success).toBe(true);
+        expect((res.data as any).state).toBe('created');
+    });
+});

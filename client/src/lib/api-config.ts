@@ -17,6 +17,9 @@ export const API_ENDPOINTS = {
     // courier address captured on the thank-you screen.
     funnelRegister: '/student/funnel-register',
     funnelProfile: '/student/funnel-profile',
+    // Post-purchase WhatsApp verification, which also allows changing the number.
+    funnelPhoneOtp: '/student/funnel-phone-otp',
+    funnelPhoneVerify: '/student/funnel-phone-verify',
     signup: '/student/create-student',
     login: '/student/login-student',
     loginOtp: '/student/login-otp',
@@ -235,6 +238,10 @@ export const API_ENDPOINTS = {
     courseOptions: '/funnel/course-options',
     // Refreshes a funnel's snapshot from its course, keeping the same link.
     resync: '/funnel/resync-funnel',
+    // Free demo class from the exit-intent popup, and the saved answers that
+    // let /f/:slug/plan render the visitor's real plan.
+    requestDemo: '/funnel/request-demo',
+    myAnswers: '/funnel/my-answers',
     // Permanent removal, and the safety check that gates it.
     deleteCheck: '/funnel/delete-check',
     purge: '/funnel/purge-funnel',

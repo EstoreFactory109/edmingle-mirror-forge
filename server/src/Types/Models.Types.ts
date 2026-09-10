@@ -7,6 +7,8 @@ export interface IUser extends Document{
     last_name:string;
     email:string;
     phone:string;
+    /** A number awaiting OTP proof before it replaces `phone`. */
+    pending_phone?:string|null;
     role:string;
     password?:string; // Made optional since it's conditional
     otp?:string;
@@ -712,6 +714,8 @@ export interface IFunnelContent {
         form_note: string;
         name_label: string;
         name_placeholder: string;
+        last_name_label: string;
+        last_name_placeholder: string;
         due_date_label: string;
         week_unit_label: string;
         phone_label: string;
@@ -758,6 +762,11 @@ export interface IFunnelContent {
         cta_app: string;
         save_address_cta: string;
         save_address_done: string;
+        done_greeting: string;
+        done_welcome: string;
+        done_body: string;
+        done_help: string;
+        done_signoff: string;
     };
     exit_intent: {
         enabled: boolean;
@@ -790,6 +799,8 @@ export interface IFunnel extends Document {
     name: string;
     created_by?: ObjectId;
     published_at?: Date | null;
+    /** Webinar link for the exit-intent free demo. Never sent to the client. */
+    demo_video_url?: string;
     /** Set when the row was reduced to a slug-reserving tombstone. */
     purged_at?: Date | null;
     view_count: number;

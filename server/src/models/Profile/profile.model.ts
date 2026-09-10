@@ -34,6 +34,20 @@ const userSchema:Schema<IUser> = new Schema({
         unique:true,
         trim:true
     },
+    /**
+     * A new number the user wants to move to, held until an OTP sent to THAT
+     * number is verified.
+     *
+     * Deliberately not written straight into `phone`: the number is the login
+     * identity, so assigning it before proving possession would let anyone
+     * type a stranger's number and then take the account over via OTP login.
+     * Cleared the moment it is either confirmed or superseded.
+     */
+    pending_phone:{
+        type:String,
+        default:null,
+        trim:true
+    },
     role:{
         type:String,
         required:true,

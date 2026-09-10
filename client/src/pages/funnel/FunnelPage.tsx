@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import type { RootState } from '@/store/store';
 import FunnelService from '@/services/FunnelService';
 import { formatINR, interpolate } from '@/lib/funnelCopy';
 import type { FunnelData } from '@/types/funnel';
@@ -16,7 +18,7 @@ import {
 } from '@/services/subscriptionCheckout';
 import { formatINR as toINR } from '@/lib/funnelCopy';
 
-type Screen = 'quiz' | 'build' | 'plan' | 'thanks' | 'checkout' | 'paying';
+type Screen = 'quiz' | 'build' | 'plan' | 'thanks' | 'checkout' | 'paying' | 'verify';
 
 /**
  * `?screen=` deep links, for QA and design review.
@@ -34,6 +36,7 @@ const SCREEN_FROM_QUERY: Record<string, { screen: Screen; sticky?: boolean; exit
     checkout: { screen: 'checkout' },
     paying: { screen: 'paying' },
     thanks: { screen: 'thanks' },
+    verify: { screen: 'verify' },
 };
 
 /**
@@ -47,10 +50,28 @@ const SCREEN_FROM_QUERY: Record<string, { screen: Screen; sticky?: boolean; exit
  * static routes already serves index.html for it, which is the correct behaviour
  * here. Only the JSON API lives under /api.
  */
-export default function FunnelPage() {
+export interface FunnelPageProps {
+    /**
+     * Forces a starting screen regardless of environment, for the real routes
+     * that deep-link into the funnel (currently /f/:slug/plan, the target of
+     * the demo message's "Continue my plan" button). Distinct from the
+     * dev-only ?screen= links, which stay dev-only.
+     */
+    initialScreen?: 'plan' | null;
+}
+
+export default function FunnelPage({ initialScreen: forcedScreen = null }: FunnelPageProps = {}) {
     const { slug = '' } = useParams<{ slug: string }>();
     const [searchParams] = useSearchParams();
     const { user, userRole, loading: authLoading } = useAuth();
+    /**
+     * The account's stored phone, for prefilling the verification field.
+     *
+     * Read from Redux, not from useAuth(): AuthContext's `user` is only
+     * { id, email } — every setUser call site drops the phone — while the
+     * Redux user carries it. checkout.tsx reads it the same way.
+     */
+    const accountPhone = useSelector((state: RootState) => (state.user as { user?: { phone?: string } })?.user?.phone) ?? null;
     /**
      * Whether auth has settled at least once.
      *
@@ -63,7 +84,7 @@ export default function FunnelPage() {
      */
     const [authSettled, setAuthSettled] = useState(false);
     useEffect(() => { if (!authLoading) setAuthSettled(true); }, [authLoading]);
-    const { register, saveAddress } = useFunnelRegistration(slug, undefined);
+    const { register, saveAddress, sendPhoneOtp, confirmPhoneOtp } = useFunnelRegistration(slug, undefined);
     const [data, setData] = useState<FunnelData | null>(null);
     const [state, setState] = useState<'loading' | 'ready' | 'notfound' | 'error'>('loading');
     // Guards against a double view-count bump from React's dev-mode double effect.
@@ -84,6 +105,19 @@ export default function FunnelPage() {
      * back at the start of the quiz.
      */
     const [pendingSubscriptionId, setPendingSubscriptionId] = useState<string | null>(() => readPendingSubscription());
+    /**
+     * The visitor's saved quiz answers, for a deep link into the plan screen.
+     *
+     * `null` while unknown. The template is only mounted once this has settled
+     * on such a link, because remounting it later with different answers would
+     * reset the screen the visitor is on.
+     */
+    const [savedAnswers, setSavedAnswers] = useState<{
+        answers: Record<string, string>;
+        week: number | null;
+        due_date: string | null;
+    } | null>(null);
+    const [answersSettled, setAnswersSettled] = useState(!forcedScreen);
 
     useEffect(() => {
         let cancelled = false;
@@ -110,6 +144,31 @@ export default function FunnelPage() {
 
         return () => { cancelled = true; };
     }, [slug]);
+
+    // Saved answers, only on a deep link and only once authenticated — the
+    // endpoint needs a session, and the quiz path already has the answers in
+    // component state.
+    useEffect(() => {
+        if (!forcedScreen || !slug) return;
+        // Wait for auth to finish rehydrating. On a fresh page load — which is
+        // every arrival from the WhatsApp button — `user` is briefly null, and
+        // deciding on that would skip the fetch and render the DEFAULT plan.
+        if (!authSettled) return;
+        if (!user || userRole !== 'student') {
+            // Genuinely not signed in: the template's own auth gate handles it,
+            // and there is nothing to rehydrate until it does.
+            setAnswersSettled(true);
+            return;
+        }
+        let cancelled = false;
+        FunnelService.getMyAnswers(slug)
+            .then((res) => {
+                if (cancelled) return;
+                if (res.success && res.data) setSavedAnswers(res.data);
+            })
+            .finally(() => { if (!cancelled) setAnswersSettled(true); });
+        return () => { cancelled = true; };
+    }, [forcedScreen, slug, user, userRole, authSettled]);
 
     // Title and web font, scoped to this page so the rest of the app is unaffected.
     useEffect(() => {
@@ -192,6 +251,27 @@ export default function FunnelPage() {
         await saveAddress(patch);
     }, [saveAddress]);
 
+    // Post-purchase WhatsApp verification. Both reject with the server's own
+    // message so the template can show the real reason ("already used by
+    // another account", "too many incorrect codes") rather than a generic one.
+    const handleRequestDemo = useCallback(async () => {
+        if (!data) return;
+        const res = await FunnelService.requestDemo(data.slug);
+        // Rejects with the server's message so the popup can show the real
+        // reason ("No demo class is set up for this course yet").
+        if (!res.success) throw new Error(res.message);
+    }, [data]);
+
+    const handleSendPhoneOtp = useCallback(async (phone: string, countryCode: string) => {
+        // Dial-code qualified, matching the shape registration stores.
+        await sendPhoneOtp(`${countryCode}${phone}`, countryCode);
+    }, [sendPhoneOtp]);
+
+    const handleConfirmPhoneOtp = useCallback(async (otp: string) => {
+        await confirmPhoneOtp(otp);
+        setVerifiedPhone(true);
+    }, [confirmPhoneOtp]);
+
     const handleCheckout = useCallback(async (payload: {
         name: string;
         phone: string;
@@ -239,7 +319,7 @@ export default function FunnelPage() {
         return status;
     }, [pendingSubscriptionId]);
 
-    if (state === 'loading') {
+    if (state === 'loading' || !answersSettled) {
         // Painted in the brand's background colour rather than white: on a slow
         // connection this is the first thing a visitor from an ad sees.
         return <div style={{ minHeight: '100vh', background: '#EFE8DE' }} aria-busy="true" />;
@@ -252,8 +332,25 @@ export default function FunnelPage() {
     return (
         <div style={themeStyle}>
             <P101FunnelTemplate
+                /**
+                 * Remounts once saved answers arrive.
+                 *
+                 * The template seeds its state in a useState initialiser, which
+                 * runs once. On a deep link opened while LOGGED OUT the answers
+                 * can only be fetched after the OTP gate is passed — by which
+                 * time the template is already mounted with defaults, and would
+                 * otherwise show a stranger's-looking plan (week 24, no
+                 * concern) to someone who just signed in. Only ever varies on
+                 * the deep-link path: savedAnswers stays null elsewhere, so a
+                 * visitor doing the quiz is never remounted mid-flow.
+                 */
+                key={savedAnswers ? 'rehydrated' : 'initial'}
                 data={data}
-                initialScreen={deepLink?.screen ?? null}
+                initialScreen={forcedScreen ?? deepLink?.screen ?? null}
+                initialAnswers={savedAnswers?.answers ?? null}
+                initialWeek={savedAnswers?.week ?? null}
+                initialDueDate={savedAnswers?.due_date ?? null}
+                onRequestDemo={handleRequestDemo}
                 initialStep={deepLinkStep}
                 initialSticky={!!deepLink?.sticky}
                 initialExitOpen={!!deepLink?.exitOpen}
@@ -263,6 +360,9 @@ export default function FunnelPage() {
                 onLeadCapture={handleLeadCapture}
                 onSaveAddress={handleSaveAddress}
                 onPhoneVerified={() => setVerifiedPhone(true)}
+                accountPhone={accountPhone}
+                onSendPhoneOtp={handleSendPhoneOtp}
+                onConfirmPhoneOtp={handleConfirmPhoneOtp}
                 onCheckout={handleCheckout}
                 onPollStatus={handlePollStatus}
             />

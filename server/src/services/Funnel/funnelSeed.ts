@@ -238,7 +238,7 @@ export const SEED_FAQ: IFunnelFaq[] = [
     {
         id: 'f_live',
         question: "What if I can't attend live?",
-        answer: 'Every live session is recorded and stays in your account for the month. Most mothers attend three live and watch two.'
+        answer: 'The joining link stays active for 3 days after each session, so you can watch it whenever you\'re free.'
     },
     {
         id: 'f_cancel',
@@ -253,7 +253,7 @@ export const SEED_FAQ: IFunnelFaq[] = [
     {
         id: 'f_refund',
         question: 'Will my {{first_amount}} be refunded?',
-        answer: 'No. The {{first_amount}} buys the full week outright, including the printed guide, so it is not refunded. The {{recurring_amount}} monthly plan can be cancelled before day {{first_debit_day}} and then nothing further is charged.'
+        answer: 'No, the {{first_amount}} buys the one-week live class outright and is not refunded. The printed guide is included only with the {{recurring_amount}} monthly plan, not the one-week class. That plan can be cancelled before day {{first_debit_day}} and then nothing further is charged.'
     }
 ];
 
@@ -270,15 +270,16 @@ export const SEED_OFFER_COPY = {
      */
     disclosure: 'Then {{recurring_amount}}/month from day {{first_debit_day}}. Cancel anytime from your UPI app. We remind you before every debit.',
     includes: [
-        'Six live sessions in your batch time',
-        "Saturday Q&A with Rita ma'am",
-        'The printed prenatal guide, couriered',
-        'WhatsApp group with your batch'
+        'Five sessions, Monday to Friday, in your batch time',
+        "Saturday Q&A with Rita ma'am"
     ],
+    // The printed guide is NOT part of the {{first_amount}} week — it ships
+    // with the first monthly charge. Keeping it out of `includes` and off its
+    // own order row (rather than a separate "Included" line) is what stops the
+    // week from silently promising a physical product it does not deliver.
     order_rows: [
-        { label: 'P101 first week, live', sub: '6 live sessions plus Saturday Q&A', value: '{{first_amount}}' },
-        { label: 'Printed prenatal guide', sub: 'Couriered to your address, yours to keep', value: 'Included' },
-        { label: 'Then {{recurring_amount}} a month', sub: 'First debit on {{start_date}}, cancel any time before it', value: '{{recurring_amount}}' },
+        { label: 'P101 first week, live', sub: '5 sessions, Monday to Friday, plus Saturday Q&A', value: '{{first_amount}}' },
+        { label: 'Then {{recurring_amount}} a month', sub: 'First debit on {{start_date}}, includes the printed guide, cancel any time before it', value: '{{recurring_amount}}' },
         { label: 'Due today', sub: 'One-time, via UPI', value: '{{first_amount}}' }
     ],
     mandate_facts: [
@@ -292,7 +293,10 @@ export const SEED_OFFER_COPY = {
     cta_sticky_title: '{{first_amount}} for your first week',
     cta_sticky_sub: 'then {{recurring_amount}}/month, cancel anytime',
     cta_sticky_button: 'Start',
-    footnote: 'UPI Autopay via Razorpay. Mandate limit {{mandate_max}}. The {{first_amount}} buys the week outright and is not refunded.',
+    // No mandate limit here on purpose: the ceiling is an account-level
+    // Razorpay setting this page cannot guarantee, and consent_text below is
+    // where the customer actually agrees to it.
+    footnote: 'UPI Autopay via Razorpay. The {{first_amount}} buys the week outright and is not refunded.',
     pay_footnote: 'You will be taken to Razorpay to approve the mandate in your UPI app. The {{first_amount}} buys the week outright and is not refunded.',
     consent_text: 'I approve a UPI Autopay mandate of up to {{mandate_max}} a month, starting {{start_date}}. I can cancel it any time from my UPI app.',
     partner_bonus_text: 'A partner seat in the labour-preparation sessions is included, so your husband joins on the same link.'
@@ -318,6 +322,8 @@ export const SEED_CONTENT_COPY = {
         form_note: 'A daily WhatsApp reminder with the link to join your class. No other messages.',
         name_label: 'First name',
         name_placeholder: 'Ananya',
+        last_name_label: 'Last name',
+        last_name_placeholder: 'Shah',
         due_date_label: 'Expected due date',
         week_unit_label: 'weeks pregnant',
         phone_label: 'WhatsApp number',
@@ -347,7 +353,15 @@ export const SEED_CONTENT_COPY = {
         cta_whatsapp: 'Join the WhatsApp group',
         cta_app: 'Start your first session now',
         save_address_cta: 'Save my address',
-        save_address_done: 'Address saved'
+        save_address_done: 'Address saved',
+        // The final screen, once the WhatsApp number is verified. The same
+        // words go out as a WhatsApp message, so edit them together or the
+        // page and the message start disagreeing.
+        done_greeting: 'Hello {{name}},',
+        done_welcome: 'Welcome to {{org_name}}.',
+        done_body: 'Thank you for enrolling for the 1st week. We have saved all your details. You will start getting class links from tomorrow, as per your batch timing.',
+        done_help: 'Meanwhile, you can call or WhatsApp us on {{support_phone}} if you have any doubt.',
+        done_signoff: 'See you tomorrow.'
     },
     exit_intent: {
         enabled: true,
@@ -368,6 +382,27 @@ export const SEED_CONTENT_COPY = {
  * unset, since the order rows promise a physical product.
  */
 export const SEED_BOOK_CAPTION =
-    'The printed prenatal guide is couriered to your address. Yours to keep whether you continue or not.';
+    'Included with the {{recurring_amount}} monthly plan, not the {{first_amount}} first week. Couriered to your address once you continue.';
 
 export const SEED_TRAINER_VIDEO_CAPTION = '40 seconds from Rita ma\'am';
+
+/**
+ * Fallback trainer, used whenever a course has no trainer assigned.
+ *
+ * Rita is the face of every P101 course, not a property of any one of them —
+ * the design shows her photo, bio and intro video unconditionally, never
+ * gated on course.trainers[]. Without this fallback, a course with no trainer
+ * assigned (the common case) silently loses the entire block, video included.
+ *
+ * `photo_url` stays empty on purpose: the template already falls back to the
+ * bundled rita.avif when it is, so this defers to that image rather than
+ * duplicating its path here.
+ */
+export const SEED_TRAINER = {
+    name: 'Rita Singha',
+    bio: 'Prenatal yoga educator and founder. 15 years teaching, more than 5,000 mothers supported. She takes the live sessions herself.',
+    photo_url: '',
+    video_url: 'https://www.youtube.com/watch?v=G23bsrNRxR4',
+    video_embed_id: 'G23bsrNRxR4',
+    video_caption: SEED_TRAINER_VIDEO_CAPTION
+};

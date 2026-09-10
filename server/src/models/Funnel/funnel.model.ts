@@ -256,6 +256,8 @@ const ContentSchema = new Schema({
             form_note: { type: String, default: "", maxLength: 300 },
             name_label: { type: String, required: true, maxLength: 80 },
             name_placeholder: { type: String, default: "", maxLength: 80 },
+            last_name_label: { type: String, default: "", maxLength: 80 },
+            last_name_placeholder: { type: String, default: "", maxLength: 80 },
             due_date_label: { type: String, default: "", maxLength: 80 },
             week_unit_label: { type: String, default: "", maxLength: 80 },
             phone_label: { type: String, required: true, maxLength: 80 },
@@ -309,7 +311,12 @@ const ContentSchema = new Schema({
             cta_whatsapp: { type: String, required: true, maxLength: 80 },
             cta_app: { type: String, required: true, maxLength: 80 },
             save_address_cta: { type: String, required: true, maxLength: 80 },
-            save_address_done: { type: String, required: true, maxLength: 80 }
+            save_address_done: { type: String, required: true, maxLength: 80 },
+            done_greeting: { type: String, default: "", maxLength: 120 },
+            done_welcome: { type: String, default: "", maxLength: 160 },
+            done_body: { type: String, default: "", maxLength: 600 },
+            done_help: { type: String, default: "", maxLength: 400 },
+            done_signoff: { type: String, default: "", maxLength: 120 }
         }, { _id: false }),
         required: true
     },
@@ -362,6 +369,15 @@ const funnelSchema: Schema<IFunnel> = new Schema({
     previous_slugs: { type: [String], default: [] },
     share_token: { type: String, required: true, unique: true },
     template: { type: String, required: true, enum: ['p101_week1_v1'], default: 'p101_week1_v1' },
+    /**
+     * Webinar link for the free demo class offered in the exit-intent popup.
+     *
+     * Deliberately NOT exposed by toPublicFunnel: the public payload carries
+     * only a `has_demo` boolean. Handing the raw webinar URL to every page
+     * visitor would defeat the expiring per-recipient links it is delivered
+     * through — anyone could read it out of the JSON and forward it.
+     */
+    demo_video_url: { type: String, default: "", trim: true, maxLength: 500 },
     /**
      * 'deleted' is a TOMBSTONE, not a live state.
      *

@@ -30,7 +30,6 @@ export type FunnelWarning =
     | 'trainer_missing'
     | 'trainer_bio_missing'
     | 'trainer_photo_missing'
-    | 'book_photo_missing'
     | 'mandate_max_below_recurring';
 
 export interface FunnelSummary {
@@ -48,6 +47,8 @@ export interface FunnelSummary {
     createdAt: string;
     updatedAt: string;
     offer?: { recurring_amount?: number; first_period_amount?: number };
+    /** Webinar link for the exit-intent free demo; '' when none is set. */
+    demo_video_url?: string;
 }
 
 export interface CourseOption {
@@ -82,6 +83,8 @@ export interface UpdateFunnelInput {
     first_period_days?: number;
     recurring_amount?: number;
     mandate_max_amount?: number;
+    /** '' clears the demo; undefined leaves it untouched. */
+    demo_video_url?: string;
 }
 
 export interface GenerateFunnelInput {
@@ -93,6 +96,7 @@ export interface GenerateFunnelInput {
     first_period_days?: number;
     recurring_amount?: number;
     mandate_max_amount?: number;
+    demo_video_url?: string;
 }
 
 const url = (path: string, suffix = '') => `${API_BASE_URL}${path}${suffix}`;
@@ -136,6 +140,25 @@ class FunnelService {
             body: JSON.stringify({ event }),
             keepalive: true,
         }).catch(() => { /* ignore */ });
+    }
+
+    /**
+     * Sends the free demo class to the signed-in visitor's WhatsApp.
+     *
+     * Authenticated: the number comes from the session, so nothing in the call
+     * decides where the message goes.
+     */
+    static async requestDemo(key: string) {
+        const res = await fetchWithCredentials(url(API_ENDPOINTS.funnel.requestDemo, `/${encodeURIComponent(key)}`), {
+            method: 'POST',
+        });
+        return unwrap<{ sent: boolean }>(res);
+    }
+
+    /** The visitor's own saved quiz answers, for a deep link into the plan screen. */
+    static async getMyAnswers(key: string) {
+        const res = await fetchWithCredentials(url(API_ENDPOINTS.funnel.myAnswers, `/${encodeURIComponent(key)}`));
+        return unwrap<{ answers: Record<string, string>; week: number | null; due_date: string | null }>(res);
     }
 
     /** Admin preview of a draft. Same payload shape as the public read. */

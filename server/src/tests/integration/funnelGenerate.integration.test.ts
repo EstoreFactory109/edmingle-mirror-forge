@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, test, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import express, { type Express } from 'express';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
@@ -19,6 +19,13 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
  *      nowhere to put a roster or a Zoom URL, and this asserts that stays true.
  */
 
+// Set BEFORE any import of configurations.ts, which snapshots process.env at
+// import time. Enables the expiring-link path and the demo template so the
+// demo tests exercise the real code rather than its "not configured" guard.
+process.env.MSG91_WA_DEMO_TEMPLATE = 'p101_demo_class';
+process.env.LINK_EXPIRY_ENABLED = 'true';
+process.env.LINK_BASE_URL = 'https://app.pregnancy101.in';
+
 let mongo: MongoMemoryServer;
 let app: Express;
 let Profile: typeof import('@/models/Profile/profile.model').default;
@@ -31,6 +38,7 @@ let AuthTokens: typeof import('@/utils/tokens').AuthTokens;
 let adminToken = '';
 let studentToken = '';
 let adminId = '';
+let studentId = '';
 
 const uniq = () => Math.random().toString(36).slice(2, 10);
 
@@ -73,7 +81,8 @@ beforeAll(async () => {
         role: 'student', password: 'hashed-password-placeholder', verified: true,
         pregnancy_stage: 'Trying to Conceive',
     });
-    studentToken = new AuthTokens({ userId: String(student._id), email: student.email }).generateAccessToken() as string;
+    studentId = String(student._id);
+    studentToken = new AuthTokens({ userId: studentId, email: student.email }).generateAccessToken() as string;
 });
 
 afterAll(async () => {
@@ -122,6 +131,37 @@ describe('POST /api/funnel/generate-funnel', () => {
         expect(funnel.content.concerns).toHaveLength(5);
         expect(funnel.content.faq).toHaveLength(4);
         expect(funnel.content.bands).toHaveLength(4);
+    });
+
+    /**
+     * The printed guide ships with the first MONTHLY charge, not the
+     * {{first_amount}} week — matching the design exactly. Getting this wrong
+     * either promises a physical product the week does not deliver, or (the
+     * previous copy) implies it is free regardless of whether the customer
+     * ever continues past day 8.
+     */
+    test('the offer never promises the printed guide as part of the first-week price', async () => {
+        const course = await makeCourse();
+        const res = await generate({ course_id: String(course._id) });
+        const offer = res.body.data.funnel.offer;
+
+        expect(offer.includes).toEqual([
+            'Five sessions, Monday to Friday, in your batch time',
+            "Saturday Q&A with Rita ma'am",
+        ]);
+        expect(offer.order_rows).toHaveLength(3);
+        expect(offer.order_rows.map((r: any) => r.label)).toEqual([
+            'P101 first week, live',
+            'Then {{recurring_amount}} a month',
+            'Due today',
+        ]);
+        expect(offer.order_rows[1].sub).toContain('includes the printed guide');
+
+        const refundFaq = res.body.data.funnel.content.faq.find((f: any) => f.id === 'f_refund');
+        expect(refundFaq.answer).toContain('included only with the {{recurring_amount}} monthly plan');
+
+        const liveFaq = res.body.data.funnel.content.faq.find((f: any) => f.id === 'f_live');
+        expect(liveFaq.answer).toBe("The joining link stays active for 3 days after each session, so you can watch it whenever you're free.");
     });
 
     test('REFUSES a course with no 1-month price instead of inventing one', async () => {
@@ -212,6 +252,35 @@ describe('POST /api/funnel/generate-funnel', () => {
         expect(res.body.data.warnings).toContain('batch_options_are_placeholder');
         // Seed testimonials must always warn, or invented reviews go live unseen.
         expect(res.body.data.warnings).toContain('testimonials_are_seed');
+    });
+
+    /**
+     * Rita is the face of every P101 course, not a property of any one of
+     * them, so a course with no trainer assigned (the common case) must not
+     * lose her photo, bio and intro video — only a REAL, distinct trainer
+     * should ever replace them.
+     */
+    test('falls back to the seeded Rita trainer (photo, bio, video) when no trainer is assigned', async () => {
+        const course = await makeCourse();
+        const res = await generate({ course_id: String(course._id) });
+
+        const trainer = res.body.data.funnel.trainer;
+        expect(trainer.name).toBe('Rita Singha');
+        expect(trainer.bio).toContain('Prenatal yoga educator');
+        expect(trainer.video_embed_id).toBe('G23bsrNRxR4');
+        expect(trainer.video_caption).toBe("40 seconds from Rita ma'am");
+    });
+
+    test('a real assigned trainer replaces the name, and never inherits Rita\'s video', async () => {
+        const course = await makeCourse({ trainers: [adminId] });
+        const res = await generate({ course_id: String(course._id) });
+
+        const trainer = res.body.data.funnel.trainer;
+        expect(trainer.name).toBe('Admin User');
+        // No intro_video_url on this course, so no video at all — showing
+        // Rita's video under someone else's name would misattribute it.
+        expect(trainer.video_embed_id).toBe('');
+        expect(trainer.video_caption).toBe('');
     });
 
     test('rejects a non-admin and an anonymous caller', async () => {
@@ -613,6 +682,80 @@ describe('POST /api/funnel/resync-funnel/:id', () => {
         expect(res.body.data.funnel.offer.recurring_amount).toBe(89900);
     });
 
+    /**
+     * The reason resync exists at all now: a funnel is a snapshot, so a copy
+     * correction shipped after it was generated is invisible on it forever.
+     * Regenerating would fix the copy but mint a new slug and break live ads.
+     */
+    test('pulls corrected seed COPY onto an existing funnel', async () => {
+        const course = await makeCourse();
+        const generated = await generate({ course_id: String(course._id) });
+        const funnel = generated.body.data.funnel;
+
+        // Simulate a funnel generated before several copy fixes shipped.
+        await Funnel.updateOne({ _id: funnel._id }, {
+            $set: {
+                'offer.footnote': 'UPI Autopay via Razorpay. Mandate limit {{mandate_max}}. Old wording.',
+                'offer.includes': ['Six live sessions in your batch time', 'Stale item'],
+                'content.book_caption': 'Yours to keep whether you continue or not.',
+            },
+        });
+
+        await resync(funnel._id).expect(200);
+
+        const after = await Funnel.findById(funnel._id);
+        expect(after!.offer.footnote).toBe(
+            'UPI Autopay via Razorpay. The {{first_amount}} buys the week outright and is not refunded.');
+        expect(after!.offer.footnote).not.toContain('Mandate limit');
+        expect(after!.offer.includes).toEqual([
+            'Five sessions, Monday to Friday, in your batch time',
+            "Saturday Q&A with Rita ma'am",
+        ]);
+        expect(after!.content.book_caption).toContain('not the {{first_amount}} first week');
+        // Copy added after the funnel existed lands too.
+        expect(after!.content.thanks.done_greeting).toBe('Hello {{name}},');
+    });
+
+    /**
+     * The allowlist exists for exactly this: built.payload.offer carries the
+     * AMOUNTS as well as the copy, and copying those would silently reprice a
+     * live funnel from the course on every refresh.
+     */
+    test('refreshing copy never touches the price', async () => {
+        const course = await makeCourse();
+        const generated = await generate({ course_id: String(course._id), recurring_amount: 1234 });
+        const funnel = generated.body.data.funnel;
+        expect(funnel.offer.recurring_amount).toBe(123400);
+
+        // The course price moves underneath it.
+        await Course.findByIdAndUpdate(course._id, {
+            price: [{ duration: 1, durationType: 'monthly', amount: 4999 }],
+        });
+
+        await resync(funnel._id).expect(200);
+
+        const after = await Funnel.findById(funnel._id);
+        expect(after!.offer.recurring_amount).toBe(123400);
+        expect(after!.offer.first_period_amount).toBe(9900);
+        expect(after!.offer.mandate_max_amount).toBe(funnel.offer.mandate_max_amount);
+    });
+
+    test('does not reset hand-replaced testimonials to the seeded examples', async () => {
+        const course = await makeCourse();
+        const generated = await generate({ course_id: String(course._id) });
+        const funnel = generated.body.data.funnel;
+
+        await Funnel.updateOne({ _id: funnel._id }, {
+            $set: { 'content.testimonials': [{ id: 'real1', quote: 'A real review.', name: 'Priya', is_seed: false }] },
+        });
+
+        await resync(funnel._id).expect(200);
+
+        const after = await Funnel.findById(funnel._id);
+        expect(after!.content.testimonials).toHaveLength(1);
+        expect(after!.content.testimonials[0].quote).toBe('A real review.');
+    });
+
     test('keeps a published funnel live and preserves its counters', async () => {
         const course = await makeCourse();
         const generated = await generate({ course_id: String(course._id) });
@@ -862,5 +1005,163 @@ describe('force delete (published / has leads)', () => {
         expect(res.status).toBe(409);
         expect(res.body.error?.[0]?.can_force_delete).toBe(false);
         expect(await Funnel.findById(funnel._id)).not.toBeNull();
+    });
+});
+
+/**
+ * The free demo class offered by the exit-intent popup.
+ *
+ * Two properties matter. The demo link must be a per-recipient EXPIRING link,
+ * because the demo is paid content and a forwarded link would spread it. And
+ * the "Continue my plan" button must carry "<slug>/plan", because a WhatsApp
+ * url button appends its variable to a base fixed at approval time — get that
+ * value wrong and the button 404s for every recipient.
+ */
+describe('POST /api/funnel/request-demo/:key', () => {
+    let ShortLink: typeof import('@/models/ShortLink/shortLink.model').default;
+    let msg91: typeof import('@/services/Msg91/sendMsg91Otp.service');
+
+    beforeAll(async () => {
+        ShortLink = (await import('@/models/ShortLink/shortLink.model')).default;
+        msg91 = await import('@/services/Msg91/sendMsg91Otp.service');
+    });
+
+    afterEach(async () => {
+        await ShortLink.deleteMany({});
+        vi.restoreAllMocks();
+    });
+
+    const publishedWithDemo = async (demoUrl = 'https://event.webinarjam.com/go/live/abc') => {
+        const course = await makeCourse();
+        const gen = await generate({ course_id: String(course._id), demo_video_url: demoUrl });
+        const funnel = gen.body.data.funnel;
+        await request(app).post(`/api/funnel/publish-funnel/${funnel._id}`)
+            .set('Authorization', `Bearer ${adminToken}`).expect(200);
+        return funnel;
+    };
+
+    const ask = (key: string, token = studentToken) =>
+        request(app).post(`/api/funnel/request-demo/${key}`).set('Authorization', `Bearer ${token}`);
+
+    test('requires authentication — the number comes from the session', async () => {
+        const funnel = await publishedWithDemo();
+        await request(app).post(`/api/funnel/request-demo/${funnel.slug}`).expect(401);
+    });
+
+    test('refuses when the funnel has no demo configured', async () => {
+        const course = await makeCourse();
+        const gen = await generate({ course_id: String(course._id) });
+        await request(app).post(`/api/funnel/publish-funnel/${gen.body.data.funnel._id}`)
+            .set('Authorization', `Bearer ${adminToken}`).expect(200);
+
+        const res = await ask(gen.body.data.funnel.slug);
+        expect(res.status).toBe(409);
+        expect(res.body.message).toMatch(/no demo class/i);
+    });
+
+    test('sends the demo as an expiring link and the plan link as "<slug>/plan"', async () => {
+        const { default: FunnelDemoService } = await import('@/services/Funnel/funnelDemo.service');
+        const sendSpy = vi.spyOn(msg91, 'sendMsg91WaTemplate')
+            .mockResolvedValue({ success: true, status: 200, message: 'ok', data: null } as never);
+
+        const funnel = await publishedWithDemo('https://event.webinarjam.com/go/live/xyz');
+        const svc = new FunnelDemoService();
+        const result = await svc.requestDemo(studentId, funnel.slug);
+
+        expect(result.success).toBe(true);
+
+        // An expiring row exists for the DEMO url, budgeted per recipient.
+        const link = await ShortLink.findOne({ original_url: 'https://event.webinarjam.com/go/live/xyz' });
+        expect(link).not.toBeNull();
+        expect(link!.max_clicks).toBeGreaterThan(0);
+        expect(link!.expires_at.getTime()).toBeGreaterThan(Date.now());
+
+        // button_1 is the token (base is <LINK_BASE_URL>/r/), button_2 is the
+        // plan path (base is <LINK_BASE_URL>/f/). Neither is a full URL.
+        const opts = sendSpy.mock.calls[0]?.[2] as any;
+        expect(opts.buttonValue).toBe(link!.token);
+        expect(opts.buttonValue).not.toContain('http');
+        expect(opts.buttonValue2).toBe(`${funnel.slug}/plan`);
+        // Three body variables — the org-name one was removed from the template.
+        expect(opts.bodyValues).toHaveLength(3);
+        expect(opts.bodyValues[2]).toBe('₹99');
+    });
+
+    test('the plan button value is the path, never a full URL', async () => {
+        const { planButtonValue } = await import('@/services/Funnel/funnelDemo.service');
+        expect(planButtonValue('prenatal2')).toBe('prenatal2/plan');
+        expect(planButtonValue('prenatal2')).not.toContain('http');
+    });
+});
+
+describe('GET /api/funnel/my-answers/:key', () => {
+    let FunnelLead: typeof import('@/models/Funnel/funnelLead.model').default;
+
+    beforeAll(async () => {
+        FunnelLead = (await import('@/models/Funnel/funnelLead.model')).default;
+    });
+    afterEach(async () => { await FunnelLead.deleteMany({}); });
+
+    const published = async () => {
+        const course = await makeCourse();
+        const gen = await generate({ course_id: String(course._id) });
+        await request(app).post(`/api/funnel/publish-funnel/${gen.body.data.funnel._id}`)
+            .set('Authorization', `Bearer ${adminToken}`).expect(200);
+        return gen.body.data.funnel;
+    };
+
+    test('requires authentication', async () => {
+        const funnel = await published();
+        await request(app).get(`/api/funnel/my-answers/${funnel.slug}`).expect(401);
+    });
+
+    /**
+     * The whole point: without this the plan screen renders week 24 for
+     * everyone, which is wrong data rather than merely generic.
+     */
+    test("returns the caller's own answers, week and due date", async () => {
+        const funnel = await published();
+        await FunnelLead.create({
+            profile_id: studentId,
+            funnel_id: funnel._id,
+            funnel_slug: funnel.slug,
+            week: 32,
+            answers: [
+                { question_key: 'concern', answer: 'sleep' },
+                { question_key: 'restriction', answer: 'some' },
+                { question_key: 'due_date', answer: '2026-04-12' },
+                { question_key: 'week', answer: '32' },
+            ],
+        });
+
+        const res = await request(app).get(`/api/funnel/my-answers/${funnel.slug}`)
+            .set('Authorization', `Bearer ${studentToken}`).expect(200);
+
+        expect(res.body.data.week).toBe(32);
+        expect(res.body.data.due_date).toBe('2026-04-12');
+        expect(res.body.data.answers).toEqual({ concern: 'sleep', restriction: 'some' });
+        // week and due_date travel in their own fields, not the answers map.
+        expect(res.body.data.answers.week).toBeUndefined();
+    });
+
+    test('never returns another visitor\'s answers', async () => {
+        const funnel = await published();
+        await FunnelLead.create({
+            profile_id: new mongoose.Types.ObjectId(), // somebody else
+            funnel_id: funnel._id, funnel_slug: funnel.slug, week: 12,
+            answers: [{ question_key: 'concern', answer: 'sleep' }],
+        });
+
+        const res = await request(app).get(`/api/funnel/my-answers/${funnel.slug}`)
+            .set('Authorization', `Bearer ${studentToken}`).expect(200);
+        expect(res.body.data.week).toBeNull();
+        expect(res.body.data.answers).toEqual({});
+    });
+
+    test('an empty result is a 200, not an error — the quiz may never have run here', async () => {
+        const funnel = await published();
+        const res = await request(app).get(`/api/funnel/my-answers/${funnel.slug}`)
+            .set('Authorization', `Bearer ${studentToken}`).expect(200);
+        expect(res.body.data).toEqual({ answers: {}, week: null, due_date: null });
     });
 });

@@ -165,6 +165,8 @@ export interface FunnelContent {
         form_note: string;
         name_label: string;
         name_placeholder: string;
+        last_name_label: string;
+        last_name_placeholder: string;
         due_date_label: string;
         week_unit_label: string;
         phone_label: string;
@@ -208,6 +210,11 @@ export interface FunnelContent {
         cta_app: string;
         save_address_cta: string;
         save_address_done: string;
+        done_greeting: string;
+        done_welcome: string;
+        done_body: string;
+        done_help: string;
+        done_signoff: string;
     };
     exit_intent: {
         enabled: boolean;
@@ -229,6 +236,8 @@ export interface FunnelData {
     template: 'p101_week1_v1';
     course_id: string;
     funnel_id: string;
+    /** A free demo class can be requested from the exit-intent popup. */
+    has_demo: boolean;
     offer: FunnelOffer;
     /** Overrides only; anything absent falls through to the stylesheet default. */
     theme: { vars: Record<string, string> };

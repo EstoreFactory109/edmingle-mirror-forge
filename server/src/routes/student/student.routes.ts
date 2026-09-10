@@ -56,6 +56,11 @@ router.post("/verify-login-otp", otpVerifyLimiter, studentController.verifyLogin
 router.post("/funnel-register", funnelRegisterLimiter, studentController.funnelRegister);
 // Authenticated: writes PII (the courier address) to a specific profile.
 router.post("/funnel-profile", authenticate, studentController.funnelProfile);
+// Post-purchase WhatsApp verification on the thank-you screen, which also lets
+// the customer correct the number. Authenticated so the account comes from the
+// token, and rate-limited like every other OTP path.
+router.post("/funnel-phone-otp", authenticate, otpSendLimiter, studentController.funnelPhoneOtp);
+router.post("/funnel-phone-verify", authenticate, otpVerifyLimiter, studentController.funnelPhoneVerify);
 
 router.post("/update-phone", studentController.updatePhoneNumber);
 

@@ -38,6 +38,7 @@ class FunnelService {
             first_period_days?: number | null;
             recurring_amount?: number | null;
             mandate_max_amount?: number | null;
+            demo_video_url?: string;
         }
     ) => {
         return await this.repository.updateFunnel(id, userId, patch);
@@ -45,6 +46,10 @@ class FunnelService {
 
     deleteFunnelService = async (id: string, userId: string) => {
         return await this.repository.deleteFunnel(id, userId);
+    };
+
+    getMyAnswersService = async (userId: string, key: string) => {
+        return await this.repository.getMyAnswers(userId, key);
     };
 
     resyncFunnelService = async (id: string, userId: string) => {

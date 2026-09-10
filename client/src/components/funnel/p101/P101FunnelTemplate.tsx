@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import './P101Funnel.css';
 import bundledLogo from './assets/p101-logo.png';
 import bundledTrainerPhoto from './assets/rita.avif';
+import bundledBookPhoto from './assets/p101-book-set.png';
 import { computeWeekFromDueDate, dayLabel, firstDebitDate, formatDebitDate, formatINR, interpolate, to12h } from '@/lib/funnelCopy';
-import { DEFAULT_COUNTRY_CODE, isValidNationalNumber } from '@/lib/countryCodes';
+import { DEFAULT_COUNTRY_CODE, isValidNationalNumber, splitDialCode } from '@/lib/countryCodes';
 import type { FunnelData, FunnelQuizOption } from '@/types/funnel';
 import FunnelAuthGate from './FunnelAuthGate';
 import PhoneField from './PhoneField';
@@ -27,7 +28,7 @@ import PhoneField from './PhoneField';
  * the data as `restricts_exercise` / `includes_partner_seat` flags.
  */
 
-type Screen = 'quiz' | 'build' | 'plan' | 'thanks' | 'checkout' | 'paying';
+type Screen = 'quiz' | 'build' | 'plan' | 'thanks' | 'checkout' | 'paying' | 'verify';
 
 export interface LeadCapturePayload {
   name: string;
@@ -82,6 +83,23 @@ export interface P101FunnelTemplateProps {
   onPollStatus?: () => Promise<{ state: string; failureReason?: string | null } | null>;
   /** Reports a decline surfaced by the checkout itself. */
   onCheckoutFailed?: (reason: string) => void;
+  /**
+   * Post-purchase WhatsApp verification, on the thank-you screen.
+   *
+   * `onSendPhoneOtp` accepts the number the customer wants to be reached on,
+   * which may differ from the one they signed up with — correcting a typo
+   * here is the whole point, since every joining link goes to it.
+   */
+  onSendPhoneOtp?: (phone: string, countryCode: string) => Promise<void>;
+  onConfirmPhoneOtp?: (otp: string) => Promise<void>;
+  /**
+   * The number on the logged-in account, dial-code qualified.
+   *
+   * Prefills the verification field when the funnel's own state has been lost
+   * — which is the NORMAL case here, since returning from the UPI app is a
+   * fresh page load. Without it a paying customer would face a blank field.
+   */
+  accountPhone?: string | null;
 }
 
 /**
@@ -90,7 +108,7 @@ export interface P101FunnelTemplateProps {
  * `build` stays public on purpose: it shows a generic animation with no user
  * data, and it is the natural place to hide the registration round trip.
  */
-const PROTECTED_SCREENS: ReadonlySet<Screen> = new Set(['plan', 'checkout', 'paying', 'thanks']);
+const PROTECTED_SCREENS: ReadonlySet<Screen> = new Set(['plan', 'checkout', 'paying', 'thanks', 'verify']);
 
 interface FunnelState {
   screen: Screen;
@@ -102,6 +120,8 @@ interface FunnelState {
   /** questionId -> chosen optionId. */
   answers: Record<string, string>;
   name: string;
+  /** Surname. Optional — the Profile schema allows funnel signups without one. */
+  lastName: string;
   /** National digits only; the dial code lives in countryCode. */
   phone: string;
   /** Dial code with no "+", e.g. "91". */
@@ -134,9 +154,38 @@ export default function P101FunnelTemplate({
   onPhoneVerified,
   onPollStatus,
   onCheckoutFailed: _onCheckoutFailed,
+  onSendPhoneOtp,
+  onConfirmPhoneOtp,
+  accountPhone = null,
+  initialAnswers = null,
+  initialWeek = null,
+  initialDueDate = null,
+  onRequestDemo,
 }: P101FunnelTemplateProps) {
   const { offer, branding, content, trainer } = data;
   const questions = content.quiz.questions;
+
+  /**
+   * Quiz copy with defaults.
+   *
+   * A funnel is a snapshot: a copy field added to the seed AFTER a funnel was
+   * generated is `undefined` on that funnel forever, and rendered raw it shows
+   * as an empty label. Falling back here means new copy reaches existing
+   * funnels immediately, with no data migration and nothing to re-generate.
+   */
+  const quizCopy = {
+    name_label: content.quiz.name_label || 'First name',
+    name_placeholder: content.quiz.name_placeholder || 'Ananya',
+    last_name_label: content.quiz.last_name_label || 'Last name',
+    last_name_placeholder: content.quiz.last_name_placeholder || 'Shah',
+    due_date_label: content.quiz.due_date_label || 'Expected due date',
+    week_unit_label: content.quiz.week_unit_label || 'weeks pregnant',
+    phone_label: content.quiz.phone_label || 'WhatsApp number',
+    phone_placeholder: content.quiz.phone_placeholder || '98765 43210',
+    continue_cta: content.quiz.continue_cta || 'Continue',
+    submit_cta: content.quiz.submit_cta || 'See my plan',
+    form_note: content.quiz.form_note || '',
+  };
   const totalSteps = questions.length;
 
   // The contact step is the LAST question, never a hardcoded index: adding a
@@ -149,10 +198,14 @@ export default function P101FunnelTemplate({
   const [s, setS] = useState<FunnelState>(() => ({
     screen: initialScreen ?? 'quiz',
     step: initialStep ?? 0,
-    week: sliderConfig?.default ?? 24,
-    dueDate: '',
-    answers: {},
-    name: '',
+    week: initialWeek ?? sliderConfig?.default ?? 24,
+    dueDate: initialDueDate ?? '',
+    answers: initialAnswers ?? {},
+    // data.viewer.first_name is present for a signed-in read, and is the only
+    // source of a name on a deep link — component state starts empty there, so
+    // without this the plan screen greets a returning customer anonymously.
+    name: data.viewer?.first_name ?? '',
+    lastName: '',
     phone: '',
     countryCode: DEFAULT_COUNTRY_CODE.code,
     batchOptionId: content.batch_options[0]?.id ?? '',
@@ -179,6 +232,22 @@ export default function P101FunnelTemplate({
   const [savingAddress, setSavingAddress] = useState(false);
 
   /**
+   * The thank-you screen's WhatsApp verification step.
+   *
+   * Seeded from the number used at registration but editable, so a customer
+   * who mistyped it can still receive the product they just paid for.
+   */
+  const [verify, setVerify] = useState({
+    phone: '',
+    countryCode: DEFAULT_COUNTRY_CODE.code,
+    otp: '',
+    sent: false,
+    busy: false,
+    done: false,
+    error: null as string | null,
+  });
+
+  /**
    * The 'paying' screen's own state machine.
    *
    * Separate from the funnel screen because UPI approval leaves the browser:
@@ -186,6 +255,20 @@ export default function P101FunnelTemplate({
    * polling the server. `opening` covers the whole wait; `failed` is only ever
    * set from an explicit decline or a genuine timeout.
    */
+  /** The exit popup's demo request: idle -> sending -> sent, or an error. */
+  const [demo, setDemo] = useState<{ sending: boolean; sent: boolean; error: string | null }>({
+    sending: false, sent: false, error: null,
+  });
+
+  /**
+   * The visitor postponed verifying their number.
+   *
+   * Shows the same thank-you content as a verified finish, because the part
+   * that thank-you describes — the purchase — really is complete. It stays
+   * reversible: the card comes back from the link underneath.
+   */
+  const [verifySkipped, setVerifySkipped] = useState(false);
+
   const [payStage, setPayStage] = useState<'opening' | 'verifying' | 'failed' | 'timeout'>('opening');
   const [payReason, setPayReason] = useState<string | null>(null);
   const [payElapsed, setPayElapsed] = useState(0);
@@ -220,6 +303,23 @@ export default function P101FunnelTemplate({
   useEffect(() => { isAuthedRef.current = isAuthenticated; }, [isAuthenticated]);
 
   const patch = (partial: Partial<FunnelState>) => setS((prev) => ({ ...prev, ...partial }));
+
+  /**
+   * Prefills the verification field on ARRIVAL at that screen.
+   *
+   * Tied to arrival rather than to the address save that usually precedes it,
+   * because the common way to reach this screen is a fresh page load —
+   * returning from the UPI app loses all component state — and a paying
+   * customer must not be met with a blank number field.
+   */
+  useEffect(() => {
+    if (s.screen !== 'verify') return;
+    setVerify((v) => {
+      if (v.phone || v.sent || v.done) return v;
+      const seed = s.phone ? { countryCode: s.countryCode, phone: s.phone } : splitDialCode(accountPhone);
+      return { ...v, ...seed };
+    });
+  }, [s.screen, s.phone, s.countryCode, accountPhone]);
 
   const goScreen = (screen: Screen) => {
     // Client-side gating is UX, not security — every endpoint behind these
@@ -272,7 +372,9 @@ export default function P101FunnelTemplate({
     week: s.week,
     remaining: Math.max(content.hero.total_weeks - s.week, 0),
     batch_time: batchOption?.label ?? '',
-  }), [offer, startDate, s.name, s.week, content.hero.total_weeks, batchOption?.label]);
+    org_name: branding.org_name ?? '',
+    support_phone: branding.support_phone ?? '',
+  }), [offer, startDate, s.name, s.week, content.hero.total_weeks, batchOption?.label, branding.org_name, branding.support_phone]);
 
   const t = (template: string | undefined | null, extra?: Record<string, string | number>) =>
     interpolate(template, { ...copyVars, ...extra });
@@ -427,6 +529,12 @@ export default function P101FunnelTemplate({
     ?? content.concerns[0];
 
   const phoneOk = isValidNationalNumber(s.countryCode, s.phone);
+  // Either proven in this visit, or already proven on the account.
+  const verifyDone = verify.done || isPhoneVerified;
+  /** Whether to show the closing thank-you rather than the verify card. */
+  const verifyClosed = verifyDone || verifySkipped;
+  /** tel: and wa.me both want the number without spaces. */
+  const supportPhoneDigits = (branding.support_phone ?? '').replace(/[^\d+]/g, '');
   const nameOk = s.name.trim().length > 1;
 
   // First quiz question: name + due date. Week is computed, never typed.
@@ -460,7 +568,7 @@ export default function P101FunnelTemplate({
     goScreen('build');
     try {
       const result = await onLeadCapture?.({
-        name: s.name.trim(),
+        name: [s.name.trim(), s.lastName.trim()].filter(Boolean).join(' '),
         phone: s.phone,
         country_code: s.countryCode,
         answers: { ...s.answers, [sliderQuestion?.id ?? 'week']: s.week, due_date: s.dueDate },
@@ -497,20 +605,12 @@ export default function P101FunnelTemplate({
   const goToCheckout = () => {
     patch({ exitDone: true, exitOpen: false });
 
-    // Money and PII start here, so an unproven phone gets the OTP step now.
-    // It doubles as delivery validation: the entire product is delivered over
-    // WhatsApp, so a typo'd number means a paying customer who never receives a
-    // joining link. Far better caught before the charge than after.
-    if (isAuthenticated && !isPhoneVerified) {
-      setAuthGate({
-        open: true,
-        pendingScreen: 'checkout',
-        phone: `${s.countryCode}${s.phone}`,
-        heading: 'Confirm your WhatsApp number',
-        body: 'Your sessions and joining links go here, so we check it before taking any payment.',
-      });
-      return;
-    }
+    // WhatsApp verification deliberately does NOT gate the payment. It happens
+    // on the thank-you screen instead, after the address is saved, where the
+    // customer can also correct the number. Putting it here cost sales at the
+    // highest-intent moment; putting it there still validates the number the
+    // product is delivered over, and lets a typo be fixed rather than just
+    // caught.
     goScreen('checkout');
   };
 
@@ -522,7 +622,7 @@ export default function P101FunnelTemplate({
     setPayElapsed(0);
     goScreen('paying');
     await onCheckout?.({
-      name: s.name.trim(),
+      name: [s.name.trim(), s.lastName.trim()].filter(Boolean).join(' '),
       phone: s.phone,
       country_code: s.countryCode,
       batchOptionId: s.batchOptionId,
@@ -537,6 +637,10 @@ export default function P101FunnelTemplate({
     try {
       await onSaveAddressProp?.({ ...address });
       patch({ addressSaved: true });
+      // Straight on to WhatsApp verification. Saving the address is the last
+      // thing we need typed, so this is where confirming the delivery channel
+      // costs the customer the least.
+      goScreen('verify');
     } catch {
       // Leave the button in its unsaved state so the visitor can retry; the
       // container surfaces the reason.
@@ -545,9 +649,58 @@ export default function P101FunnelTemplate({
     }
   };
 
+  const onBookDemo = async () => {
+    if (demo.sending || demo.sent) return;
+    setDemo({ sending: true, sent: false, error: null });
+    try {
+      await onRequestDemo?.();
+      // Deliberately leaves the popup open: the confirmation IS the point, and
+      // closing it would leave the visitor unsure whether anything was sent.
+      setDemo({ sending: false, sent: true, error: null });
+      patch({ exitDone: true });
+    } catch (error) {
+      setDemo({
+        sending: false, sent: false,
+        error: error instanceof Error ? error.message : 'We could not send it. Please try again.',
+      });
+    }
+  };
+
+  const onSendVerifyOtp = async () => {
+    if (verify.busy || !isValidNationalNumber(verify.countryCode, verify.phone)) return;
+    setVerify((v) => ({ ...v, busy: true, error: null }));
+    try {
+      await onSendPhoneOtp?.(verify.phone, verify.countryCode);
+      setVerify((v) => ({ ...v, busy: false, sent: true, otp: '' }));
+    } catch (error) {
+      setVerify((v) => ({
+        ...v, busy: false,
+        error: error instanceof Error ? error.message : 'We could not send the code. Please try again.',
+      }));
+    }
+  };
+
+  const onConfirmVerifyOtp = async () => {
+    if (verify.busy || verify.otp.length < 4) return;
+    setVerify((v) => ({ ...v, busy: true, error: null }));
+    try {
+      await onConfirmPhoneOtp?.(verify.otp);
+      setVerify((v) => ({ ...v, busy: false, done: true }));
+      // The number is now proven, and may have changed — keep the funnel's own
+      // copy in step so the WhatsApp links below point at the right place.
+      patch({ phone: verify.phone, countryCode: verify.countryCode });
+      onPhoneVerified?.();
+    } catch (error) {
+      setVerify((v) => ({
+        ...v, busy: false,
+        error: error instanceof Error ? error.message : 'That code was not right.',
+      }));
+    }
+  };
+
   const onRestart = () => {
     patch({
-      step: 0, name: '', phone: '', countryCode: DEFAULT_COUNTRY_CODE.code, week: sliderConfig?.default ?? 24, dueDate: '', answers: {},
+      step: 0, name: '', lastName: '', phone: '', countryCode: DEFAULT_COUNTRY_CODE.code, week: sliderConfig?.default ?? 24, dueDate: '', answers: {},
       build: 0, exitDone: false, addressSaved: false, consent: false,
     });
     goScreen('quiz');
@@ -792,15 +945,23 @@ export default function P101FunnelTemplate({
                 {isNameDate && (
                   <div className="p101-form">
                     <label>
-                      <span className="p101-field-label">{content.quiz.name_label}</span>
+                      <span className="p101-field-label">{quizCopy.name_label}</span>
                       <input
                         type="text" autoComplete="given-name" value={s.name}
                         onChange={(e) => patch({ name: e.target.value })}
-                        placeholder={content.quiz.name_placeholder} className="p101-text-input"
+                        placeholder={quizCopy.name_placeholder} className="p101-text-input"
                       />
                     </label>
                     <label>
-                      <span className="p101-field-label">{content.quiz.due_date_label}</span>
+                      <span className="p101-field-label">{quizCopy.last_name_label}</span>
+                      <input
+                        type="text" autoComplete="family-name" value={s.lastName}
+                        onChange={(e) => patch({ lastName: e.target.value })}
+                        placeholder={quizCopy.last_name_placeholder} className="p101-text-input"
+                      />
+                    </label>
+                    <label>
+                      <span className="p101-field-label">{quizCopy.due_date_label}</span>
                       <input
                         type="date" value={s.dueDate}
                         onChange={(e) => patch({ dueDate: e.target.value })}
@@ -810,7 +971,7 @@ export default function P101FunnelTemplate({
                     {nameDateWeek !== null && (
                       <div className="p101-week-display">
                         <div className="p101-week-num">{nameDateWeek}</div>
-                        <div className="p101-week-caption">{content.quiz.week_unit_label}</div>
+                        <div className="p101-week-caption">{quizCopy.week_unit_label}</div>
                         <div className="p101-week-months">About {nameDateMonths} months, {nameDateWeek - nameDateMonths * 4} weeks in</div>
                       </div>
                     )}
@@ -820,7 +981,7 @@ export default function P101FunnelTemplate({
                       disabled={!nameDateReady}
                       onClick={() => patch({ week: nameDateWeek ?? s.week, step: Math.min(s.step + 1, contactStepIndex) })}
                     >
-                      {content.quiz.continue_cta}
+                      {quizCopy.continue_cta}
                     </button>
                   </div>
                 )}
@@ -845,7 +1006,7 @@ export default function P101FunnelTemplate({
                       <span>{sliderConfig?.min_label}</span><span>{sliderConfig?.max_label}</span>
                     </div>
                     <button type="button" className="p101-primary-btn" onClick={() => patch({ step: Math.min(s.step + 1, contactStepIndex) })}>
-                      {content.quiz.continue_cta}
+                      {quizCopy.continue_cta}
                     </button>
                   </div>
                 )}
@@ -874,10 +1035,10 @@ export default function P101FunnelTemplate({
                       phone={s.phone}
                       onCountryChange={(code, clamped) => patch({ countryCode: code, phone: clamped })}
                       onPhoneChange={(digits) => patch({ phone: digits })}
-                      label={content.quiz.phone_label}
-                      placeholder={content.quiz.phone_placeholder}
+                      label={quizCopy.phone_label}
+                      placeholder={quizCopy.phone_placeholder}
                     />
-                    <p className="p101-form-note">{content.quiz.form_note}</p>
+                    <p className="p101-form-note">{quizCopy.form_note}</p>
                     {leadError && <p className="p101-form-error" role="alert">{leadError}</p>}
                     <button
                       type="button"
@@ -885,7 +1046,7 @@ export default function P101FunnelTemplate({
                       disabled={!ready || submitting}
                       onClick={onSubmitForm}
                     >
-                      {content.quiz.submit_cta}
+                      {quizCopy.submit_cta}
                     </button>
                   </div>
                 )}
@@ -1081,14 +1242,17 @@ export default function P101FunnelTemplate({
 
                 <section className="p101-book-section">
                   <div className="p101-book-card">
-                    {bookPhoto?.url ? (
-                      <img src={bookPhoto.url} alt={bookPhoto.alt || ''} className="p101-book-image" />
-                    ) : (
-                      <div className="p101-book-photo">
-                        <span>Photograph placeholder<br />the printed prenatal guide</span>
-                      </div>
-                    )}
-                    <p className="p101-book-caption">{bookPhoto?.caption || content.book_caption}</p>
+                    {/* Falls back to the bundled product shot rather than a
+                        "photograph placeholder" box: the order rows promise a
+                        couriered physical guide, and an empty slot on the money
+                        page reads as an unfinished site. An admin-uploaded
+                        asset still overrides it. */}
+                    <img
+                      src={bookPhoto?.url || bundledBookPhoto}
+                      alt={bookPhoto?.alt || 'The printed P101 prenatal guide, monthly booklets'}
+                      className="p101-book-image"
+                    />
+                    <p className="p101-book-caption">{t(bookPhoto?.caption || content.book_caption)}</p>
                   </div>
                 </section>
 
@@ -1178,22 +1342,140 @@ export default function P101FunnelTemplate({
                 </div>
               </div>
 
-              <div className="p101-cta-col">
-                {whatsappJoinUrl && (
-                  <a href={whatsappJoinUrl} target="_blank" rel="noopener noreferrer" className="p101-cta-solid">
-                    {content.thanks.cta_whatsapp}
-                  </a>
-                )}
-                {branding.app_url && (
-                  <a href={branding.app_url} target="_blank" rel="noopener noreferrer" className="p101-cta-outline">
-                    {content.thanks.cta_app}
-                  </a>
-                )}
-              </div>
+              {/* The WhatsApp / first-session CTAs deliberately do NOT appear
+                  here. They live on the verification screen that follows, so
+                  nobody heads off to WhatsApp before confirming the number
+                  every joining link is about to be sent to. */}
               {/* QA affordance only. On a live funnel this invites a second
                   purchase straight after a successful one. */}
               {isPreview && (
                 <button type="button" className="p101-restart-btn" onClick={onRestart}>Replay the funnel from the quiz</button>
+              )}
+            </div>
+          )}
+
+          {s.screen === 'verify' && (
+            <div className="p101-thanks-wrap">
+              {verifyClosed ? (
+                <div>
+                  <div className="p101-thanks-check">✓</div>
+                  <h1 className="p101-thanks-title">{t(content.thanks.done_greeting)}</h1>
+                  <p className="p101-thanks-line">{t(content.thanks.done_welcome)}</p>
+                  <p className="p101-thanks-line">{t(content.thanks.done_body)}</p>
+                  {/* The same sentence goes out as a WhatsApp message, where it
+                      must be plain text — so the copy string stays plain and the
+                      two links are markup here, as the design has them. */}
+                  <p className="p101-thanks-line">
+                    Meanwhile, you can{' '}
+                    <a href={`tel:${supportPhoneDigits}`} className="p101-thanks-inline-link">call</a>
+                    {' '}or{' '}
+                    <a
+                      href={`https://wa.me/${supportPhoneDigits.replace(/^\+/, '')}`}
+                      target="_blank" rel="noopener noreferrer" className="p101-thanks-inline-link"
+                    >WhatsApp</a>
+                    {' '}us on {branding.support_phone} if you have any doubt.
+                  </p>
+                  <p className="p101-thanks-line">{t(content.thanks.done_signoff)}</p>
+                </div>
+              ) : (
+                <div>
+                  <div className="p101-thanks-check">💬</div>
+                  <h1 className="p101-thanks-title">Confirm your WhatsApp number</h1>
+                  <p className="p101-thanks-line">
+                    Every class link and reminder goes here, so we check it before your first
+                    session. Change it if this is not the right number.
+                  </p>
+                </div>
+              )}
+
+              {!verifyClosed && (
+                <div className="p101-address-card">
+                  <div className="p101-form">
+                    {!verify.sent ? (
+                      <>
+                        <PhoneField
+                          countryCode={verify.countryCode}
+                          phone={verify.phone}
+                          onCountryChange={(code, clamped) => setVerify((v) => ({ ...v, countryCode: code, phone: clamped }))}
+                          onPhoneChange={(digits) => setVerify((v) => ({ ...v, phone: digits }))}
+                        />
+                        {verify.error && <p className="p101-form-error" role="alert">{verify.error}</p>}
+                        <button
+                          type="button" className="p101-submit-btn"
+                          disabled={verify.busy || !isValidNationalNumber(verify.countryCode, verify.phone)}
+                          onClick={() => void onSendVerifyOtp()}
+                        >
+                          {verify.busy ? 'Sending…' : 'Send me a code'}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <label>
+                          <span className="p101-field-label">6-digit code</span>
+                          <input
+                            type="text" inputMode="numeric" maxLength={6} autoComplete="one-time-code"
+                            className="p101-text-input" placeholder="123456"
+                            value={verify.otp}
+                            onChange={(e) => setVerify((v) => ({ ...v, otp: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
+                          />
+                        </label>
+                        <p className="p101-form-note">
+                          Sent on WhatsApp to +{verify.countryCode} {verify.phone}. It expires in ten minutes.
+                        </p>
+                        {verify.error && <p className="p101-form-error" role="alert">{verify.error}</p>}
+                        <button
+                          type="button" className="p101-submit-btn"
+                          disabled={verify.busy || verify.otp.length < 4}
+                          onClick={() => void onConfirmVerifyOtp()}
+                        >
+                          {verify.busy ? 'Checking…' : 'Verify my number'}
+                        </button>
+                        <button
+                          type="button" className="p101-back-link-btn"
+                          disabled={verify.busy}
+                          onClick={() => setVerify((v) => ({ ...v, sent: false, otp: '', error: null }))}
+                        >
+                          Change the number
+                        </button>
+                        <button
+                          type="button" className="p101-back-link-btn"
+                          disabled={verify.busy}
+                          onClick={() => void onSendVerifyOtp()}
+                        >
+                          Resend the code
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* No "Join the WhatsApp group" / "Start your first session"
+                  buttons here. The only affordance is postponing, and it does
+                  NOT navigate: it used to send the visitor back to the address
+                  screen, which by then holds nothing but a spent "Address
+                  saved" button — a dead end that read as a broken link. The
+                  purchase is already complete, so postponing simply shows the
+                  closing thank-you, and stays reversible. */}
+              {!verifyClosed && (
+                <div className="p101-cta-col">
+                  <button
+                    type="button" className="p101-back-link-btn"
+                    onClick={() => setVerifySkipped(true)}
+                  >
+                    I'll do this later
+                  </button>
+                </div>
+              )}
+              {verifySkipped && !verifyDone && (
+                <div className="p101-cta-col">
+                  <button
+                    type="button" className="p101-back-link-btn"
+                    onClick={() => setVerifySkipped(false)}
+                  >
+                    Confirm my WhatsApp number
+                  </button>
+                </div>
               )}
             </div>
           )}
@@ -1326,7 +1608,29 @@ export default function P101FunnelTemplate({
               <div className="p101-exit-sheet">
                 <h2>{content.exit_intent.heading}</h2>
                 {content.exit_intent.body.map((para) => <p key={para}>{t(para)}</p>)}
-                {whatsappDemoUrl && (
+                {/* With a demo configured, this SENDS it to their WhatsApp
+                    rather than opening a chat for them to type in. Without
+                    one it stays the original "message us" wa.me link, so a
+                    funnel with no demo set up is never a dead button. */}
+                {data.has_demo && onRequestDemo ? (
+                  <>
+                    {demo.sent ? (
+                      <p className="p101-exit-demo-sent" role="status">
+                        Sent to your WhatsApp. Watch the demo, then tap
+                        &ldquo;Continue my plan&rdquo; in that message to come back here.
+                      </p>
+                    ) : (
+                      <button
+                        type="button" className="p101-exit-demo-link"
+                        disabled={demo.sending}
+                        onClick={() => void onBookDemo()}
+                      >
+                        {demo.sending ? 'Sending…' : content.exit_intent.cta}
+                      </button>
+                    )}
+                    {demo.error && <p className="p101-form-error" role="alert">{demo.error}</p>}
+                  </>
+                ) : whatsappDemoUrl && (
                   <a
                     href={whatsappDemoUrl}
                     target="_blank" rel="noopener noreferrer" className="p101-exit-demo-link"
@@ -1336,7 +1640,7 @@ export default function P101FunnelTemplate({
                   </a>
                 )}
                 <button type="button" className="p101-exit-dismiss-btn" onClick={() => patch({ exitOpen: false })}>
-                  {content.exit_intent.dismiss}
+                  {demo.sent ? 'Close' : content.exit_intent.dismiss}
                 </button>
               </div>
             </div>

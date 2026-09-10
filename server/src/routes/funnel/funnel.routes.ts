@@ -3,6 +3,7 @@ import funnelController from "@/controller/funnel.controller";
 import authenticate from "@/middleware/auth/auth.middleware";
 import optionalAuthenticate from "@/middleware/auth/optional-auth.middleware";
 import requireRole from "@/middleware/auth/requireRole.middleware";
+import { funnelRegisterLimiter } from "@/middleware/rateLimit/otp.rateLimit";
 
 const router = express.Router();
 
@@ -19,6 +20,11 @@ router.get("/public-funnel/:key", optionalAuthenticate, funnelController.getPubl
 // Fire-and-forget counters. Deliberately unauthenticated and always 204, so it
 // leaks nothing about which slugs exist.
 router.post("/track-event/:key", funnelController.trackEvent);
+// Free demo class from the exit-intent popup. Authenticated (the number comes
+// from the session) and rate-limited, since every call costs a WhatsApp send.
+router.post("/request-demo/:key", authenticate, funnelRegisterLimiter, funnelController.requestDemo);
+// The visitor's own saved answers, so /f/:slug/plan renders their real plan.
+router.get("/my-answers/:key", authenticate, funnelController.getMyAnswers);
 
 // ---------------------------------------------------------------------------
 // Admin

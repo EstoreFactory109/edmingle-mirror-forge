@@ -4,7 +4,7 @@ import FunnelLead from "@/models/Funnel/funnelLead.model";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { env } from "@/config/configurations";
-import { normalizeMobile } from "@/services/Msg91/sendMsg91Otp.service";
+import sendMsg91Otp, { normalizeMobile, sendMsg91WaTemplate } from "@/services/Msg91/sendMsg91Otp.service";
 import { IFunnelLead, IUser } from "@/Types/Models.Types";
 
 /**
@@ -308,6 +308,169 @@ class FunnelRegisterRepository {
      * unconditionally, which would fire the class-enrolment hook for someone who
      * never proved their phone.
      */
+    /**
+     * Sends a WhatsApp OTP to the number the customer wants to be reached on.
+     *
+     * Handles both cases the thank-you screen offers, because to the customer
+     * they are one action:
+     *   - the SAME number they signed up with -> just prove it
+     *   - a DIFFERENT number                  -> prove the new one, then move to it
+     *
+     * The candidate is parked in `pending_phone`, never written to `phone`:
+     * the number is the login identity, so assigning it before the code comes
+     * back would let anyone type a stranger's number and then take that
+     * account over through OTP login.
+     *
+     * Identified by _id from the token. Nothing in the body says who the user
+     * is, so this cannot be pointed at someone else's account.
+     */
+    startPhoneVerification = async (userId: string, rawPhone: string) => {
+        const digits = (rawPhone || "").replace(/\D/g, "");
+        if (digits.length < 8) {
+            return new serviceResponse<null>(false, 400, "Enter a valid WhatsApp number", null);
+        }
+
+        const profile = await Profile.findById(userId).select("_id email phone");
+        if (!profile) return new serviceResponse<null>(false, 404, "Account not found", null);
+
+        const isSameNumber = (profile.phone || "").replace(/\D/g, "") === digits;
+
+        // Someone else already owns it. The unique index would reject the swap
+        // later anyway; refusing now means the customer finds out before
+        // spending a code rather than after.
+        if (!isSameNumber) {
+            const taken = await Profile.findOne({ phone: digits, _id: { $ne: profile._id } }).select("_id");
+            if (taken) {
+                return new serviceResponse<null>(false, 409, "That number is already used by another account.", null);
+            }
+        }
+
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        await Profile.updateOne(
+            { _id: profile._id },
+            {
+                $set: {
+                    otp,
+                    otp_expiry: new Date(Date.now() + 10 * 60 * 1000),
+                    otp_purpose: "funnel_phone",
+                    otp_attempts: 0,
+                    otp_locked_until: null,
+                    pending_phone: isSameNumber ? null : digits
+                }
+            }
+        );
+
+        const sent = await sendMsg91Otp(digits, otp, env.msg91WaOtpTemplate);
+        if (!sent?.success) {
+            logger.error(`funnel phone OTP could not be sent to ${digits}`);
+            return new serviceResponse<null>(false, 502, "We could not send the code. Please try again.", null);
+        }
+
+        // The OTP itself is never returned — see the resend-otp leak this
+        // codebase already had to fix.
+        return new serviceResponse<{ phone: string; changed: boolean }>(
+            true, 200, "Code sent", { phone: digits, changed: !isSameNumber }
+        );
+    };
+
+    /**
+     * Confirms the code and, if a new number was pending, moves to it.
+     *
+     * Mirrors verifyPhoneNumberService's guards (lockout, purpose, attempt
+     * budget, expiry) so this path is no weaker than the login one. `purpose`
+     * matters especially here: without it a login code could be replayed to
+     * complete a number change.
+     */
+    confirmPhoneVerification = async (userId: string, otp: string) => {
+        const profile = await Profile.findById(userId)
+            .select("_id email phone pending_phone otp otp_expiry otp_purpose otp_attempts otp_locked_until");
+        if (!profile) return new serviceResponse<null>(false, 404, "Account not found", null);
+
+        if (profile.otp_locked_until && new Date(profile.otp_locked_until) > new Date()) {
+            return new serviceResponse<null>(false, 429, "Too many incorrect codes. Please request a new one in a few minutes.", null);
+        }
+        if (!profile.otp) {
+            return new serviceResponse<null>(false, 400, "No active code. Please request a new one.", null);
+        }
+        if (profile.otp_purpose && profile.otp_purpose !== "funnel_phone") {
+            return new serviceResponse<null>(false, 400, "That code was issued for a different action. Please request a new one.", null);
+        }
+        if (profile.otp !== String(otp)) {
+            const attempts = (profile.otp_attempts ?? 0) + 1;
+            const locked = attempts >= env.otpMaxAttempts;
+            const update: Record<string, unknown> = { otp_attempts: attempts };
+            if (locked) {
+                // Clear the code on lockout so the same live code cannot be
+                // ground down once the window reopens.
+                update.otp_locked_until = new Date(Date.now() + env.otpLockoutMinutes * 60 * 1000);
+                update.otp = null;
+                update.otp_expiry = null;
+            }
+            await Profile.updateOne({ _id: profile._id }, { $set: update });
+            return locked
+                ? new serviceResponse<null>(false, 429, "Too many incorrect codes. Please request a new one in a few minutes.", null)
+                : new serviceResponse<null>(false, 400, "That code was not right.", null);
+        }
+        if (profile.otp_expiry && new Date(profile.otp_expiry) < new Date()) {
+            return new serviceResponse<null>(false, 400, "That code has expired. Please request a new one.", null);
+        }
+
+        const nextPhone = profile.pending_phone
+            ? String(profile.pending_phone).replace(/\D/g, "")
+            : profile.phone;
+
+        try {
+            // findOneAndUpdate, NOT updateOne: the model's post-findOneAndUpdate
+            // hook is what enrols a newly verified student into the "all
+            // students" permanent classes. updateOne would skip it silently.
+            const updated = await Profile.findOneAndUpdate(
+                { _id: profile._id },
+                {
+                    $set: {
+                        phone: nextPhone,
+                        pending_phone: null,
+                        verified: true,
+                        otp: null,
+                        otp_expiry: null,
+                        otp_purpose: null,
+                        otp_attempts: 0,
+                        otp_locked_until: null
+                    }
+                },
+                { new: true }
+            ).select("_id phone verified first_name");
+
+            logger.info(`funnel phone verified for ${profile._id}${profile.pending_phone ? ' (number changed)' : ''}`);
+
+            /**
+             * Welcome message, to the number we just proved.
+             *
+             * Best-effort and deliberately NOT awaited into the result: the
+             * verification itself has already succeeded and been written, so a
+             * WhatsApp outage must not turn a completed enrolment into an
+             * error the customer sees.
+             */
+            if (env.msg91WaFunnelWelcomeTemplate) {
+                sendMsg91WaTemplate(nextPhone, env.msg91WaFunnelWelcomeTemplate, {
+                    bodyValues: [updated?.first_name || profile.first_name || 'there', env.funnelOrgName]
+                }).catch((error: any) => {
+                    logger.error(`funnel welcome message failed for ${profile._id}: ${error?.message ?? error}`);
+                });
+            }
+            return new serviceResponse<{ phone: string; verified: boolean }>(
+                true, 200, "WhatsApp number verified", { phone: updated?.phone ?? nextPhone, verified: true }
+            );
+        } catch (error: any) {
+            // Lost a race for the same number between the check and the write.
+            if (error?.code === 11000) {
+                await Profile.updateOne({ _id: profile._id }, { $set: { pending_phone: null } });
+                return new serviceResponse<null>(false, 409, "That number is already used by another account.", null);
+            }
+            logger.error(`funnel phone verification failed: ${error?.message ?? error}`);
+            return new serviceResponse<null>(false, 500, "We could not verify that number.", null);
+        }
+    };
+
     updateFunnelProfile = async (
         userId: string,
         patch: { address?: string; city?: string; pincode?: string; medical_conditions?: string; email?: string }

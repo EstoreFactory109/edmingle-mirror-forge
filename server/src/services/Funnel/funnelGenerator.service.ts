@@ -17,6 +17,7 @@ import {
     SEED_QUIZ_QUESTIONS,
     SEED_RESTRICTION_NOTE,
     SEED_TESTIMONIALS,
+    SEED_TRAINER,
     SEED_TRAINER_VIDEO_CAPTION,
     SEED_WEEK_ONE_ROWS
 } from "./funnelSeed";
@@ -366,6 +367,8 @@ export interface GenerateInput {
         firstPeriodDays?: number | null;
         mandateMaxPaise?: number | null;
         name?: string | null;
+        /** Webinar link for the exit-intent free demo. */
+        demoVideoUrl?: string | null;
     };
 }
 
@@ -472,19 +475,25 @@ export function buildFunnelPayload(input: GenerateInput) {
                 font_family: env.funnelFontFamily,
                 page_title: `${env.funnelOrgName} — {{first_amount}} for your first week`
             },
+            // Rita is the face of every P101 course, not a property of any one
+            // of them — the design shows her photo, bio and video
+            // unconditionally. A course with no trainer assigned (the common
+            // case) falls back to her rather than losing the whole block.
             trainer: trainerName
                 ? {
                     profile_id: (trainer?._id ?? null) as never,
                     name: trainerName,
                     // Profile carries neither a bio nor a photo, so these are
-                    // authored in the funnel editor rather than derived.
+                    // authored in the funnel editor rather than derived. No
+                    // fallback video either: showing Rita's video under a
+                    // named, different trainer would misattribute it.
                     bio: '',
                     photo_url: '',
                     video_url: course.intro_video_url || '',
                     video_embed_id: embedId,
                     video_caption: embedId ? SEED_TRAINER_VIDEO_CAPTION : ''
                 }
-                : null,
+                : { ...SEED_TRAINER },
             content: {
                 hero: { ...SEED_CONTENT_COPY.hero },
                 quiz: {

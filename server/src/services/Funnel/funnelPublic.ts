@@ -31,6 +31,12 @@ export function toPublicFunnel(funnel: IFunnel, viewer: PublicFunnelViewer) {
         // Needed by the checkout call, which must name a course and a funnel.
         course_id: String(funnel.course_id),
         funnel_id: String(funnel._id),
+        /**
+         * Whether a free demo can be requested — a boolean, never the URL.
+         * The demo is delivered as a per-recipient expiring link, so putting
+         * the raw webinar URL in a public payload would defeat that entirely.
+         */
+        has_demo: Boolean(funnel.demo_video_url),
 
         offer: {
             currency: offer.currency,
