@@ -47,8 +47,10 @@ const enrollmentSchema = new Schema<IEnrollment>({
     // Set when this enrollment is funded by a UPI Autopay mandate.
     razorpay_subscription_id: {
         type: String,
-        required: false,
-        index: true
+        required: false
+        // Indexed below, as a named partial-unique index. Declaring `index: true`
+        // here too would auto-generate a second index with the SAME default name
+        // and different options, which the server rejects outright.
     },
     /**
      * How this enrollment gets paid for.
@@ -94,6 +96,39 @@ enrollmentSchema.index({ payment_status: 1 });
 
 // Create compound index for course enrollments (non-unique to allow multiple enrollments)
 enrollmentSchema.index({ student_id: 1, course_id: 1 }); // Allow multiple enrollments per course
+
+/**
+ * One mandate funds exactly one enrollment.
+ *
+ * {student_id, course_id} is deliberately non-unique, so it cannot serialize
+ * the three callers that create a recurring enrollment concurrently (the
+ * webhook, the status poll and the reconciliation cron). An upsert on a
+ * non-unique key does NOT collapse to one document — two racing callers both
+ * insert — which left a paying customer with two enrollment rows.
+ *
+ * PARTIAL so it applies only to rows that actually carry a mandate id: every
+ * legacy and one-time enrollment lacks the field and is untouched, so this
+ * needs no migration and cannot collide with existing data.
+ */
+enrollmentSchema.index(
+    { razorpay_subscription_id: 1 },
+    {
+        unique: true,
+        partialFilterExpression: { razorpay_subscription_id: { $type: 'string' } },
+        /**
+         * Explicitly named, and NOT the default `razorpay_subscription_id_1`.
+         *
+         * Production already carries a plain non-unique index under that
+         * default name (the field used to declare `index: true`). Reusing it
+         * would make the server reject this one — "an existing index has the
+         * same name as the requested index" — leaving the collection with no
+         * unique constraint while the code assumed it had one. A distinct name
+         * lets the new index build alongside the old one; the old one is now
+         * redundant and can be dropped whenever convenient.
+         */
+        name: 'razorpay_subscription_id_unique'
+    }
+);
 
 // Virtual for course details
 enrollmentSchema.virtual('course_details', {

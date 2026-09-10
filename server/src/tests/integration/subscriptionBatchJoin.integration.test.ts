@@ -197,41 +197,47 @@ describe('handleAuthenticated is safe when the poll and the webhook collide', ()
         Enrollment = (await import('@/models/EnrollmentAndStudentManagement/enrollments.model')).default;
         const Repo = (await import('@/repository/Payments/subscriptions.repository')).default;
         repo2 = new Repo();
+        // The race is prevented by a unique index, so the index has to be built
+        // before the assertions mean anything.
+        await Enrollment.init();
     });
 
     const authEntity = (id: string) => ({
         payload: { subscription: { entity: { id, status: 'authenticated', paid_count: 1 } } }
     });
 
-    test('two concurrent callers leave exactly one enrollment', async () => {
-        const student = new mongoose.Types.ObjectId();
-        const course = new mongoose.Types.ObjectId();
-        await Enrollment.deleteMany({ student_id: student });
+    test('concurrent callers leave exactly one enrollment', async () => {
+        // Repeat: a race that only shows up on unlucky timing must not pass by
+        // luck. This failed on CI at 2 callers x 1 run before the unique index.
+        for (let round = 0; round < 5; round++) {
+            const student = new mongoose.Types.ObjectId();
+            const course = new mongoose.Types.ObjectId();
+            const rzpId = `sub_RACE_${round}`;
 
-        const mk = () => RazorpaySubscription.create({
-            student_id: student, user_id: String(student), course_id: course,
-            razorpay_subscription_id: 'sub_RACE01', razorpay_plan_id: 'plan_x',
-            upfront_amount_paise: 9900, recurring_amount_paise: 89900, mandate_max_paise: 150000,
-            total_count: 120, state: 'created', start_at: new Date(),
-            expire_by: new Date(Date.now() + 30 * 864e5),
-        });
-        const sub = await mk();
-        // Two independent in-memory copies, exactly as the webhook and the poll
-        // each load the row for themselves.
-        const copyA = await RazorpaySubscription.findById(sub._id);
-        const copyB = await RazorpaySubscription.findById(sub._id);
+            const sub = await RazorpaySubscription.create({
+                student_id: student, user_id: String(student), course_id: course,
+                razorpay_subscription_id: rzpId, razorpay_plan_id: 'plan_x',
+                upfront_amount_paise: 9900, recurring_amount_paise: 89900, mandate_max_paise: 150000,
+                total_count: 120, state: 'created', start_at: new Date(),
+                expire_by: new Date(Date.now() + 30 * 864e5),
+            });
 
-        await Promise.all([
-            repo2.handleAuthenticated(copyA as never, authEntity('sub_RACE01'), 'webhook:evt_1'),
-            repo2.handleAuthenticated(copyB as never, authEntity('sub_RACE01'), 'poll:1'),
-        ]);
+            // Four independent in-memory copies, exactly as the webhook, the
+            // status poll and the reconciliation cron each load the row.
+            const copies = await Promise.all(
+                [0, 1, 2, 3].map(() => RazorpaySubscription.findById(sub._id))
+            );
 
-        const rows = await Enrollment.find({ student_id: student, course_id: course });
-        expect(rows).toHaveLength(1);
-        expect(rows[0].status).toBe('active');
-        expect(rows[0].payment_status).toBe('paid');
-        // And the mandate points at that one row.
-        expect(String((await RazorpaySubscription.findById(sub._id))!.enrollment_id)).toBe(String(rows[0]._id));
+            await Promise.all(copies.map((c, i) =>
+                repo2.handleAuthenticated(c as never, authEntity(rzpId), `caller:${i}`)
+            ));
+
+            const rows = await Enrollment.find({ student_id: student, course_id: course });
+            expect(rows).toHaveLength(1);
+            expect(rows[0].status).toBe('active');
+            expect(rows[0].payment_status).toBe('paid');
+            expect(String((await RazorpaySubscription.findById(sub._id))!.enrollment_id)).toBe(String(rows[0]._id));
+        }
     });
 
     test('re-running over an existing enrollment updates it rather than adding one', async () => {

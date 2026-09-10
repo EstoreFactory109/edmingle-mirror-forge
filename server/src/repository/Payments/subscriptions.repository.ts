@@ -255,27 +255,44 @@ class SubscriptionsRepository {
         const oldExpire = prior?.expire_date ?? null;
 
         /**
-         * Settle WHICH enrollment row this mandate owns atomically.
+         * Settle WHICH enrollment row this mandate owns.
          *
          * Three callers reach this concurrently for the same mandate — the
          * webhook, the status poll and the reconciliation cron — and
-         * {student_id, course_id} is deliberately non-unique. A find-then-create
-         * therefore had a window where two of them both saw "no enrollment" and
-         * both inserted, leaving a paying customer with two rows and firing the
-         * class-membership hook and monthly scheduling twice. The window used to
-         * be theoretical (the cron runs hourly); the status poll made it real by
-         * running every two seconds during exactly the moment the webhook lands.
+         * {student_id, course_id} is deliberately non-unique, so it cannot
+         * serialize them: an upsert on a non-unique key lets two racing callers
+         * both insert. The lock is therefore the PARTIAL UNIQUE index on
+         * razorpay_subscription_id (see the Enrollment model): one mandate, one
+         * enrollment, enforced by the database rather than by timing.
          *
-         * $setOnInsert leaves an existing row untouched, so this only decides
-         * identity. The real state is applied below through .save(), because the
-         * post('save') hook is what puts the student into the course's permanent
-         * classes and findOneAndUpdate would not fire it.
+         * State is applied below through .save() rather than in the write here,
+         * because the post('save') hook is what puts the student into the
+         * course's permanent classes and findOneAndUpdate would not fire it.
          */
-        const enrollment = await Enrollment.findOneAndUpdate(
-            { student_id: sub.student_id, course_id: sub.course_id },
-            { $setOnInsert: { student_id: sub.student_id, course_id: sub.course_id } },
-            { upsert: true, new: true }
-        );
+        const findOwn = () => Enrollment.findOne({ razorpay_subscription_id: sub.razorpay_subscription_id });
+
+        let enrollment =
+            // A row this mandate already owns (replay, retry, self-heal).
+            (await findOwn()) ??
+            // Otherwise adopt a pre-existing enrollment for the same course —
+            // concurrent callers converge on the same _id, so this is safe.
+            (await Enrollment.findOne({ student_id: sub.student_id, course_id: sub.course_id }));
+
+        if (!enrollment) {
+            try {
+                enrollment = await Enrollment.create({
+                    student_id: sub.student_id,
+                    course_id: sub.course_id,
+                    razorpay_subscription_id: sub.razorpay_subscription_id
+                });
+            } catch (error: any) {
+                // Lost the insert race: the unique index rejected the second
+                // write, so the winner's row is the one to use.
+                if (error?.code !== 11000) throw error;
+                enrollment = await findOwn();
+                if (!enrollment) throw error;
+            }
+        }
 
         enrollment.status = 'active';
         enrollment.payment_status = 'paid';
