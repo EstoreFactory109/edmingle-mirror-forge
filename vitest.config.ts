@@ -30,6 +30,10 @@ export default defineConfig({
             // Isolated integration tests that run routes in-process against an
             // in-memory MongoDB (no real DB, no network). E.g. the signup flow.
             'server/src/tests/integration/**/*.test.ts',
+            // Pure-logic unit tests: no DB, no network, no Express. Deliberately a
+            // separate directory from the legacy tests/unit_testing scripts above,
+            // which are console.log-driven and not assertion-based.
+            'server/src/tests/unit/**/*.test.ts',
             'client/src/utils/**/*.test.ts',
         ],
         // Each file gets an isolated module registry so mongoose model

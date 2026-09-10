@@ -12,6 +12,11 @@ export const API_ENDPOINTS = {
     resetPassword: '/common/reset-password',
   },
   student: {
+    // Marketing funnel identity. funnelRegister is public and creates a
+    // passwordless student; funnelProfile is authenticated and saves the
+    // courier address captured on the thank-you screen.
+    funnelRegister: '/student/funnel-register',
+    funnelProfile: '/student/funnel-profile',
     signup: '/student/create-student',
     login: '/student/login-student',
     loginOtp: '/student/login-otp',
@@ -143,6 +148,18 @@ export const API_ENDPOINTS = {
     getAll: '/batch/all-batchschedules',
     getByBatchId: '/batch/all-batchschedule-by-batchid',
   },
+  subscriptions: {
+    // UPI Autopay mandates. The client sends no amounts to any of these —
+    // everything financial is resolved server-side from the course and funnel.
+    create: '/payments/razorpay/subscription',
+    verify: '/payments/razorpay/subscription/verify',
+    // Poll target for the 'paying' screen; :localId is our Mongo id.
+    status: '/payments/razorpay/subscription/:localId/status',
+    mine: '/payments/subscriptions/mine',
+    cancel: '/payments/subscriptions/:localId/cancel',
+    adminList: '/payments/admin/subscriptions',
+    adminHealth: '/payments/admin/subscriptions/health',
+  },
   payments: {
     createOrder: '/payments/razorpay/order',
     verifyPayment: '/payments/razorpay/verify',
@@ -200,6 +217,30 @@ export const API_ENDPOINTS = {
     // POST `${ensureMeeting}/${occurrenceId}/ensure-meeting` — create/refresh the Zoom
     // meeting on demand and return its links (admin Start / student Join).
     ensureMeeting: '/extra-class',
+  },
+  funnel: {
+    // Public. `key` is a slug, a previous slug, or the opaque share token —
+    // all three resolve through the same route, so a renamed funnel's old
+    // links keep working.
+    getPublic: '/funnel/public-funnel',
+    trackEvent: '/funnel/track-event',
+    // Admin.
+    generate: '/funnel/generate-funnel',
+    getAll: '/funnel/all-funnels',
+    getById: '/funnel/funnel-by-id',
+    preview: '/funnel/preview-funnel',
+    publish: '/funnel/publish-funnel',
+    unpublish: '/funnel/unpublish-funnel',
+    // Searchable, projected course feed for the funnel course picker.
+    courseOptions: '/funnel/course-options',
+    // Refreshes a funnel's snapshot from its course, keeping the same link.
+    resync: '/funnel/resync-funnel',
+    // Permanent removal, and the safety check that gates it.
+    deleteCheck: '/funnel/delete-check',
+    purge: '/funnel/purge-funnel',
+    update: '/funnel/update-funnel',
+    // Archives rather than hard-deletes — see the server repository.
+    delete: '/funnel/delete-funnel',
   },
   // Add other endpoints as needed
 };

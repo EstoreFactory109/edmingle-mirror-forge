@@ -14,6 +14,7 @@ import RenewalPayment from '@/pages/RenewalPayment';
 import PaymentSuccess from '@/pages/PaymentSuccess';
 import PaymentFailure from '@/pages/PaymentFailure';
 import BatchSelection from '@/pages/BatchSelection';
+import FunnelPage from '@/pages/funnel/FunnelPage';
 // PWA install prompt temporarily disabled — clients should not see an install
 // option for now. Re-enable by restoring this import and the <PWAInstallPrompt />
 // render below (and switch the manifest `display` back to "standalone" in
@@ -71,6 +72,8 @@ import ManualEnrollment from '@/pages/admin/ManualEnrollment';
 import Categories from '@/pages/admin/Categories';
 import CategoriesPage from '@/pages/admin/CategoriesPage';
 import Payments from '@/pages/admin/Payments';
+import AdminFunnels from '@/pages/admin/Funnels';
+import AdminMandates from '@/pages/admin/Mandates';
 import Users from '@/pages/admin/Users';
 import AdminSettings from '@/pages/admin/Settings';
 
@@ -128,6 +131,14 @@ function App() {
         {/* Home page removed — the login page is now the entry point. */}
         <Route path="/" element={<Navigate to="/auth/login" replace />} />
         <Route path="/courses" element={<Courses />} />
+        {/* Marketing funnels. /f/:slug is the shareable link that goes in ads.
+            /p101 was the original standalone page; it now redirects to the
+            configured default funnel so links already shared keep working. */}
+        <Route path="/f/:slug" element={<FunnelPage />} />
+        <Route
+          path="/p101"
+          element={<Navigate to={`/f/${import.meta.env.VITE_FUNNEL_DEFAULT_SLUG || 'p101'}`} replace />}
+        />
 
         <Route path="/course/:id" element={<CourseDetail />} />
 
@@ -232,6 +243,9 @@ function App() {
           <Route path="categories" element={<AdminLayout><Categories /></AdminLayout>} />
           <Route path="categories-page" element={<AdminLayout><CategoriesPage /></AdminLayout>} />
           <Route path="payments" element={<AdminLayout><Payments /></AdminLayout>} />
+          {/* Marketing funnels + the UPI Autopay mandate ops view. */}
+          <Route path="funnels" element={<AdminLayout><AdminFunnels /></AdminLayout>} />
+          <Route path="mandates" element={<AdminLayout><AdminMandates /></AdminLayout>} />
           <Route path="settings" element={<Navigate to="/admin/settings/your-profile" replace />} />
 
           {/* Admin Reports */}

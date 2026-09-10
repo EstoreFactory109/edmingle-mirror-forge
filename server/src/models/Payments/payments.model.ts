@@ -45,6 +45,33 @@ const paymentSchema = new Schema<IPayment>({
     razorpay_order_id: {
         type: String,
         required: false
+    },
+    // ---- recurring billing -------------------------------------------------
+    // Set on upfront and recurring debits so a mandate's payments can be found
+    // without a join. Indexed because reconciliation counts local rows per
+    // subscription to detect a webhook it never received.
+    razorpay_subscription_id: {
+        type: String,
+        required: false,
+        index: true
+    },
+    razorpay_invoice_id: {
+        type: String,
+        required: false
+    },
+    /**
+     * What kind of charge this was.
+     *
+     * Defaults to 'one_time', which makes every pre-existing row correct with no
+     * migration, and is what lets admin reporting tell a discounted first period
+     * from a full monthly renewal.
+     */
+    payment_kind: {
+        type: String,
+        required: false,
+        default: 'one_time',
+        index: true,
+        enum: ['one_time', 'subscription_upfront', 'subscription_recurring', 'subscription_retry']
     }
 }, {
     timestamps: true, // This automatically adds createdAt and updatedAt fields

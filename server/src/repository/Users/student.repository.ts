@@ -300,8 +300,15 @@ class StudentRepository implements IStudentRepository {
         }
     }
 
-    updateOtp = async(email:string,phone:string,otp:string,otp_expiry:Date)=>{
-        const profile = await Profile.findOneAndUpdate({email:email,phone:phone},{$set:{otp:otp,otp_expiry:otp_expiry}},{new:true});
+    updateOtp = async(email:string,phone:string,otp:string,otp_expiry:Date,otp_purpose:string="login")=>{
+        // A fresh code resets the guess budget and any lockout, and records which
+        // flow issued it so a forgot-password code cannot be replayed at
+        // verify-login-otp (all three flows share this single `otp` field).
+        const profile = await Profile.findOneAndUpdate(
+            {email:email,phone:phone},
+            {$set:{otp:otp,otp_expiry:otp_expiry,otp_purpose:otp_purpose,otp_attempts:0,otp_locked_until:null}},
+            {new:true}
+        );
         if(!profile){
             logger.error("Profile not found");
             return new serviceResponse<null>(false,404,"Profile not found",null);
@@ -310,7 +317,11 @@ class StudentRepository implements IStudentRepository {
     }
 
     updateVerificationStatus = async(email:string)=>{
-        const profile = await Profile.findOneAndUpdate({email:email},{otp:null,otp_expiry:null,verified:true},{new:true});
+        const profile = await Profile.findOneAndUpdate(
+            {email:email},
+            {otp:null,otp_expiry:null,otp_purpose:null,otp_attempts:0,otp_locked_until:null,verified:true},
+            {new:true}
+        );
         if(!profile){
             logger.error("Profile not found");
             return new serviceResponse<null>(false,404,"Profile not found",null);
@@ -345,12 +356,38 @@ class StudentRepository implements IStudentRepository {
     }
 
     getOtp = async(email:string)=>{
-        const profile = await Profile.findOne({email:email}).select("otp otp_expiry");
+        const profile = await Profile.findOne({email:email}).select("otp otp_expiry otp_purpose otp_attempts otp_locked_until");
         if(!profile){
             logger.error("Profile not found");
             return new serviceResponse<null>(false,404,"Profile not found",null);
         }
         return new serviceResponse<any>(true,200,"OTP fetched successfully",profile);
+    }
+
+    /**
+     * Records a wrong guess and locks the account once the budget is spent.
+     *
+     * The code is CLEARED on lockout, so an attacker cannot keep guessing the
+     * same live code after the window reopens — she simply requests a new one.
+     */
+    registerFailedOtpAttempt = async(email:string,maxAttempts:number,lockoutMinutes:number)=>{
+        const profile = await Profile.findOne({email:email}).select("otp_attempts");
+        if(!profile){
+            return new serviceResponse<null>(false,404,"Profile not found",null);
+        }
+
+        const attempts = (profile.otp_attempts ?? 0) + 1;
+        const locked = attempts >= maxAttempts;
+        const update: Record<string, unknown> = { otp_attempts: attempts };
+        if(locked){
+            update.otp_locked_until = new Date(Date.now() + lockoutMinutes * 60 * 1000);
+            update.otp = null;
+            update.otp_expiry = null;
+            logger.error(`OTP lockout for ${email} after ${attempts} failed attempts`);
+        }
+
+        await Profile.updateOne({email:email},{$set:update});
+        return new serviceResponse<{attempts:number;locked:boolean}>(true,200,"Attempt recorded",{attempts,locked});
     }
 
     updatePhoneNumber = async(email:string,phone:string)=>{

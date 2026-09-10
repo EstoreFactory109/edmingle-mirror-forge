@@ -154,6 +154,44 @@ class CommonRepository implements ICommonRepository {
         }
     }
 
+    /**
+     * Stores the hash of a freshly minted reset token. Called only after a
+     * forgot-password OTP has actually been verified.
+     */
+    storeResetToken = async (email: string, tokenHash: string, expiry: Date) => {
+        const profile = await Profile.findOneAndUpdate(
+            { email: email },
+            { $set: { reset_token_hash: tokenHash, reset_token_expiry: expiry } },
+            { new: true }
+        );
+        if (!profile) {
+            logger.error("Profile not found");
+            return new serviceResponse<null>(false, 404, "Profile not found", null);
+        }
+        return new serviceResponse<any>(true, 200, "Reset token stored", profile);
+    }
+
+    /**
+     * Consumes a reset token: verifies the hash and expiry, then clears it in the
+     * SAME atomic update so it cannot be replayed.
+     */
+    consumeResetToken = async (email: string, tokenHash: string) => {
+        const profile = await Profile.findOneAndUpdate(
+            {
+                email: email,
+                reset_token_hash: tokenHash,
+                reset_token_expiry: { $gt: new Date() }
+            },
+            { $set: { reset_token_hash: null, reset_token_expiry: null } },
+            { new: true }
+        );
+        if (!profile) {
+            logger.error(`Reset token rejected for ${email}`);
+            return new serviceResponse<null>(false, 400, "This reset link has expired. Please request a new code.", null);
+        }
+        return new serviceResponse<any>(true, 200, "Reset token consumed", profile);
+    }
+
     resetPassword = async (email: string, newPassword: string) => {
         try {
             // Find user by email

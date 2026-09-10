@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { otpSendLimiter, otpVerifyLimiter, passwordResetLimiter } from "@/middleware/rateLimit/otp.rateLimit";
 import authenticate from "@/middleware/auth/auth.middleware";
 import commonController from "@/controller/common.controller";
 import nextTokenMiddlewareForUsers from "@/middleware/NextToken/nextTokenForUsers.middleware";
@@ -14,9 +15,10 @@ const router = Router();
 // 404s in production, where the flag is never set.
 // ---------------------------------------------------------------------------
 router.get('/test-otp', async (req, res) => {
-    if (process.env.ENABLE_TEST_OTP !== 'true') {
+    if (process.env.ENABLE_TEST_OTP !== 'true' || process.env.NODE_ENV === 'production') {
         return res.status(404).json({ status: 404, message: 'Not found' });
     }
+    logger.error(`test-otp backdoor used for ${String(req.query.email || '')} — this must never happen in production`);
     const email = String(req.query.email || '').trim().toLowerCase();
     if (!email) {
         return res.status(400).json({ status: 400, message: 'email query param is required' });
@@ -36,11 +38,11 @@ router.get('/test-otp', async (req, res) => {
 
 router.post('/login', commonController.loginUser)
 
-router.post('/forgot-password', commonController.forgotPassword)
+router.post('/forgot-password', otpSendLimiter, commonController.forgotPassword)
 
-router.post('/verify-forgot-password-otp', commonController.verifyForgotPasswordOtp)
+router.post('/verify-forgot-password-otp', otpVerifyLimiter, commonController.verifyForgotPasswordOtp)
 
-router.post('/reset-password', commonController.resetPassword)
+router.post('/reset-password', passwordResetLimiter, commonController.resetPassword)
 
 router.get('/get-all-users', authenticate, nextTokenMiddlewareForUsers, commonController.getAllUsers);
 

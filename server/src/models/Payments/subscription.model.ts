@@ -1,0 +1,105 @@
+import { Model, model, Schema } from "mongoose";
+import { IRazorpaySubscription } from "@/Types/Models.Types";
+
+/**
+ * Our mirror of a Razorpay Subscription (a UPI Autopay mandate).
+ *
+ * Collection is `razorpay_subscriptions`, NOT `subscriptions`: the student
+ * portal already has a "Subscriptions" page that lists enrollments, and reusing
+ * that name would mislead readers of both.
+ *
+ * See the IRazorpaySubscription doc comment for why `state` is our own enum and
+ * why amounts are in paise here but rupees on Payment.
+ */
+
+const subscriptionSchema: Schema<IRazorpaySubscription> = new Schema({
+    student_id: { type: Schema.Types.ObjectId, ref: "Profile", required: true, index: true },
+    user_id: { type: String, required: true, index: true },
+    course_id: { type: Schema.Types.ObjectId, ref: "Course", required: true, index: true },
+    enrollment_id: { type: Schema.Types.ObjectId, ref: "Enrollment", default: null, index: true },
+    funnel_id: { type: Schema.Types.ObjectId, ref: "Funnel", default: null, index: true },
+    offer_key: { type: String, default: null },
+
+    razorpay_subscription_id: { type: String, required: true, unique: true },
+    razorpay_plan_id: { type: String, required: true, index: true },
+    razorpay_customer_id: { type: String, default: null, index: true },
+    razorpay_token_id: { type: String, default: null },
+    short_url: { type: String, default: null },
+
+    upfront_amount_paise: { type: Number, required: true, min: 0 },
+    recurring_amount_paise: { type: Number, required: true, min: 1 },
+    mandate_max_paise: { type: Number, default: null },
+    currency: { type: String, default: "INR", uppercase: true },
+    payment_method: { type: String, default: null },
+    upi_vpa_masked: { type: String, default: null },
+
+    state: {
+        type: String, required: true, default: 'created', index: true,
+        enum: ['created', 'authenticated', 'active', 'pending', 'halted', 'paused', 'cancelled', 'completed', 'expired']
+    },
+    razorpay_status: { type: String, default: null },
+    total_count: { type: Number, required: true },
+    paid_count: { type: Number, default: 0 },
+    remaining_count: { type: Number, default: 0 },
+    auth_attempts: { type: Number, default: 0 },
+    start_at: { type: Date, default: null },
+    expire_by: { type: Date, default: null },
+    charge_at: { type: Date, default: null },
+    current_start: { type: Date, default: null },
+    current_end: { type: Date, default: null },
+    ended_at: { type: Date, default: null },
+    authenticated_at: { type: Date, default: null },
+    cancelled_at: { type: Date, default: null },
+    cancel_reason: {
+        type: String, default: null,
+        enum: ['student_ui', 'student_whatsapp', 'admin', 'razorpay', 'inferred_halted', null]
+    },
+    cancel_at_cycle_end: { type: Boolean, default: false },
+
+    last_charge_at: { type: Date, default: null },
+    last_failure_at: { type: Date, default: null },
+    last_failure_code: { type: String, default: null },
+    last_failure_description: { type: String, default: null },
+    consecutive_failures: { type: Number, default: 0 },
+
+    predebit_reminders_sent: { type: [String], default: [] },
+
+    last_synced_at: { type: Date, default: null },
+    drift_detected_at: { type: Date, default: null },
+
+    notes_snapshot: { type: Schema.Types.Mixed, default: {} },
+    // Which batch the visitor picked, and whether the join has been applied.
+    // Membership itself lives on the Batch/SubBatch side.
+    batch_id: { type: Schema.Types.ObjectId, ref: "Batch", default: null },
+    batch_joined: { type: Boolean, default: false }
+}, { timestamps: true, collection: "razorpay_subscriptions" });
+
+// The two cron queries.
+subscriptionSchema.index({ state: 1, charge_at: 1 });
+subscriptionSchema.index({ state: 1, last_synced_at: 1 });
+
+/**
+ * ONE live mandate per student per course, enforced by the database.
+ *
+ * This is the single most valuable constraint in the recurring flow. Without it
+ * a double-tap on "Pay" creates two Razorpay subscriptions, the customer can
+ * authorise both, and they are debited twice every month. A code-level check
+ * cannot close that race; a unique index can.
+ *
+ * Partial so that cancelled/expired/completed rows do not block a genuine
+ * re-purchase later.
+ */
+subscriptionSchema.index(
+    { student_id: 1, course_id: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            state: { $in: ['created', 'authenticated', 'active', 'pending', 'paused'] }
+        }
+    }
+);
+
+const RazorpaySubscription: Model<IRazorpaySubscription> =
+    model<IRazorpaySubscription>("RazorpaySubscription", subscriptionSchema);
+
+export default RazorpaySubscription;

@@ -3,6 +3,7 @@ import studentController from "@/controller/student.controller";
 import authenticate from "@/middleware/auth/auth.middleware";
 import optionalAuthenticate from "@/middleware/auth/optional-auth.middleware";
 import nextTokenMiddlewareForStudent from "@/middleware/NextToken/nextTokenForStudent.middleware";
+import { funnelRegisterLimiter, otpSendLimiter, otpVerifyLimiter } from "@/middleware/rateLimit/otp.rateLimit";
 
 
 const router = express.Router();
@@ -36,13 +37,25 @@ router.post("/verify-current-password", authenticate, studentController.verifyCu
 // Student password change routes - MUST come before /:id route
 router.post("/change-password", authenticate, studentController.changePassword);
 
-router.post("/verify-phone-number", studentController.verifyPhoneNumber);
+// OTP endpoints are rate limited: they are unauthenticated, and for funnel
+// accounts an OTP is the only credential that exists.
+router.post("/verify-phone-number", otpVerifyLimiter, studentController.verifyPhoneNumber);
 
-router.post("/resend-otp", studentController.resendOTP);
+router.post("/resend-otp", otpSendLimiter, studentController.resendOTP);
 
 // Login with OTP (phone-based, multi-country)
-router.post("/login-otp", studentController.sendLoginOtp);
-router.post("/verify-login-otp", studentController.verifyLoginOtp);
+router.post("/login-otp", otpSendLimiter, studentController.sendLoginOtp);
+router.post("/verify-login-otp", otpVerifyLimiter, studentController.verifyLoginOtp);
+
+// ---------------------------------------------------------------------------
+// Marketing funnel identity
+// ---------------------------------------------------------------------------
+// Public: this IS the registration boundary. Creates a passwordless student from
+// a name + WhatsApp number and logs them in, but only for a number we have never
+// seen — a known number gets requiresOtp instead of a session.
+router.post("/funnel-register", funnelRegisterLimiter, studentController.funnelRegister);
+// Authenticated: writes PII (the courier address) to a specific profile.
+router.post("/funnel-profile", authenticate, studentController.funnelProfile);
 
 router.post("/update-phone", studentController.updatePhoneNumber);
 

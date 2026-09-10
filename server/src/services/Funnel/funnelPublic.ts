@@ -1,0 +1,88 @@
+import { IFunnel } from "@/Types/Models.Types";
+
+/**
+ * Shapes a funnel document for the public endpoint.
+ *
+ * This is a positive mapper on purpose. `.select('-secret')` makes every future
+ * field public by default and relies on whoever adds one remembering to exclude
+ * it — which is how leaks happen six months later. Listing what goes OUT means a
+ * new field is invisible until someone deliberately adds it here.
+ *
+ * The funnel document itself holds no rosters or Zoom URLs (see the projections
+ * in funnelSource.repository), so this is the second layer rather than the only
+ * one. What it mainly withholds is operational metadata that is nobody's
+ * business on a marketing page: internal ids, traffic counters, sync state and
+ * who created it.
+ */
+
+export interface PublicFunnelViewer {
+    is_authenticated: boolean;
+    first_name?: string;
+    /** Set when the viewer already has an active enrollment for this course. */
+    already_enrolled?: boolean;
+}
+
+export function toPublicFunnel(funnel: IFunnel, viewer: PublicFunnelViewer) {
+    const offer = funnel.offer;
+
+    return {
+        slug: funnel.slug,
+        template: funnel.template,
+        // Needed by the checkout call, which must name a course and a funnel.
+        course_id: String(funnel.course_id),
+        funnel_id: String(funnel._id),
+
+        offer: {
+            currency: offer.currency,
+            first_period_amount: offer.first_period_amount,
+            first_period_days: offer.first_period_days,
+            first_period_label: offer.first_period_label,
+            first_period_refundable: offer.first_period_refundable,
+            recurring_amount: offer.recurring_amount,
+            recurring_interval: offer.recurring_interval,
+            mandate_max_amount: offer.mandate_max_amount,
+            offer_label: offer.offer_label,
+            disclosure: offer.disclosure,
+            includes: offer.includes,
+            order_rows: offer.order_rows,
+            mandate_facts: offer.mandate_facts,
+            cta_primary: offer.cta_primary,
+            cta_sticky_title: offer.cta_sticky_title,
+            cta_sticky_sub: offer.cta_sticky_sub,
+            cta_sticky_button: offer.cta_sticky_button,
+            footnote: offer.footnote,
+            pay_footnote: offer.pay_footnote,
+            consent_text: offer.consent_text,
+            partner_bonus_text: offer.partner_bonus_text
+            // Deliberately withheld: plan_code, razorpay_plan_id, total_count,
+            // auth_window_minutes, grace_days, source_price_id. All of these are
+            // server-side billing mechanics; the client sends no amounts and no
+            // plan ids, so exposing them would only invite tampering attempts.
+        },
+
+        theme: {
+            // Mongoose Map -> plain object for JSON. Values are already
+            // allowlisted at the schema level, which matters because the client
+            // renders these straight into an inline style attribute.
+            vars: funnel.theme?.vars instanceof Map
+                ? Object.fromEntries(funnel.theme.vars as unknown as Map<string, string>)
+                : (funnel.theme?.vars ?? {})
+        },
+        branding: funnel.branding,
+        trainer: funnel.trainer
+            ? {
+                name: funnel.trainer.name,
+                bio: funnel.trainer.bio,
+                photo_url: funnel.trainer.photo_url,
+                // Only the id: the raw watch URL is not needed to render an embed,
+                // and parsing it client-side is exactly what we avoided.
+                video_embed_id: funnel.trainer.video_embed_id,
+                video_caption: funnel.trainer.video_caption
+            }
+            : null,
+        content: funnel.content,
+        viewer
+    };
+}
+
+export type PublicFunnel = ReturnType<typeof toPublicFunnel>;

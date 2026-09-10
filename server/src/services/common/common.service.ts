@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import CommonRepository from "@/repository/common/common.repository";
 import logger from "@/utils/logger";
 import {AuthTokens} from "@/utils/tokens";
@@ -114,17 +115,49 @@ class CommonService{
             return new serviceResponse(false, clearOtpResponse.status, clearOtpResponse.message, null);
         }
 
+        // Mint a short-lived, single-use proof. The client hands this back to
+        // reset-password, which is what stops that endpoint being a takeover
+        // primitive for anyone who knows an email address.
+        const resetToken = crypto.randomBytes(32).toString("hex");
+        const tokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
+        const expiry = new Date(Date.now() + 15 * 60 * 1000);
+
+        const storeResponse = await this.repository.storeResetToken(email, tokenHash, expiry);
+        if (!storeResponse?.success) {
+            logger.error("Reset token could not be stored");
+            return new serviceResponse(false, 500, "Could not start the password reset. Please try again.", null);
+        }
+
         return new serviceResponse(true, 200, "OTP verified successfully", {
             email: email,
+            resetToken,
             message: "OTP verified successfully. You can now reset your password."
         });
     }
 
-    resetPasswordService = async (email: string, newPassword: string) => {
+    /**
+     * Resets a password.
+     *
+     * `resetToken` is REQUIRED: it is the single-use proof, minted by
+     * verifyForgotPasswordOtpService, that the caller actually received the OTP.
+     * Without it this endpoint accepted {email, password} from anyone.
+     */
+    resetPasswordService = async (email: string, newPassword: string, resetToken?: string) => {
         // Validate password length
         if (!newPassword || newPassword.length < 8) {
             logger.error("Password must be at least 8 characters long");
             return new serviceResponse(false, 400, "Password must be at least 8 characters long", null);
+        }
+
+        if (!resetToken) {
+            logger.error("Password reset attempted without a reset token");
+            return new serviceResponse(false, 400, "Verify the code sent to you before resetting your password", null);
+        }
+
+        const tokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
+        const consumed = await this.repository.consumeResetToken(email, tokenHash);
+        if (!consumed?.success) {
+            return new serviceResponse(false, consumed.status, consumed.message, null);
         }
 
         // Reset password in database

@@ -22,7 +22,9 @@ import {
   Sliders,
   Mail,
   MessageSquare,
-  Download
+  Download,
+  Megaphone,
+  Repeat
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import NavItem, { NavItemType } from './NavItem';
@@ -69,6 +71,7 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
       children: [
         { name: 'Categories', path: '/admin/categories', icon: <Layers className="h-4 w-4" /> },
         { name: 'Courses', path: '/admin/courses', icon: <BookOpenCheck className="h-4 w-4" /> },
+        { name: 'Marketing Funnels', path: '/admin/funnels', icon: <Megaphone className="h-4 w-4" /> },
         { name: 'Batches', path: '/admin/batches', icon: <Calendar className="h-4 w-4" /> },
         { name: 'Supplementary Classes', path: '/admin/supplementary-classes', icon: <Users className="h-4 w-4" /> },
         { name: 'Today Classes', path: '/admin/today-classes', icon: <Clock className="h-4 w-4" /> },
@@ -91,6 +94,7 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
       ]
     },
     { name: 'Payments', path: '/admin/reports/payments', icon: <DollarSign className="h-5 w-5" /> },
+    { name: 'Autopay Mandates', path: '/admin/mandates', icon: <Repeat className="h-5 w-5" /> },
     { 
       name: 'Reports', 
       path: '#', 

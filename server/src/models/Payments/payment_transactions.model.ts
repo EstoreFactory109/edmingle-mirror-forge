@@ -39,6 +39,18 @@ const paymentTransactionSchema = new Schema<IPaymentTransaction>({
         type: String,
         required: false // Links this transaction to its Razorpay order for reliable lookup
     },
+    // Mirrors the fields added to Payment, so the two ledgers stay comparable.
+    razorpay_subscription_id: {
+        type: String,
+        required: false,
+        index: true
+    },
+    payment_kind: {
+        type: String,
+        required: false,
+        default: 'one_time',
+        enum: ['one_time', 'subscription_upfront', 'subscription_recurring', 'subscription_retry']
+    },
     payment_date: {
         type: Date,
         required: true,

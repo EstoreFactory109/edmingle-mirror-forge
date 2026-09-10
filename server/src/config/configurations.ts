@@ -18,6 +18,10 @@ export const env = {
     googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
     razorpayKeyId: process.env.RAZORPAY_KEY_ID,
     razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET,
+    // Signing secret for the Razorpay webhook, set per-endpoint in the Razorpay
+    // dashboard. Distinct from the API key secret above. Without it every webhook
+    // is rejected, so recurring UPI Autopay debits are never recorded.
+    razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
     whatsappApiMessageBaseUri: process.env.WHATSAPP_MESSAGE_BASE_URI,
     whatsappApiMessageToken: process.env.WHATSAPP_MESSAGE_TOKEN,
     whatsappApiMessagePhoneNumberId: process.env.WHATSAPP_MESSAGE_PHONE_NUMBER_ID,
@@ -81,6 +85,17 @@ export const env = {
     // {{1}} day, {{2}} day, {{3}} start, {{4}} end, {{5}} day, {{6}} cutoff, {{7}} form link.
     // Sent 9 AM IST, 2 days before each session, to the class's selected students.
     msg91WaQaFormTemplate: process.env.MSG91_WA_QA_FORM_TEMPLATE,
+    // ---- UPI Autopay mandate messages ---------------------------------
+    // All three are courtesy messages, never the regulatory pre-debit
+    // notification (the payer's bank/PSP owns that). Unset simply disables the
+    // corresponding message; mandates keep working either way.
+    // T-1 reminder: {{1}} name, {{2}} amount, {{3}} debit date.
+    msg91WaMandateDebitTemplate: process.env.MSG91_WA_MANDATE_DEBIT_TEMPLATE,
+    // Sent when a debit fails and Razorpay is retrying — the highest-value
+    // message in the set, since it is the one that saves the revenue.
+    msg91WaMandateFailedTemplate: process.env.MSG91_WA_MANDATE_FAILED_TEMPLATE,
+    // Win-back once the retry ladder is exhausted.
+    msg91WaMandateHaltedTemplate: process.env.MSG91_WA_MANDATE_HALTED_TEMPLATE,
     // Template language code as configured in MSG91 (e.g. en, en_US).
     msg91WaLang: process.env.MSG91_WA_LANG || "en_US",
 
@@ -129,7 +144,54 @@ export const env = {
     linkReuseHours: Number(process.env.LINK_REUSE_HOURS || 1),
     // Where a dead link redirects. Blank = a built-in minimal "link expired" page,
     // so this works with no frontend route needing to exist.
-    linkExpiredUrl: process.env.LINK_EXPIRED_URL
+    linkExpiredUrl: process.env.LINK_EXPIRED_URL,
+
+    // ---------------------------------------------------------------------
+    // Marketing funnels
+    // ---------------------------------------------------------------------
+    // Branding stamped onto a funnel when it is generated. Before this block the
+    // org name, city, support number and WhatsApp number were hardcoded in five
+    // separate files; centralising them here gives per-install branding without
+    // building a tenant model. Defaults reproduce today's values exactly, so an
+    // install that sets none of these behaves as before.
+    //
+    // Snapshotted onto each funnel at generate time rather than read at render
+    // time, so changing one of these does not silently rewrite a live ad's page.
+    funnelOrgName: process.env.FUNNEL_ORG_NAME || "Rita's Pregnancy 101",
+    funnelLogoAlt: process.env.FUNNEL_LOGO_ALT || "Rita's Pregnancy 101",
+    // Absolute URL. Blank = the client falls back to its bundled logo asset.
+    funnelLogoUrl: process.env.FUNNEL_LOGO_URL || "",
+    funnelCity: process.env.FUNNEL_CITY || "Ahmedabad",
+    funnelSupportPhone: process.env.FUNNEL_SUPPORT_PHONE || "+91 90881 01101",
+    // Digits only, country code included, no '+' — dropped straight into a
+    // wa.me/api.whatsapp.com URL.
+    funnelWhatsappNumber: (process.env.FUNNEL_WHATSAPP_NUMBER || "919088101101").replace(/\D/g, ""),
+    funnelRatingLine: process.env.FUNNEL_RATING_LINE || "4.8 · 5,000+ mothers",
+    // Where "Start your first session now" sends a paid customer.
+    funnelAppUrl: (process.env.FUNNEL_APP_URL || "https://app.pregnancy101.in/courses").replace(/\/+$/, ""),
+    funnelFontFamily: process.env.FUNNEL_FONT_FAMILY || "Figtree",
+    // Default offer, overridable per funnel at generate time.
+    funnelFirstPeriodAmountPaise: Number(process.env.FUNNEL_FIRST_PERIOD_AMOUNT_PAISE || 9900),
+    funnelFirstPeriodDays: Number(process.env.FUNNEL_FIRST_PERIOD_DAYS || 7),
+    // What the consent copy promises. Under the Razorpay Subscriptions API the
+    // real ceiling is an account-level dashboard setting, so this is the number
+    // we DISPLAY and store for audit — keep the two in agreement deliberately.
+    funnelMandateMaxPaise: Number(process.env.FUNNEL_MANDATE_MAX_PAISE || 150000),
+    funnelGraceDays: Number(process.env.FUNNEL_GRACE_DAYS || 3),
+
+    // Funnel accounts are created from a name and a WhatsApp number, but Profile
+    // requires a unique email. A synthetic address is minted on the RFC 2606
+    // reserved .invalid TLD so no mail can ever reach a real mailbox by mistake.
+    // The phone prefix makes support lookups possible; the random suffix makes
+    // the address non-derivable (see funnelRegister.repository for why that is
+    // load-bearing rather than cosmetic).
+    funnelPlaceholderEmailDomain: process.env.FUNNEL_PLACEHOLDER_EMAIL_DOMAIN || "funnel.pregnancy101.invalid",
+    // Per-account OTP guessing budget, then a lockout.
+    otpMaxAttempts: Number(process.env.OTP_MAX_ATTEMPTS || 5),
+    otpLockoutMinutes: Number(process.env.OTP_LOCKOUT_MINUTES || 15),
+    // Pepper for hashing lead IP addresses. Falls back to the JWT secret so an
+    // unset value never means "store the raw address".
+    leadIpPepper: process.env.LEAD_IP_PEPPER || process.env.JSON_WEB_TOKEN_SECRET || "p101-lead-pepper"
 }
 
 export const razorpayConfig = {

@@ -52,9 +52,14 @@ const ResetPassword = () => {
           'Content-Type': 'application/json',
         },
         credentials: 'include',
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           email: email,
-          password: password
+          password: password,
+          // Proof that the OTP step actually happened. Without it the server
+          // refuses the reset.
+          resetToken: (() => {
+            try { return sessionStorage.getItem('pwdResetToken') ?? ''; } catch { return ''; }
+          })(),
         }),
       });
 
@@ -66,6 +71,9 @@ const ResetPassword = () => {
       }
 
       setPasswordReset(true);
+      // The server consumed the token; drop our copy so a stale one cannot be
+      // replayed on a later visit.
+      try { sessionStorage.removeItem('pwdResetToken'); } catch { /* ignore */ }
       toast.success('Your password has been reset successfully');
 
       // Redirect to login after 3 seconds

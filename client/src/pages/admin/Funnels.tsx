@@ -1,0 +1,643 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+    Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import {
+    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+    AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
+    Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
+} from '@/components/ui/command';
+import { Copy, ExternalLink, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import FunnelService, {
+    type CourseOption, type DeleteAssessment, type FunnelSummary, type FunnelWarning,
+} from '@/services/FunnelService';
+import { copyToClipboard } from '@/lib/clipboard';
+import { formatINR } from '@/lib/funnelCopy';
+
+/**
+ * Manage every marketing funnel across courses: create, edit, archive.
+ *
+ * Creation needs a course, so it starts with a searchable picker rather than a
+ * plain dropdown — the course list endpoint is cursor-paginated ten at a time,
+ * and a catalogue does not fit in a select. The picker also reports whether each
+ * course can actually produce a funnel, because generation refuses a course with
+ * no single monthly price and discovering that after choosing is worse.
+ */
+
+const WARNING_COPY: Record<FunnelWarning, string> = {
+    testimonials_are_seed: 'Testimonials are still the seeded examples — replace them before spending on ads.',
+    batch_options_are_placeholder: 'This course has no batch schedule, so the class times shown are placeholders.',
+    modules_incomplete: 'The curriculum had fewer modules than the plan needs, so some are repeated.',
+    trainer_missing: 'No trainer is assigned to this course, so the trainer block is hidden.',
+    trainer_bio_missing: "The trainer's bio is empty.",
+    trainer_photo_missing: "The trainer's photo is missing, so initials are shown instead.",
+    book_photo_missing: 'No photo of the printed guide has been added.',
+    mandate_max_below_recurring: 'The mandate ceiling is below the monthly price — the first recurring debit would be declined.',
+};
+
+const emptyForm = { first_period_amount: '99', recurring_amount: '', slug: '', name: '', mandate_max_amount: '' };
+
+export default function Funnels() {
+    const [funnels, setFunnels] = useState<FunnelSummary[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState('active');
+
+    // Create
+    const [createOpen, setCreateOpen] = useState(false);
+    const [courseQuery, setCourseQuery] = useState('');
+    const [courses, setCourses] = useState<CourseOption[]>([]);
+    const [coursesLoading, setCoursesLoading] = useState(false);
+    const [picked, setPicked] = useState<CourseOption | null>(null);
+    const [form, setForm] = useState(emptyForm);
+    const [saving, setSaving] = useState(false);
+
+    // Edit / delete
+    const [editing, setEditing] = useState<FunnelSummary | null>(null);
+    const [editForm, setEditForm] = useState(emptyForm);
+    const [deleting, setDeleting] = useState<FunnelSummary | null>(null);
+    /**
+     * Whether the funnel in the confirm dialog can be removed outright.
+     *
+     * null while the check is in flight, so the permanent-delete button is
+     * never offered on an assumption — the server decides, and refuses again on
+     * the actual call in case a lead landed in between.
+     */
+    const [assessment, setAssessment] = useState<DeleteAssessment | null>(null);
+    const [purging, setPurging] = useState(false);
+    /** Typed slug confirming a force-delete. Reset every time the dialog opens. */
+    const [confirmSlug, setConfirmSlug] = useState('');
+    const [resyncing, setResyncing] = useState<string | null>(null);
+
+    const load = useCallback(async () => {
+        setLoading(true);
+        const res = await FunnelService.getFunnels({
+            // 'active' is the default view; the server hides archived unless asked.
+            status: statusFilter === 'active' ? undefined : statusFilter,
+            q: search,
+        });
+        if (!res.success) toast.error(res.message);
+        setFunnels(res.data?.funnels ?? []);
+        setLoading(false);
+    }, [statusFilter, search]);
+
+    // Debounced so typing in the search box does not fire a request per keystroke.
+    useEffect(() => {
+        const t = setTimeout(() => { void load(); }, 250);
+        return () => clearTimeout(t);
+    }, [load]);
+
+    // Course search, also debounced.
+    useEffect(() => {
+        if (!createOpen) return;
+        setCoursesLoading(true);
+        const t = setTimeout(async () => {
+            const res = await FunnelService.getCourseOptions(courseQuery);
+            setCourses(res.data?.courses ?? []);
+            setCoursesLoading(false);
+        }, 250);
+        return () => clearTimeout(t);
+    }, [createOpen, courseQuery]);
+
+    const openCreate = () => {
+        setPicked(null);
+        setCourseQuery('');
+        setForm(emptyForm);
+        setCreateOpen(true);
+    };
+
+    const choose = (course: CourseOption) => {
+        setPicked(course);
+        setForm({
+            ...emptyForm,
+            name: course.title,
+            // Prefill the monthly price when the course has one, so the common
+            // case is a single confirming click.
+            recurring_amount: course.monthly_amount ? String(course.monthly_amount / 100) : '',
+        });
+    };
+
+    const create = async () => {
+        if (!picked) return;
+        setSaving(true);
+        try {
+            const res = await FunnelService.generateFunnel({
+                course_id: picked._id,
+                name: form.name.trim() || undefined,
+                slug: form.slug.trim() || undefined,
+                first_period_amount: Number(form.first_period_amount) || undefined,
+                recurring_amount: Number(form.recurring_amount) || undefined,
+                mandate_max_amount: Number(form.mandate_max_amount) || undefined,
+            });
+            if (!res.success) { toast.error(res.message); return; }
+
+            toast.success('Funnel created as a draft');
+            (res.data?.warnings ?? []).forEach((w) => toast.warning(WARNING_COPY[w] ?? w));
+            setCreateOpen(false);
+            await load();
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const openEdit = (funnel: FunnelSummary) => {
+        setEditing(funnel);
+        setEditForm({
+            name: funnel.name,
+            slug: funnel.slug,
+            first_period_amount: funnel.offer?.first_period_amount ? String(funnel.offer.first_period_amount / 100) : '',
+            recurring_amount: funnel.offer?.recurring_amount ? String(funnel.offer.recurring_amount / 100) : '',
+            mandate_max_amount: '',
+        });
+    };
+
+    const saveEdit = async () => {
+        if (!editing) return;
+        setSaving(true);
+        try {
+            const res = await FunnelService.updateFunnel(editing._id, {
+                name: editForm.name.trim() || undefined,
+                slug: editForm.slug.trim() || undefined,
+                first_period_amount: Number(editForm.first_period_amount) || undefined,
+                recurring_amount: Number(editForm.recurring_amount) || undefined,
+                mandate_max_amount: Number(editForm.mandate_max_amount) || undefined,
+            });
+            if (!res.success) { toast.error(res.message); return; }
+
+            toast.success('Funnel updated');
+            (res.data?.warnings ?? []).forEach((w) => toast.warning(WARNING_COPY[w] ?? w));
+            setEditing(null);
+            await load();
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const openDelete = async (funnel: FunnelSummary) => {
+        setDeleting(funnel);
+        setAssessment(null);
+        setConfirmSlug('');
+        const res = await FunnelService.deleteCheck(funnel._id);
+        if (res.success && res.data) setAssessment(res.data);
+    };
+
+    const confirmDelete = async () => {
+        if (!deleting) return;
+        const res = await FunnelService.deleteFunnel(deleting._id);
+        if (!res.success) { toast.error(res.message); return; }
+        toast.success(res.message);
+        setDeleting(null);
+        await load();
+    };
+
+    const confirmPurge = async () => {
+        if (!deleting) return;
+        setPurging(true);
+        const res = await FunnelService.purgeFunnel(
+            deleting._id,
+            assessment?.can_hard_delete ? undefined : confirmSlug,
+        );
+        setPurging(false);
+        if (!res.success) { toast.error(res.message); return; }
+        toast.success(res.message);
+        setDeleting(null);
+        await load();
+    };
+
+    const togglePublish = async (funnel: FunnelSummary) => {
+        const res = funnel.status === 'published'
+            ? await FunnelService.unpublishFunnel(funnel._id)
+            : await FunnelService.publishFunnel(funnel._id);
+        if (!res.success) { toast.error(res.message); return; }
+        toast.success(
+            funnel.status === 'published' ? 'Unpublished'
+                : funnel.status === 'archived' ? 'Restored as a draft'
+                    : 'Funnel is live',
+        );
+        (res.data?.warnings ?? []).forEach((w) => toast.warning(WARNING_COPY[w] ?? w));
+        await load();
+    };
+
+    const resync = async (funnel: FunnelSummary) => {
+        setResyncing(funnel._id);
+        const res = await FunnelService.resyncFunnel(funnel._id);
+        setResyncing(null);
+        if (!res.success) { toast.error(res.message); return; }
+        toast.success(res.message);
+        (res.data?.warnings ?? []).forEach((w) => toast.warning(WARNING_COPY[w] ?? w));
+        await load();
+    };
+
+    const copyLink = async (slug: string) => {
+        const ok = await copyToClipboard(FunnelService.publicUrlFor(slug));
+        if (ok) toast.success('Link copied');
+        else toast.error('Could not copy — select the link and copy it manually');
+    };
+
+    const courseTitle = (funnel: FunnelSummary) =>
+        typeof funnel.course_id === 'object' && funnel.course_id ? funnel.course_id.title : '—';
+
+    const slugPreview = useMemo(
+        () => (form.slug.trim() ? FunnelService.publicUrlFor(form.slug.trim()) : ''),
+        [form.slug],
+    );
+
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-semibold flex items-center gap-2">
+                        <Megaphone className="h-6 w-6" /> Marketing funnels
+                    </h1>
+                    <p className="text-sm text-muted-foreground mt-1">
+                        A funnel is a public page for one course: a quiz, a personalised plan, and a checkout
+                        that sells the first week and sets up monthly UPI Autopay.
+                    </p>
+                </div>
+                <Button onClick={openCreate}>
+                    <Plus className="mr-2 h-4 w-4" /> New funnel
+                </Button>
+            </div>
+
+            <Card>
+                <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <CardTitle>All funnels</CardTitle>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative">
+                            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                            <Input
+                                className="w-[220px] pl-8"
+                                placeholder="Search name or link"
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                            />
+                        </div>
+                        <Select value={statusFilter} onValueChange={setStatusFilter}>
+                            <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="active">Live &amp; drafts</SelectItem>
+                                <SelectItem value="published">Published only</SelectItem>
+                                <SelectItem value="draft">Drafts only</SelectItem>
+                                <SelectItem value="archived">Archived</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </CardHeader>
+                <CardContent>
+                    {loading ? (
+                        <div className="text-sm text-muted-foreground">Loading…</div>
+                    ) : funnels.length === 0 ? (
+                        <div className="text-sm text-muted-foreground">
+                            {search
+                                ? `Nothing matches "${search}".`
+                                : statusFilter === 'archived'
+                                    ? 'No archived funnels.'
+                                    : 'No funnels yet. Use "New funnel" to create one from a course.'}
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Funnel</TableHead>
+                                        <TableHead>Course</TableHead>
+                                        <TableHead>Status</TableHead>
+                                        <TableHead className="text-right">First</TableHead>
+                                        <TableHead className="text-right">Monthly</TableHead>
+                                        <TableHead className="text-right">Views</TableHead>
+                                        <TableHead className="text-right">Checkouts</TableHead>
+                                        <TableHead className="text-right">Actions</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {funnels.map((funnel) => (
+                                        <TableRow key={funnel._id}>
+                                            <TableCell>
+                                                <div className="font-medium">{funnel.name}</div>
+                                                <div className="text-xs text-muted-foreground break-all">/f/{funnel.slug}</div>
+                                            </TableCell>
+                                            <TableCell className="text-sm">{courseTitle(funnel)}</TableCell>
+                                            <TableCell>
+                                                <Badge variant={funnel.status === 'published' ? 'default' : 'secondary'}>
+                                                    {funnel.status}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell className="text-right text-sm">
+                                                {funnel.offer?.first_period_amount != null ? formatINR(funnel.offer.first_period_amount) : '—'}
+                                            </TableCell>
+                                            <TableCell className="text-right text-sm">
+                                                {funnel.offer?.recurring_amount != null ? formatINR(funnel.offer.recurring_amount) : '—'}
+                                            </TableCell>
+                                            <TableCell className="text-right text-sm">{funnel.view_count}</TableCell>
+                                            <TableCell className="text-right text-sm">{funnel.checkout_count}</TableCell>
+                                            <TableCell>
+                                                <div className="flex justify-end gap-1">
+                                                    <Button variant="ghost" size="icon" title="Copy link"
+                                                        onClick={() => void copyLink(funnel.slug)}>
+                                                        <Copy className="h-4 w-4" />
+                                                    </Button>
+                                                    <Button variant="ghost" size="icon" title="Open" asChild>
+                                                        <a href={`/f/${funnel.slug}`} target="_blank" rel="noopener noreferrer">
+                                                            <ExternalLink className="h-4 w-4" />
+                                                        </a>
+                                                    </Button>
+                                                    <Button variant="ghost" size="icon" title="Edit"
+                                                        onClick={() => openEdit(funnel)}>
+                                                        <Pencil className="h-4 w-4" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost" size="icon"
+                                                        title="Refresh from course — pulls current batch times, sessions and modules onto this page, keeping the same link"
+                                                        disabled={resyncing === funnel._id}
+                                                        onClick={() => void resync(funnel)}>
+                                                        <RefreshCw className={'h-4 w-4' + (resyncing === funnel._id ? ' animate-spin' : '')} />
+                                                    </Button>
+                                                    <Button variant="outline" size="sm"
+                                                        onClick={() => void togglePublish(funnel)}>
+                                                        {funnel.status === 'published' ? 'Unpublish'
+                                                            : funnel.status === 'archived' ? 'Restore' : 'Publish'}
+                                                    </Button>
+                                                    {funnel.status !== 'archived' && (
+                                                        <Button variant="ghost" size="icon" title="Archive"
+                                                            onClick={() => void openDelete(funnel)}>
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
+            {/* ---------------- create ---------------- */}
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>New marketing funnel</DialogTitle>
+                        <DialogDescription>
+                            {picked ? 'Confirm the offer, then create the funnel as a draft.' : 'Choose the course this funnel sells.'}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {!picked ? (
+                        <Command shouldFilter={false} className="rounded-md border">
+                            <CommandInput
+                                placeholder="Search courses…"
+                                value={courseQuery}
+                                onValueChange={setCourseQuery}
+                            />
+                            <CommandList>
+                                {coursesLoading ? (
+                                    <div className="py-6 text-center text-sm text-muted-foreground">Searching…</div>
+                                ) : (
+                                    <>
+                                        <CommandEmpty>No courses match that search.</CommandEmpty>
+                                        <CommandGroup>
+                                            {courses.map((course) => (
+                                                <CommandItem
+                                                    key={course._id}
+                                                    value={course._id}
+                                                    onSelect={() => choose(course)}
+                                                    className="flex flex-col items-start gap-1 py-2"
+                                                >
+                                                    <div className="flex w-full items-center justify-between gap-2">
+                                                        <span className="font-medium">{course.title}</span>
+                                                        <div className="flex flex-shrink-0 gap-1">
+                                                            {!course.is_published && <Badge variant="secondary">unpublished</Badge>}
+                                                            {course.funnel_count > 0 && (
+                                                                <Badge variant="outline">{course.funnel_count} funnel{course.funnel_count > 1 ? 's' : ''}</Badge>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        {course.has_monthly_price
+                                                            ? `Monthly price ${formatINR(course.monthly_amount ?? 0)}`
+                                                            : course.price_issue === 'AMBIGUOUS_MONTHLY_PRICE'
+                                                                ? 'Several 1-month prices — you will need to set one'
+                                                                : 'No monthly price — you will need to set one'}
+                                                    </span>
+                                                </CommandItem>
+                                            ))}
+                                        </CommandGroup>
+                                    </>
+                                )}
+                            </CommandList>
+                        </Command>
+                    ) : (
+                        <div className="space-y-4">
+                            <div className="rounded-md border bg-muted/40 p-3 text-sm">
+                                <div className="font-medium">{picked.title}</div>
+                                <button type="button" className="mt-1 text-xs underline text-muted-foreground"
+                                    onClick={() => setPicked(null)}>
+                                    Choose a different course
+                                </button>
+                            </div>
+
+                            {!picked.has_monthly_price && (
+                                <p className="text-sm text-amber-600">
+                                    This course has no single monthly price, so set one below. Nothing is guessed for a
+                                    page that takes money.
+                                </p>
+                            )}
+
+                            <div className="space-y-2">
+                                <Label htmlFor="c-name">Funnel name</Label>
+                                <Input id="c-name" value={form.name}
+                                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+                                <p className="text-xs text-muted-foreground">Internal label only; not shown to visitors.</p>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-2">
+                                    <Label htmlFor="c-first">First period (₹)</Label>
+                                    <Input id="c-first" type="number" min={0} value={form.first_period_amount}
+                                        onChange={(e) => setForm((f) => ({ ...f, first_period_amount: e.target.value }))} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="c-monthly">Monthly (₹)</Label>
+                                    <Input id="c-monthly" type="number" min={1}
+                                        placeholder={picked.has_monthly_price ? '' : 'required'}
+                                        value={form.recurring_amount}
+                                        onChange={(e) => setForm((f) => ({ ...f, recurring_amount: e.target.value }))} />
+                                </div>
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label htmlFor="c-slug">Link (optional)</Label>
+                                <Input id="c-slug" placeholder="derived from the name"
+                                    value={form.slug}
+                                    onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))} />
+                                {slugPreview && <p className="text-xs text-muted-foreground break-all">{slugPreview}</p>}
+                            </div>
+                        </div>
+                    )}
+
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+                        <Button onClick={() => void create()} disabled={!picked || saving}>
+                            {saving ? 'Creating…' : 'Create funnel'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* ---------------- edit ---------------- */}
+            <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Edit funnel</DialogTitle>
+                        <DialogDescription>
+                            Renaming the link keeps the old one working, so anything already in an ad still opens.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="e-name">Funnel name</Label>
+                            <Input id="e-name" value={editForm.name}
+                                onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="e-slug">Link</Label>
+                            <Input id="e-slug" value={editForm.slug}
+                                onChange={(e) => setEditForm((f) => ({ ...f, slug: e.target.value }))} />
+                            {editForm.slug.trim() && (
+                                <p className="text-xs text-muted-foreground break-all">
+                                    {FunnelService.publicUrlFor(editForm.slug.trim())}
+                                </p>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-2">
+                                <Label htmlFor="e-first">First period (₹)</Label>
+                                <Input id="e-first" type="number" min={0} value={editForm.first_period_amount}
+                                    onChange={(e) => setEditForm((f) => ({ ...f, first_period_amount: e.target.value }))} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="e-monthly">Monthly (₹)</Label>
+                                <Input id="e-monthly" type="number" min={1} value={editForm.recurring_amount}
+                                    onChange={(e) => setEditForm((f) => ({ ...f, recurring_amount: e.target.value }))} />
+                            </div>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            A price change affects new customers only. Existing mandates keep billing the amount they
+                            were set up with.
+                        </p>
+                    </div>
+
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
+                        <Button onClick={() => void saveEdit()} disabled={saving}>
+                            {saving ? 'Saving…' : 'Save changes'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* ---------------- archive / delete ---------------- */}
+            <AlertDialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>
+                            {assessment?.can_hard_delete ? 'Remove this funnel?' : 'Archive this funnel?'}
+                        </AlertDialogTitle>
+                        <AlertDialogDescription asChild>
+                            <div className="space-y-2">
+                                <p>
+                                    <span className="font-medium">{deleting?.name}</span> will be taken offline.
+                                    {deleting?.status === 'published' && ' Its link stops opening the page, so remove it from any running ads.'}
+                                </p>
+
+                                {assessment === null && <p>Checking whether this one can be deleted outright…</p>}
+
+                                {assessment?.can_hard_delete && (
+                                    <p>
+                                        This funnel was never published and nobody has registered through it, so
+                                        nothing can be pointing at its link. It is safe to delete permanently —
+                                        or archive it if you might want it back.
+                                    </p>
+                                )}
+
+                                {assessment && !assessment.can_hard_delete && (
+                                    <>
+                                        <p>
+                                            <span className="font-medium">Archive</span> keeps the record and its link,
+                                            so no future funnel can claim the same link and send an old ad's traffic to
+                                            a different offer. You can restore it from the Archived filter.
+                                        </p>
+
+                                        {assessment.can_force_delete ? (
+                                            <div className="space-y-2 rounded-md border border-destructive/40 p-3">
+                                                <p className="text-sm font-medium text-destructive">Or delete it for good</p>
+                                                <p className="text-xs">
+                                                    This funnel{' '}
+                                                    {[
+                                                        assessment.was_published && 'has been published',
+                                                        assessment.lead_count > 0 && `has ${assessment.lead_count} registered ${assessment.lead_count === 1 ? 'person' : 'people'}`,
+                                                    ].filter(Boolean).join(' and ')}
+                                                    , so deleting needs confirmation. It disappears from every list here.
+                                                    Its link stays permanently reserved — that is what stops a future
+                                                    funnel reusing it — and anyone who registered keeps their record.
+                                                </p>
+                                                <p className="text-xs">
+                                                    Type <span className="font-mono font-medium">{deleting?.slug}</span> to confirm:
+                                                </p>
+                                                <Input
+                                                    value={confirmSlug}
+                                                    onChange={(e) => setConfirmSlug(e.target.value)}
+                                                    placeholder={deleting?.slug}
+                                                    autoComplete="off"
+                                                    className="font-mono text-xs"
+                                                />
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs">
+                                                This funnel cannot be deleted:{' '}
+                                                {assessment.subscription_count}{' '}
+                                                {assessment.subscription_count === 1 ? 'customer mandate references' : 'customer mandates reference'} it,
+                                                and their billing record has to stay traceable. Archive it instead.
+                                            </p>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        {assessment?.can_hard_delete && (
+                            <Button variant="destructive" disabled={purging} onClick={() => void confirmPurge()}>
+                                {purging ? 'Deleting…' : 'Delete permanently'}
+                            </Button>
+                        )}
+                        {assessment && !assessment.can_hard_delete && assessment.can_force_delete && (
+                            <Button
+                                variant="destructive"
+                                disabled={purging || confirmSlug.trim() !== deleting?.slug}
+                                onClick={() => void confirmPurge()}
+                            >
+                                {purging ? 'Deleting…' : 'Delete permanently'}
+                            </Button>
+                        )}
+                        <AlertDialogAction onClick={() => void confirmDelete()}>Archive</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </div>
+    );
+}

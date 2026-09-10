@@ -6,13 +6,19 @@ const userSchema:Schema<IUser> = new Schema({
     first_name:{
         type:String,
         required:true,
-        minlength:[3,"First name must be at least 3 characters long"],
+        minlength:[2,"First name must be at least 2 characters long"],
         maxLength:[50,"First name must be less than 50 characters long"]
     },
     last_name:{
+        // Required for every signup path EXCEPT the marketing funnel, which asks
+        // for one name only. Conditional rather than simply optional so that
+        // create-student and the admin AddUser form keep rejecting half-built
+        // accounts: the only way to omit it is to stamp signup_source 'funnel'.
         type:String,
-        required:true,
-        minlength:[3,"Last name must be at least 3 characters long"],
+        required: function(this: IUser) {
+            return this.signup_source !== "funnel";
+        },
+        minlength:[2,"Last name must be at least 2 characters long"],
         maxLength:[50,"Last name must be less than 50 characters long"]
     },
     email:{
@@ -36,10 +42,23 @@ const userSchema:Schema<IUser> = new Schema({
     },
     password:{
         type:String,
-        required: function() {
-            return !this.googleId; // Password is required only if googleId is not present
+        required: function(this: IUser) {
+            // Google accounts have never had one, and funnel accounts are
+            // passwordless by design (they authenticate by WhatsApp OTP).
+            return !this.googleId && this.signup_source !== "funnel";
         },
         minlength:[8,"Password must be at least 8 characters long"],
+    },
+    /**
+     * Where this account came from. Provenance rather than a `passwordless`
+     * boolean: a flag would go stale the moment a funnel user sets a password
+     * from their profile page, whereas history stays true. It is also what
+     * authorises the relaxed validators above.
+     */
+    signup_source:{
+        type:String,
+        enum:["self","admin","google","funnel"],
+        default:"self"
     },
     pregnancy_stage:{
         // Optional at signup — students complete this (and the other pregnancy /
@@ -85,6 +104,52 @@ const userSchema:Schema<IUser> = new Schema({
     },
     otp:{
         type:String,
+        required:false
+    },
+    /**
+     * Which flow issued the current OTP.
+     *
+     * Login, signup-verification and forgot-password all write this single `otp`
+     * field, so without a purpose a forgot-password code could be replayed at
+     * verify-login-otp (and vice versa), and two concurrent flows silently
+     * invalidate each other.
+     */
+    otp_purpose:{
+        type:String,
+        enum:["login","signup","forgot"],
+        required:false
+    },
+    /**
+     * Wrong-guess counter for the current OTP, with a lockout window.
+     *
+     * A 6-digit code with a 10-minute life and no attempt cap is ~10^6 guesses
+     * — trivially scriptable, and for funnel accounts OTP is the ONLY way in.
+     * IP rate limiting alone does not stop a distributed guesser, so the count
+     * is kept per account.
+     */
+    otp_attempts:{
+        type:Number,
+        required:false,
+        default:0
+    },
+    otp_locked_until:{
+        type:Date,
+        required:false
+    },
+    /**
+     * Proof that a forgot-password OTP was actually verified.
+     *
+     * Stored as a hash and consumed on use, so it is single-use and useless if
+     * the database leaks. Before this existed, POST /common/reset-password took
+     * only {email, password} and required no proof of anything — knowing an
+     * address was enough to take over the account.
+     */
+    reset_token_hash:{
+        type:String,
+        required:false
+    },
+    reset_token_expiry:{
+        type:Date,
         required:false
     },
     otp_expiry:{

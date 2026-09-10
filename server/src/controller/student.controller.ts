@@ -8,10 +8,14 @@ import logger from "@/utils/logger";
 import "@/Types/requests.d";
 import { NextTokens } from "@/utils/tokens";
 import SendOTPService from "@/services/Whatsapp/sendOTP.service";
+import FunnelRegisterRepository from "@/repository/Users/funnelRegister.repository";
+import FunnelRegisterService from "@/services/Funnel/funnelRegister.service";
 
 class StudentController{
     private repository = new StudentRepository();
     private service = new StudentService(this.repository);
+    private funnelRepository = new FunnelRegisterRepository();
+    private funnelService = new FunnelRegisterService(this.funnelRepository, this.repository);
    
 
     createUser = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
@@ -114,7 +118,11 @@ class StudentController{
             logger.error("OTP could not be sent");
             return res.status(sendOTPResponse.status).json(new asyncError(sendOTPResponse.status,sendOTPResponse.message,[]));
         }
-        return res.status(sendOTPResponse.status).json(new asyncResponse(sendOTPResponse.status,"OTP sent successfully",sendOTPResponse.data));
+        // The OTP is deliberately NOT returned. The service still hands it back
+        // internally (the send path needs it), but echoing it to the caller made
+        // this endpoint a complete authentication bypass for anyone who knew an
+        // email and phone number — no WhatsApp access required.
+        return res.status(sendOTPResponse.status).json(new asyncResponse(sendOTPResponse.status,"OTP sent successfully",null));
     })
 
     // ----- Login with OTP -----
@@ -209,6 +217,88 @@ class StudentController{
         return res.status(loginUserResponse.status)
         .cookie("accessToken",loginUserResponse.data.accessToken,options)
         .json(new asyncResponse(loginUserResponse.status,loginUserResponse.message,loginUserResponse.data));
+    })
+
+    /**
+     * POST /api/student/funnel-register  (public)
+     *
+     * Registers a visitor from a marketing funnel using only a name and a
+     * WhatsApp number, and logs them straight in — but only when the number is
+     * new. See funnelRegister.service for why a known number never gets a
+     * session here.
+     */
+    funnelRegister = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const {name,phone,country_code,funnel_slug,funnel_id,answers,utm,referrer} = req.body;
+
+        const registerResponse = await this.funnelService.registerFromFunnelService(
+            {name,phone,country_code,funnel_slug,funnel_id,answers,utm,referrer},
+            {ip: req.ip, userAgent: req.get("user-agent") ?? ""}
+        );
+
+        if(!registerResponse?.success){
+            logger.error("Funnel registration failed");
+            return res.status(registerResponse.status).json(new asyncError(registerResponse.status,registerResponse.message,[]));
+        }
+
+        const data = registerResponse.data as Record<string, unknown>;
+
+        // The known-phone branch issues no session: it returns requiresOtp and the
+        // client sends her through the existing WhatsApp OTP flow instead.
+        if(data?.requiresOtp){
+            return res.status(registerResponse.status).json(new asyncResponse(registerResponse.status,registerResponse.message,data));
+        }
+
+        const options = {
+            httpOnly:true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax' as const,
+            // 30 days — match the JWT's 30d lifetime so this isn't a session
+            // cookie that expires before the token does.
+            maxAge: 30 * 24 * 60 * 60 * 1000
+        }
+        return res.status(registerResponse.status)
+        .cookie("accessToken",data.accessToken as string,options)
+        .json(new asyncResponse(registerResponse.status,registerResponse.message,data));
+    })
+
+    /**
+     * POST /api/student/funnel-profile  (authenticated)
+     *
+     * The thank-you screen's courier address, plus an optional real email.
+     * Separate from mandatory-info/update, which would wipe the pregnancy fields
+     * the quiz derived — see updateFunnelProfile for the detail.
+     */
+    funnelProfile = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const userId = req.User?.userId;
+        if(!userId){
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+
+        const {address,city,pincode,medical_conditions,email} = req.body;
+        const updateResponse = await this.funnelService.updateFunnelProfileService(userId,{address,city,pincode,medical_conditions,email});
+
+        if(!updateResponse?.success){
+            return res.status(updateResponse.status).json(new asyncError(updateResponse.status,updateResponse.message,[]));
+        }
+
+        const data = updateResponse.data as Record<string, unknown>;
+
+        // Replacing the synthetic email changes the JWT's subject, so the old
+        // token would silently start 404ing. Re-issue the cookie in the same
+        // response rather than leaving the client on a dead session.
+        if(data?.accessToken){
+            const options = {
+                httpOnly:true,
+                secure: process.env.NODE_ENV === 'production',
+                sameSite: 'lax' as const,
+                maxAge: 30 * 24 * 60 * 60 * 1000
+            }
+            return res.status(updateResponse.status)
+            .cookie("accessToken",data.accessToken as string,options)
+            .json(new asyncResponse(updateResponse.status,updateResponse.message,data));
+        }
+
+        return res.status(updateResponse.status).json(new asyncResponse(updateResponse.status,updateResponse.message,data));
     })
 
     logoutUser = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{

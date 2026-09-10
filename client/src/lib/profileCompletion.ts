@@ -52,6 +52,20 @@ export const hasRealPhone = (phone?: string | null): boolean =>
   hasValue(phone) && !isPlaceholderPhone(phone);
 
 /**
+ * Funnel accounts are created from a phone number alone, so they carry a
+ * synthetic address on a reserved .invalid domain. It is not deliverable and
+ * must never be shown to the user or counted as a completed field — the same
+ * problem isPlaceholderPhone exists to solve for Google signups.
+ */
+const PLACEHOLDER_EMAIL_RE = /@funnel\.[a-z0-9.-]+\.invalid$/i;
+
+export const isPlaceholderEmail = (email?: string | null): boolean =>
+  !!email && PLACEHOLDER_EMAIL_RE.test(email.trim());
+
+export const hasRealEmail = (email?: string | null): boolean =>
+  hasValue(email) && !isPlaceholderEmail(email);
+
+/**
  * Compute profile completion. `medical_conditions` is intentionally excluded —
  * it is genuinely optional ("if any"), so requiring it would make 100% unreachable
  * for students with no conditions.
@@ -66,7 +80,7 @@ export const computeProfileCompletion = (
   const fields: Array<{ label: string; value: unknown }> = [
     { label: 'First name', value: p.first_name },
     { label: 'Last name', value: p.last_name },
-    { label: 'Email', value: p.email },
+    { label: 'Email', value: hasRealEmail(p.email) ? p.email : '' },
     // Use the real-phone check so the Google placeholder UUID counts as missing.
     { label: 'WhatsApp number', value: hasRealPhone(p.phone) ? p.phone : '' },
     { label: 'Pregnancy stage', value: p.pregnancy_stage },

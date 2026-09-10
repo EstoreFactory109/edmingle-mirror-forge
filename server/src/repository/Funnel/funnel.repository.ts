@@ -1,0 +1,691 @@
+import Funnel from "@/models/Funnel/funnel.model";
+import Profile from "@/models/Profile/profile.model";
+import logger from "@/utils/logger";
+import serviceResponse from "@/utils/serviceResponse";
+import { IFunnel } from "@/Types/Models.Types";
+import { env } from "@/config/configurations";
+import { mintShareToken, slugCandidates, sourceFingerprint } from "@/services/Funnel/funnelSlug";
+import { buildFunnelPayload, GenerateInput, mandateMaxNeedsAttention, resolveRecurringPaise } from "@/services/Funnel/funnelGenerator.service";
+import Course from "@/models/Courses/course.model";
+import FunnelSourceRepository from "./funnelSource.repository";
+
+/**
+ * Funnel persistence.
+ *
+ * Role is re-checked here as well as in the route middleware, following the
+ * house pattern (see category.repository): the middleware is the gate, this is
+ * the belt, and a future internal caller that skips the router still cannot
+ * mutate a funnel without an admin.
+ */
+
+export type PublishWarning =
+    | 'testimonials_are_seed'
+    | 'batch_options_are_placeholder'
+    | 'modules_incomplete'
+    | 'trainer_missing'
+    | 'trainer_bio_missing'
+    | 'trainer_photo_missing'
+    | 'book_photo_missing'
+    | 'mandate_max_below_recurring';
+
+class FunnelRepository {
+    private source = new FunnelSourceRepository();
+
+    private requireAdmin = async (userId: string) => {
+        const profile = await Profile.findById(userId).select("role");
+        if (!profile) {
+            logger.error("Profile not found");
+            return new serviceResponse<null>(false, 404, "Profile not found", null);
+        }
+        if (profile.role !== "admin") {
+            logger.error("User is not an admin");
+            return new serviceResponse<null>(false, 403, "User is not an admin", null);
+        }
+        return null;
+    };
+
+    /**
+     * Things worth telling an admin before a funnel goes live.
+     *
+     * These WARN, they do not block. One-click generation is the whole point of
+     * the feature, and a funnel that refuses to publish because a photo is
+     * missing would defeat it. The seed-testimonial warning is the important
+     * one: without it, invented-looking reviews reach a public page unnoticed.
+     */
+    collectWarnings = (funnel: IFunnel): PublishWarning[] => {
+        const w: PublishWarning[] = [];
+        if (funnel.content?.testimonials?.some((t) => t.is_seed)) w.push('testimonials_are_seed');
+        if (funnel.content?.batch_options_are_placeholder) w.push('batch_options_are_placeholder');
+        if (funnel.content?.modules_incomplete) w.push('modules_incomplete');
+        if (!funnel.trainer?.name) w.push('trainer_missing');
+        else {
+            if (!funnel.trainer?.bio) w.push('trainer_bio_missing');
+            if (!funnel.trainer?.photo_url) w.push('trainer_photo_missing');
+        }
+        // The order rows promise a couriered physical guide, so a missing photo
+        // is a credibility problem rather than a cosmetic one.
+        if (!funnel.content?.assets?.some((a) => a.slot === 'book_photo' && a.url)) w.push('book_photo_missing');
+        if (funnel.offer && funnel.offer.mandate_max_amount < funnel.offer.recurring_amount) {
+            w.push('mandate_max_below_recurring');
+        }
+        return w;
+    };
+
+    /**
+     * Generates a funnel for a course.
+     *
+     * Slug collisions are resolved by attempting the insert and catching the
+     * unique-index violation, walking the candidate list. A findOne pre-check
+     * races: two admins generating funnels for similarly-titled courses at the
+     * same instant both see "free", and one insert then fails anyway.
+     */
+    generateFunnel = async (
+        courseId: string,
+        userId: string,
+        overrides?: GenerateInput['overrides'] & { slug?: string | null }
+    ) => {
+        const denied = await this.requireAdmin(userId);
+        if (denied) return denied;
+
+        const source = await this.source.loadSource(courseId);
+        if (!source.success || !source.data) {
+            return new serviceResponse<null>(false, source.status, source.message, null);
+        }
+
+        const { course, batches, materials, materialTitles, trainer } = source.data;
+
+        const built = buildFunnelPayload({
+            course, batches, materials, materialTitles, trainer, overrides
+        });
+
+        if (!built.ok) {
+            // A money page must never advertise a price nobody approved, so this
+            // refuses instead of deriving one. The admin UI turns the code into a
+            // prompt for the missing number.
+            logger.error(`Funnel generate refused for course ${courseId}: ${built.code}`);
+            const message = built.code === 'AMBIGUOUS_MONTHLY_PRICE'
+                ? "This course has more than one 1-month price. Pick which one bills monthly, or set the funnel's price directly."
+                : "This course has no 1-month price to bill monthly. Add one, or set the funnel's price directly.";
+            return new serviceResponse<{ code: string }>(false, 409, message, { code: built.code });
+        }
+
+        const payload = built.payload;
+        const fingerprint = sourceFingerprint({
+            price: course?.price, recurring_price_id: course?.recurring_price_id,
+            batches: batches.map((b: any) => ({ id: String(b._id), schedule: b.schedule })),
+            materials: materialTitles, trainer: trainer ? String((trainer as any)._id) : null
+        });
+
+        const requestedSlug = overrides?.slug?.trim();
+        const candidates = requestedSlug
+            ? [requestedSlug]
+            : [...(function* (title: string) { let i = 0; for (const c of slugCandidates(title)) { if (i++ >= 25) return; yield c; } })(payload.name)];
+
+        let lastError: any = null;
+        for (const slug of candidates) {
+            try {
+                const created = await Funnel.create({
+                    course_id: courseId,
+                    slug,
+                    previous_slugs: [],
+                    share_token: mintShareToken(),
+                    template: 'p101_week1_v1',
+                    status: 'draft',
+                    name: payload.name,
+                    created_by: userId,
+                    source_synced_at: new Date(),
+                    source_fingerprint: fingerprint,
+                    offer: payload.offer,
+                    theme: payload.theme,
+                    branding: payload.branding,
+                    trainer: payload.trainer,
+                    content: {
+                        ...payload.content,
+                        // The caption belongs to the book asset slot, which ships
+                        // empty; keep the copy so the empty state still reads well.
+                        assets: []
+                    }
+                });
+
+                const warnings = this.collectWarnings(created);
+                if (mandateMaxNeedsAttention(payload.offer.recurring_amount, env.funnelMandateMaxPaise)) {
+                    logger.error(
+                        `Funnel ${created.slug}: configured mandate ceiling (${env.funnelMandateMaxPaise} paise) is below the ` +
+                        `recurring amount (${payload.offer.recurring_amount} paise). Raise the account-level UPI mandate cap ` +
+                        `in the Razorpay dashboard, or the first recurring debit will be declined.`
+                    );
+                }
+
+                logger.info(`Funnel generated: ${created.slug} for course ${courseId} (source=${built.recurringSource})`);
+                return new serviceResponse<{ funnel: IFunnel; warnings: PublishWarning[] }>(
+                    true, 201, "Funnel generated successfully", { funnel: created, warnings }
+                );
+            } catch (error: any) {
+                if (error?.code === 11000) {
+                    // A duplicate on `slug` is expected and retried. A duplicate on
+                    // share_token means a 6-byte random collision, so retry too.
+                    lastError = error;
+                    continue;
+                }
+                if (error?.name === 'ValidationError') {
+                    const first = Object.values(error.errors || {})[0] as any;
+                    logger.error(`Funnel validation failed: ${first?.message || error.message}`);
+                    return new serviceResponse<null>(false, 400, first?.message || "Funnel could not be created", null);
+                }
+                logger.error(`Funnel could not be created: ${error?.message ?? error}`);
+                return new serviceResponse<null>(false, 500, "Funnel could not be created", null);
+            }
+        }
+
+        // Only reachable when an explicitly requested slug is taken, or when 25
+        // generated candidates all collided.
+        if (requestedSlug) {
+            return new serviceResponse<{ code: string }>(false, 409, "That link is already in use. Pick another.", { code: 'SLUG_TAKEN' });
+        }
+        logger.error(`Funnel slug generation exhausted for course ${courseId}: ${lastError?.message ?? 'unknown'}`);
+        return new serviceResponse<null>(false, 500, "Could not allocate a funnel link", null);
+    };
+
+    /**
+     * Resolves a public key: current slug, then a previous slug, then the opaque
+     * share token. Renaming a live funnel therefore never 404s a link that is
+     * already in an ad or a WhatsApp forward.
+     */
+    findByPublicKey = async (key: string, includeDrafts = false) => {
+        const statusFilter = includeDrafts ? {} : { status: 'published' };
+        const lowered = (key || "").trim().toLowerCase();
+
+        let funnel = await Funnel.findOne({ slug: lowered, ...statusFilter });
+        if (!funnel) funnel = await Funnel.findOne({ previous_slugs: lowered, ...statusFilter });
+        // share_token is case-sensitive base64url, so it is matched on the raw key.
+        if (!funnel) funnel = await Funnel.findOne({ share_token: (key || "").trim(), ...statusFilter });
+
+        if (!funnel) {
+            return new serviceResponse<null>(false, 404, "Funnel not found", null);
+        }
+        return new serviceResponse<{ funnel: IFunnel }>(true, 200, "Funnel fetched successfully", { funnel });
+    };
+
+    getFunnelById = async (id: string, userId: string) => {
+        const denied = await this.requireAdmin(userId);
+        if (denied) return denied;
+
+        const funnel = await Funnel.findById(id);
+        if (!funnel) return new serviceResponse<null>(false, 404, "Funnel not found", null);
+
+        return new serviceResponse<{ funnel: IFunnel; warnings: PublishWarning[] }>(
+            true, 200, "Funnel fetched successfully", { funnel, warnings: this.collectWarnings(funnel) }
+        );
+    };
+
+    getAllFunnels = async (userId: string, courseId?: string, status?: string, q?: string) => {
+        const denied = await this.requireAdmin(userId);
+        if (denied) return denied;
+
+        // Archived funnels are hidden by default but reachable with an explicit
+        // status filter — archiving must not be a black hole.
+        //
+        // Deleted ones are different: they are tombstones kept only to hold
+        // their slug, so they are excluded from EVERY view including an
+        // explicit filter. Asking for them by name should return nothing.
+        if (status === 'deleted') {
+            return new serviceResponse<{ funnels: unknown[] }>(true, 200, "Funnels fetched successfully", { funnels: [] });
+        }
+        const query: Record<string, unknown> = status
+            ? { status }
+            : { status: { $nin: ['archived', 'deleted'] } };
+        if (courseId) query.course_id = courseId;
+        if (q?.trim()) {
+            const safe = q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            query.$or = [
+                { name: { $regex: safe, $options: "i" } },
+                { slug: { $regex: safe, $options: "i" } }
+            ];
+        }
+
+        const funnels = await Funnel.find(query)
+            .select("_id course_id slug share_token status name view_count start_count checkout_count published_at source_synced_at createdAt updatedAt offer.recurring_amount offer.first_period_amount")
+            .populate({ path: "course_id", select: "_id title" })
+            .sort({ createdAt: -1 })
+            .lean();
+
+        return new serviceResponse<{ funnels: unknown[] }>(true, 200, "Funnels fetched successfully", { funnels });
+    };
+
+    /**
+     * Courses an admin can build a funnel from, searchable.
+     *
+     * A dedicated endpoint rather than reusing /course/all-course, which is
+     * cursor-paginated ten at a time with no search and returns whole course
+     * documents (populated trainers, categories, curriculums) — far too heavy to
+     * fill a dropdown, and impossible to search without walking every page.
+     *
+     * It also reports `has_monthly_price` and `funnel_count`, so the picker can
+     * warn BEFORE a course is chosen. Generation refuses a course with no single
+     * 1-month price, and finding that out after picking is a worse experience
+     * than being told up front.
+     */
+    listCourseOptions = async (userId: string, q?: string, limit = 25) => {
+        const denied = await this.requireAdmin(userId);
+        if (denied) return denied;
+
+        const query: Record<string, unknown> = {};
+        if (q?.trim()) {
+            // Escaped so a stray "(" or "*" in the box cannot throw a regex error
+            // or turn into an expensive pattern.
+            const safe = q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            query.title = { $regex: safe, $options: "i" };
+        }
+
+        const courses = await Course.find(query)
+            .select("_id title is_published hidden price recurring_price_id")
+            .sort({ createdAt: -1 })
+            .limit(Math.min(Math.max(limit, 1), 50))
+            .lean();
+
+        const ids = courses.map((c: any) => c._id);
+        // One grouped count rather than a query per row.
+        const counts = ids.length
+            ? await Funnel.aggregate([
+                { $match: { course_id: { $in: ids }, status: { $ne: 'archived' } } },
+                { $group: { _id: "$course_id", n: { $sum: 1 } } }
+            ])
+            : [];
+        const countByCourse = new Map(counts.map((c: any) => [String(c._id), c.n]));
+
+        const options = courses.map((course: any) => {
+            const resolved = resolveRecurringPaise(course, null);
+            return {
+                _id: String(course._id),
+                title: course.title,
+                is_published: !!course.is_published,
+                hidden: !!course.hidden,
+                has_monthly_price: resolved.ok,
+                // Surfaced so the picker can explain WHY a course needs a price
+                // typed in, rather than just refusing it.
+                price_issue: resolved.ok ? null : resolved.code,
+                monthly_amount: resolved.ok ? resolved.paise : null,
+                funnel_count: countByCourse.get(String(course._id)) ?? 0
+            };
+        });
+
+        return new serviceResponse<{ courses: unknown[] }>(true, 200, "Course options fetched", { courses: options });
+    };
+
+    /**
+     * Edits a funnel's name, link and pricing.
+     *
+     * Renaming the slug PRESERVES the old one in previous_slugs, so a link
+     * already sitting in an ad or a WhatsApp forward keeps resolving. That is
+     * also why deletion archives rather than removes (see deleteFunnel).
+     */
+    updateFunnel = async (
+        id: string,
+        userId: string,
+        patch: {
+            name?: string;
+            slug?: string;
+            first_period_amount?: number | null;
+            first_period_days?: number | null;
+            recurring_amount?: number | null;
+            mandate_max_amount?: number | null;
+        }
+    ) => {
+        const denied = await this.requireAdmin(userId);
+        if (denied) return denied;
+
+        const funnel = await Funnel.findById(id);
+        if (!funnel) return new serviceResponse<null>(false, 404, "Funnel not found", null);
+        // A tombstone exists only to hold its slug. It must read as gone.
+        if (funnel.status === 'deleted') return new serviceResponse<null>(false, 404, "Funnel not found", null);
+
+        if (patch.name?.trim()) funnel.name = patch.name.trim();
+
+        if (typeof patch.first_period_amount === 'number') funnel.offer.first_period_amount = patch.first_period_amount;
+        if (typeof patch.first_period_days === 'number') funnel.offer.first_period_days = patch.first_period_days;
+        if (typeof patch.recurring_amount === 'number') funnel.offer.recurring_amount = patch.recurring_amount;
+        if (typeof patch.mandate_max_amount === 'number') funnel.offer.mandate_max_amount = patch.mandate_max_amount;
+
+        const wantedSlug = patch.slug?.trim().toLowerCase();
+        const slugChanged = !!wantedSlug && wantedSlug !== funnel.slug;
+        if (slugChanged) {
+            const previous = funnel.slug;
+            funnel.slug = wantedSlug as string;
+            // Keep every slug this funnel has ever had, so old links survive.
+            if (!funnel.previous_slugs.includes(previous)) funnel.previous_slugs.push(previous);
+        }
+
+        try {
+            await funnel.save();
+        } catch (error: any) {
+            if (error?.code === 11000) {
+                return new serviceResponse<{ code: string }>(false, 409, "That link is already in use. Pick another.", { code: 'SLUG_TAKEN' });
+            }
+            if (error?.name === 'ValidationError') {
+                const first = Object.values(error.errors || {})[0] as any;
+                return new serviceResponse<null>(false, 400, first?.message || "Funnel could not be updated", null);
+            }
+            logger.error(`Funnel ${id} could not be updated: ${error?.message ?? error}`);
+            return new serviceResponse<null>(false, 500, "Funnel could not be updated", null);
+        }
+
+        logger.info(`Funnel ${funnel.slug} updated by ${userId}${slugChanged ? ' (slug changed)' : ''}`);
+        return new serviceResponse<{ funnel: IFunnel; warnings: PublishWarning[] }>(
+            true, 200, "Funnel updated", { funnel, warnings: this.collectWarnings(funnel) }
+        );
+    };
+
+    /**
+     * Re-reads the course and refreshes the funnel's snapshot in place.
+     *
+     * A funnel is a snapshot, which is what keeps a live ad's money page stable
+     * while an admin edits a course. The cost is staleness: add a batch or move
+     * a class time and the page keeps advertising what was true on the day it
+     * was generated. Re-generating would fix the content but mint a NEW slug,
+     * breaking every ad already pointing at the old one — so refreshing in place
+     * is the only safe way to correct a live funnel.
+     *
+     * Deliberately refreshes CONTENT ONLY. `offer` is left exactly as it is,
+     * because a course price edit must never silently change what a live page
+     * charges; pricing moves through the explicit edit dialog, where an admin
+     * types the number and sees it. Likewise slug, share_token, status and the
+     * view/start/checkout counters all survive untouched.
+     */
+    resyncFunnel = async (id: string, userId: string) => {
+        const denied = await this.requireAdmin(userId);
+        if (denied) return denied;
+
+        const funnel = await Funnel.findById(id);
+        if (!funnel) return new serviceResponse<null>(false, 404, "Funnel not found", null);
+        // A tombstone exists only to hold its slug. It must read as gone.
+        if (funnel.status === 'deleted') return new serviceResponse<null>(false, 404, "Funnel not found", null);
+
+        const source = await this.source.loadSource(String(funnel.course_id));
+        if (!source.success || !source.data) {
+            return new serviceResponse<null>(false, source.status, source.message, null);
+        }
+
+        const { course, batches, materials, materialTitles, trainer } = source.data;
+
+        // The existing offer is passed back in as the override so price
+        // resolution cannot refuse (or drift) on a funnel that is already live
+        // and already selling at an agreed number.
+        const built = buildFunnelPayload({
+            course, batches, materials, materialTitles, trainer,
+            overrides: { recurringAmountPaise: funnel.offer?.recurring_amount ?? null }
+        });
+        if (!built.ok) {
+            logger.error(`Funnel resync refused for ${funnel.slug}: ${built.code}`);
+            return new serviceResponse<{ code: string }>(false, 409, "This course's pricing needs attention before its funnel can be refreshed.", { code: built.code });
+        }
+
+        const before = funnel.content?.batch_options?.length ?? 0;
+
+        // Authored fields have no source to re-derive from, so they are carried
+        // over rather than reset to seed — a resync must not wipe a bio, a photo
+        // or edited copy that someone wrote by hand.
+        funnel.content.batch_options = built.payload.content.batch_options as typeof funnel.content.batch_options;
+        funnel.content.batch_options_are_placeholder = built.payload.content.batch_options_are_placeholder;
+        funnel.content.week_one.rows = built.payload.content.week_one.rows as typeof funnel.content.week_one.rows;
+        funnel.content.modules = built.payload.content.modules as typeof funnel.content.modules;
+        funnel.content.modules_incomplete = built.payload.content.modules_incomplete;
+        funnel.content.bands = built.payload.content.bands as typeof funnel.content.bands;
+
+        if (built.payload.trainer) {
+            funnel.trainer = {
+                ...built.payload.trainer,
+                bio: funnel.trainer?.bio || built.payload.trainer.bio,
+                photo_url: funnel.trainer?.photo_url || built.payload.trainer.photo_url
+            } as typeof funnel.trainer;
+        }
+
+        funnel.source_synced_at = new Date();
+        funnel.source_fingerprint = sourceFingerprint({
+            price: course?.price, recurring_price_id: course?.recurring_price_id,
+            batches: batches.map((b: any) => ({ id: String(b._id), schedule: b.schedule })),
+            materials: materialTitles, trainer: trainer ? String((trainer as any)._id) : null
+        });
+
+        await funnel.save();
+
+        const after = funnel.content.batch_options.length;
+        logger.info(`Funnel ${funnel.slug} resynced by ${userId} (batch options ${before} -> ${after})`);
+        return new serviceResponse<{ funnel: IFunnel; warnings: PublishWarning[]; batch_options_before: number; batch_options_after: number }>(
+            true, 200,
+            `Refreshed from the course. ${after} batch time${after === 1 ? '' : 's'} now offered.`,
+            { funnel, warnings: this.collectWarnings(funnel), batch_options_before: before, batch_options_after: after }
+        );
+    };
+
+    /**
+     * Whether a funnel can be removed outright rather than archived.
+     *
+     * Permanent deletion is safe only when nothing can still point at the
+     * funnel. Three things can, and each maps to one blocker:
+     *
+     *   - `was_published`: the slug may be in a paid ad, a WhatsApp forward or
+     *     someone's screenshot. Freeing it lets a later funnel claim the same
+     *     link (slug allocation walks base, -2, -3) and serve that traffic a
+     *     different course at a different price — silently, with no error.
+     *   - `has_leads`: FunnelLead is keyed by slug, so reusing the slug would
+     *     merge two unrelated campaigns' leads under one name.
+     *   - `has_subscriptions`: a live UPI mandate names the funnel it was sold
+     *     through. Deleting it orphans the audit trail for money still moving.
+     *
+     * Leads are matched on the current slug AND every previous slug, because a
+     * rename does not rewrite the leads already recorded under the old one.
+     */
+    assessDeletion = async (funnel: IFunnel) => {
+        const FunnelLead = (await import("@/models/Funnel/funnelLead.model")).default;
+        const RazorpaySubscription = (await import("@/models/Payments/subscription.model")).default;
+
+        const slugs = [funnel.slug, ...(funnel.previous_slugs ?? [])];
+        const [leadCount, subscriptionCount] = await Promise.all([
+            FunnelLead.countDocuments({
+                $or: [{ funnel_id: funnel._id }, { funnel_slug: { $in: slugs } }]
+            }),
+            RazorpaySubscription.countDocuments({ funnel_id: funnel._id })
+        ]);
+
+        const wasPublished = funnel.status === 'published' || !!funnel.published_at;
+
+        const blockers: ('was_published' | 'has_leads' | 'has_subscriptions')[] = [];
+        if (wasPublished) blockers.push('was_published');
+        if (leadCount > 0) blockers.push('has_leads');
+        if (subscriptionCount > 0) blockers.push('has_subscriptions');
+
+        return {
+            can_hard_delete: blockers.length === 0,
+            /**
+             * Whether the admin may override the block by typing the slug.
+             *
+             * Everything is overridable EXCEPT money. A published slug and a
+             * lead list are recoverable concerns — the tombstone below keeps the
+             * slug reserved and the leads still name it — but a mandate is an
+             * active billing relationship, and deleting the funnel it was sold
+             * through breaks the audit trail for a charge that is still
+             * happening every month. No typed confirmation makes that safe.
+             */
+            can_force_delete: subscriptionCount === 0,
+            blockers,
+            was_published: wasPublished,
+            lead_count: leadCount,
+            subscription_count: subscriptionCount
+        };
+    };
+
+    /** Read-only version of the above, for the confirm dialog. */
+    deleteCheck = async (id: string, userId: string) => {
+        const denied = await this.requireAdmin(userId);
+        if (denied) return denied;
+
+        const funnel = await Funnel.findById(id);
+        if (!funnel) return new serviceResponse<null>(false, 404, "Funnel not found", null);
+
+        const assessment = await this.assessDeletion(funnel);
+        return new serviceResponse<typeof assessment>(true, 200, "Deletion check complete", assessment);
+    };
+
+    /**
+     * Permanently removes a funnel, refusing whenever anything could still
+     * point at it.
+     *
+     * The assessment is re-run here rather than trusted from the dialog's
+     * earlier check: a lead can arrive in the seconds between the admin opening
+     * the confirm and clicking through, and that lead is exactly the thing the
+     * gate exists to protect.
+     */
+    purgeFunnel = async (id: string, userId: string, confirmSlug?: string) => {
+        const denied = await this.requireAdmin(userId);
+        if (denied) return denied;
+
+        const funnel = await Funnel.findById(id);
+        if (!funnel) return new serviceResponse<null>(false, 404, "Funnel not found", null);
+
+        const assessment = await this.assessDeletion(funnel);
+
+        // Clean case: nothing can point at it, so the row really goes.
+        if (assessment.can_hard_delete) {
+            const { slug, name } = funnel;
+            await Funnel.deleteOne({ _id: funnel._id });
+            logger.info(`Funnel ${slug} PERMANENTLY DELETED by ${userId} (never published, no leads, no mandates)`);
+            return new serviceResponse<{ slug: string; tombstoned: boolean }>(
+                true, 200, `"${name}" deleted permanently.`, { slug, tombstoned: false }
+            );
+        }
+
+        // Money is never overridable.
+        if (!assessment.can_force_delete) {
+            logger.error(`Funnel purge refused for ${funnel.slug}: ${assessment.subscription_count} mandate(s) reference it`);
+            return new serviceResponse<typeof assessment>(
+                false, 409,
+                "Customers bought through this funnel and their mandates reference it. It cannot be deleted — archive it instead so the billing record stays traceable.",
+                assessment
+            );
+        }
+
+        // Everything else needs the admin to type the slug, so it cannot be a
+        // misclick. The comparison is exact: a near-miss is a wrong funnel.
+        if (!confirmSlug || confirmSlug.trim() !== funnel.slug) {
+            return new serviceResponse<typeof assessment>(
+                false, 400,
+                `This funnel has been published, so deleting it needs confirmation. Type "${funnel.slug}" to confirm.`,
+                assessment
+            );
+        }
+
+        /**
+         * Reduced to a tombstone rather than removed.
+         *
+         * The row survives for exactly one reason: its slug. Deleting it would
+         * free the URL, and slug allocation walks base, -2, -3 — so the next
+         * funnel generated from a similarly-named course would silently inherit
+         * this one's link and serve an old ad's traffic a different offer at a
+         * different price. Keeping a stripped row costs a few hundred bytes and
+         * makes that impossible.
+         *
+         * Content is cleared because none of it should outlive the decision to
+         * delete; what remains is the slug, its history, and the audit fields.
+         */
+        const { slug, name } = funnel;
+        await Funnel.updateOne(
+            { _id: funnel._id },
+            {
+                $set: {
+                    status: 'deleted',
+                    purged_at: new Date(),
+                    name: `[deleted] ${name}`.slice(0, 200),
+                    'content.testimonials': [],
+                    'content.faq': [],
+                    'content.modules': [],
+                    'content.bands': [],
+                    'content.batch_options': [],
+                    'content.assets': [],
+                    'content.week_one.rows': [],
+                    trainer: null
+                }
+            }
+        );
+
+        logger.info(
+            `Funnel ${slug} FORCE-DELETED by ${userId} (was_published, ${assessment.lead_count} lead(s)) — ` +
+            `kept as a tombstone so the slug can never be reclaimed.`
+        );
+        return new serviceResponse<{ slug: string; tombstoned: boolean }>(
+            true, 200,
+            `"${name}" deleted. Its link stays reserved so no future funnel can reuse it.`,
+            { slug, tombstoned: true }
+        );
+    };
+
+    /**
+     * "Deletes" a funnel by ARCHIVING it.
+     *
+     * Not a hard delete, for a specific reason: the slug must stay reserved.
+     * A funnel's link may already be live in a paid ad, and if the slug were
+     * freed, a later funnel could claim it — sending that ad's traffic to a
+     * different course's offer at a different price. Archiving takes the page
+     * offline (the public read only serves published funnels) while keeping the
+     * slug spoken for, and it is reversible.
+     */
+    deleteFunnel = async (id: string, userId: string) => {
+        const denied = await this.requireAdmin(userId);
+        if (denied) return denied;
+
+        const funnel = await Funnel.findById(id);
+        if (!funnel) return new serviceResponse<null>(false, 404, "Funnel not found", null);
+        // A tombstone exists only to hold its slug. It must read as gone.
+        if (funnel.status === 'deleted') return new serviceResponse<null>(false, 404, "Funnel not found", null);
+
+        const wasPublished = funnel.status === 'published';
+        funnel.status = 'archived';
+        await funnel.save();
+
+        logger.info(`Funnel ${funnel.slug} archived by ${userId}${wasPublished ? ' (was live)' : ''}`);
+        return new serviceResponse<{ slug: string; wasPublished: boolean }>(
+            true, 200,
+            wasPublished
+                ? "Funnel archived. Its link no longer opens the page."
+                : "Funnel archived.",
+            { slug: funnel.slug, wasPublished }
+        );
+    };
+
+    setStatus = async (id: string, userId: string, status: 'draft' | 'published' | 'archived') => {
+        const denied = await this.requireAdmin(userId);
+        if (denied) return denied;
+
+        const funnel = await Funnel.findById(id);
+        if (!funnel) return new serviceResponse<null>(false, 404, "Funnel not found", null);
+        // A tombstone exists only to hold its slug. It must read as gone.
+        if (funnel.status === 'deleted') return new serviceResponse<null>(false, 404, "Funnel not found", null);
+
+        funnel.status = status;
+        // published_at records the FIRST publish, so unpublishing and republishing
+        // does not make a long-running funnel look new.
+        if (status === 'published' && !funnel.published_at) funnel.published_at = new Date();
+        await funnel.save();
+
+        logger.info(`Funnel ${funnel.slug} status set to ${status} by ${userId}`);
+        return new serviceResponse<{ funnel: IFunnel; warnings: PublishWarning[] }>(
+            true, 200, `Funnel ${status === 'published' ? 'published' : status}`, { funnel, warnings: this.collectWarnings(funnel) }
+        );
+    };
+
+    /**
+     * Public, unauthenticated counter bump. Whitelisted event names only, written
+     * with $inc so concurrent visitors cannot lose each other's counts, and it
+     * reveals nothing about whether the key exists.
+     */
+    trackEvent = async (key: string, event: 'view' | 'start' | 'checkout') => {
+        const field = event === 'view' ? 'view_count' : event === 'start' ? 'start_count' : 'checkout_count';
+        const lowered = (key || "").trim().toLowerCase();
+        await Funnel.updateOne(
+            { $or: [{ slug: lowered }, { previous_slugs: lowered }, { share_token: (key || "").trim() }], status: 'published' },
+            { $inc: { [field]: 1 }, $set: { last_viewed_at: new Date() } }
+        );
+        return new serviceResponse<null>(true, 204, "ok", null);
+    };
+}
+
+export default FunnelRepository;

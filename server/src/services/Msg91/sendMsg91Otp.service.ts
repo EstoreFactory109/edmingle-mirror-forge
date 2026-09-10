@@ -25,7 +25,7 @@ interface Msg91WaTemplateOptions {
     buttonValue?: string;
 }
 
-function normalizeMobile(phoneNumber: string): string {
+export function normalizeMobile(phoneNumber: string): string {
     // MSG91 expects country code + number, digits only (e.g. 919876543210).
     const digits = (phoneNumber || "").replace(/\D/g, "");
     // Bare 10-digit Indian numbers get the 91 country code prepended.

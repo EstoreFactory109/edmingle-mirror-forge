@@ -76,7 +76,11 @@ describe('auth cookie must outlive the browser session (maxAge present)', () => 
     // a maxAge, the per-site check below fails; if the scan itself silently stops
     // matching (e.g. a refactor), this count drops and fails here. Either way the
     // guard can't be defeated by accident. Bump deliberately when adding a flow.
-    const EXPECTED_TOTAL_SET_SITES = 10;
+    // 12 = the 10 pre-existing flows plus the two funnel flows added with the
+    // marketing funnel: POST /student/funnel-register (passwordless signup) and
+    // POST /student/funnel-profile (which re-mints the token when a placeholder
+    // email is replaced, since the JWT is keyed on email).
+    const EXPECTED_TOTAL_SET_SITES = 12;
 
     let totalSetSites = 0;
 

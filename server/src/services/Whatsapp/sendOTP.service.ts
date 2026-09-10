@@ -24,7 +24,10 @@ class SendOTPService {
 
         try {
             
-            const otpResponse = await this.repository.updateOtp(this.email, this.phoneNumber, this.otp, this.otpExpiry);
+            // Purpose 'login' covers both signup verification and OTP login: both end
+            // at verifyPhoneNumberService. The forgot-password flow writes its own
+            // purpose, which is what stops one code working in the other flow.
+            const otpResponse = await this.repository.updateOtp(this.email, this.phoneNumber, this.otp, this.otpExpiry, "login");
             if (!otpResponse.success) {
                 logger.error("Failed to update OTP");
                 return new serviceResponse(false, 500, "Failed to update OTP", null);

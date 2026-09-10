@@ -1,7 +1,36 @@
 const studentPortalServicesConfig = {
   context: "Student-only capabilities mapped from client routes, hooks, and backend endpoints.",
   services: [
+    
     {
+      service_name: "Funnel Passwordless Signup and Autopay Checkout",
+      code_file_path: [
+        "client/src/pages/funnel/FunnelPage.tsx",
+        "client/src/pages/funnel/useFunnelRegistration.ts",
+        "client/src/components/funnel/p101/FunnelAuthGate.tsx",
+        "client/src/services/subscriptionCheckout.ts",
+        "server/src/services/Funnel/funnelRegister.service.ts",
+        "server/src/repository/Users/funnelRegister.repository.ts",
+        "server/src/models/Funnel/funnelLead.model.ts"
+      ],
+      endpoints: {
+        funnelRegister: { method: "POST", path: "/api/student/funnel-register" },
+        funnelProfile: { method: "POST", path: "/api/student/funnel-profile" },
+        loginOtp: { method: "POST", path: "/api/student/login-otp" },
+        verifyLoginOtp: { method: "POST", path: "/api/student/verify-login-otp" },
+        subscriptionCreate: { method: "POST", path: "/api/payments/razorpay/subscription" },
+        subscriptionStatus: { method: "GET", path: "/api/payments/razorpay/subscription/:localId/status" },
+        mySubscriptions: { method: "GET", path: "/api/payments/subscriptions/mine" }
+      },
+      description:
+        "The marketing funnel's student-facing half. The quiz is public up to its final contact step, which " +
+        "registers a passwordless student from a name and WhatsApp number and logs them in — but only when " +
+        "the number is new; a number we already know gets an OTP instead, so typing a stranger's number can " +
+        "never hand over their account. Quiz answers are stored as a FunnelLead and written through to the " +
+        "real profile fields (pregnancy stage, trimester, week, due date), so the mandatory-info form never " +
+        "re-asks. Screens after the quiz require a session, and the money step additionally requires the " +
+        "phone to have been proven by OTP. Returning users sign in by OTP only, no password."
+    },{
       service_name: "Student Access Guard",
       code_file_path: [
         "client/src/App.tsx",

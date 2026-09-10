@@ -3,7 +3,85 @@ const adminPortalServicesConfig = {
     "Admin-only capabilities mapped from client routes, components, services, and Express API endpoints under /api. MERN stack only. Includes POST/PUT/PATCH/DELETE write operations and key read flows.",
   apiBasePath: "/api",
   services: [
+    
     {
+      service_name: "Marketing Funnel Creator",
+      code_file_path: [
+        "client/src/components/admin/courses/tabs/FunnelTab.tsx",
+        "client/src/pages/admin/Funnels.tsx",
+        "client/src/services/FunnelService.ts",
+        "client/src/pages/funnel/FunnelPage.tsx",
+        "client/src/components/funnel/p101/P101FunnelTemplate.tsx",
+        "server/src/routes/funnel/funnel.routes.ts",
+        "server/src/controller/funnel.controller.ts",
+        "server/src/services/Funnel/funnelGenerator.service.ts",
+        "server/src/models/Funnel/funnel.model.ts"
+      ],
+      endpoints: {
+        generate: { method: "POST", path: "/api/funnel/generate-funnel" },
+        list: { method: "GET", path: "/api/funnel/all-funnels" },
+        getById: { method: "GET", path: "/api/funnel/funnel-by-id/:id" },
+        preview: { method: "GET", path: "/api/funnel/preview-funnel/:id" },
+        update: { method: "PUT", path: "/api/funnel/update-funnel/:id" },
+        archive: { method: "DELETE", path: "/api/funnel/delete-funnel/:id" },
+        courseOptions: { method: "GET", path: "/api/funnel/course-options" },
+        resync: { method: "POST", path: "/api/funnel/resync-funnel/:id" },
+        deleteCheck: { method: "GET", path: "/api/funnel/delete-check/:id" },
+        purge: { method: "DELETE", path: "/api/funnel/purge-funnel/:id" },
+        publish: { method: "POST", path: "/api/funnel/publish-funnel/:id" },
+        unpublish: { method: "POST", path: "/api/funnel/unpublish-funnel/:id" },
+        publicRead: { method: "GET", path: "/api/funnel/public-funnel/:key" },
+        trackEvent: { method: "POST", path: "/api/funnel/track-event/:key" }
+      },
+      description:
+        "Generates a public marketing funnel for a course in one click: a quiz, a personalised plan page, " +
+        "and a checkout that sells a discounted first period then sets up monthly UPI Autopay. Each funnel " +
+        "is a SNAPSHOT of the course (price, batch times, curriculum modules, trainer) reachable at " +
+        "/f/<slug>, so editing the course never silently changes a live ad's landing page. Generation " +
+        "REFUSES a course with no single 1-month price rather than inventing one. Funnels start as drafts " +
+        "and are not publicly reachable until published; publishing returns non-blocking warnings (seeded " +
+        "testimonials, placeholder batch times, missing photos). Full CRUD lives at /admin/funnels: create via " +
+        "a searchable course picker (which reports up front whether a course has a billable monthly price), " +
+        "edit name/link/pricing, archive, and permanently delete. Renaming a link keeps the old one resolving " +
+        "via previous_slugs. Removal has two modes: ARCHIVE keeps the record and reserves the slug (so a slug " +
+        "already live in an ad can never be reclaimed by a different funnel) and is reversible via Restore; " +
+        "PERMANENT DELETE is offered only when nothing can point at the funnel — never published, zero leads, " +
+        "zero mandates — and delete-check reports which of those blocks it. Because a funnel is a snapshot, " +
+        "resync re-reads the course into an existing funnel (batch times, week-one sessions, modules, trainer) " +
+        "keeping the same link; it never changes pricing and never overwrites an authored trainer bio or photo. " +
+        "Every batch start time the course runs is offered as a slot, not a capped subset."
+    },
+    {
+      service_name: "UPI Autopay Mandates",
+      code_file_path: [
+        "client/src/pages/admin/Mandates.tsx",
+        "client/src/services/subscriptionCheckout.ts",
+        "server/src/routes/payments/payments.routes.ts",
+        "server/src/controller/subscriptions.controller.ts",
+        "server/src/services/Payments/subscriptions.service.ts",
+        "server/src/repository/Payments/subscriptions.repository.ts",
+        "server/src/services/Payments/webhookProcessor.service.ts",
+        "server/src/models/Payments/subscription.model.ts"
+      ],
+      endpoints: {
+        create: { method: "POST", path: "/api/payments/razorpay/subscription" },
+        verify: { method: "POST", path: "/api/payments/razorpay/subscription/verify" },
+        status: { method: "GET", path: "/api/payments/razorpay/subscription/:localId/status" },
+        mine: { method: "GET", path: "/api/payments/subscriptions/mine" },
+        cancel: { method: "POST", path: "/api/payments/subscriptions/:localId/cancel" },
+        adminList: { method: "GET", path: "/api/payments/admin/subscriptions" },
+        adminHealth: { method: "GET", path: "/api/payments/admin/subscriptions/health" },
+        webhook: { method: "POST", path: "/api/payments/razorpay/webhook" }
+      },
+      description:
+        "Recurring billing over Razorpay UPI Autopay: one Subscription per customer with a future start_at " +
+        "and an upfront addon, so the first period is charged today and the monthly price from day 8. " +
+        "The client sends no amounts — everything financial is resolved server-side. Webhooks are persisted " +
+        "before being ACKed and processed idempotently (unique event id + payment id + absolute expire_date " +
+        "arithmetic), with an hourly reconciliation job that polls Razorpay for drift and backfills any " +
+        "debit whose webhook was lost. Requires RAZORPAY_WEBHOOK_SECRET; without it no recurring debit is " +
+        "recorded. Admin view is /admin/mandates; recurring revenue itself appears in Reports -> Payments."
+    },{
       service_name: "Admin Access Guard",
       code_file_path: [
         "client/src/App.tsx",

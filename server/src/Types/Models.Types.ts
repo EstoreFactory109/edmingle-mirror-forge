@@ -10,6 +10,15 @@ export interface IUser extends Document{
     role:string;
     password?:string; // Made optional since it's conditional
     otp?:string;
+    /** Which flow issued the current OTP: login | signup | forgot. */
+    otp_purpose?:string;
+    otp_attempts?:number;
+    otp_locked_until?:Date;
+    /** Hashed, single-use proof that a forgot-password OTP was verified. */
+    reset_token_hash?:string;
+    reset_token_expiry?:Date;
+    /** Account provenance: self | admin | google | funnel. */
+    signup_source?:string;
     otp_expiry?:Date;
     verified?:boolean;
     googleId?:string; // Added Google ID field
@@ -231,6 +240,8 @@ export interface IEnrollment extends Document{
     payment_intent_id?:string;
     payment_id?:string;
     expire_date?:Date; // Date when enrollment expires
+    razorpay_subscription_id?:string;
+    billing_mode?:string;
     is_trial?:boolean; // True for 7-day free-trial enrollments (not yet purchased)
     trial_reminders_sent?:string[]; // Which trial purchase reminders have been sent: 'day4' | 'day6' | '3h'
     renewal_expired_reminders_sent?:string[]; // Which post-expiry renewal reminders have been sent: '1d' | '3d' | '7d'
@@ -250,6 +261,9 @@ export interface IPayment extends Document{
     status:string; // 'pending', 'completed', 'failed', 'refunded'
     razorpay_payment_id?:string;
     razorpay_order_id?:string;
+    razorpay_subscription_id?:string;
+    razorpay_invoice_id?:string;
+    payment_kind?:string;
     createdAt?:Date;
     updatedAt?:Date;
     
@@ -269,6 +283,8 @@ export interface IPaymentTransaction extends Document{
     payment_method:string;
     transaction_id?:string;
     razorpay_order_id?:string; // links the transaction to its Razorpay order
+    razorpay_subscription_id?:string;
+    payment_kind?:string;
     payment_date:Date;
     createdAt?:Date;
     updatedAt?:Date;
@@ -447,4 +463,556 @@ export interface IExtraClass extends Document {
     recordings?: IExtraClassRecording[]; // Recordings array
     createdAt?: Date;
     updatedAt?: Date;
+}
+
+// ---------------------------------------------------------------------------
+// Marketing funnels
+// ---------------------------------------------------------------------------
+/**
+ * A Funnel is a SNAPSHOT, not a view.
+ *
+ * Generating one reads Course + Curriculum + Batches + Trainer once and
+ * materialises everything the public page needs into this document. The public
+ * read is then a single findOne({slug}) with no joins. Three reasons that
+ * matters more than the staleness it costs:
+ *
+ *   1. The public endpoint never touches a Batch, so it CANNOT leak
+ *      students[] / zoom_start_url / emailforTheMeeting. Leak-prevention is
+ *      structural rather than a projection someone has to keep getting right.
+ *   2. A money page must be stable. An admin editing course.price[] must not
+ *      silently change the price printed on a live ad's landing page.
+ *   3. Admin edits stay plain edits — no "is this field overridden or
+ *      inherited?" tri-state, which is where funnel builders go to die.
+ *
+ * Staleness is paid for explicitly with resync-funnel + source_synced_at.
+ */
+/** 'deleted' is a slug-reserving tombstone, never a live state. */
+export type FunnelStatus = 'draft' | 'published' | 'archived' | 'deleted';
+export type FunnelTemplate = 'p101_week1_v1';
+
+/** One quiz option. `id` is the stable key everything else references. */
+export interface IFunnelQuizOption {
+    /** Stable slug, e.g. 'back_hip_pain'. NEVER the label — see IFunnel docs. */
+    id: string;
+    label: string;
+    /**
+     * Side effects a pick has on the rest of the funnel. These replace the
+     * literal string comparisons (`=== 'Yes, some restrictions'`) that the
+     * original hardcoded component did in three separate places, so adding an
+     * option becomes a data edit instead of a code edit.
+     */
+    restricts_exercise?: boolean;
+    includes_partner_seat?: boolean;
+}
+
+export interface IFunnelQuizSlider {
+    min: number;
+    max: number;
+    step: number;
+    default: number;
+    unit_label: string;
+    min_label?: string;
+    max_label?: string;
+}
+
+export interface IFunnelQuizQuestion {
+    id: string;
+    kind: 'slider' | 'choice' | 'contact' | 'name_date';
+    title: string;
+    subtitle?: string;
+    /** Large lead-in paragraph shown above the title. Only 'name_date' uses it. */
+    intro?: string;
+    options?: IFunnelQuizOption[];
+    slider?: IFunnelQuizSlider;
+    /**
+     * Which Profile field this answer is written through to at registration.
+     * Read by the passwordless-registration flow; the renderer ignores it.
+     */
+    profile_field?: string | null;
+    required: boolean;
+}
+
+/** Plan-page headline, keyed by the option id the visitor picked. */
+export interface IFunnelConcernCopy {
+    option_id: string;
+    headline: string;
+    paragraph: string;
+}
+
+export interface IFunnelModule {
+    id: string;
+    title: string;
+    /**
+     * Shown instead of `title` when a picked option sets restricts_exercise.
+     * Replaces the old RESTRICT_SWAP map, which was keyed on exact module
+     * strings and silently stopped substituting whenever a title was reworded.
+     */
+    restricted_title?: string;
+    /** Provenance, so resync can tell derived modules from authored ones. */
+    source_material_id?: ObjectId | null;
+}
+
+/** One row of the "what happens in your first week" list. */
+export interface IFunnelWeekOneRow {
+    /** 0 = Sunday, matching BatchSchedule.day_of_week. */
+    day_of_week: number;
+    session_title: string;
+    restricted_title?: string;
+    /**
+     * "HH:MM" 24h. null means "follows the batch time the visitor selected" —
+     * a literal value is how a fixed slot (the Saturday Q&A) is expressed.
+     */
+    fixed_start_time?: string | null;
+    duration_minutes?: number | null;
+    mode: 'live' | 'recorded' | 'none';
+    note?: string;
+}
+
+/**
+ * A PHASE of the programme, not a calendar month. The renderer walks 4-week
+ * windows forward from the visitor's current week and looks up which phase each
+ * window's END falls into — which is exactly what the original hardcoded
+ * `if (end <= 28 / 32 / 36 / else)` ladder did, just stored honestly.
+ */
+export interface IFunnelBand {
+    id: string;
+    from_week: number;
+    to_week: number;
+    focus: string;
+    module_ids: string[];
+}
+
+export interface IFunnelBatchOption {
+    id: string;
+    /** Display form, e.g. '6:30 AM'. */
+    label: string;
+    /** Canonical "HH:MM" 24h. */
+    start_time: string;
+    /** The real Batch this maps to. null when the option is a placeholder. */
+    batch_id?: ObjectId | null;
+}
+
+/**
+ * ALL AMOUNTS ARE INTEGER PAISE. Never store a formatted "₹99" — the renderer
+ * formats, and every copy field that mentions money is a {{template}} over
+ * these numbers so the FAQ can't drift out of sync with the actual charge.
+ */
+export interface IFunnelOffer {
+    currency: 'INR';
+    first_period_amount: number;
+    first_period_days: number;
+    first_period_label: string;
+    first_period_refundable: boolean;
+    recurring_amount: number;
+    recurring_interval: 'daily' | 'weekly' | 'monthly';
+    /**
+     * What the consent copy tells the customer. Under the Subscriptions API the
+     * real ceiling is an account-level Razorpay setting, so this is a display +
+     * audit value: it records the exact number shown on the exact date.
+     */
+    mandate_max_amount: number;
+    total_count: number;
+    /** Minutes the mandate-authorisation window stays open (Razorpay expire_by). */
+    auth_window_minutes: number;
+    /** Days of slack added to enrollment.expire_date to cover the retry ladder. */
+    grace_days: number;
+    /** Which course.price[] tier the recurring amount came from, for resync. */
+    source_price_id?: ObjectId | null;
+    plan_code: string;
+    /** Written back by the billing flow once a Razorpay Plan is created/cached. */
+    razorpay_plan_id?: string | null;
+    offer_label: string;
+    disclosure: string;
+    includes: string[];
+    order_rows: { label: string; sub: string; value: string }[];
+    mandate_facts: string[];
+    cta_primary: string;
+    cta_sticky_title: string;
+    cta_sticky_sub: string;
+    cta_sticky_button: string;
+    footnote: string;
+    /** Shown under the pay button, about the Razorpay hand-off. */
+    pay_footnote: string;
+    consent_text: string;
+    partner_bonus_text?: string;
+}
+
+export interface IFunnelBranding {
+    org_name: string;
+    /** Empty means the client falls back to the bundled logo asset. */
+    logo_url?: string;
+    logo_alt: string;
+    rating_line?: string;
+    city?: string;
+    support_phone?: string;
+    /** Digits only, e.g. '919088101101'. */
+    whatsapp_number?: string;
+    whatsapp_join_text?: string;
+    whatsapp_demo_text?: string;
+    footer_line?: string;
+    app_url?: string;
+    font_family?: string;
+    page_title?: string;
+}
+
+/**
+ * Trainer block. `bio`/`photo_url` are authored here rather than derived
+ * because Profile carries neither, and course population only ever selects
+ * first_name/last_name.
+ */
+export interface IFunnelTrainer {
+    profile_id?: ObjectId | null;
+    name: string;
+    bio?: string;
+    photo_url?: string;
+    video_url?: string;
+    /** Extracted at write time so the renderer never parses a URL. */
+    video_embed_id?: string;
+    video_caption?: string;
+}
+
+export interface IFunnelTestimonial {
+    id: string;
+    quote: string;
+    name: string;
+    meta?: string;
+    /** Seed/example content. Publishing with these still set raises a warning. */
+    is_seed?: boolean;
+}
+
+export interface IFunnelFaq {
+    id: string;
+    question: string;
+    answer: string;
+}
+
+export interface IFunnelAsset {
+    id: string;
+    slot: 'book_photo' | 'hero' | 'og';
+    url: string;
+    alt?: string;
+    caption?: string;
+}
+
+export interface IFunnelContent {
+    hero: {
+        greeting_template: string;
+        greeting_anonymous: string;
+        week_heading_template: string;
+        due_line_template: string;
+        due_line_done: string;
+        total_weeks: number;
+    };
+    quiz: {
+        questions: IFunnelQuizQuestion[];
+        step_label_template: string;
+        build_lines: string[];
+        submit_cta: string;
+        continue_cta: string;
+        form_note: string;
+        name_label: string;
+        name_placeholder: string;
+        due_date_label: string;
+        week_unit_label: string;
+        phone_label: string;
+        phone_placeholder: string;
+    };
+    concerns: IFunnelConcernCopy[];
+    concern_fallback_option_id: string;
+    restriction_note: string;
+    batch_options: IFunnelBatchOption[];
+    /** True when no real Batch existed and config placeholders were used. */
+    batch_options_are_placeholder: boolean;
+    week_one: {
+        heading: string;
+        note: string;
+        note_restricted: string;
+        rows: IFunnelWeekOneRow[];
+    };
+    modules: IFunnelModule[];
+    /** True when the curriculum yielded fewer modules than the bands need. */
+    modules_incomplete: boolean;
+    bands: IFunnelBand[];
+    band_labels: {
+        section_heading: string;
+        swipe_hint: string;
+        first_tag: string;
+        nth_tag_template: string;
+        count_template: string;
+        first_tone_var: string;
+        nth_tone_var: string;
+    };
+    testimonials: IFunnelTestimonial[];
+    testimonials_heading: string;
+    faq: IFunnelFaq[];
+    faq_heading: string;
+    assets: IFunnelAsset[];
+    /** Shown under the printed-guide photo, and under its empty state too. */
+    book_caption: string;
+    thanks: {
+        title_template: string;
+        line_template: string;
+        address_heading: string;
+        address_note: string;
+        cta_whatsapp: string;
+        cta_app: string;
+        save_address_cta: string;
+        save_address_done: string;
+    };
+    exit_intent: {
+        enabled: boolean;
+        heading: string;
+        body: string[];
+        cta: string;
+        dismiss: string;
+    };
+}
+
+export interface IFunnel extends Document {
+    _id: string;
+    course_id: ObjectId;
+    /** Human-readable public key. Unique. */
+    slug: string;
+    /**
+     * Every slug this funnel has ever had. Renaming a live link would otherwise
+     * kill every existing share and every running ad; the resolver falls back
+     * through here so an old URL keeps working.
+     */
+    previous_slugs: string[];
+    /**
+     * Immutable opaque alias, minted once. Survives slug renames, which some ad
+     * platforms prefer over redirect churn.
+     */
+    share_token: string;
+    template: FunnelTemplate;
+    status: FunnelStatus;
+    /** Admin-facing label; defaults to the course title. */
+    name: string;
+    created_by?: ObjectId;
+    published_at?: Date | null;
+    /** Set when the row was reduced to a slug-reserving tombstone. */
+    purged_at?: Date | null;
+    view_count: number;
+    start_count: number;
+    checkout_count: number;
+    last_viewed_at?: Date | null;
+    /** When the snapshot was last taken from the Course, and of what. */
+    source_synced_at?: Date | null;
+    source_fingerprint?: string;
+    offer: IFunnelOffer;
+    /** Overrides only, e.g. '--p101-primary' -> '#C21B14'. Starts empty. */
+    theme: { vars: Record<string, string> };
+    branding: IFunnelBranding;
+    trainer?: IFunnelTrainer | null;
+    content: IFunnelContent;
+    createdAt?: Date;
+    updatedAt?: Date;
+}
+
+/**
+ * One quiz submission from a marketing funnel.
+ *
+ * Append-only: retaking the quiz writes a new document rather than overwriting.
+ * `Profile` is the app's mutable current state (the student can correct their
+ * week from their profile page); `FunnelLead` is the immutable submission log,
+ * which is what makes "what did she actually answer, and when?" answerable.
+ *
+ * Marketing-only answers live here and nowhere else. Answers that have a real
+ * profile home are ALSO written through to `Profile`, so existing features
+ * (mandatory-info completeness, the admin learner view) work unchanged.
+ */
+export interface IFunnelLeadAnswer {
+    question_key: string;
+    /** The question text as displayed at submission time. */
+    question_text?: string;
+    /** Always stringified, so a mixed-type answer set stays queryable. */
+    answer: string;
+}
+
+export interface IFunnelLead extends Document {
+    _id: string;
+    profile_id: ObjectId;
+    funnel_slug: string;
+    funnel_id?: ObjectId | null;
+    answers: IFunnelLeadAnswer[];
+    // Normalised projections of the answers above, for reporting.
+    week?: number;
+    first_baby?: boolean;
+    main_concern?: string;
+    exercise_restricted?: string;
+    partner_joining?: string;
+    batch_preference?: string;
+    // Attribution. Cheap to capture now, impossible to backfill later.
+    utm?: {
+        source?: string;
+        medium?: string;
+        campaign?: string;
+        content?: string;
+        term?: string;
+    };
+    referrer?: string;
+    /** sha256(ip + pepper) — abuse forensics without storing an address. */
+    ip_hash?: string;
+    user_agent?: string;
+    is_new_account: boolean;
+    /** Stamped when the first payment clears. */
+    converted_at?: Date | null;
+    createdAt?: Date;
+    updatedAt?: Date;
+}
+
+// ---------------------------------------------------------------------------
+// Recurring billing (Razorpay UPI Autopay)
+// ---------------------------------------------------------------------------
+/**
+ * Our own lifecycle enum, deliberately not Razorpay's raw string.
+ *
+ * Razorpay's value is mirrored separately in `razorpay_status`, which lets the
+ * reconciliation job DETECT drift by comparing the two, gives us `paused` (real
+ * via the pause API but absent from the create-API status list), and means a
+ * future status added upstream cannot throw a Mongoose validation error from
+ * inside a webhook handler.
+ */
+export type SubscriptionState =
+    | 'created'        // local row + Razorpay subscription exist, mandate not yet approved
+    | 'authenticated'  // mandate approved and the first-period amount captured
+    | 'active'         // recurring cycle running
+    | 'pending'        // a debit failed; Razorpay is retrying (T+1..T+3)
+    | 'halted'         // retries exhausted — usually means revoked in the UPI app
+    | 'paused'
+    | 'cancelled'
+    | 'completed'      // total_count exhausted
+    | 'expired';       // never authorised before expire_by / start_at
+
+export interface IRazorpaySubscription extends Document {
+    _id: string;
+    student_id: ObjectId;
+    /** String to mirror PaymentTransaction.user_id, which is also a string. */
+    user_id: string;
+    course_id: ObjectId;
+    enrollment_id?: ObjectId | null;
+    funnel_id?: ObjectId | null;
+    offer_key?: string | null;
+
+    razorpay_subscription_id: string;
+    razorpay_plan_id: string;
+    razorpay_customer_id?: string | null;
+    razorpay_token_id?: string | null;
+    short_url?: string | null;
+
+    // PAISE. This model talks to Razorpay, so it uses Razorpay's unit; Payment
+    // stays in rupees because it talks to the admin UI. Converted at exactly one
+    // place, in the repository.
+    upfront_amount_paise: number;
+    /** Snapshot: a later course price edit must not change an existing mandate. */
+    recurring_amount_paise: number;
+    /** What the consent copy told the customer, kept for audit. */
+    mandate_max_paise?: number | null;
+    currency: string;
+    payment_method?: string | null;
+    upi_vpa_masked?: string | null;
+
+    state: SubscriptionState;
+    /** Razorpay's raw status, for drift detection. */
+    razorpay_status?: string | null;
+    total_count: number;
+    paid_count: number;
+    remaining_count: number;
+    auth_attempts: number;
+    start_at?: Date | null;
+    expire_by?: Date | null;
+    /** Next scheduled debit; drives the courtesy reminder. */
+    charge_at?: Date | null;
+    current_start?: Date | null;
+    /** Drives enrollment.expire_date. */
+    current_end?: Date | null;
+    ended_at?: Date | null;
+    authenticated_at?: Date | null;
+    cancelled_at?: Date | null;
+    cancel_reason?: string | null;
+    cancel_at_cycle_end?: boolean;
+
+    last_charge_at?: Date | null;
+    last_failure_at?: Date | null;
+    last_failure_code?: string | null;
+    last_failure_description?: string | null;
+    consecutive_failures: number;
+
+    /** ISO dates already reminded about, so a reminder cannot fire twice. */
+    predebit_reminders_sent: string[];
+
+    last_synced_at?: Date | null;
+    drift_detected_at?: Date | null;
+
+    /** Exactly what we put in Razorpay's notes, for disaster recovery. */
+    notes_snapshot?: Record<string, string>;
+    batch_id?: ObjectId | null;
+    batch_joined?: boolean;
+    createdAt?: Date;
+    updatedAt?: Date;
+}
+
+/**
+ * Persisted webhook envelope, so a delivery is never lost.
+ *
+ * Razorpay disables a webhook endpoint after 24h of continuous non-2xx, so
+ * "process before ACK" would let one poison event silence every future event for
+ * the whole account. Instead we persist, ACK, and process from here — with a
+ * retry cron draining failures.
+ */
+export interface IRazorpayWebhookEvent extends Document {
+    _id: string;
+    /** x-razorpay-event-id, or a hash of the body. UNIQUE — the idempotency key. */
+    event_id: string;
+    event: string;
+    account_id?: string;
+    /** Verbatim, for replay and forensics. */
+    raw_body: string;
+    signature: string;
+    razorpay_subscription_id?: string | null;
+    razorpay_payment_id?: string | null;
+    razorpay_order_id?: string | null;
+    status: 'received' | 'processing' | 'processed' | 'failed' | 'ignored' | 'dead';
+    attempts: number;
+    next_attempt_at?: Date | null;
+    last_error?: string | null;
+    processed_at?: Date | null;
+    event_created_at?: Date | null;
+    createdAt?: Date;
+    updatedAt?: Date;
+}
+
+/** One row per debit attempt, so the arithmetic is always reconstructable. */
+export interface IMandateDebitAudit extends Document {
+    _id: string;
+    subscription_id?: ObjectId | null;
+    razorpay_subscription_id?: string;
+    enrollment_id?: ObjectId | null;
+    student_id?: ObjectId | null;
+    course_id?: ObjectId | null;
+    razorpay_payment_id?: string | null;
+    razorpay_invoice_id?: string | null;
+    cycle_number?: number;
+    amount_paise?: number;
+    kind: 'upfront' | 'recurring' | 'retry';
+    old_expire_date?: Date | null;
+    new_expire_date?: Date | null;
+    computed_from?: string;
+    outcome: string;
+    webhook_event_id?: string;
+    notes?: string | null;
+    createdAt?: Date;
+}
+
+/** Cache of Razorpay Plans, which are immutable and one per price point. */
+export interface IRazorpayPlan extends Document {
+    _id: string;
+    amount_paise: number;
+    currency: string;
+    period: string;
+    interval: number;
+    razorpay_plan_id: string;
+    item_name?: string;
+    course_id?: ObjectId | null;
+    createdAt?: Date;
 }

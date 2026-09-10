@@ -43,6 +43,26 @@ const enrollmentSchema = new Schema<IEnrollment>({
         type: Date,
         required: false
     },
+    // ---- recurring billing ------------------------------------------------
+    // Set when this enrollment is funded by a UPI Autopay mandate.
+    razorpay_subscription_id: {
+        type: String,
+        required: false,
+        index: true
+    },
+    /**
+     * How this enrollment gets paid for.
+     *
+     * 'recurring' suppresses the manual renewal-reminder automations: a
+     * mandate customer must not receive "your course expired, renew now"
+     * WhatsApps during the grace window while their debit is mid-flight.
+     */
+    billing_mode: {
+        type: String,
+        required: false,
+        default: 'one_time',
+        enum: ['one_time', 'recurring']
+    },
     is_trial: {
         // True for 7-day free-trial enrollments that haven't been purchased yet.
         type: Boolean,

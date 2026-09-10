@@ -1,0 +1,158 @@
+import { useCallback, useState } from 'react';
+import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
+import { fetchWithCredentials } from '@/lib/utils';
+import { useAuth } from '@/contexts/AuthContext';
+
+/**
+ * The funnel's identity round trips.
+ *
+ * Registration is deliberately NOT routed through AuthContext.signUp: that path
+ * requires an email and password, posts to create-student, and navigates on
+ * success. The funnel has a name and a phone number, and must stay on the page.
+ */
+
+export interface FunnelRegisterResult {
+    /** The number already has an account, so an OTP must prove ownership. */
+    requiresOtp: boolean;
+    /** Stored phone, in whatever format we hold it — pass this to sendLoginOtp. */
+    phone?: string;
+    userId?: string;
+    leadId?: string | null;
+}
+
+export interface AddressPatch {
+    line: string;
+    city: string;
+    pincode: string;
+}
+
+export function useFunnelRegistration(funnelSlug: string, funnelId?: string) {
+    const { applySession } = useAuth();
+    const [error, setError] = useState<string | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+
+    /**
+     * Registers the visitor and, for a number we have never seen, logs her in.
+     *
+     * Rejects on failure so the template can put her back on the contact step
+     * with a message rather than leaving her watching an animation forever.
+     */
+    const register = useCallback(async (payload: {
+        name: string;
+        /** National digits only. */
+        phone: string;
+        /** Dial code with no "+", e.g. "91". */
+        country_code: string;
+        answers: Record<string, string | number>;
+    }): Promise<FunnelRegisterResult> => {
+        setSubmitting(true);
+        setError(null);
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const utm = {
+                source: params.get('utm_source') ?? '',
+                medium: params.get('utm_medium') ?? '',
+                campaign: params.get('utm_campaign') ?? '',
+                content: params.get('utm_content') ?? '',
+                term: params.get('utm_term') ?? '',
+            };
+
+            const res = await fetch(`${API_BASE_URL}${API_ENDPOINTS.student.funnelRegister}`, {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: payload.name,
+                    // Sent dial-code-qualified, digits only — this is the exact
+                    // shape normalizeMobile and findByPhone expect and store,
+                    // so a returning visit resolves to the same account
+                    // regardless of country.
+                    phone: `${payload.country_code}${payload.phone}`,
+                    country_code: payload.country_code,
+                    funnel_slug: funnelSlug,
+                    funnel_id: funnelId ?? null,
+                    answers: payload.answers,
+                    utm,
+                    referrer: document.referrer || '',
+                }),
+            });
+
+            const body = await res.json().catch(() => null);
+            if (!res.ok) {
+                const message = body?.message || 'We could not save your details. Please try again.';
+                setError(message);
+                throw new Error(message);
+            }
+
+            const data = body?.data ?? {};
+
+            if (data.requiresOtp) {
+                return { requiresOtp: true, phone: data.phone, leadId: data.leadId ?? null };
+            }
+
+            // Session only, no navigation — the visitor stays in the funnel.
+            applySession(body);
+
+            // Satisfies StudentLayout's mandatory-info gate so a funnel user is
+            // never bounced to that form later: the quiz already collected (or
+            // derived) everything it checks for.
+            try {
+                localStorage.setItem('mandatoryInfo', JSON.stringify({
+                    userId: data.userId,
+                    pregnancyStage: 'Pregnant',
+                    completedAt: new Date().toISOString(),
+                    source: 'funnel',
+                }));
+            } catch {
+                // Private mode can refuse storage; the gate then simply asks again.
+            }
+
+            return { requiresOtp: false, userId: data.userId, leadId: data.leadId ?? null };
+        } finally {
+            setSubmitting(false);
+        }
+    }, [applySession, funnelSlug, funnelId]);
+
+    /**
+     * Saves the courier address from the thank-you screen.
+     *
+     * This matters more than it looks: the order rows promise a couriered
+     * printed guide, so before this existed we took the money and discarded the
+     * address.
+     */
+    const saveAddress = useCallback(async (patch: AddressPatch & { email?: string }) => {
+        setError(null);
+        const res = await fetchWithCredentials(`${API_BASE_URL}${API_ENDPOINTS.student.funnelProfile}`, {
+            method: 'POST',
+            body: JSON.stringify({
+                address: patch.line,
+                city: patch.city,
+                pincode: patch.pincode,
+                ...(patch.email ? { email: patch.email } : {}),
+            }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+            const message = body?.message || 'We could not save your address. Please try again.';
+            setError(message);
+            throw new Error(message);
+        }
+        // Replacing a placeholder email re-mints the token, so the stored copy
+        // has to be refreshed or subsequent calls use a token keyed on the old
+        // address.
+        if (body?.data?.accessToken) {
+            try {
+                const stored = JSON.parse(localStorage.getItem('user') || '{}');
+                stored.accessToken = body.data.accessToken;
+                if (body.data.email) stored.email = body.data.email;
+                localStorage.setItem('user', JSON.stringify(stored));
+                localStorage.setItem('authToken', body.data.accessToken);
+            } catch {
+                // Nothing safe to do here; the cookie was refreshed regardless.
+            }
+        }
+        return body?.data;
+    }, []);
+
+    return { register, saveAddress, error, setError, submitting };
+}

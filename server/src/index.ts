@@ -70,6 +70,17 @@ function registerGracefulShutdown(leader: WorkerLeaderService): void {
     process.on("SIGINT", () => { void shutdown("SIGINT"); });
 }
 
+// Warn, never throw: a missing webhook secret must not take the API down, but it
+// silently stops every out-of-browser payment (and every recurring UPI Autopay
+// debit) from being recorded, so it needs to be loud in the logs.
+if (!env.razorpayWebhookSecret) {
+    logger.error(
+        "RAZORPAY_WEBHOOK_SECRET is not set — Razorpay webhooks will be REJECTED with a 401. " +
+        "Payments completed outside the browser and all recurring debits will NOT be recorded. " +
+        "Set it in the Razorpay dashboard (Settings -> Webhooks) and in the environment."
+    );
+}
+
 if (runApi) {
     app.listen(port, () => {
         logger.info(`Server is running on port: ${port} (role=${effectiveRole})`);

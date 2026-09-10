@@ -105,6 +105,11 @@ export class RenewalExpiredReminderAutomationService {
                     expire_date: { $gte: start, $lt: end },
                     is_trial: { $ne: true },              // trials are handled by the trial-reminder automation
                     payment_status: { $ne: 'unpaid' },     // only previously-paid access
+                    // Mandate customers are excluded: their renewal is automatic,
+                    // so "your course expired, tap Renew Package" is both the wrong
+                    // instruction and actively alarming — and it would fire during
+                    // the grace window while a debit is still settling.
+                    billing_mode: { $ne: 'recurring' },
                     renewal_expired_reminders_sent: { $ne: stage.key }
                 })
                     .populate('student_id', 'first_name phone')

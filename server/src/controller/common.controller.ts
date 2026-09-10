@@ -107,13 +107,15 @@ class CommonController{
     })
 
     resetPassword = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
-        const {email, password}:{email:string, password:string} = req.body;
+        const {email, password, resetToken}:{email:string, password:string, resetToken?:string} = req.body;
         if(!email || !password){
             logger.error("Email and password are required");
             return res.status(400).json(new asyncError(400,"Email and password are required",[]));
         }
-        
-        const resetPasswordResponse = await this.service.resetPasswordService(email, password);
+
+        // resetToken is the single-use proof minted by verify-forgot-password-otp.
+        // Required — see resetPasswordService.
+        const resetPasswordResponse = await this.service.resetPasswordService(email, password, resetToken);
         if(!resetPasswordResponse?.success){
             logger.error("Failed to reset password");
             return res.status(resetPasswordResponse.status).json(new asyncError(resetPasswordResponse.status,resetPasswordResponse.message,[]));

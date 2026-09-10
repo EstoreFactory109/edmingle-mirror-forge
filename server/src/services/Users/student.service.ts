@@ -4,6 +4,7 @@ import {AuthTokens} from "@/utils/tokens";
 import serviceResponse from "@/utils/serviceResponse";
 import { IStudentExtraInfo } from "@/Types/Models.Types";
 import SendOTPService from "@/services/Whatsapp/sendOTP.service";
+import { env } from "@/config/configurations";
 
 class StudentService{
     private repository:StudentRepository;
@@ -59,15 +60,48 @@ class StudentService{
     }
 
 
-    verifyPhoneNumberService = async(email:string,otp:string)=>{
+    /**
+     * Verifies an OTP and issues a session.
+     *
+     * `purpose` guards against cross-flow replay: login, signup-verification and
+     * forgot-password all write the SAME `otp` field on the profile, so without
+     * it a password-reset code could be used to log in. Callers that predate the
+     * purpose field pass nothing and are accepted, so a code issued before this
+     * shipped still works.
+     */
+    verifyPhoneNumberService = async(email:string,otp:string,purpose?:string)=>{
         const getOTpResponse = await this.repository.getOtp(email);
         if(!getOTpResponse?.success){
             logger.error("OTP could not be fetched");
             return new serviceResponse(false,getOTpResponse.status,getOTpResponse.message,{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
         }
-        
+
+        // A locked account refuses verification outright, so the per-account
+        // guess budget cannot be bypassed by simply continuing to guess.
+        const lockedUntil = getOTpResponse.data.otp_locked_until;
+        if(lockedUntil && new Date(lockedUntil) > new Date()){
+            logger.error(`OTP verification refused: ${email} is locked out`);
+            return new serviceResponse(false,429,"Too many incorrect codes. Please request a new one in a few minutes.",{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+
+        if(!getOTpResponse.data.otp){
+            return new serviceResponse(false,400,"No active code. Please request a new one.",{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+
+        const storedPurpose = getOTpResponse.data.otp_purpose;
+        if(purpose && storedPurpose && storedPurpose !== purpose){
+            logger.error(`OTP purpose mismatch for ${email}: issued for ${storedPurpose}, used for ${purpose}`);
+            return new serviceResponse(false,400,"That code was issued for a different action. Please request a new one.",{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+        }
+
         if(getOTpResponse.data.otp !== otp){
             logger.error("Invalid OTP");
+            const attempt = await this.repository.registerFailedOtpAttempt(
+                email, env.otpMaxAttempts, env.otpLockoutMinutes
+            );
+            if(attempt?.data?.locked){
+                return new serviceResponse(false,429,"Too many incorrect codes. Please request a new one in a few minutes.",{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
+            }
             return new serviceResponse(false,400,"Invalid OTP",{accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''});
         }
         if(getOTpResponse.data.otp_expiry < new Date()){
@@ -125,7 +159,7 @@ class StudentService{
         if(!found?.success){
             return new serviceResponse(false, found?.status || 404, found?.message || "No account found with this phone number", null);
         }
-        return await this.verifyPhoneNumberService(found.data.email, otp);
+        return await this.verifyPhoneNumberService(found.data.email, otp, "login");
     }
 
     // Get student profile service

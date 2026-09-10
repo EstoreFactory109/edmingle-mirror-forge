@@ -18,6 +18,7 @@ import { CurriculumTab } from "@/components/admin/courses/tabs/CurriculumTab";
 import { BatchesTab } from "@/components/admin/courses/tabs/BatchesTab";
 import { SectionsTab } from "@/components/admin/courses/tabs/SectionsTab";
 import { MaterialsTab } from "@/components/admin/courses/tabs/MaterialsTab";
+import { FunnelTab } from "@/components/admin/courses/tabs/FunnelTab";
 import { formatDescription } from "@/utils/formatUtils";
 
 const CourseDetail = () => {
@@ -151,12 +152,13 @@ const CourseDetail = () => {
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="w-full overflow-x-auto flex flex-nowrap md:grid md:grid-cols-5 mb-6 md:mb-8">
+          <TabsList className="w-full overflow-x-auto flex flex-nowrap md:grid md:grid-cols-6 mb-6 md:mb-8">
             <TabsTrigger value="details" className="flex-shrink-0">Details</TabsTrigger>
             <TabsTrigger value="curriculum" className="flex-shrink-0">Curriculum</TabsTrigger>
             <TabsTrigger value="sections" className="flex-shrink-0">Sections</TabsTrigger>
             <TabsTrigger value="materials" className="flex-shrink-0">Materials</TabsTrigger>
             <TabsTrigger value="batches" className="flex-shrink-0">Batches</TabsTrigger>
+            <TabsTrigger value="funnel" className="flex-shrink-0">Funnel</TabsTrigger>
           </TabsList>
 
           {/* Details Tab */}
@@ -198,6 +200,16 @@ const CourseDetail = () => {
           {/* Batches Tab */}
           <TabsContent value="batches" className="space-y-6">
             <BatchesTab batches={batches} courseTitle={course.title} courseId={course.id} />
+          </TabsContent>
+
+          {/* Marketing funnel Tab — the feature's primary entry point: reaching
+              this page is "selecting the course". */}
+          <TabsContent value="funnel" className="space-y-6">
+            <FunnelTab
+              courseId={course.id}
+              courseTitle={course.title}
+              isPublished={course.status === 'active'}
+            />
           </TabsContent>
         </Tabs>
       </div>

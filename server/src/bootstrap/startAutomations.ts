@@ -15,6 +15,9 @@ import { VideoSelectionReminderAutomationService } from "@/services/BackgroundAu
 import { ExtraClassOccurrenceGeneratorService } from "@/services/BackgroundAutomation/extraClassOccurrenceGenerator.service"
 import { ExtraClassQaReminderAutomationService } from "@/services/BackgroundAutomation/extraClassQaReminderAutomation.service"
 import { WebinarScheduleAutomationService } from "@/services/BackgroundAutomation/webinarScheduleAutomation.service"
+import { WebhookEventRetryAutomationService } from "@/services/BackgroundAutomation/webhookEventRetry.service"
+import { SubscriptionReconciliationAutomationService } from "@/services/BackgroundAutomation/subscriptionReconciliation.service"
+import { MandatePreDebitReminderAutomationService } from "@/services/BackgroundAutomation/mandatePreDebitReminder.service"
 
 /**
  * Registers every scheduled background automation (node-cron jobs).
@@ -30,6 +33,29 @@ import { WebinarScheduleAutomationService } from "@/services/BackgroundAutomatio
  * services.
  */
 export function startAllAutomations(): void {
+    // ---- recurring billing (UPI Autopay) --------------------------------
+    // These three are what make webhook loss survivable, so they start first.
+    try {
+        WebhookEventRetryAutomationService.getInstance().startAutomation();
+        logger.info('Webhook event retry service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize webhook event retry service: ${error}`);
+    }
+
+    try {
+        SubscriptionReconciliationAutomationService.getInstance().startAutomation();
+        logger.info('Subscription reconciliation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize subscription reconciliation service: ${error}`);
+    }
+
+    try {
+        MandatePreDebitReminderAutomationService.getInstance().startAutomation();
+        logger.info('Mandate pre-debit reminder service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize mandate pre-debit reminder service: ${error}`);
+    }
+
     // Start the Zoom automation service
     try {
         const zoomAutomationService = ZoomAutomationService.getInstance();

@@ -59,10 +59,20 @@ const VerifyForgotPasswordOtp = () => {
         return;
       }
 
-      // Success
+      // Success. The server now returns a single-use reset token as proof this
+      // OTP was verified; reset-password requires it. Held in sessionStorage
+      // rather than the URL, so it does not land in browser history or get
+      // shared when someone copies the address bar.
       setVerified(true);
+      if (data?.data?.resetToken) {
+        try {
+          sessionStorage.setItem('pwdResetToken', data.data.resetToken);
+        } catch {
+          // Private mode can refuse storage; the reset step surfaces the error.
+        }
+      }
       toast.success('OTP verified successfully!');
-      
+
       // Navigate to reset password page after 2 seconds
       setTimeout(() => {
         navigate(`/auth/reset-password?email=${encodeURIComponent(email || '')}`);

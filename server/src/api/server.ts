@@ -30,6 +30,7 @@ import whatsappWebhookRoutes from "@/routes/whatsapp/whatsappWebhook.routes"
 import whatsappLogRoutes from "@/routes/whatsappLog/whatsappLog.routes"
 import automationControlRoutes from "@/routes/automationControl/automationControl.routes"
 import linkRoutes from "@/routes/link/link.routes"
+import funnelRoutes from "@/routes/funnel/funnel.routes"
 
 const app = express();
 
@@ -45,9 +46,13 @@ app.use(cors({
 
 
 
-// Set proper Content Security Policy
+// Content Security Policy. Set on normal responses AND on the 404 handler below,
+// so keep it in one place: two divergent copies produce a header that works on
+// 200s and silently fails on 404s.
+const CSP_HEADER = "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in https://accounts.google.com https://alrtbnysrhbxyhznuils.supabase.co https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co https://accounts.google.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: blob: https: http:; frame-src 'self' https://accounts.google.com https://api.razorpay.com https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;";
+
 app.use((req, res, next) => {
-  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in https://accounts.google.com https://alrtbnysrhbxyhznuils.supabase.co https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co https://accounts.google.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: blob: https: http:; frame-src 'self' https://accounts.google.com https://api.razorpay.com https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
+  res.setHeader('Content-Security-Policy', CSP_HEADER);
   next();
 });
 
@@ -56,6 +61,14 @@ const clientDistPath = path.join(repoRoot, "client", "dist");
 app.use(express.static(clientDistPath));
 
 app.use(cookieParser() as any);
+
+// The Razorpay webhook signature is an HMAC over the EXACT bytes Razorpay sent,
+// so this route needs the untouched body. It MUST be registered before the
+// global express.json() below, which would otherwise consume the stream first.
+// Route-scoped, so nothing else is affected. type "*/*" because pinning the
+// content type turns a header variation into an empty body and a mystery 400.
+app.use("/api/payments/razorpay/webhook", express.raw({ type: "*/*", limit: "2mb" }));
+
 // Increased limits to support file uploads and large form data.
 // The verify callback stashes the raw body on req so /api/whatsapp/webhook can
 // HMAC-verify Meta's X-Hub-Signature-256 against APP_SECRET.
@@ -89,6 +102,10 @@ app.use("/api/ai",adminAiRoutes);
 app.use("/api/whatsapp",whatsappWebhookRoutes);
 app.use("/api/whatsapp-logs",whatsappLogRoutes);
 app.use("/api/automation-control",automationControlRoutes);
+// Marketing funnels. The public page itself is served by the SPA at /f/:slug —
+// staticRoutes' "*" already handles that correctly — so only the JSON API lives
+// here, under /api, safely above staticRoutes.
+app.use("/api/funnel",funnelRoutes);
 // Expiring webinar links: GET /r/:token, public, redirects to the real webinar.
 // NOT under /api because the token goes in a WhatsApp button students tap — and
 // it MUST stay above staticRoutes below, whose "*" handler would otherwise
@@ -99,7 +116,7 @@ app.use("/",staticRoutes);
 
 // Handle 404 with proper CSP
 app.use((req, res) => {
-  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in https://accounts.google.com https://alrtbnysrhbxyhznuils.supabase.co https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co https://accounts.google.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: blob: https: http:; frame-src 'self' https://accounts.google.com https://api.razorpay.com https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;");
+  res.setHeader('Content-Security-Policy', CSP_HEADER);
   res.status(404).json({ error: 'Route not found' });
 });
 

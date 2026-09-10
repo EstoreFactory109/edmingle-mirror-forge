@@ -30,7 +30,9 @@ type AuthContextType = {
   userRole: string | null;
   signIn: (email: string, password: string) => Promise<void>;
   sendLoginOtp: (phone: string) => Promise<boolean>;
-  verifyLoginOtp: (phone: string, otp: string) => Promise<boolean>;
+  verifyLoginOtp: (phone: string, otp: string, options?: { redirect?: boolean }) => Promise<boolean>;
+  /** Establish a session without navigating. Used by the marketing funnel. */
+  applySession: (data: any) => void;
   signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string, pregnancyStage?: string, trimester?: string, dueDate?: string, extra?: { address?: string; pincode?: string; medicalConditions?: string; workProfession?: string; currentPregnancyWeek?: string }) => Promise<void>;
   signOut: () => Promise<void>;
   // Admin-only: start "login as user" for the given user id.
@@ -195,25 +197,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  /**
+   * Writes a successful login response into the three places that hold session
+   * state (Redux, localStorage, context) WITHOUT navigating.
+   *
+   * Split out of applyLoginSession because the marketing funnel needs to log a
+   * visitor in and keep her exactly where she is — applyLoginSession's redirect
+   * to /student/dashboard would throw her out of the funnel mid-purchase.
+   */
+  const applySession = (data: any) => {
+    if (!data?.data) return;
+    const userData = {
+      userId: data.data.userId || data.data.id,
+      email: data.data.email,
+      first_name: data.data.first_name,
+      last_name: data.data.last_name,
+      role: data.data.role,
+      phone: data.data.phone,
+      accessToken: data.data.accessToken,
+    };
+    dispatch(loginSuccess(userData));
+    localStorage.setItem('user', JSON.stringify(userData));
+    localStorage.setItem('authToken', userData.accessToken);
+    setUser({ id: userData.userId, email: userData.email } as any);
+    setUserRole(userData.role);
+  };
+
   // Apply a successful login response (token + user) to Redux/localStorage/state and
   // redirect (returnTo if present, else role-based). Shared by OTP login.
   const applyLoginSession = (data: any) => {
-    if (data?.data) {
-      const userData = {
-        userId: data.data.userId || data.data.id,
-        email: data.data.email,
-        first_name: data.data.first_name,
-        last_name: data.data.last_name,
-        role: data.data.role,
-        phone: data.data.phone,
-        accessToken: data.data.accessToken,
-      };
-      dispatch(loginSuccess(userData));
-      localStorage.setItem('user', JSON.stringify(userData));
-      localStorage.setItem('authToken', userData.accessToken);
-      setUser({ id: userData.userId, email: userData.email } as any);
-      setUserRole(userData.role);
-    }
+    applySession(data);
     const returnTo = popReturnTo();
     if (returnTo) { navigate(returnTo); return; }
     const role = data?.data?.role;
@@ -250,7 +263,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Verify the login OTP and establish the session.
-  const verifyLoginOtp = async (phone: string, otp: string): Promise<boolean> => {
+  const verifyLoginOtp = async (
+    phone: string,
+    otp: string,
+    options?: { redirect?: boolean },
+  ): Promise<boolean> => {
     try {
       dispatch(loginStart());
       setLoading(true);
@@ -267,7 +284,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return false;
       }
       toast.success('Logged in successfully!');
-      applyLoginSession(data);
+      // redirect: false keeps the caller in place — see applySession.
+      if (options?.redirect === false) applySession(data);
+      else applyLoginSession(data);
       return true;
     } catch (error) {
       console.error('Error in verifyLoginOtp:', error);
@@ -537,6 +556,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signIn,
     sendLoginOtp,
     verifyLoginOtp,
+    applySession,
     signUp,
     signOut,
     startImpersonation,
