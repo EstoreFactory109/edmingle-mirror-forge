@@ -61,6 +61,10 @@
 .p101-brand-logo { height: 42px; width: auto; margin-left: auto; margin-right: auto; }
 
 .p101-quiz-body { padding: 24px 20px 40px 20px; display: flex; flex-direction: column; gap: 28px; min-height: calc(100vh - 62px); }
+/* Greeting above the first question. Deliberately small and muted: the green
+   intro line right below it is the 25px voice of the page, and two competing
+   headlines would flatten both. */
+.p101-q-welcome { margin: 0 0 10px 0; font-size: 15px; line-height: 1.35; font-weight: 700; letter-spacing: .005em; color: var(--p101-muted); text-wrap: pretty; }
 .p101-q-intro { margin: 0 0 18px 0; font-size: 25px; line-height: 1.3; font-weight: 800; letter-spacing: -.015em; color: var(--p101-green); text-wrap: pretty; }
 .p101-q-title { margin: 0; font-size: 27px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; text-wrap: pretty; }
 /* The name/due-date question opens with the big green intro line above, so its

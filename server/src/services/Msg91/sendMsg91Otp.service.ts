@@ -122,8 +122,26 @@ export async function sendMsg91WaTemplate(
         const body = response?.data || {};
         const ok = response.status === 200 && body.hasError !== true && body.status !== "fail";
         if (ok) {
-            // request_id is the tracking handle — look it up in MSG91 → Reports for delivery status.
-            logger.info(`MSG91 WhatsApp "${templateName}" accepted for ${mobile} (request_id: ${body.request_id || "n/a"})`);
+            /**
+             * ACCEPTED, not delivered — and the difference matters.
+             *
+             * Meta validates the template separately and drops a message whose
+             * variable count does not match the approved body, but MSG91 has
+             * already answered 200 by then. So a template mismatch looks like a
+             * clean success everywhere on our side and the customer simply
+             * never receives anything.
+             *
+             * The variable counts go in the line because they are the thing you
+             * need in that situation: compare them against the {{n}} count of
+             * the approved template. request_id is the handle to look up the
+             * real delivery outcome in MSG91 → Reports.
+             */
+            const shape = `body_vars=${(options.bodyValues || []).length}` +
+                `, buttons=${[options.buttonValue, options.buttonValue2].filter((v) => v !== undefined).length}`;
+            logger.info(
+                `MSG91 WhatsApp "${templateName}" accepted (NOT yet delivered) for ${mobile} ` +
+                `(${shape}, lang: ${env.msg91WaLang}, request_id: ${body.request_id || "n/a"})`
+            );
             recordWhatsappLog({ phone: mobile, template: templateName, success: true, requestId: body.request_id || null });
             return new serviceResponse(true, 200, "Message sent successfully via MSG91 WhatsApp", {
                 phoneNumber: mobile,

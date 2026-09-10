@@ -320,6 +320,7 @@ export const SEED_CONTENT_COPY = {
         submit_cta: 'See my plan',
         continue_cta: 'Continue',
         form_note: 'A daily WhatsApp reminder with the link to join your class. No other messages.',
+        welcome_text: 'Welcome to {{org_name}}',
         name_label: 'First name',
         name_placeholder: 'Ananya',
         last_name_label: 'Last name',

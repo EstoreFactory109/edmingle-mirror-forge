@@ -254,6 +254,9 @@ const ContentSchema = new Schema({
             submit_cta: { type: String, required: true, maxLength: 80 },
             continue_cta: { type: String, required: true, maxLength: 80 },
             form_note: { type: String, default: "", maxLength: 300 },
+            // Optional greeting above the first question. Defaulted rather than
+            // required so every funnel generated before it existed stays valid.
+            welcome_text: { type: String, default: "", maxLength: 160 },
             name_label: { type: String, required: true, maxLength: 80 },
             name_placeholder: { type: String, default: "", maxLength: 80 },
             last_name_label: { type: String, default: "", maxLength: 80 },

@@ -712,6 +712,8 @@ export interface IFunnelContent {
         submit_cta: string;
         continue_cta: string;
         form_note: string;
+        /** Greeting above the first question's heading. Supports {{org_name}}. */
+        welcome_text: string;
         name_label: string;
         name_placeholder: string;
         last_name_label: string;

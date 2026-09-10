@@ -451,8 +451,19 @@ class FunnelRegisterRepository {
              * error the customer sees.
              */
             if (env.msg91WaFunnelWelcomeTemplate) {
+                /**
+                 * ONE body variable — the first name — because the approved copy
+                 * carries the organisation name as fixed text ("Welcome to
+                 * Pregnancy 101."), not as a placeholder.
+                 *
+                 * The count here must equal the number of {{n}} in the approved
+                 * template EXACTLY. Send a spare and Meta rejects the message
+                 * for a parameter mismatch, while MSG91 still answers 200 and
+                 * our audit log still records success — accepted is not
+                 * delivered, so this failure mode is completely silent.
+                 */
                 sendMsg91WaTemplate(nextPhone, env.msg91WaFunnelWelcomeTemplate, {
-                    bodyValues: [updated?.first_name || profile.first_name || 'there', env.funnelOrgName]
+                    bodyValues: [updated?.first_name || profile.first_name || 'there']
                 }).catch((error: any) => {
                     logger.error(`funnel welcome message failed for ${profile._id}: ${error?.message ?? error}`);
                 });

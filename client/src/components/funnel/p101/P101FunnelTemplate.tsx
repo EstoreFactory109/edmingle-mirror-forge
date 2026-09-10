@@ -185,6 +185,10 @@ export default function P101FunnelTemplate({
     continue_cta: content.quiz.continue_cta || 'Continue',
     submit_cta: content.quiz.submit_cta || 'See my plan',
     form_note: content.quiz.form_note || '',
+    // Falls back rather than reading blank: a funnel generated before this
+    // field existed has no welcome_text in its snapshot, and resync only
+    // refreshes offer copy, so the default is what those pages actually show.
+    welcome_text: content.quiz.welcome_text || 'Welcome to {{org_name}}',
   };
   const totalSteps = questions.length;
 
@@ -935,6 +939,11 @@ export default function P101FunnelTemplate({
 
               <div className="p101-quiz-body">
                 <div>
+                  {/* First screen only — a greeting on every question would read
+                      as a bug, and t() resolves {{org_name}}. */}
+                  {s.step === 0 && quizCopy.welcome_text && (
+                    <p className="p101-q-welcome">{t(quizCopy.welcome_text)}</p>
+                  )}
                   {currentQuestion?.intro && <p className="p101-q-intro">{currentQuestion.intro}</p>}
                   <h1 className={'p101-q-title' + (isNameDate ? ' p101-q-title--lead' : '')}>{currentQuestion?.title}</h1>
                   {/* Routed through t() so the contact step's "{{name}}, we'll…"
