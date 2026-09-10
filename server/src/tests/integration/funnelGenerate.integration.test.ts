@@ -900,6 +900,50 @@ describe('DELETE /api/funnel/purge-funnel/:id', () => {
         expect(res.body.error?.[0]?.blockers).toContain('has_subscriptions');
     });
 
+    /**
+     * An abandoned checkout is not a billing relationship. Counting every
+     * subscription row made a funnel permanently undeletable because somebody
+     * once opened the payment sheet and walked away.
+     */
+    test('an abandoned or expired mandate that never billed does NOT block deletion', async () => {
+        const funnel = await draftFunnel();
+        const base = {
+            student_id: new mongoose.Types.ObjectId(), user_id: 'u1',
+            course_id: new mongoose.Types.ObjectId(), funnel_id: funnel._id,
+            razorpay_plan_id: 'plan_test', upfront_amount_paise: 9900,
+            recurring_amount_paise: 89900, mandate_max_paise: 150000, total_count: 120,
+            start_at: new Date(), expire_by: new Date(Date.now() + 86400000), paid_count: 0,
+        };
+        await RazorpaySubscription.create({ ...base, razorpay_subscription_id: `sub_${uniq()}`, state: 'created' });
+        await RazorpaySubscription.create({ ...base, razorpay_subscription_id: `sub_${uniq()}`, state: 'expired' });
+        await RazorpaySubscription.create({ ...base, razorpay_subscription_id: `sub_${uniq()}`, state: 'cancelled' });
+
+        const check = await request(app).get(`/api/funnel/delete-check/${funnel._id}`)
+            .set('Authorization', `Bearer ${adminToken}`).expect(200);
+        expect(check.body.data.subscription_count).toBe(0);
+        expect(check.body.data.can_hard_delete).toBe(true);
+
+        await purge(funnel._id).expect(200);
+    });
+
+    test('a cancelled mandate that DID bill still blocks — the trail must survive', async () => {
+        const funnel = await draftFunnel();
+        await RazorpaySubscription.create({
+            student_id: new mongoose.Types.ObjectId(), user_id: 'u1',
+            course_id: new mongoose.Types.ObjectId(), funnel_id: funnel._id,
+            razorpay_subscription_id: `sub_${uniq()}`, razorpay_plan_id: 'plan_test',
+            upfront_amount_paise: 9900, recurring_amount_paise: 89900, mandate_max_paise: 150000,
+            total_count: 120, state: 'cancelled', paid_count: 2,
+            start_at: new Date(), expire_by: new Date(Date.now() + 86400000),
+        });
+
+        const res = await request(app).delete(`/api/funnel/purge-funnel/${funnel._id}`)
+            .set('Authorization', `Bearer ${adminToken}`)
+            .send({ confirm_slug: funnel.slug });
+        expect(res.status).toBe(409);
+        expect(res.body.error?.[0]?.can_force_delete).toBe(false);
+    });
+
     test('is admin-only and 404s an unknown funnel', async () => {
         const funnel = await draftFunnel();
         await purge(funnel._id, studentToken).expect(403);

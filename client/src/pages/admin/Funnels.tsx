@@ -370,12 +370,16 @@ export default function Funnels() {
                                                         {funnel.status === 'published' ? 'Unpublish'
                                                             : funnel.status === 'archived' ? 'Restore' : 'Publish'}
                                                     </Button>
-                                                    {funnel.status !== 'archived' && (
-                                                        <Button variant="ghost" size="icon" title="Archive"
-                                                            onClick={() => void openDelete(funnel)}>
-                                                            <Trash2 className="h-4 w-4" />
-                                                        </Button>
-                                                    )}
+                                                    {/* Archived funnels need this button MORE, not less: this dialog is
+                                                        the only route to permanent deletion, and an archived funnel is
+                                                        exactly the one an admin wants to clear out. Hiding it here made
+                                                        deletion unreachable for every funnel already taken offline. */}
+                                                    <Button
+                                                        variant="ghost" size="icon"
+                                                        title={funnel.status === 'archived' ? 'Delete' : 'Archive'}
+                                                        onClick={() => void openDelete(funnel)}>
+                                                        <Trash2 className="h-4 w-4" />
+                                                    </Button>
                                                 </div>
                                             </TableCell>
                                         </TableRow>
@@ -573,13 +577,29 @@ export default function Funnels() {
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>
-                            {assessment?.can_hard_delete ? 'Remove this funnel?' : 'Archive this funnel?'}
+                            {/* The heading has to name every option the dialog actually offers.
+                                It previously said "Archive" whenever hard-delete was unavailable,
+                                which hid the force-delete panel sitting right below it — and it
+                                offered to archive a funnel that was already archived. */}
+                            {assessment?.can_hard_delete
+                                ? 'Remove this funnel?'
+                                : deleting?.status === 'archived'
+                                    ? 'Delete this funnel?'
+                                    : assessment?.can_force_delete
+                                        ? 'Archive or delete this funnel?'
+                                        : 'Archive this funnel?'}
                         </AlertDialogTitle>
                         <AlertDialogDescription asChild>
                             <div className="space-y-2">
                                 <p>
-                                    <span className="font-medium">{deleting?.name}</span> will be taken offline.
-                                    {deleting?.status === 'published' && ' Its link stops opening the page, so remove it from any running ads.'}
+                                    {deleting?.status === 'archived' ? (
+                                        <><span className="font-medium">{deleting?.name}</span> is already archived and offline.</>
+                                    ) : (
+                                        <>
+                                            <span className="font-medium">{deleting?.name}</span> will be taken offline.
+                                            {deleting?.status === 'published' && ' Its link stops opening the page, so remove it from any running ads.'}
+                                        </>
+                                    )}
                                 </p>
 
                                 {assessment === null && <p>Checking whether this one can be deleted outright…</p>}
@@ -594,11 +614,13 @@ export default function Funnels() {
 
                                 {assessment && !assessment.can_hard_delete && (
                                     <>
-                                        <p>
-                                            <span className="font-medium">Archive</span> keeps the record and its link,
-                                            so no future funnel can claim the same link and send an old ad's traffic to
-                                            a different offer. You can restore it from the Archived filter.
-                                        </p>
+                                        {deleting?.status !== 'archived' && (
+                                            <p>
+                                                <span className="font-medium">Archive</span> keeps the record and its link,
+                                                so no future funnel can claim the same link and send an old ad's traffic to
+                                                a different offer. You can restore it from the Archived filter.
+                                            </p>
+                                        )}
 
                                         {assessment.can_force_delete ? (
                                             <div className="space-y-2 rounded-md border border-destructive/40 p-3">
@@ -653,7 +675,10 @@ export default function Funnels() {
                                 {purging ? 'Deleting…' : 'Delete permanently'}
                             </Button>
                         )}
-                        <AlertDialogAction onClick={() => void confirmDelete()}>Archive</AlertDialogAction>
+                        {/* Archiving something already archived is a no-op that reads as an action. */}
+                        {deleting?.status !== 'archived' && (
+                            <AlertDialogAction onClick={() => void confirmDelete()}>Archive</AlertDialogAction>
+                        )}
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>

@@ -586,7 +586,23 @@ class FunnelRepository {
             FunnelLead.countDocuments({
                 $or: [{ funnel_id: funnel._id }, { funnel_slug: { $in: slugs } }]
             }),
-            RazorpaySubscription.countDocuments({ funnel_id: funnel._id })
+            /**
+             * Only mandates that represent a real billing relationship.
+             *
+             * The point of this block is the audit trail for money — so it is
+             * about mandates that are billing, could still bill, or ever did.
+             * A row in `created` (an abandoned checkout, never authorised) or
+             * `expired` (the auth window closed) never became anything, and
+             * counting those made a funnel undeletable because somebody once
+             * opened the payment sheet and walked away.
+             */
+            RazorpaySubscription.countDocuments({
+                funnel_id: funnel._id,
+                $or: [
+                    { state: { $in: ['authenticated', 'active', 'pending', 'halted', 'paused', 'completed'] } },
+                    { paid_count: { $gt: 0 } }
+                ]
+            })
         ]);
 
         const wasPublished = funnel.status === 'published' || !!funnel.published_at;
