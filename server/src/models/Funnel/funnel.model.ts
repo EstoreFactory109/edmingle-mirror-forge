@@ -280,7 +280,10 @@ const ContentSchema = new Schema({
             heading: { type: String, required: true, maxLength: 160 },
             note: { type: String, default: "", maxLength: 300 },
             note_restricted: { type: String, default: "", maxLength: 300 },
-            rows: { type: [WeekOneRowSchema], default: [] }
+            rows: { type: [WeekOneRowSchema], default: [] },
+            // Defaulted, so every funnel generated before this existed keeps
+            // its current auto-derived behaviour with no migration.
+            rows_source: { type: String, enum: ['derived', 'manual'], default: 'derived' }
         }, { _id: false }),
         required: true
     },

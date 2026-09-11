@@ -644,6 +644,121 @@ describe('POST /api/funnel/resync-funnel/:id', () => {
     const resync = (id: string, token = adminToken) =>
         request(app).post(`/api/funnel/resync-funnel/${id}`).set('Authorization', `Bearer ${token}`);
 
+    /**
+     * The first-week routine an admin writes by hand has no source to re-derive
+     * from. Resync re-reads everything else off the course, so without an
+     * explicit guard the next refresh would replace curated copy with whatever
+     * the batch schedule's class titles happen to be — which is the whole
+     * reason the manual routine exists.
+     */
+    test('a hand-written first-week routine survives a resync', async () => {
+        const course = await makeCourse();
+        await withBatches(String(course._id), ['06:30']);
+        const generated = await generate({ course_id: String(course._id) });
+        const funnel = generated.body.data.funnel;
+
+        const saved = await request(app)
+            .put(`/api/funnel/update-funnel/${funnel._id}`)
+            .set('Authorization', `Bearer ${adminToken}`)
+            .send({
+                week_one_rows: [
+                    { day_of_week: 1, session_title: 'Gentle stretches', duration_minutes: 45, mode: 'live' },
+                    { day_of_week: 3, session_title: 'Breathing practice', duration_minutes: 30, mode: 'live' },
+                    // Blank titles are how the editor says "no session that day".
+                    { day_of_week: 5, session_title: '   ', mode: 'live' },
+                ],
+            });
+        expect(saved.status).toBe(200);
+        expect(saved.body.data.funnel.content.week_one.rows).toHaveLength(2);
+        expect(saved.body.data.funnel.content.week_one.rows_source).toBe('manual');
+
+        // The course changes underneath it, which is what resync exists for.
+        await withBatches(String(course._id), ['17:30']);
+        const res = await resync(funnel._id);
+        expect(res.status).toBe(200);
+
+        const after = await Funnel.findById(funnel._id).lean() as any;
+        expect(after.content.week_one.rows.map((r: any) => r.session_title))
+            .toEqual(['Gentle stretches', 'Breathing practice']);
+        // ...while everything that IS derived still refreshed.
+        expect(after.content.batch_options.length).toBeGreaterThan(1);
+    });
+
+    test('a fixed start time is kept, and a malformed one is refused by day', async () => {
+        const course = await makeCourse();
+        await withBatches(String(course._id), ['06:30']);
+        const generated = await generate({ course_id: String(course._id) });
+        const funnel = generated.body.data.funnel;
+
+        const put = (body: Record<string, unknown>) => request(app)
+            .put(`/api/funnel/update-funnel/${funnel._id}`)
+            .set('Authorization', `Bearer ${adminToken}`).send(body);
+
+        const ok = await put({
+            week_one_rows: [
+                // Empty time = follows whichever batch slot the visitor picked.
+                { day_of_week: 1, session_title: 'Gentle stretches', mode: 'live' },
+                // A pinned slot, the same for everyone (the weekend Q&A case).
+                { day_of_week: 6, session_title: 'Live Q&A', fixed_start_time: '17:00', duration_minutes: 45, mode: 'live' },
+            ],
+        });
+        expect(ok.status).toBe(200);
+        const rows = ok.body.data.funnel.content.week_one.rows;
+        expect(rows[0].fixed_start_time).toBeNull();
+        expect(rows[1].fixed_start_time).toBe('17:00');
+
+        const bad = await put({
+            week_one_rows: [{ day_of_week: 1, session_title: 'Gentle stretches', fixed_start_time: '25:99', mode: 'live' }],
+        });
+        expect(bad.status).toBe(400);
+        // Named by session, so the admin knows WHICH of seven rows to fix.
+        expect(bad.body.message).toContain('Gentle stretches');
+
+        // ...and the refusal changed nothing.
+        const after = await Funnel.findById(funnel._id).lean() as any;
+        expect(after.content.week_one.rows).toHaveLength(2);
+    });
+
+    test('releasing the routine lets the course drive it again', async () => {
+        const course = await makeCourse();
+        await withBatches(String(course._id), ['06:30']);
+        const generated = await generate({ course_id: String(course._id) });
+        const funnel = generated.body.data.funnel;
+        const derived = generated.body.data.funnel.content.week_one.rows.length;
+
+        const put = (body: Record<string, unknown>) => request(app)
+            .put(`/api/funnel/update-funnel/${funnel._id}`)
+            .set('Authorization', `Bearer ${adminToken}`).send(body);
+
+        await put({ week_one_rows: [{ day_of_week: 2, session_title: 'Mine', mode: 'live' }] });
+        await put({ week_one_rows: null });
+
+        const released = await Funnel.findById(funnel._id).lean() as any;
+        expect(released.content.week_one.rows_source).toBe('derived');
+        // Not blanked on release — it stays visible until the next refresh.
+        expect(released.content.week_one.rows).toHaveLength(1);
+
+        await resync(funnel._id);
+        const after = await Funnel.findById(funnel._id).lean() as any;
+        expect(after.content.week_one.rows).toHaveLength(derived);
+        expect(after.content.week_one.rows.map((r: any) => r.session_title)).not.toContain('Mine');
+    });
+
+    test('an unrelated edit never silently pins the routine as manual', async () => {
+        const course = await makeCourse();
+        await withBatches(String(course._id), ['06:30']);
+        const generated = await generate({ course_id: String(course._id) });
+        const funnel = generated.body.data.funnel;
+
+        await request(app)
+            .put(`/api/funnel/update-funnel/${funnel._id}`)
+            .set('Authorization', `Bearer ${adminToken}`)
+            .send({ name: 'Renamed' });
+
+        const after = await Funnel.findById(funnel._id).lean() as any;
+        expect(after.content.week_one.rows_source).toBe('derived');
+    });
+
     test('picks up batches added after the funnel was generated, keeping the same link', async () => {
         const course = await makeCourse();
         await withBatches(String(course._id), ['06:30']);

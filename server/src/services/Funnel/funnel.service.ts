@@ -1,3 +1,4 @@
+import { IFunnelWeekOneRow } from "@/Types/Models.Types";
 import FunnelRepository from "@/repository/Funnel/funnel.repository";
 import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
 import logger from "@/utils/logger";
@@ -39,6 +40,7 @@ class FunnelService {
             recurring_amount?: number | null;
             mandate_max_amount?: number | null;
             demo_video_url?: string;
+            week_one_rows?: IFunnelWeekOneRow[] | null;
         }
     ) => {
         return await this.repository.updateFunnel(id, userId, patch);

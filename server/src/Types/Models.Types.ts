@@ -734,6 +734,16 @@ export interface IFunnelContent {
         note: string;
         note_restricted: string;
         rows: IFunnelWeekOneRow[];
+        /**
+         * Where `rows` came from.
+         *
+         * 'derived'  - read off the course's batch schedule, and refreshed on
+         *              every resync like any other derived content.
+         * 'manual'   - an admin wrote this routine by hand. Resync must then
+         *              leave it alone, or the next refresh would silently
+         *              replace a curated first week with raw class titles.
+         */
+        rows_source: 'derived' | 'manual';
     };
     modules: IFunnelModule[];
     /** True when the curriculum yielded fewer modules than the bands need. */

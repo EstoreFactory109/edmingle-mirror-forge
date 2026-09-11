@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/command';
 import { Copy, ExternalLink, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import FunnelService, {
-    type CourseOption, type DeleteAssessment, type FunnelSummary, type FunnelWarning,
+    type CourseOption, type DeleteAssessment, type FunnelSummary, type FunnelWarning, type WeekOneRow,
 } from '@/services/FunnelService';
 import { copyToClipboard } from '@/lib/clipboard';
 import { formatINR } from '@/lib/funnelCopy';
@@ -46,6 +46,17 @@ const WARNING_COPY: Record<FunnelWarning, string> = {
 
 const emptyForm = { first_period_amount: '99', recurring_amount: '', slug: '', name: '', mandate_max_amount: '', demo_video_url: '' };
 
+/**
+ * Monday first, Sunday last — reading order for a week, not the 0=Sunday
+ * storage order. Rows are rendered in stored order on the funnel, so this is
+ * also the order they appear to the visitor.
+ */
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const DAY_LABEL: Record<number, string> = {
+    0: 'Sunday', 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday',
+    4: 'Thursday', 5: 'Friday', 6: 'Saturday',
+};
+
 export default function Funnels() {
     const [funnels, setFunnels] = useState<FunnelSummary[]>([]);
     const [loading, setLoading] = useState(true);
@@ -63,6 +74,25 @@ export default function Funnels() {
 
     // Edit / delete
     const [editing, setEditing] = useState<FunnelSummary | null>(null);
+    /**
+     * The first-week routine being edited, or null while it loads.
+     *
+     * `manual` is the switch between "derive this from the course" and "use
+     * exactly what I typed". Kept as strings so a half-typed duration does not
+     * fight the input.
+     */
+    const [routine, setRoutine] = useState<{
+        manual: boolean;
+        days: {
+            day_of_week: number;
+            session_title: string;
+            /** "HH:MM", or '' to follow the batch time the visitor picked. */
+            fixed_start_time: string;
+            duration_minutes: string;
+            mode: 'live' | 'recorded' | 'none';
+            note: string;
+        }[];
+    } | null>(null);
     const [editForm, setEditForm] = useState(emptyForm);
     const [deleting, setDeleting] = useState<FunnelSummary | null>(null);
     /**
@@ -150,7 +180,7 @@ export default function Funnels() {
         }
     };
 
-    const openEdit = (funnel: FunnelSummary) => {
+    const openEdit = async (funnel: FunnelSummary) => {
         setEditing(funnel);
         setEditForm({
             name: funnel.name,
@@ -159,6 +189,26 @@ export default function Funnels() {
             recurring_amount: funnel.offer?.recurring_amount ? String(funnel.offer.recurring_amount / 100) : '',
             mandate_max_amount: '',
             demo_video_url: funnel.demo_video_url ?? '',
+        });
+
+        // The routine is not on the list projection, so load the funnel itself.
+        // Starts blank and fills in, rather than blocking the dialog on a fetch.
+        setRoutine(null);
+        const res = await FunnelService.getFunnelById(funnel._id);
+        const week = (res.data as { funnel?: { content?: { week_one?: { rows?: WeekOneRow[]; rows_source?: string } } } })?.funnel?.content?.week_one;
+        setRoutine({
+            manual: week?.rows_source === 'manual',
+            days: DAY_ORDER.map((dow) => {
+                const row = (week?.rows ?? []).find((r) => r.day_of_week === dow);
+                return {
+                    day_of_week: dow,
+                    session_title: row?.session_title ?? '',
+                    fixed_start_time: row?.fixed_start_time ?? '',
+                    duration_minutes: row?.duration_minutes ? String(row.duration_minutes) : '',
+                    mode: row?.mode ?? 'live',
+                    note: row?.note ?? '',
+                };
+            }),
         });
     };
 
@@ -174,6 +224,25 @@ export default function Funnels() {
                 mandate_max_amount: Number(editForm.mandate_max_amount) || undefined,
                 // Sent even when empty: '' is how an admin removes the demo.
                 demo_video_url: editForm.demo_video_url.trim(),
+                /**
+                 * Only sent once the admin has actually engaged with the
+                 * routine: undefined leaves it untouched, so saving a price
+                 * change never silently pins a derived routine as manual.
+                 */
+                week_one_rows: !routine ? undefined
+                    : !routine.manual ? null
+                        : routine.days
+                            .filter((d) => d.session_title.trim())
+                            .map((d) => ({
+                                day_of_week: d.day_of_week,
+                                session_title: d.session_title.trim(),
+                                duration_minutes: Number(d.duration_minutes) || null,
+                                mode: d.mode,
+                                note: d.note.trim(),
+                                // null = follows whichever batch time the visitor picked,
+                                // which is what an empty time input means.
+                                fixed_start_time: d.fixed_start_time.trim() || null,
+                            })),
             });
             if (!res.success) { toast.error(res.message); return; }
 
@@ -393,7 +462,7 @@ export default function Funnels() {
 
             {/* ---------------- create ---------------- */}
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-                <DialogContent className="max-w-lg">
+                <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>New marketing funnel</DialogTitle>
                         <DialogDescription>
@@ -513,7 +582,7 @@ export default function Funnels() {
 
             {/* ---------------- edit ---------------- */}
             <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
-                <DialogContent>
+                <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>Edit funnel</DialogTitle>
                         <DialogDescription>
@@ -560,6 +629,110 @@ export default function Funnels() {
                                 value={editForm.demo_video_url}
                                 onChange={(e) => setEditForm((f) => ({ ...f, demo_video_url: e.target.value }))} />
                             <p className="text-xs text-muted-foreground">The webinar link for the free demo class, offered in the exit popup when a visitor leaves without paying. Sent to their WhatsApp as a private link that stops working after 3 clicks or 48 hours. Leave empty and the popup falls back to “message us”.</p>
+                        </div>
+
+                        {/* ---------------- first week routine ---------------- */}
+                        <div className="space-y-3 rounded-md border p-3">
+                            <div className="space-y-1">
+                                <Label>What happens in your first week</Label>
+                                <p className="text-xs text-muted-foreground">
+                                    The day-by-day routine shown on the plan page, just above the price.
+                                </p>
+                            </div>
+
+                            {routine === null ? (
+                                <p className="text-xs text-muted-foreground">Loading the current routine…</p>
+                            ) : (
+                                <>
+                                    <div className="flex items-start gap-2">
+                                        <input
+                                            id="e-routine-manual"
+                                            type="checkbox"
+                                            className="mt-1"
+                                            checked={routine.manual}
+                                            onChange={(e) => setRoutine((r) => r && ({ ...r, manual: e.target.checked }))}
+                                        />
+                                        <Label htmlFor="e-routine-manual" className="text-sm font-normal leading-snug">
+                                            Write the routine myself
+                                            <span className="block text-xs text-muted-foreground">
+                                                Off means it is read from the course’s batch schedule, which uses the
+                                                real class titles and changes whenever the schedule does.
+                                            </span>
+                                        </Label>
+                                    </div>
+
+                                    {routine.manual && (
+                                        <div className="space-y-3">
+                                            {/* Column headers only where the row is actually a row.
+                                                Below sm the controls stack and label themselves. */}
+                                            <div className="hidden md:grid md:grid-cols-[72px_1fr_112px_64px_108px] md:gap-2 text-xs text-muted-foreground">
+                                                <span />
+                                                <span>Session</span>
+                                                <span>Start time</span>
+                                                <span>Mins</span>
+                                                <span>Type</span>
+                                            </div>
+
+                                            {routine.days.map((d, i) => {
+                                                const set = (patch: Partial<typeof d>) => setRoutine((r) => {
+                                                    if (!r) return r;
+                                                    const days = [...r.days];
+                                                    days[i] = { ...days[i], ...patch };
+                                                    return { ...r, days };
+                                                });
+                                                return (
+                                                    <div
+                                                        key={d.day_of_week}
+                                                        className="space-y-2 border-b pb-3 last:border-b-0 last:pb-0 md:space-y-0 md:border-0 md:pb-0 md:grid md:grid-cols-[72px_1fr_112px_64px_108px] md:gap-2 md:items-center"
+                                                    >
+                                                        <span className="block text-xs font-medium md:font-normal md:text-muted-foreground">
+                                                            {DAY_LABEL[d.day_of_week]}
+                                                        </span>
+                                                        <Input
+                                                            value={d.session_title}
+                                                            placeholder="No session"
+                                                            onChange={(e) => set({ session_title: e.target.value })}
+                                                        />
+                                                        {/* sm:contents dissolves this wrapper into the row grid on
+                                                            wider screens, so the three small controls share one line
+                                                            on mobile and become real columns above it. */}
+                                                        <div className="grid grid-cols-3 gap-2 md:contents">
+                                                            <Input
+                                                                type="time"
+                                                                value={d.fixed_start_time}
+                                                                onChange={(e) => set({ fixed_start_time: e.target.value })}
+                                                            />
+                                                            <Input
+                                                                type="number" min={0} placeholder="mins"
+                                                                value={d.duration_minutes}
+                                                                onChange={(e) => set({ duration_minutes: e.target.value })}
+                                                            />
+                                                            <Select
+                                                                value={d.mode}
+                                                                onValueChange={(v) => set({ mode: v as 'live' | 'recorded' | 'none' })}
+                                                            >
+                                                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                                                <SelectContent>
+                                                                    <SelectItem value="live">Live</SelectItem>
+                                                                    <SelectItem value="recorded">Recorded</SelectItem>
+                                                                    <SelectItem value="none">No class</SelectItem>
+                                                                </SelectContent>
+                                                            </Select>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+
+                                            <p className="text-xs text-muted-foreground">
+                                                Leave a day blank for no session. <strong>Leave the start time empty</strong> and
+                                                that session follows whichever batch time the visitor picked — set a time only for a
+                                                slot that is the same for everyone, like a weekend Q&amp;A. “No class” shows your note
+                                                instead of a time. Refreshing from the course will no longer overwrite this.
+                                            </p>
+                                        </div>
+                                    )}
+                                </>
+                            )}
                         </div>
                     </div>
 

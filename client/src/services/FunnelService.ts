@@ -85,6 +85,25 @@ export interface UpdateFunnelInput {
     mandate_max_amount?: number;
     /** '' clears the demo; undefined leaves it untouched. */
     demo_video_url?: string;
+    /**
+     * The "what happens in your first week" routine, written by hand.
+     *
+     * An array pins it, so refreshing from the course stops overwriting it.
+     * null hands it back to being derived. undefined leaves it untouched.
+     */
+    week_one_rows?: WeekOneRow[] | null;
+}
+
+/** One day of the first-week routine. `day_of_week` is 0 = Sunday. */
+export interface WeekOneRow {
+    day_of_week: number;
+    session_title: string;
+    restricted_title?: string;
+    /** "HH:MM" 24h, or null to follow the batch time the visitor picked. */
+    fixed_start_time?: string | null;
+    duration_minutes?: number | null;
+    mode: 'live' | 'recorded' | 'none';
+    note?: string;
 }
 
 export interface GenerateFunnelInput {

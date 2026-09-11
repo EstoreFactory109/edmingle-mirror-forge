@@ -2,7 +2,7 @@ import Funnel from "@/models/Funnel/funnel.model";
 import Profile from "@/models/Profile/profile.model";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
-import { IFunnel } from "@/Types/Models.Types";
+import { IFunnel, IFunnelWeekOneRow } from "@/Types/Models.Types";
 import { env } from "@/config/configurations";
 import { mintShareToken, slugCandidates, sourceFingerprint } from "@/services/Funnel/funnelSlug";
 import { buildFunnelPayload, GenerateInput, mandateMaxNeedsAttention, resolveRecurringPaise } from "@/services/Funnel/funnelGenerator.service";
@@ -330,6 +330,14 @@ class FunnelRepository {
             recurring_amount?: number | null;
             mandate_max_amount?: number | null;
                     demo_video_url?: string;
+            /**
+             * The first-week routine, written by hand.
+             *
+             * An array REPLACES the routine and pins it as manual, so resync
+             * stops overwriting it. `null` releases it back to being derived
+             * from the course on the next refresh.
+             */
+            week_one_rows?: IFunnelWeekOneRow[] | null;
         }
     ) => {
         const denied = await this.requireAdmin(userId);
@@ -348,6 +356,54 @@ class FunnelRepository {
         if (typeof patch.mandate_max_amount === 'number') funnel.offer.mandate_max_amount = patch.mandate_max_amount;
         // Explicit undefined check: '' is a deliberate "remove the demo".
         if (patch.demo_video_url !== undefined) funnel.demo_video_url = patch.demo_video_url.trim();
+
+        if (patch.week_one_rows !== undefined) {
+            if (patch.week_one_rows === null) {
+                // Hand it back to the course. Existing rows stay visible until
+                // the next resync rather than blanking the section immediately.
+                funnel.content.week_one.rows_source = 'derived';
+            } else {
+                const cleaned: IFunnelWeekOneRow[] = [];
+                for (const row of patch.week_one_rows) {
+                    const title = String(row?.session_title ?? '').trim();
+                    // A row with no title is how the editor says "no session
+                    // that day", so it is dropped rather than rejected.
+                    if (!title) continue;
+                    const day = Number(row?.day_of_week);
+                    if (!Number.isInteger(day) || day < 0 || day > 6) {
+                        return new serviceResponse<null>(false, 400, "Each routine row needs a day between Sunday and Saturday.", null);
+                    }
+                    const mode = row?.mode === 'recorded' || row?.mode === 'none' ? row.mode : 'live';
+                    const mins = Number(row?.duration_minutes);
+
+                    // The schema rejects a bad time too, but its message names
+                    // the field rather than the day, which is no help to whoever
+                    // is filling in seven rows.
+                    const startTime = row?.fixed_start_time ? String(row.fixed_start_time).trim() : '';
+                    if (startTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) {
+                        return new serviceResponse<null>(
+                            false, 400,
+                            `"${title}" has an invalid start time. Use a 24-hour time like 06:30, or leave it empty to follow the visitor's batch time.`,
+                            null
+                        );
+                    }
+
+                    cleaned.push({
+                        day_of_week: day,
+                        session_title: title.slice(0, 200),
+                        restricted_title: String(row?.restricted_title ?? '').trim().slice(0, 200),
+                        // null means "follows the batch time the visitor picked",
+                        // which is what a hand-written routine usually wants.
+                        fixed_start_time: startTime || null,
+                        duration_minutes: Number.isFinite(mins) && mins > 0 ? Math.round(mins) : null,
+                        mode,
+                        note: String(row?.note ?? '').trim().slice(0, 300)
+                    } as IFunnelWeekOneRow);
+                }
+                funnel.content.week_one.rows = cleaned as typeof funnel.content.week_one.rows;
+                funnel.content.week_one.rows_source = 'manual';
+            }
+        }
 
         const wantedSlug = patch.slug?.trim().toLowerCase();
         const slugChanged = !!wantedSlug && wantedSlug !== funnel.slug;
@@ -485,7 +541,12 @@ class FunnelRepository {
         // or edited copy that someone wrote by hand.
         funnel.content.batch_options = built.payload.content.batch_options as typeof funnel.content.batch_options;
         funnel.content.batch_options_are_placeholder = built.payload.content.batch_options_are_placeholder;
-        funnel.content.week_one.rows = built.payload.content.week_one.rows as typeof funnel.content.week_one.rows;
+        // A hand-written routine has no source to re-derive from, so refreshing
+        // it would replace curated copy with raw batch-schedule class titles —
+        // the exact thing the manual routine exists to avoid.
+        if (funnel.content.week_one.rows_source !== 'manual') {
+            funnel.content.week_one.rows = built.payload.content.week_one.rows as typeof funnel.content.week_one.rows;
+        }
         funnel.content.modules = built.payload.content.modules as typeof funnel.content.modules;
         funnel.content.modules_incomplete = built.payload.content.modules_incomplete;
         funnel.content.bands = built.payload.content.bands as typeof funnel.content.bands;
