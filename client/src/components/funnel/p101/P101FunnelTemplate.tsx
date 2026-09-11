@@ -951,8 +951,13 @@ export default function P101FunnelTemplate({
                   {currentQuestion?.subtitle && <p className="p101-q-sub">{t(currentQuestion.subtitle)}</p>}
                 </div>
 
+                {/* data-clarity-mask: session replay must not capture what she
+                    types here. This funnel collects a name, a phone number, a
+                    due date and an address — and the due date and week are
+                    health data. Masking the container covers every field inside
+                    it, including ones added later. */}
                 {isNameDate && (
-                  <div className="p101-form">
+                  <div className="p101-form" data-clarity-mask="true">
                     <label>
                       <span className="p101-field-label">{quizCopy.name_label}</span>
                       <input
@@ -1036,7 +1041,7 @@ export default function P101FunnelTemplate({
                 )}
 
                 {isForm && (
-                  <div className="p101-form">
+                  <div className="p101-form" data-clarity-mask="true">
                     {/* Name was already collected on the first question — this
                         step, matching the design, asks for the phone only. */}
                     <PhoneField
@@ -1311,7 +1316,7 @@ export default function P101FunnelTemplate({
               <div className="p101-address-card">
                 <h2>{content.thanks.address_heading}</h2>
                 <p className="p101-address-note">{content.thanks.address_note}</p>
-                <div className="p101-address-form">
+                <div className="p101-address-form" data-clarity-mask="true">
                   <label>
                     <span className="p101-field-label">Address</span>
                     <textarea
@@ -1399,7 +1404,7 @@ export default function P101FunnelTemplate({
 
               {!verifyClosed && (
                 <div className="p101-address-card">
-                  <div className="p101-form">
+                  <div className="p101-form" data-clarity-mask="true">
                     {!verify.sent ? (
                       <>
                         <PhoneField

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { clarityTag, loadClarity } from '@/lib/clarity';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import type { RootState } from '@/store/store';
@@ -84,6 +85,18 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
      */
     const [authSettled, setAuthSettled] = useState(false);
     useEffect(() => { if (!authLoading) setAuthSettled(true); }, [authLoading]);
+
+    /**
+     * Session replay, funnel pages only.
+     *
+     * Deliberately here and not in index.html: that file backs every route, so
+     * a tag there would also record the admin and student portals, where other
+     * people's phone numbers, addresses and payment history are on screen.
+     */
+    useEffect(() => {
+        loadClarity();
+        if (slug) clarityTag('funnel_slug', slug);
+    }, [slug]);
     const { register, saveAddress, sendPhoneOtp, confirmPhoneOtp } = useFunnelRegistration(slug, undefined);
     const [data, setData] = useState<FunnelData | null>(null);
     const [state, setState] = useState<'loading' | 'ready' | 'notfound' | 'error'>('loading');

@@ -13,11 +13,14 @@
     ARG VITE_API_BASE_URL
     ARG VITE_GOOGLE_CLIENT_ID
     ARG VITE_API_BASE
+    # Microsoft Clarity project id. Unset = no session replay in the build.
+    ARG VITE_CLARITY_PROJECT_ID
     
     # Make them available during the Vite build
     ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
     ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
     ENV VITE_API_BASE=${VITE_API_BASE}
+    ENV VITE_CLARITY_PROJECT_ID=${VITE_CLARITY_PROJECT_ID}
     
     # Debug: Log whether Google Client ID is set
     RUN if [ -z "$VITE_GOOGLE_CLIENT_ID" ] || [ "$VITE_GOOGLE_CLIENT_ID" = "your-google-client-id-here" ]; then \

@@ -182,6 +182,7 @@ jobs:
             VITE_API_BASE_URL=${{ secrets.VITE_API_BASE_URL }}
             VITE_GOOGLE_CLIENT_ID=${{ secrets.VITE_GOOGLE_CLIENT_ID }}
             VITE_API_BASE=${{ secrets.VITE_API_BASE }}
+            VITE_CLARITY_PROJECT_ID=${{ secrets.VITE_CLARITY_PROJECT_ID }}
 
   deploy-to-vm:
     runs-on: ubuntu-latest
