@@ -5,7 +5,9 @@
     { "path": "./tsconfig.node.json" }
   ],
   "compilerOptions": {
-    "baseUrl": ".",
+    // No "baseUrl" — deprecated, and removed in TypeScript 7. The mapping below
+    // is already relative to this file's directory, so it resolves to
+    // client/src either way; matches tsconfig.app.json.
     "paths": {
       "@/*": ["./src/*"]
     },

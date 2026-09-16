@@ -6,13 +6,25 @@
     "rootDir": "./server/src",
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
-    "moduleResolution": "node",
+    // "bundler", not "node"/node10 — that is deprecated and stops functioning
+    // in TypeScript 7. node16/nodenext are the other successors, but they force
+    // "module" to match and then require an explicit .js extension on every
+    // relative import, which this codebase does not use anywhere.
+    // "bundler" keeps extensionless imports working and is the honest
+    // description of the build: tsup/esbuild bundles server/src into a single
+    // ESM file, so esbuild — not Node — does the resolving. Matches both client
+    // configs. Requires "module" to be esnext/preserve; it is ESNext above.
+    "moduleResolution": "bundler",
     "strict": true,
     "skipLibCheck": true,
-    "baseUrl": "./server/src",  // Resolve aliases relative to server/src
+    // No "baseUrl": it is deprecated and stops functioning in TypeScript 7.
+    // Without it, "paths" resolves relative to THIS file's directory (the repo
+    // root) instead of relative to baseUrl, so each mapping below is spelled
+    // out from the root. Deleting baseUrl without rewriting these would have
+    // quietly repointed @/ at the repo root and @Types/ at the root's PARENT.
     "paths": {
-      "@/*": ["./*"],  // @/ -> server/src/*
-      "@Types/*": ["../Types/*"]  // Map to server/Types/* from server/src
+      "@/*": ["./server/src/*"],
+      "@Types/*": ["./server/Types/*"]
     },
     "typeRoots": ["./node_modules/@types", "./server/Types"]
   },
