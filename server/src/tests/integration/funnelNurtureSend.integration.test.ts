@@ -118,7 +118,7 @@ describe('funnel nurture automation', () => {
         expect(template).toBe('funnel_nurture_1');
         expect(options.bodyValues).toEqual([
             'Priya', '30', 'https://youtu.be/ritavideo',
-            `https://app.pregnancy101.in/f/${SLUG}`
+            `https://app.pregnancy101.in/f/${SLUG}/plan`
         ]);
     });
 
@@ -154,7 +154,7 @@ describe('funnel nurture automation', () => {
         expect(lead.discount_percent).toBe(10);
         expect(lead.discount_expires_at.getTime()).toBeGreaterThan(Date.now());
         // The link she receives must carry the token that was actually stored.
-        expect(options.bodyValues[3]).toBe(`https://app.pregnancy101.in/f/${SLUG}?d=${lead.discount_token}`);
+        expect(options.bodyValues[3]).toBe(`https://app.pregnancy101.in/f/${SLUG}/plan?d=${lead.discount_token}`);
     });
 
     test('stage3 raises the offer to 20%', async () => {

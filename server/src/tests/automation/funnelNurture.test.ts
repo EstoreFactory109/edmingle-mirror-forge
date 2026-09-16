@@ -131,12 +131,13 @@ describe('concern wording', () => {
 });
 
 describe('links', () => {
-    it('sends stage1 to the plain funnel page', () => {
-        expect(funnelLink('prenatal-onwards-program')).toBe('https://app.pregnancy101.in/f/prenatal-onwards-program');
+    it('sends her to her PLAN, not back to question one of the quiz', () => {
+        // She already finished the quiz; /f/<slug> would restart it.
+        expect(funnelLink('prenatal-onwards-program')).toBe('https://app.pregnancy101.in/f/prenatal-onwards-program/plan');
     });
 
     it('carries the offer token on the discount stages', () => {
-        expect(funnelLink('prenatal-onwards-program', 'abc123')).toBe('https://app.pregnancy101.in/f/prenatal-onwards-program?d=abc123');
+        expect(funnelLink('prenatal-onwards-program', 'abc123')).toBe('https://app.pregnancy101.in/f/prenatal-onwards-program/plan?d=abc123');
     });
 });
 

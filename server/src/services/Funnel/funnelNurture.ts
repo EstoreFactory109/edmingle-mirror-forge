@@ -123,12 +123,22 @@ export function generateDiscountToken(): string {
 /**
  * The link a nurture message points at.
  *
- * Stage 1 sends her back to her saved plan; stages 2 and 3 carry the offer
- * token. The token is only an identifier — the percent and the deadline live on
- * the lead, so editing the URL cannot buy a better price.
+ * Deliberately /f/<slug>/plan rather than /f/<slug>. She has already finished
+ * the quiz — that is how we know her name, her week and her concern — so the
+ * bare funnel URL would drop her back at question one, which flatly
+ * contradicts "your plan's saved here" and buries the offer behind a form she
+ * has already filled in. The /plan route rehydrates her saved answers and is
+ * where the price and the CTA live.
+ *
+ * Note this cannot be done with `?screen=plan`: that deep link is DEV-only on
+ * purpose, since in production it would also let anyone open `?screen=thanks`
+ * and see a payment-received page without paying.
+ *
+ * The token is only an identifier — the percent and the deadline live on the
+ * lead, so editing the URL cannot buy a better price.
  */
 export function funnelLink(slug: string, discountToken?: string | null): string {
-    const base = `${env.funnelPublicBaseUrl}/f/${encodeURIComponent(slug)}`;
+    const base = `${env.funnelPublicBaseUrl}/f/${encodeURIComponent(slug)}/plan`;
     return discountToken ? `${base}?d=${encodeURIComponent(discountToken)}` : base;
 }
 
