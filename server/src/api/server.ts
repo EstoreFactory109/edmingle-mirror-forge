@@ -49,7 +49,13 @@ app.use(cors({
 // Content Security Policy. Set on normal responses AND on the 404 handler below,
 // so keep it in one place: two divergent copies produce a header that works on
 // 200s and silently fails on 404s.
-const CSP_HEADER = "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in https://accounts.google.com https://alrtbnysrhbxyhznuils.supabase.co https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://*.clarity.ms https://c.bing.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co https://accounts.google.com https://checkout.razorpay.com https://www.clarity.ms; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: blob: https: http:; frame-src 'self' https://accounts.google.com https://api.razorpay.com https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;";
+//
+// script-src uses https://*.clarity.ms, not https://www.clarity.ms. The tag we
+// inject loads from www.clarity.ms, but it then pulls the actual session-replay
+// runtime from scripts.clarity.ms — a different subdomain. Allowing only the
+// first let the tag install while every recording was blocked, which looks
+// exactly like Clarity being configured correctly and collecting nothing.
+const CSP_HEADER = "default-src 'self'; connect-src 'self' http://localhost:* https://localhost:* https://app.pregnancy101.in https://accounts.google.com https://alrtbnysrhbxyhznuils.supabase.co https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://*.clarity.ms https://c.bing.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.gpteng.co https://accounts.google.com https://checkout.razorpay.com https://*.clarity.ms; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com https:; img-src 'self' data: blob: https: http:; frame-src 'self' https://accounts.google.com https://api.razorpay.com https://www.youtube.com https://youtube.com https://youtu.be https://player.vimeo.com https://vimeo.com;";
 
 app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', CSP_HEADER);
