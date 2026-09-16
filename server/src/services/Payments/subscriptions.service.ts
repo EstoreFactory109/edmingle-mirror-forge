@@ -51,12 +51,12 @@ export interface CreateSubscriptionInput {
 interface ResolvedOffer {
     course: any;
     funnel: any | null;
-    /** What is actually charged today, after any nurture discount. */
+    /** The first-period charge. Never discounted — the offer is on the monthly. */
     upfrontPaise: number;
     /** 0 when no offer applied. Kept for display and for the audit trail. */
     discountPercent: number;
-    /** Undiscounted first-period price, so a struck-through figure is possible. */
-    listUpfrontPaise: number;
+    /** Undiscounted monthly price, so a struck-through figure is possible. */
+    listRecurringPaise: number;
     firstPeriodDays: number;
     recurringPaise: number;
     mandateMaxPaise: number;
@@ -121,10 +121,22 @@ class SubscriptionsService {
         })();
 
         const listUpfrontPaise = funnelOffer?.first_period_amount ?? env.funnelFirstPeriodAmountPaise;
-        const discount = await resolveNurtureDiscount(input.discount_token, buyerId, listUpfrontPaise);
+
+        /**
+         * The nurture offer discounts the MONTHLY price, not the first-period
+         * amount — the ₹99 trial week is charged in full either way.
+         *
+         * Note what that means commercially: recurringPaise becomes the Razorpay
+         * Plan, and the mandate runs for `total_count` cycles (120 by default).
+         * So this is not a one-month introductory price, it is the price she
+         * pays every month for the life of the mandate.
+         */
+        const discount = await resolveNurtureDiscount(input.discount_token, buyerId, recurring.paise);
         if (discount) {
             logger.info(
-                `Nurture discount applied: ${discount.percent}% off ${listUpfrontPaise} -> ${discount.upfrontPaise} paise (lead ${discount.leadId})`
+                `Nurture discount applied to the MONTHLY price: ${discount.percent}% off ` +
+                `${recurring.paise} -> ${discount.discountedPaise} paise/month for up to ` +
+                `${funnelOffer?.total_count ?? 120} cycles (lead ${discount.leadId})`
             );
         }
 
@@ -133,11 +145,11 @@ class SubscriptionsService {
             offer: {
                 course,
                 funnel,
-                upfrontPaise: discount?.upfrontPaise ?? listUpfrontPaise,
+                upfrontPaise: listUpfrontPaise,
                 discountPercent: discount?.percent ?? 0,
-                listUpfrontPaise,
+                listRecurringPaise: recurring.paise,
                 firstPeriodDays: funnelOffer?.first_period_days ?? env.funnelFirstPeriodDays,
-                recurringPaise: recurring.paise,
+                recurringPaise: discount?.discountedPaise ?? recurring.paise,
                 mandateMaxPaise: funnelOffer?.mandate_max_amount ?? env.funnelMandateMaxPaise,
                 totalCount: funnelOffer?.total_count ?? 120,
                 authWindowMinutes: funnelOffer?.auth_window_minutes ?? 30,

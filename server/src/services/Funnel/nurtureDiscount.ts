@@ -18,14 +18,14 @@ import logger from "@/utils/logger";
 export interface ResolvedNurtureDiscount {
     percent: number;
     /** Already-rounded amount to charge, in paise. */
-    upfrontPaise: number;
+    discountedPaise: number;
     leadId: string;
 }
 
 /**
  * @param token     the `?d=` value from the follow-up link
  * @param buyerId   the authenticated Profile placing the order
- * @param listPaise the undiscounted first-period amount
+ * @param listPaise the undiscounted amount being discounted (the MONTHLY price)
  */
 export async function resolveNurtureDiscount(
     token: string | undefined | null,
@@ -70,7 +70,7 @@ export async function resolveNurtureDiscount(
         // floor so a 10% reduction is the number a person would compute.
         const upfrontPaise = Math.max(0, Math.round(listPaise * (100 - percent) / 100));
 
-        return { percent, upfrontPaise, leadId: String(lead._id) };
+        return { percent, discountedPaise: upfrontPaise, leadId: String(lead._id) };
     } catch (error: any) {
         // A reporting-side failure must not take checkout down with it.
         logger.error(`Nurture discount lookup failed, charging full price: ${error?.message || error}`);

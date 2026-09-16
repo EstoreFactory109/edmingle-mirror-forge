@@ -17,7 +17,7 @@ let mongo: MongoMemoryServer;
 let FunnelLead: typeof import('@/models/Funnel/funnelLead.model').default;
 let resolveNurtureDiscount: typeof import('@/services/Funnel/nurtureDiscount').resolveNurtureDiscount;
 
-const LIST_PAISE = 9900; // ₹99 first week
+const LIST_PAISE = 100000; // ₹1000/month — the offer discounts the MONTHLY price
 const BUYER = new mongoose.Types.ObjectId();
 const SOMEONE_ELSE = new mongoose.Types.ObjectId();
 
@@ -49,21 +49,21 @@ const makeLead = (overrides: Record<string, unknown> = {}) =>
     } as any);
 
 describe('applies a genuine offer', () => {
-    test('10% off ₹99 is ₹89.10', async () => {
+    test('10% off ₹1000/month is ₹900/month', async () => {
         await makeLead();
 
         const result = await resolveNurtureDiscount('tok-valid', String(BUYER), LIST_PAISE);
 
         expect(result?.percent).toBe(10);
-        expect(result?.upfrontPaise).toBe(8910);
+        expect(result?.discountedPaise).toBe(90000);
     });
 
-    test('20% off ₹99 is ₹79.20', async () => {
+    test('20% off ₹1000/month is ₹800/month', async () => {
         await makeLead({ discount_percent: 20 });
 
         const result = await resolveNurtureDiscount('tok-valid', String(BUYER), LIST_PAISE);
 
-        expect(result?.upfrontPaise).toBe(7920);
+        expect(result?.discountedPaise).toBe(80000);
     });
 
     test('rounds to whole paise', async () => {
@@ -71,8 +71,8 @@ describe('applies a genuine offer', () => {
 
         const result = await resolveNurtureDiscount('tok-valid', String(BUYER), 9999);
 
-        expect(Number.isInteger(result?.upfrontPaise)).toBe(true);
-        expect(result?.upfrontPaise).toBe(8999);
+        expect(Number.isInteger(result?.discountedPaise)).toBe(true);
+        expect(result?.discountedPaise).toBe(8999);
     });
 });
 
@@ -131,8 +131,8 @@ describe('the price never goes up or negative', () => {
             await FunnelLead.deleteMany({});
             await makeLead({ discount_percent: percent });
             const result = await resolveNurtureDiscount('tok-valid', String(BUYER), LIST_PAISE);
-            expect(result!.upfrontPaise).toBeLessThan(LIST_PAISE);
-            expect(result!.upfrontPaise).toBeGreaterThan(0);
+            expect(result!.discountedPaise).toBeLessThan(LIST_PAISE);
+            expect(result!.discountedPaise).toBeGreaterThan(0);
         }
     });
 });
