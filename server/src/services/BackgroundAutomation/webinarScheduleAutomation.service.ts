@@ -49,7 +49,7 @@ import { isAutomationEnabled } from '@/services/AutomationControl/automationCont
  */
 
 /** IST hour at which a due webinar link goes out. */
-const DEFAULT_SEND_HOUR_IST = 8;
+const DEFAULT_SEND_HOUR_IST = 7;
 
 /**
  * Whether a material's webinar schedule falls on `now`'s IST calendar day.

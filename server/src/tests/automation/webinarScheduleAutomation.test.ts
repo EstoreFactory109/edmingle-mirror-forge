@@ -102,12 +102,12 @@ describe('isWebinarMaterialDueToday - the missing-link interlock', () => {
 });
 
 describe('isWebinarSendTimeReached', () => {
-    test('is false before the 8 AM IST send hour', () => {
-        expect(isWebinarSendTimeReached(new Date('2024-06-03T07:45:00+05:30'))).toBe(false);
+    test('is false before the 7 AM IST send hour', () => {
+        expect(isWebinarSendTimeReached(new Date('2024-06-03T06:45:00+05:30'))).toBe(false);
     });
 
     test('is true exactly at the send hour', () => {
-        expect(isWebinarSendTimeReached(new Date('2024-06-03T08:00:00+05:30'))).toBe(true);
+        expect(isWebinarSendTimeReached(new Date('2024-06-03T07:00:00+05:30'))).toBe(true);
     });
 
     test('is true later in the day', () => {

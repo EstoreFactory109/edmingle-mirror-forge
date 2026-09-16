@@ -1003,7 +1003,7 @@ const MaterialsPage: React.FC = () => {
                       </SelectContent>
                     </Select>
                     <FormDescription>
-                      The link goes out from 8:00 AM IST on each scheduled day
+                      The link goes out from 7:00 AM IST on each scheduled day
                     </FormDescription>
                   </FormItem>
                   {webinarScheduleType === 'date' ? (
@@ -1488,7 +1488,7 @@ const MaterialsPage: React.FC = () => {
                       </SelectContent>
                     </Select>
                     <FormDescription>
-                      The link goes out from 8:00 AM IST on each scheduled day
+                      The link goes out from 7:00 AM IST on each scheduled day
                     </FormDescription>
                   </FormItem>
                   {editWebinarScheduleType === 'date' ? (
