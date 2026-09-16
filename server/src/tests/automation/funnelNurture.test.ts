@@ -19,7 +19,6 @@ vi.mock('@/config/configurations', () => ({
         funnelNurtureSendFromHourIst: 9,
         funnelNurtureSendToHourIst: 21,
         funnelPublicBaseUrl: 'https://app.pregnancy101.in',
-        funnelNurtureVideoUrl: 'https://youtu.be/ritavideo',
         msg91WaFunnelNurture1Template: 'funnel_nurture_1',
         msg91WaFunnelNurture2Template: 'funnel_nurture_2',
         msg91WaFunnelNurture3Template: 'funnel_nurture_3'
@@ -145,9 +144,15 @@ describe('message body values', () => {
     const lead = { week: 30, main_concern: 'back_hip_pain', funnel_slug: 'prenatal-onwards-program' };
     const stages = Object.fromEntries(nurtureStages().map((s) => [s.key, s]));
 
-    it('stage1: name, week, video, plan link', () => {
-        expect(bodyValuesForStage(stages.stage1 as any, lead, 'Priya', 'https://l/1'))
-            .toEqual(['Priya', '30', 'https://youtu.be/ritavideo', 'https://l/1']);
+    it('stage1: name, week, the minted video link, plan link', () => {
+        expect(bodyValuesForStage(stages.stage1 as any, lead, 'Priya', 'https://l/1', 'https://app.pregnancy101.in/r/vid123'))
+            .toEqual(['Priya', '30', 'https://app.pregnancy101.in/r/vid123', 'https://l/1']);
+    });
+
+    it('stage1 is skipped without a minted video link, rather than leaking the raw URL', () => {
+        // demo_video_url is deliberately never handed out raw; no token means
+        // no stage 1.
+        expect(bodyValuesForStage(stages.stage1 as any, lead, 'Priya', 'https://l/1', null)).toBeNull();
     });
 
     it('stage2: name, week, her concern, offer link', () => {
@@ -163,7 +168,7 @@ describe('message body values', () => {
     it('refuses to send rather than produce "your week  plan"', () => {
         // MSG91 rejects empty parameters outright, and a half-filled message is
         // worse than none.
-        expect(bodyValuesForStage(stages.stage1 as any, { ...lead, week: null }, 'Priya', 'https://l')).toBeNull();
+        expect(bodyValuesForStage(stages.stage1 as any, { ...lead, week: null }, 'Priya', 'https://l', 'https://v')).toBeNull();
         expect(bodyValuesForStage(stages.stage2 as any, { ...lead, week: 0 }, 'Priya', 'https://l')).toBeNull();
     });
 

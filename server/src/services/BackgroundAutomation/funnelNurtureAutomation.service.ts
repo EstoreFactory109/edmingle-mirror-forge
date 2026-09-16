@@ -7,6 +7,7 @@ import Subscription from '@/models/Payments/subscription.model';
 import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
 import Profile from '@/models/Profile/profile.model';
 import { sendMsg91WaTemplate } from '@/services/Msg91/sendMsg91Otp.service';
+import mintForRecipients from '@/services/WebinarLink/webinarLink.service';
 import logger from '@/utils/logger';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 import {
@@ -139,7 +140,7 @@ export class FunnelNurtureAutomationService {
             // Funnels are few and shared across leads; resolve each once.
             const slugs = [...new Set((leads as any[]).map((l) => l.funnel_slug).filter(Boolean))];
             const funnels = await Funnel.find({ slug: { $in: slugs } })
-                .select('slug course_id status')
+                .select('slug course_id status demo_video_url')
                 .lean();
             const funnelBySlug = new Map((funnels as any[]).map((f) => [f.slug, f]));
 
@@ -190,9 +191,31 @@ export class FunnelNurtureAutomationService {
                     }
                     const link = funnelLink(lead.funnel_slug, discountToken);
 
-                    const bodyValues = bodyValuesForStage(stage, lead, name, link);
+                    /**
+                     * Stage 1 carries the funnel's demo video. It is sent as an
+                     * EXPIRING per-recipient link, the same way funnelDemo does,
+                     * because demo_video_url is deliberately never handed out raw
+                     * — see the field's comment on funnel.model.
+                     */
+                    let videoLink: string | null = null;
+                    if (stage.key === 'stage1') {
+                        if (!funnel.demo_video_url) {
+                            logger.warn(`Funnel nurture: funnel "${lead.funnel_slug}" has no demo_video_url — stage1 skipped for lead ${lead._id}`);
+                            continue;
+                        }
+                        const mintedVideo = await mintForRecipients([phone], funnel.demo_video_url);
+                        videoLink = mintedVideo.get(phone)?.url ?? null;
+                        if (!videoLink) {
+                            // Fails open to "no link", and we would rather send
+                            // nothing than the raw webinar URL.
+                            logger.warn(`Funnel nurture: could not mint a video link for lead ${lead._id} — stage1 skipped (check LINK_EXPIRY_ENABLED / LINK_BASE_URL)`);
+                            continue;
+                        }
+                    }
+
+                    const bodyValues = bodyValuesForStage(stage, lead, name, link, videoLink);
                     if (!bodyValues) {
-                        logger.warn(`Funnel nurture: lead ${lead._id} cannot fill ${stage.key} (missing week or video url) — skipping`);
+                        logger.warn(`Funnel nurture: lead ${lead._id} cannot fill ${stage.key} (missing week) — skipping`);
                         continue;
                     }
 

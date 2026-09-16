@@ -28,6 +28,7 @@ vi.mock('@/services/Funnel/funnelNurture', async (importOriginal) => {
 
 const COURSE_ID = new mongoose.Types.ObjectId();
 const SLUG = 'prenatal-onwards-program';
+const DEMO_VIDEO = 'https://event.webinarjam.com/k50r1k/register/demo123';
 const ok = () => ({ success: true, status: 200, message: 'sent', data: {} });
 
 let profileId: mongoose.Types.ObjectId;
@@ -36,8 +37,12 @@ beforeAll(async () => {
     process.env.MSG91_WA_FUNNEL_NURTURE_1_TEMPLATE = 'funnel_nurture_1';
     process.env.MSG91_WA_FUNNEL_NURTURE_2_TEMPLATE = 'funnel_nurture_2';
     process.env.MSG91_WA_FUNNEL_NURTURE_3_TEMPLATE = 'funnel_nurture_3';
-    process.env.FUNNEL_NURTURE_VIDEO_URL = 'https://youtu.be/ritavideo';
     process.env.LINK_BASE_URL = 'https://app.pregnancy101.in';
+    // Stage 1 mints an expiring link for the funnel's demo video, so the
+    // expiring-link feature has to be on for that stage to send at all.
+    process.env.LINK_EXPIRY_ENABLED = 'true';
+    process.env.LINK_MAX_CLICKS = '3';
+    process.env.LINK_TTL_HOURS = '48';
 
     mongo = await MongoMemoryServer.create();
     await mongoose.connect(mongo.getUri());
@@ -78,7 +83,8 @@ const seed = async () => {
     await (Funnel as any).collection.insertOne({
         slug: SLUG,
         course_id: COURSE_ID,
-        status: 'published'
+        status: 'published',
+        demo_video_url: DEMO_VIDEO
     });
 };
 
@@ -116,10 +122,36 @@ describe('funnel nurture automation', () => {
         const [phone, template, options] = sendMock.mock.calls[0] as any[];
         expect(phone).toBe('919000000001');
         expect(template).toBe('funnel_nurture_1');
-        expect(options.bodyValues).toEqual([
-            'Priya', '30', 'https://youtu.be/ritavideo',
-            `https://app.pregnancy101.in/f/${SLUG}/plan`
-        ]);
+        expect(options.bodyValues[0]).toBe('Priya');
+        expect(options.bodyValues[1]).toBe('30');
+        // An expiring per-recipient link, never the raw webinar URL.
+        expect(options.bodyValues[2]).toMatch(/^https:\/\/app\.pregnancy101\.in\/r\/.+/);
+        expect(options.bodyValues[2]).not.toContain('webinarjam');
+        expect(options.bodyValues[3]).toBe(`https://app.pregnancy101.in/f/${SLUG}/plan`);
+    });
+
+    test('skips stage1 entirely when the funnel has no demo video', async () => {
+        // Rather than sending a message whose whole point is a video link.
+        await Funnel.collection.updateOne({ slug: SLUG }, { $set: { demo_video_url: '' } });
+        await makeLead(1.5);
+
+        await service.checkAndSend();
+
+        expect(sendMock).not.toHaveBeenCalled();
+        await Funnel.collection.updateOne({ slug: SLUG }, { $set: { demo_video_url: DEMO_VIDEO } });
+    });
+
+    test('never puts the raw webinar URL in the message', async () => {
+        // demo_video_url is deliberately kept out of the public funnel payload
+        // so it cannot be read off a page and forwarded; a WhatsApp body would
+        // hand it out just as freely.
+        await makeLead(1.5);
+
+        await service.checkAndSend();
+
+        const payload = JSON.stringify(sendMock.mock.calls[0]);
+        expect(payload).not.toContain(DEMO_VIDEO);
+        expect(payload).not.toContain('webinarjam');
     });
 
     test('does not send before the first stage is due', async () => {

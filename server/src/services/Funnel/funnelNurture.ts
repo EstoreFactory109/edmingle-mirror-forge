@@ -155,19 +155,28 @@ export function templateForStage(key: NurtureStageKey): string | undefined {
  * Returning null rather than substituting a placeholder is deliberate: MSG91
  * rejects empty parameters outright, and a message reading "your week  plan"
  * is worse than one that never arrives.
+ *
+ * `videoLink` is only used by stage 1, and must be an EXPIRING link minted for
+ * this recipient — never the funnel's raw demo_video_url. That field is
+ * deliberately kept out of the public payload (see funnel.model.ts) precisely
+ * so the webinar URL cannot be read off a page and forwarded; putting the raw
+ * value in a WhatsApp body would hand it out just as freely.
  */
 export function bodyValuesForStage(
     stage: NurtureStage,
     lead: { week?: number | null; main_concern?: string | null; funnel_slug?: string },
     name: string,
-    link: string
+    link: string,
+    videoLink?: string | null
 ): string[] | null {
     const week = lead.week;
     if (!week || week < 1) return null;
 
     if (stage.key === 'stage1') {
-        if (!env.funnelNurtureVideoUrl) return null;
-        return [name, String(week), env.funnelNurtureVideoUrl, link];
+        // No expiring video link means no stage 1. Skipping costs one follow-up;
+        // falling back to the raw URL would defeat the expiring-link design.
+        if (!videoLink) return null;
+        return [name, String(week), videoLink, link];
     }
     if (stage.key === 'stage2') {
         return [name, String(week), concernPhrase(lead.main_concern), link];

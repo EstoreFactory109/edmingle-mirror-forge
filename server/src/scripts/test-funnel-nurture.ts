@@ -31,7 +31,7 @@ async function main() {
         `1=${env.msg91WaFunnelNurture1Template || 'MISSING'}`,
         `2=${env.msg91WaFunnelNurture2Template || 'MISSING'}`,
         `3=${env.msg91WaFunnelNurture3Template || 'MISSING'}`);
-    console.log('  video url (stage 1):', env.funnelNurtureVideoUrl || 'MISSING — stage 1 will be skipped');
+    console.log('  stage-1 video      : per funnel (demo_video_url), sent as an expiring link');
     console.log('  stages at          :', `+${env.funnelNurtureStage1Hours}h / +${env.funnelNurtureStage2Hours}h / +${env.funnelNurtureStage3Hours}h`);
     console.log('  discounts          :', `${env.funnelNurtureStage2DiscountPercent}% then ${env.funnelNurtureStage3DiscountPercent}%`);
     console.log('  send window (IST)  :', `${env.funnelNurtureSendFromHourIst}:00-${env.funnelNurtureSendToHourIst}:00`,
@@ -48,7 +48,7 @@ async function main() {
 
     for (const lead of leads) {
         const profile: any = await Profile.findById(lead.profile_id).select('first_name phone').lean();
-        const funnel: any = await Funnel.findOne({ slug: lead.funnel_slug }).select('course_id').lean();
+        const funnel: any = await Funnel.findOne({ slug: lead.funnel_slug }).select('course_id demo_video_url').lean();
         const stage = dueStage(new Date(lead.createdAt), lead.nurture_sent || [], now);
         const hours = ((now.getTime() - new Date(lead.createdAt).getTime()) / 3600000).toFixed(1);
 
@@ -61,6 +61,7 @@ async function main() {
         else if (!funnel?.course_id) verdict = `${stage.key} DUE but funnel/course unresolvable`;
         else if (!profile?.phone) verdict = `${stage.key} DUE but no phone`;
         else if (!lead.week) verdict = `${stage.key} DUE but no week on the lead`;
+        else if (stage.key === 'stage1' && !funnel?.demo_video_url) verdict = `stage1 DUE but this funnel has no demo_video_url`;
         else verdict = `${stage.key} DUE -> would send now`;
 
         console.log(`  ${name} ${String(hours).padStart(6)}h old  sent=[${sentSoFar.padEnd(22)}]  ${verdict}`);

@@ -212,17 +212,15 @@ export const env = {
     // individually if its own template is missing, so a partially-approved set
     // still sends what it can rather than nothing.
     //
-    // {{1}} name, {{2}} week, {{3}} video link, {{4}} plan link
+    // {{1}} name, {{2}} week, {{3}} demo video link, {{4}} plan link.
+    // The video comes from the funnel's own demo_video_url (set in the admin
+    // portal when the funnel is created), minted as an expiring per-recipient
+    // link — not from config, so each funnel carries its own.
     msg91WaFunnelNurture1Template: process.env.MSG91_WA_FUNNEL_NURTURE_1_TEMPLATE,
     // {{1}} name, {{2}} week, {{3}} her concern, {{4}} 10%-off link
     msg91WaFunnelNurture2Template: process.env.MSG91_WA_FUNNEL_NURTURE_2_TEMPLATE,
     // {{1}} name, {{2}} week, {{3}} 20%-off link
     msg91WaFunnelNurture3Template: process.env.MSG91_WA_FUNNEL_NURTURE_3_TEMPLATE,
-
-    // Rita ma'am's "what your first week looks like" video, sent in stage 1.
-    // Stage 1 is skipped entirely while this is unset — the whole message is
-    // about the video, so sending it without one is worse than not sending.
-    funnelNurtureVideoUrl: process.env.FUNNEL_NURTURE_VIDEO_URL,
 
     // Hours after registration each stage becomes due. Stage 2's copy says
     // "valid the next 24 hours" and stage 3's says "expires tonight", so the
