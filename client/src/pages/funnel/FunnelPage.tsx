@@ -301,6 +301,10 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
                 funnelId: data.funnel_id,
                 batchOptionId: payload.batchOptionId,
                 answers: payload.answers,
+                // Offer id from a follow-up message (?d=...). Without this the
+                // link still loads the page but is charged at full price, which
+                // would make the "10% off" in the message untrue.
+                discountToken: searchParams.get('d') ?? undefined,
             });
             setPendingSubscriptionId(init.localSubscriptionId);
 
@@ -320,7 +324,9 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
             // a payment failure.
             console.error('[funnel] mandate checkout failed', error);
         }
-    }, [data]);
+        // searchParams is read inside for the `?d=` offer id; without it here the
+        // callback closes over a stale value and the discount silently vanishes.
+    }, [data, searchParams]);
 
     const handlePollStatus = useCallback(async () => {
         const localId = pendingSubscriptionId ?? readPendingSubscription();

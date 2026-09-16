@@ -75,6 +75,12 @@ export async function createSubscription(input: {
     offerKey?: string;
     batchOptionId?: string;
     answers?: Record<string, unknown>;
+    /**
+     * `?d=` from a follow-up link. An identifier only — the server resolves the
+     * percent and the deadline from the lead it was issued to, so passing it
+     * here cannot change the price by itself.
+     */
+    discountToken?: string;
 }): Promise<SubscriptionInit> {
     const res = await fetchWithCredentials(`${API_BASE_URL}${API_ENDPOINTS.subscriptions.create}`, {
         method: 'POST',
@@ -85,6 +91,7 @@ export async function createSubscription(input: {
             offer_key: input.offerKey,
             batch_option_id: input.batchOptionId,
             answers: input.answers,
+            discount_token: input.discountToken,
         }),
     });
 
