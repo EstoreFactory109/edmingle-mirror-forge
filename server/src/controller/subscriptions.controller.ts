@@ -25,12 +25,16 @@ class SubscriptionsController {
         const userId = req.User?.userId;
         if (!userId) return res.status(401).json(new asyncError(401, "User not authenticated", []));
 
-        const { course_id, funnel_slug, funnel_id, offer_key, batch_option_id, answers } = req.body;
+        const { course_id, funnel_slug, funnel_id, offer_key, batch_option_id, answers, discount_token } = req.body;
         if (!course_id) return res.status(400).json(new asyncError(400, "course_id is required", []));
 
         const result = await this.service.createFunnelSubscription(userId, {
             course_id: String(course_id),
-            funnel_slug, funnel_id, offer_key, batch_option_id, answers
+            funnel_slug, funnel_id, offer_key, batch_option_id, answers,
+            // An identifier, not an amount — resolved against the lead it was
+            // issued to. Consistent with the rest of this endpoint: nothing
+            // financial is taken from the client.
+            discount_token: discount_token ? String(discount_token) : undefined
         });
 
         if (!result?.success) {

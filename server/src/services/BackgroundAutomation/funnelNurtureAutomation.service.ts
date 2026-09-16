@@ -1,0 +1,243 @@
+import 'dotenv/config';
+import cron from 'node-cron';
+import { env } from '@/config/configurations';
+import FunnelLead from '@/models/Funnel/funnelLead.model';
+import Funnel from '@/models/Funnel/funnel.model';
+import Subscription from '@/models/Payments/subscription.model';
+import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
+import Profile from '@/models/Profile/profile.model';
+import { sendMsg91WaTemplate } from '@/services/Msg91/sendMsg91Otp.service';
+import logger from '@/utils/logger';
+import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
+import {
+    bodyValuesForStage,
+    dueStage,
+    funnelLink,
+    generateDiscountToken,
+    isWithinSendWindow,
+    templateForStage
+} from '@/services/Funnel/funnelNurture';
+
+/**
+ * Follow-ups to someone who finished the funnel quiz but never paid.
+ *
+ *   +1h   a video message from Rita ma'am and her saved plan — no discount
+ *   +24h  10% off, live for 24 hours
+ *   +48h  20% off, live for 24 hours, then we stop
+ *
+ * Runs every 15 minutes. One stage per lead per run, at most once each ever,
+ * and only between the configured IST hours — see funnelNurture.ts for why each
+ * of those is deliberate rather than incidental.
+ *
+ * STOPS THE MOMENT SHE BUYS. Purchase is read from the payment records rather
+ * than from FunnelLead.converted_at, which exists on the model but is never
+ * written by anything today; trusting it would mean messaging paying customers
+ * a discount for something they already own.
+ */
+export class FunnelNurtureAutomationService {
+    private static instance: FunnelNurtureAutomationService;
+    private isRunning = false;
+    private cronTask: ReturnType<typeof cron.schedule> | null = null;
+
+    private constructor() {}
+
+    public static getInstance(): FunnelNurtureAutomationService {
+        if (!FunnelNurtureAutomationService.instance) {
+            FunnelNurtureAutomationService.instance = new FunnelNurtureAutomationService();
+        }
+        return FunnelNurtureAutomationService.instance;
+    }
+
+    public startAutomation(): void {
+        if (this.isRunning) {
+            logger.warn('Funnel nurture automation service is already running');
+            return;
+        }
+        // Every 15 minutes: fine enough that "+1 hour" lands within the hour,
+        // and the persisted per-stage dedup makes every tick idempotent.
+        this.cronTask = cron.schedule('*/15 * * * *', async () => {
+            await this.checkAndSend();
+        }, { timezone: 'Asia/Kolkata' });
+
+        this.isRunning = true;
+        logger.info(
+            `Funnel nurture automation enabled - every 15 min, stages at +${env.funnelNurtureStage1Hours}h / ` +
+            `+${env.funnelNurtureStage2Hours}h / +${env.funnelNurtureStage3Hours}h, ` +
+            `sending ${env.funnelNurtureSendFromHourIst}:00-${env.funnelNurtureSendToHourIst}:00 IST`
+        );
+    }
+
+    public stopAutomation(): void {
+        if (!this.isRunning) {
+            logger.warn('Funnel nurture automation service is not running');
+            return;
+        }
+        if (this.cronTask) {
+            this.cronTask.stop();
+            this.cronTask = null;
+        }
+        this.isRunning = false;
+        logger.info('Funnel nurture automation service stopped');
+    }
+
+    /**
+     * Whether this person has already committed money for this course.
+     *
+     * Checks BOTH records on purpose. A Razorpay mandate produces a Subscription
+     * as soon as it is authenticated, while the Enrollment may be written by a
+     * different path a moment later; either one appearing must stop the
+     * sequence, so we look for whichever lands first.
+     */
+    private async hasPurchased(studentId: any, courseId: any): Promise<boolean> {
+        if (!studentId || !courseId) return false;
+
+        const subscription = await Subscription.findOne({
+            student_id: studentId,
+            course_id: courseId,
+            state: { $in: ['authenticated', 'active', 'pending', 'halted', 'completed'] }
+        }).select('_id').lean();
+        if (subscription) return true;
+
+        const enrollment = await Enrollment.findOne({
+            student_id: studentId,
+            course_id: courseId,
+            status: { $ne: 'inactive' }
+        }).select('_id').lean();
+        return Boolean(enrollment);
+    }
+
+    /** Public so it can be triggered manually for testing. */
+    public async checkAndSend(): Promise<void> {
+        try {
+            if (!(await isAutomationEnabled('funnel_nurture'))) {
+                logger.info('Funnel nurture automation is disabled — skipping this run.');
+                return;
+            }
+
+            const now = new Date();
+            if (!isWithinSendWindow(now)) {
+                return; // Outside civil hours; a later tick will pick these up.
+            }
+
+            // Only leads young enough to still be in the sequence. The window is
+            // the last stage plus a day of slack, so a lead that has fallen far
+            // behind (feature switched on late, long outage) is left alone
+            // rather than sent a "still thinking it over?" about last month.
+            const oldestRelevant = new Date(
+                now.getTime() - (env.funnelNurtureStage3Hours + 24) * 60 * 60 * 1000
+            );
+
+            const leads = await FunnelLead.find({
+                createdAt: { $gte: oldestRelevant },
+                converted_at: null
+            })
+                .sort({ createdAt: 1 })
+                .lean();
+
+            if (leads.length === 0) return;
+
+            // Funnels are few and shared across leads; resolve each once.
+            const slugs = [...new Set((leads as any[]).map((l) => l.funnel_slug).filter(Boolean))];
+            const funnels = await Funnel.find({ slug: { $in: slugs } })
+                .select('slug course_id status')
+                .lean();
+            const funnelBySlug = new Map((funnels as any[]).map((f) => [f.slug, f]));
+
+            let sentCount = 0;
+
+            for (const lead of leads as any[]) {
+                try {
+                    const stage = dueStage(new Date(lead.createdAt), lead.nurture_sent || [], now);
+                    if (!stage) continue;
+
+                    const template = templateForStage(stage.key);
+                    if (!template) {
+                        // Approved templates arrive one at a time; skip just this
+                        // stage rather than stalling the whole sequence.
+                        continue;
+                    }
+
+                    const funnel = funnelBySlug.get(lead.funnel_slug);
+                    if (!funnel?.course_id) {
+                        logger.warn(`Funnel nurture: lead ${lead._id} has no resolvable funnel/course (slug "${lead.funnel_slug}") — skipping`);
+                        continue;
+                    }
+
+                    if (await this.hasPurchased(lead.profile_id, funnel.course_id)) {
+                        // Bought since registering. Stamp it so she drops out of
+                        // the query entirely from here on.
+                        await FunnelLead.updateOne(
+                            { _id: lead._id },
+                            { $set: { converted_at: new Date() } }
+                        );
+                        continue;
+                    }
+
+                    const profile: any = await Profile.findById(lead.profile_id)
+                        .select('first_name phone')
+                        .lean();
+                    const phone = profile?.phone;
+                    if (!phone) {
+                        logger.warn(`Funnel nurture: lead ${lead._id} has no phone — skipping`);
+                        continue;
+                    }
+                    const name = (profile?.first_name || '').trim() || 'there';
+
+                    // Stages 2 and 3 carry an offer; stage 1 just links her plan.
+                    let discountToken: string | null = null;
+                    if (stage.discountPercent > 0) {
+                        discountToken = generateDiscountToken();
+                    }
+                    const link = funnelLink(lead.funnel_slug, discountToken);
+
+                    const bodyValues = bodyValuesForStage(stage, lead, name, link);
+                    if (!bodyValues) {
+                        logger.warn(`Funnel nurture: lead ${lead._id} cannot fill ${stage.key} (missing week or video url) — skipping`);
+                        continue;
+                    }
+
+                    // Persist the offer BEFORE sending. If the send succeeds and
+                    // the write had not happened, she would hold a link whose
+                    // discount does not exist — strictly worse than a token that
+                    // is live slightly early.
+                    if (discountToken) {
+                        await FunnelLead.updateOne(
+                            { _id: lead._id },
+                            {
+                                $set: {
+                                    discount_token: discountToken,
+                                    discount_percent: stage.discountPercent,
+                                    discount_expires_at: new Date(now.getTime() + stage.discountHours * 60 * 60 * 1000)
+                                }
+                            }
+                        );
+                    }
+
+                    const result = await sendMsg91WaTemplate(phone, template, { bodyValues });
+
+                    if (result.success) {
+                        await FunnelLead.updateOne(
+                            { _id: lead._id },
+                            { $addToSet: { nurture_sent: stage.key } }
+                        );
+                        sentCount++;
+                        logger.info(`Funnel nurture ${stage.key} sent to ${phone} (lead ${lead._id}${discountToken ? `, ${stage.discountPercent}% off` : ''})`);
+                    } else {
+                        // Not marked as sent, so the next tick retries it.
+                        logger.error(`Funnel nurture ${stage.key} FAILED for ${phone}: ${result.message} — will retry`);
+                    }
+                } catch (error: any) {
+                    logger.error(`Error processing funnel nurture for lead ${lead?._id}: ${error.message}`);
+                }
+            }
+
+            if (sentCount > 0) {
+                logger.info(`Funnel nurture: ${sentCount} message(s) sent this run`);
+            }
+        } catch (error: any) {
+            logger.error(`Error in funnel nurture checkAndSend: ${error.message}`);
+        }
+    }
+}
+
+export default FunnelNurtureAutomationService;

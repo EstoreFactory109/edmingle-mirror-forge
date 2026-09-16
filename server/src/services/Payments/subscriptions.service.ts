@@ -8,6 +8,7 @@ import RazorpayPlan from "@/models/Payments/razorpay_plan.model";
 import SubscriptionsRepository from "@/repository/Payments/subscriptions.repository";
 import RazorpaySubscription from "@/models/Payments/subscription.model";
 import Profile from "@/models/Profile/profile.model";
+import { resolveNurtureDiscount } from '@/services/Funnel/nurtureDiscount';
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { resolveRecurringPaise } from "@/services/Funnel/funnelGenerator.service";
@@ -39,12 +40,23 @@ export interface CreateSubscriptionInput {
     offer_key?: string;
     batch_option_id?: string;
     answers?: Record<string, unknown>;
+    /**
+     * Nurture offer id from the follow-up link (?d=...). An IDENTIFIER ONLY —
+     * the percent and the deadline are read from the lead it belongs to, so a
+     * forwarded or hand-edited link cannot buy a better price.
+     */
+    discount_token?: string;
 }
 
 interface ResolvedOffer {
     course: any;
     funnel: any | null;
+    /** What is actually charged today, after any nurture discount. */
     upfrontPaise: number;
+    /** 0 when no offer applied. Kept for display and for the audit trail. */
+    discountPercent: number;
+    /** Undiscounted first-period price, so a struck-through figure is possible. */
+    listUpfrontPaise: number;
     firstPeriodDays: number;
     recurringPaise: number;
     mandateMaxPaise: number;
@@ -69,7 +81,7 @@ class SubscriptionsService {
      * nothing to tamper with. Everything the checkout displays comes back from
      * here.
      */
-    private loadOffer = async (input: CreateSubscriptionInput): Promise<
+    private loadOffer = async (input: CreateSubscriptionInput, buyerId?: string): Promise<
         { ok: true; offer: ResolvedOffer } | { ok: false; status: number; code: string; message: string }
     > => {
         const course = await Course.findById(input.course_id).select(
@@ -108,12 +120,22 @@ class SubscriptionsService {
             return option?.batch_id ? String(option.batch_id) : null;
         })();
 
+        const listUpfrontPaise = funnelOffer?.first_period_amount ?? env.funnelFirstPeriodAmountPaise;
+        const discount = await resolveNurtureDiscount(input.discount_token, buyerId, listUpfrontPaise);
+        if (discount) {
+            logger.info(
+                `Nurture discount applied: ${discount.percent}% off ${listUpfrontPaise} -> ${discount.upfrontPaise} paise (lead ${discount.leadId})`
+            );
+        }
+
         return {
             ok: true,
             offer: {
                 course,
                 funnel,
-                upfrontPaise: funnelOffer?.first_period_amount ?? env.funnelFirstPeriodAmountPaise,
+                upfrontPaise: discount?.upfrontPaise ?? listUpfrontPaise,
+                discountPercent: discount?.percent ?? 0,
+                listUpfrontPaise,
                 firstPeriodDays: funnelOffer?.first_period_days ?? env.funnelFirstPeriodDays,
                 recurringPaise: recurring.paise,
                 mandateMaxPaise: funnelOffer?.mandate_max_amount ?? env.funnelMandateMaxPaise,
@@ -183,7 +205,7 @@ class SubscriptionsService {
      * debited twice every month.
      */
     createFunnelSubscription = async (userId: string, input: CreateSubscriptionInput) => {
-        const loaded = await this.loadOffer(input);
+        const loaded = await this.loadOffer(input, userId);
         if (!loaded.ok) {
             return new serviceResponse<{ code: string }>(false, loaded.status, loaded.message, { code: loaded.code });
         }

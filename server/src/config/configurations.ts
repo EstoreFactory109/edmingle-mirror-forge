@@ -201,7 +201,50 @@ export const env = {
     otpLockoutMinutes: Number(process.env.OTP_LOCKOUT_MINUTES || 15),
     // Pepper for hashing lead IP addresses. Falls back to the JWT secret so an
     // unset value never means "store the raw address".
-    leadIpPepper: process.env.LEAD_IP_PEPPER || process.env.JSON_WEB_TOKEN_SECRET || "p101-lead-pepper"
+    leadIpPepper: process.env.LEAD_IP_PEPPER || process.env.JSON_WEB_TOKEN_SECRET || "p101-lead-pepper",
+
+    // ---- funnel nurture sequence -------------------------------------------
+    // Three WhatsApp follow-ups to someone who finished the funnel quiz (so we
+    // have her name, week and main concern) but never paid: a value message at
+    // +1h, then 10% off, then a final 20% off. Stops the moment she buys.
+    //
+    // Inert until all three template names are set. Each stage is skipped
+    // individually if its own template is missing, so a partially-approved set
+    // still sends what it can rather than nothing.
+    //
+    // {{1}} name, {{2}} week, {{3}} video link, {{4}} plan link
+    msg91WaFunnelNurture1Template: process.env.MSG91_WA_FUNNEL_NURTURE_1_TEMPLATE,
+    // {{1}} name, {{2}} week, {{3}} her concern, {{4}} 10%-off link
+    msg91WaFunnelNurture2Template: process.env.MSG91_WA_FUNNEL_NURTURE_2_TEMPLATE,
+    // {{1}} name, {{2}} week, {{3}} 20%-off link
+    msg91WaFunnelNurture3Template: process.env.MSG91_WA_FUNNEL_NURTURE_3_TEMPLATE,
+
+    // Rita ma'am's "what your first week looks like" video, sent in stage 1.
+    // Stage 1 is skipped entirely while this is unset — the whole message is
+    // about the video, so sending it without one is worse than not sending.
+    funnelNurtureVideoUrl: process.env.FUNNEL_NURTURE_VIDEO_URL,
+
+    // Hours after registration each stage becomes due. Stage 2's copy says
+    // "valid the next 24 hours" and stage 3's says "expires tonight", so the
+    // discount windows below are what actually enforce those promises.
+    funnelNurtureStage1Hours: Number(process.env.FUNNEL_NURTURE_STAGE1_HOURS || 1),
+    funnelNurtureStage2Hours: Number(process.env.FUNNEL_NURTURE_STAGE2_HOURS || 24),
+    funnelNurtureStage3Hours: Number(process.env.FUNNEL_NURTURE_STAGE3_HOURS || 48),
+
+    funnelNurtureStage2DiscountPercent: Number(process.env.FUNNEL_NURTURE_STAGE2_DISCOUNT_PERCENT || 10),
+    funnelNurtureStage3DiscountPercent: Number(process.env.FUNNEL_NURTURE_STAGE3_DISCOUNT_PERCENT || 20),
+    // How long each offer link actually works for, matching the copy.
+    funnelNurtureStage2DiscountHours: Number(process.env.FUNNEL_NURTURE_STAGE2_DISCOUNT_HOURS || 24),
+    funnelNurtureStage3DiscountHours: Number(process.env.FUNNEL_NURTURE_STAGE3_DISCOUNT_HOURS || 24),
+
+    // Quiet hours (IST). A pregnant woman who signs up at 11pm should not get a
+    // WhatsApp at midnight because a stage came due; it waits for the morning.
+    funnelNurtureSendFromHourIst: Number(process.env.FUNNEL_NURTURE_SEND_FROM_HOUR_IST || 9),
+    funnelNurtureSendToHourIst: Number(process.env.FUNNEL_NURTURE_SEND_TO_HOUR_IST || 21),
+
+    // Public origin the funnel is served from, for building the links we send.
+    // Falls back to the same host the expiring webinar links already use.
+    funnelPublicBaseUrl: (process.env.FUNNEL_PUBLIC_BASE_URL || process.env.LINK_BASE_URL || "https://app.pregnancy101.in").replace(/\/+$/, "")
 }
 
 export const razorpayConfig = {

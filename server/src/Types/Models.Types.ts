@@ -880,6 +880,20 @@ export interface IFunnelLead extends Document {
     is_new_account: boolean;
     /** Stamped when the first payment clears. */
     converted_at?: Date | null;
+
+    /**
+     * Nurture stages already delivered ('stage1' | 'stage2' | 'stage3').
+     * Persisted rather than held in memory so a worker restart cannot re-send a
+     * message this person has already had.
+     */
+    nurture_sent?: string[];
+    /** Unguessable id in the offer link, resolved server-side at checkout. */
+    discount_token?: string | null;
+    /** Percent off the first-period amount. Never read from the client. */
+    discount_percent?: number | null;
+    /** After this the token stops discounting, which is what makes the copy true. */
+    discount_expires_at?: Date | null;
+
     createdAt?: Date;
     updatedAt?: Date;
 }

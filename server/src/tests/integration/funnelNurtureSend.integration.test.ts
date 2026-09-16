@@ -1,0 +1,230 @@
+import { describe, test, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+
+/**
+ * The nurture cron end to end against a real Mongo, with only MSG91 stubbed.
+ *
+ * What it pins is mostly what must NOT happen: no second copy of a stage, no
+ * message to someone who has paid, no burst when a lead is picked up late.
+ */
+
+let mongo: MongoMemoryServer;
+let FunnelLead: typeof import('@/models/Funnel/funnelLead.model').default;
+let Funnel: typeof import('@/models/Funnel/funnel.model').default;
+let Profile: typeof import('@/models/Profile/profile.model').default;
+let Subscription: typeof import('@/models/Payments/subscription.model').default;
+let service: any;
+
+const sendMock = vi.hoisted(() => vi.fn());
+vi.mock('@/services/Msg91/sendMsg91Otp.service', () => ({ sendMsg91WaTemplate: sendMock }));
+
+// Always inside the send window, so quiet hours never make this flaky. The
+// window itself is covered by funnelNurture.test.ts.
+vi.mock('@/services/Funnel/funnelNurture', async (importOriginal) => {
+    const actual: any = await importOriginal();
+    return { ...actual, isWithinSendWindow: () => true };
+});
+
+const COURSE_ID = new mongoose.Types.ObjectId();
+const SLUG = 'prenatal-onwards-program';
+const ok = () => ({ success: true, status: 200, message: 'sent', data: {} });
+
+let profileId: mongoose.Types.ObjectId;
+
+beforeAll(async () => {
+    process.env.MSG91_WA_FUNNEL_NURTURE_1_TEMPLATE = 'funnel_nurture_1';
+    process.env.MSG91_WA_FUNNEL_NURTURE_2_TEMPLATE = 'funnel_nurture_2';
+    process.env.MSG91_WA_FUNNEL_NURTURE_3_TEMPLATE = 'funnel_nurture_3';
+    process.env.FUNNEL_NURTURE_VIDEO_URL = 'https://youtu.be/ritavideo';
+    process.env.LINK_BASE_URL = 'https://app.pregnancy101.in';
+
+    mongo = await MongoMemoryServer.create();
+    await mongoose.connect(mongo.getUri());
+
+    FunnelLead = (await import('@/models/Funnel/funnelLead.model')).default;
+    Funnel = (await import('@/models/Funnel/funnel.model')).default;
+    Profile = (await import('@/models/Profile/profile.model')).default;
+    Subscription = (await import('@/models/Payments/subscription.model')).default;
+
+    const mod = await import('@/services/BackgroundAutomation/funnelNurtureAutomation.service');
+    service = mod.FunnelNurtureAutomationService.getInstance();
+}, 120000);
+
+afterAll(async () => {
+    await mongoose.disconnect();
+    await mongo?.stop();
+});
+
+const seed = async () => {
+    await Promise.all([
+        FunnelLead.deleteMany({}),
+        Funnel.deleteMany({}),
+        Profile.deleteMany({}),
+        Subscription.deleteMany({})
+    ]);
+
+    profileId = new mongoose.Types.ObjectId();
+    await Profile.create({
+        _id: profileId,
+        first_name: 'Priya',
+        email: 'priya.test@funnel.pregnancy101.invalid',
+        phone: '919000000001',
+        role: 'student',
+        signup_source: 'funnel',
+        verified: false
+    } as any);
+
+    await (Funnel as any).collection.insertOne({
+        slug: SLUG,
+        course_id: COURSE_ID,
+        status: 'published'
+    });
+};
+
+/** A lead that registered `hoursAgo` and has had `sent` already. */
+const makeLead = async (hoursAgo: number, sent: string[] = []) => {
+    const lead = await FunnelLead.create({
+        profile_id: profileId,
+        funnel_slug: SLUG,
+        is_new_account: true,
+        week: 30,
+        main_concern: 'back_hip_pain',
+        nurture_sent: sent
+    } as any);
+    // createdAt is immutable under `timestamps`, so backdate via the driver.
+    await FunnelLead.collection.updateOne(
+        { _id: lead._id } as any,
+        { $set: { createdAt: new Date(Date.now() - hoursAgo * 60 * 60 * 1000) } }
+    );
+    return lead;
+};
+
+beforeEach(async () => {
+    sendMock.mockReset();
+    sendMock.mockResolvedValue(ok());
+    await seed();
+});
+
+describe('funnel nurture automation', () => {
+    test('sends stage1 an hour after registration', async () => {
+        await makeLead(1.5);
+
+        await service.checkAndSend();
+
+        expect(sendMock).toHaveBeenCalledTimes(1);
+        const [phone, template, options] = sendMock.mock.calls[0] as any[];
+        expect(phone).toBe('919000000001');
+        expect(template).toBe('funnel_nurture_1');
+        expect(options.bodyValues).toEqual([
+            'Priya', '30', 'https://youtu.be/ritavideo',
+            `https://app.pregnancy101.in/f/${SLUG}`
+        ]);
+    });
+
+    test('does not send before the first stage is due', async () => {
+        await makeLead(0.25);
+
+        await service.checkAndSend();
+
+        expect(sendMock).not.toHaveBeenCalled();
+    });
+
+    test('records the stage so a second run sends nothing', async () => {
+        await makeLead(1.5);
+
+        await service.checkAndSend();
+        expect(sendMock).toHaveBeenCalledTimes(1);
+
+        sendMock.mockClear();
+        await service.checkAndSend();
+        expect(sendMock).not.toHaveBeenCalled();
+    });
+
+    test('stage2 carries her concern and a live 10% offer link', async () => {
+        await makeLead(25, ['stage1']);
+
+        await service.checkAndSend();
+
+        const [, template, options] = sendMock.mock.calls[0] as any[];
+        expect(template).toBe('funnel_nurture_2');
+        expect(options.bodyValues[2]).toBe('back and hip pain');
+
+        const lead: any = await FunnelLead.findOne({}).lean();
+        expect(lead.discount_percent).toBe(10);
+        expect(lead.discount_expires_at.getTime()).toBeGreaterThan(Date.now());
+        // The link she receives must carry the token that was actually stored.
+        expect(options.bodyValues[3]).toBe(`https://app.pregnancy101.in/f/${SLUG}?d=${lead.discount_token}`);
+    });
+
+    test('stage3 raises the offer to 20%', async () => {
+        await makeLead(49, ['stage1', 'stage2']);
+
+        await service.checkAndSend();
+
+        const [, template] = sendMock.mock.calls[0] as any[];
+        expect(template).toBe('funnel_nurture_3');
+        const lead: any = await FunnelLead.findOne({}).lean();
+        expect(lead.discount_percent).toBe(20);
+    });
+
+    test('stops completely after the third message', async () => {
+        await makeLead(200, ['stage1', 'stage2', 'stage3']);
+
+        await service.checkAndSend();
+
+        expect(sendMock).not.toHaveBeenCalled();
+    });
+
+    test('never messages someone who has already paid', async () => {
+        // The entire point of the sequence — offering a discount to a paying
+        // customer for something she already owns would be a real incident.
+        await makeLead(25, ['stage1']);
+        await Subscription.collection.insertOne({
+            student_id: profileId,
+            course_id: COURSE_ID,
+            state: 'active'
+        } as any);
+
+        await service.checkAndSend();
+
+        expect(sendMock).not.toHaveBeenCalled();
+        const lead: any = await FunnelLead.findOne({}).lean();
+        expect(lead.converted_at).not.toBeNull();
+    });
+
+    test('a failed send is retried rather than silently skipped', async () => {
+        await makeLead(1.5);
+        sendMock.mockResolvedValue({ success: false, status: 500, message: 'nope', data: null });
+
+        await service.checkAndSend();
+        const afterFail: any = await FunnelLead.findOne({}).lean();
+        expect(afterFail.nurture_sent).toEqual([]);
+
+        sendMock.mockResolvedValue(ok());
+        await service.checkAndSend();
+        const afterRetry: any = await FunnelLead.findOne({}).lean();
+        expect(afterRetry.nurture_sent).toEqual(['stage1']);
+    });
+
+    test('a lead picked up late gets stage1 first, not a burst', async () => {
+        // 60h, not 72h: the service's window is `createdAt >= now - 72h`, so a
+        // lead created exactly 72h ago sits on the boundary and drops out as
+        // milliseconds elapse between this line and the run below.
+        await makeLead(60);
+
+        await service.checkAndSend();
+
+        expect(sendMock).toHaveBeenCalledTimes(1);
+        expect((sendMock.mock.calls[0] as any[])[1]).toBe('funnel_nurture_1');
+    });
+
+    test('leaves a long-cold lead alone entirely', async () => {
+        // Weeks old: "still thinking it over?" about last month is worse silence.
+        await makeLead(24 * 30);
+
+        await service.checkAndSend();
+
+        expect(sendMock).not.toHaveBeenCalled();
+    });
+});

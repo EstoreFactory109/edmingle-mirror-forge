@@ -22,7 +22,8 @@ export type AutomationKey =
     | "renewal_expired_reminders"
     | "video_selection_reminders"
     | "extra_class_qa_reminders"
-    | "webinar_link_schedules";
+    | "webinar_link_schedules"
+    | "funnel_nurture";
 
 export interface AutomationDef {
     key: AutomationKey;
@@ -90,6 +91,11 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         key: "extra_class_qa_reminders",
         label: "Extra Class Q&A Reminders",
         description: "WhatsApp question-form link sent to a permanent extra class's students 2 days before each session (when Q&A is enabled on the class)."
+    },
+    {
+        key: "funnel_nurture",
+        label: "Funnel Follow-ups",
+        description: "Three WhatsApp follow-ups to someone who finished the funnel quiz but never paid (+1h value message, then 10% off, then 20% off). Stops as soon as she buys."
     },
     {
         key: "webinar_link_schedules",

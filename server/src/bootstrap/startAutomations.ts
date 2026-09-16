@@ -10,6 +10,7 @@ import { WhatsappLogCleanupService } from "@/services/BackgroundAutomation/whats
 import { PregnancyRoutineAutomationService } from "@/services/BackgroundAutomation/pregnancyRoutineAutomation.service"
 import { PostDueEnrollAutomationService } from "@/services/BackgroundAutomation/postDueEnrollAutomation.service"
 import { TrialReminderAutomationService } from "@/services/BackgroundAutomation/trialReminderAutomation.service"
+import { FunnelNurtureAutomationService } from "@/services/BackgroundAutomation/funnelNurtureAutomation.service"
 import { RenewalExpiredReminderAutomationService } from "@/services/BackgroundAutomation/renewalExpiredReminderAutomation.service"
 import { VideoSelectionReminderAutomationService } from "@/services/BackgroundAutomation/videoSelectionReminderAutomation.service"
 import { ExtraClassOccurrenceGeneratorService } from "@/services/BackgroundAutomation/extraClassOccurrenceGenerator.service"
@@ -153,6 +154,15 @@ export function startAllAutomations(): void {
         logger.info('Trial reminder automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize trial reminder automation service: ${error}`);
+    }
+
+    // Funnel follow-ups for quiz finishers who never paid (+1h / +24h / +48h)
+    try {
+        const funnelNurtureService = FunnelNurtureAutomationService.getInstance();
+        funnelNurtureService.startAutomation();
+        logger.info('Funnel nurture automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize funnel nurture automation service: ${error}`);
     }
 
     // Start the post-expiry renewal reminder automation (1 / 3 / 7 days after expiry, daily 10 AM IST)

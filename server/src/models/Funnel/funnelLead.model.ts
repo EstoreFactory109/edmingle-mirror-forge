@@ -47,7 +47,19 @@ const funnelLeadSchema: Schema<IFunnelLead> = new Schema({
     user_agent: { type: String, default: "", maxLength: 400 },
 
     is_new_account: { type: Boolean, required: true, default: true },
-    converted_at: { type: Date, default: null }
+    converted_at: { type: Date, default: null },
+
+    // ---- nurture sequence ---------------------------------------------------
+    // Stages already delivered. Persisted, not in-memory, so a worker restart
+    // cannot send someone the same follow-up twice.
+    nurture_sent: { type: [String], default: [] },
+    // The offer attached to stages 2 and 3. The token travels in the link; the
+    // percent and deadline are only ever read back from HERE at checkout, never
+    // taken from the query string, so a forwarded link cannot be edited into a
+    // bigger discount or a later deadline.
+    discount_token: { type: String, default: null, index: true, sparse: true },
+    discount_percent: { type: Number, default: null, min: 0, max: 100 },
+    discount_expires_at: { type: Date, default: null }
 }, { timestamps: true });
 
 // The per-learner history view, newest first.
