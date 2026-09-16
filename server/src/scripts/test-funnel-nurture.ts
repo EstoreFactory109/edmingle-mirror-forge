@@ -49,14 +49,21 @@ async function main() {
     for (const lead of leads) {
         const profile: any = await Profile.findById(lead.profile_id).select('first_name phone').lean();
         const funnel: any = await Funnel.findOne({ slug: lead.funnel_slug }).select('course_id demo_video_url').lean();
-        const stage = dueStage(new Date(lead.createdAt), lead.nurture_sent || [], now);
+        const stage = dueStage(new Date(lead.createdAt), lead.nurture_sent || [], now, lead.nurture_last_sent_at);
         const hours = ((now.getTime() - new Date(lead.createdAt).getTime()) / 3600000).toFixed(1);
 
         const name = `${profile?.first_name || '?'}`.padEnd(18);
         const sentSoFar = (lead.nurture_sent || []).join(',') || 'none';
 
         let verdict: string;
-        if (!stage) verdict = 'nothing due';
+        if (!stage && lead.nurture_last_sent_at) {
+            const sinceLast = (now.getTime() - new Date(lead.nurture_last_sent_at).getTime()) / 3600000;
+            const wait = (env.funnelNurtureMinGapHours - sinceLast);
+            verdict = wait > 0
+                ? `holding — ${wait.toFixed(1)}h left of the ${env.funnelNurtureMinGapHours}h gap since the last message`
+                : 'nothing due';
+        }
+        else if (!stage) verdict = 'nothing due';
         else if (!templateForStage(stage.key)) verdict = `${stage.key} DUE but template not configured`;
         else if (!funnel?.course_id) verdict = `${stage.key} DUE but funnel/course unresolvable`;
         else if (!profile?.phone) verdict = `${stage.key} DUE but no phone`;

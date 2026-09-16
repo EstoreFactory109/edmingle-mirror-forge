@@ -887,6 +887,8 @@ export interface IFunnelLead extends Document {
      * message this person has already had.
      */
     nurture_sent?: string[];
+    /** When the most recent nurture stage was actually delivered. */
+    nurture_last_sent_at?: Date | null;
     /** Unguessable id in the offer link, resolved server-side at checkout. */
     discount_token?: string | null;
     /** Percent off the first-period amount. Never read from the client. */

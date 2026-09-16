@@ -148,7 +148,7 @@ export class FunnelNurtureAutomationService {
 
             for (const lead of leads as any[]) {
                 try {
-                    const stage = dueStage(new Date(lead.createdAt), lead.nurture_sent || [], now);
+                    const stage = dueStage(new Date(lead.createdAt), lead.nurture_sent || [], now, lead.nurture_last_sent_at);
                     if (!stage) continue;
 
                     const template = templateForStage(stage.key);
@@ -241,7 +241,11 @@ export class FunnelNurtureAutomationService {
                     if (result.success) {
                         await FunnelLead.updateOne(
                             { _id: lead._id },
-                            { $addToSet: { nurture_sent: stage.key } }
+                            {
+                                $addToSet: { nurture_sent: stage.key },
+                                // Spacing for the NEXT stage is measured from here.
+                                $set: { nurture_last_sent_at: new Date() }
+                            }
                         );
                         sentCount++;
                         logger.info(`Funnel nurture ${stage.key} sent to ${phone} (lead ${lead._id}${discountToken ? `, ${stage.discountPercent}% off` : ''})`);

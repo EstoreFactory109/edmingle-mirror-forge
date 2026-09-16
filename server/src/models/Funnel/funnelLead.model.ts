@@ -53,6 +53,11 @@ const funnelLeadSchema: Schema<IFunnelLead> = new Schema({
     // Stages already delivered. Persisted, not in-memory, so a worker restart
     // cannot send someone the same follow-up twice.
     nurture_sent: { type: [String], default: [] },
+    // When the most recent stage actually went out. Stage spacing is measured
+    // from THIS as well as from registration, so a sequence that starts late
+    // (quiet hours, an outage, a template approved days after signup) still
+    // spreads its messages a day apart instead of firing them back to back.
+    nurture_last_sent_at: { type: Date, default: null },
     // The offer attached to stages 2 and 3. The token travels in the link; the
     // percent and deadline are only ever read back from HERE at checkout, never
     // taken from the query string, so a forwarded link cannot be edited into a

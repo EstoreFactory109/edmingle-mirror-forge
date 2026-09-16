@@ -229,6 +229,16 @@ export const env = {
     funnelNurtureStage2Hours: Number(process.env.FUNNEL_NURTURE_STAGE2_HOURS || 24),
     funnelNurtureStage3Hours: Number(process.env.FUNNEL_NURTURE_STAGE3_HOURS || 48),
 
+    /**
+     * Minimum hours between two nurture messages to the same person.
+     *
+     * The stage thresholds above are measured from REGISTRATION, which is right
+     * for a sequence that starts on time and wrong for one that does not: a lead
+     * picked up two days late is instantly past every threshold, so stage 2
+     * would land minutes after stage 1. This floor is measured from the last
+     * message actually sent, so the spacing survives a late start.
+     */
+    funnelNurtureMinGapHours: Number(process.env.FUNNEL_NURTURE_MIN_GAP_HOURS || 24),
     funnelNurtureStage2DiscountPercent: Number(process.env.FUNNEL_NURTURE_STAGE2_DISCOUNT_PERCENT || 10),
     funnelNurtureStage3DiscountPercent: Number(process.env.FUNNEL_NURTURE_STAGE3_DISCOUNT_PERCENT || 20),
     // How long each offer link actually works for, matching the copy.

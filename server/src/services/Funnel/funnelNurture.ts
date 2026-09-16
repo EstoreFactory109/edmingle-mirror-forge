@@ -52,7 +52,16 @@ export function nurtureStages(): NurtureStage[] {
  * Deliberately returns ONE stage per run even when a lead is overdue for
  * several — someone who registered three days ago and is only now being picked
  * up (a worker outage, or the feature being switched on) should receive the
- * sequence over the following runs, not three messages in the same minute.
+ * sequence over the following days, not three messages in the same minute.
+ *
+ * Two clocks have to agree before a stage goes out:
+ *
+ *   1. REGISTRATION — the stage's own threshold (+1h / +24h / +48h). This is
+ *      what the copy is written around.
+ *   2. THE LAST MESSAGE — at least linkNurtureMinGapHours since whatever we
+ *      last sent her. On its own, clock 1 is not enough: a lead picked up two
+ *      days late is already past every threshold, so stage 2 would arrive
+ *      minutes after stage 1 and read as a malfunction.
  *
  * Stages are also strictly ordered: stage 3's copy says "last one from us", so
  * it must never arrive before the two it refers back to.
@@ -60,7 +69,8 @@ export function nurtureStages(): NurtureStage[] {
 export function dueStage(
     registeredAt: Date,
     alreadySent: string[],
-    now: Date = new Date()
+    now: Date = new Date(),
+    lastSentAt?: Date | null
 ): NurtureStage | null {
     const hoursSince = (now.getTime() - registeredAt.getTime()) / (1000 * 60 * 60);
     const sent = new Set(alreadySent || []);
@@ -70,6 +80,11 @@ export function dueStage(
     for (const stage of inOrder) {
         if (sent.has(stage.key)) continue;
         if (hoursSince < stage.dueAfterHours) return null; // not due yet, and nothing later can be either
+
+        if (lastSentAt) {
+            const hoursSinceLast = (now.getTime() - new Date(lastSentAt).getTime()) / (1000 * 60 * 60);
+            if (hoursSinceLast < env.funnelNurtureMinGapHours) return null;
+        }
         return stage;
     }
     return null;

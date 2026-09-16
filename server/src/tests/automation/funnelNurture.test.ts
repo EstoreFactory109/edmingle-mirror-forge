@@ -12,6 +12,7 @@ vi.mock('@/config/configurations', () => ({
         funnelNurtureStage1Hours: 1,
         funnelNurtureStage2Hours: 24,
         funnelNurtureStage3Hours: 48,
+        funnelNurtureMinGapHours: 24,
         funnelNurtureStage2DiscountPercent: 10,
         funnelNurtureStage3DiscountPercent: 20,
         funnelNurtureStage2DiscountHours: 24,
@@ -71,6 +72,25 @@ describe('stage selection', () => {
         expect(dueStage(overdue, [])?.key).toBe('stage1');
         expect(dueStage(overdue, ['stage1'])?.key).toBe('stage2');
         expect(dueStage(overdue, ['stage1', 'stage2'])?.key).toBe('stage3');
+    });
+
+    it('holds the next stage until a full gap has passed since the last message', () => {
+        // The catch-up case: registered 3 days ago, stage1 only just sent. Every
+        // registration-based threshold is already passed, so without the gap
+        // stage2 would land minutes after stage1 and read as a malfunction.
+        const justSent = new Date(Date.now() - HOURS(0.5));
+        expect(dueStage(registeredAgo(72), ['stage1'], new Date(), justSent)).toBeNull();
+    });
+
+    it('releases the next stage once the gap has elapsed', () => {
+        const aDayAgo = new Date(Date.now() - HOURS(25));
+        expect(dueStage(registeredAgo(72), ['stage1'], new Date(), aDayAgo)?.key).toBe('stage2');
+    });
+
+    it('still respects the registration threshold, not just the gap', () => {
+        // Gap satisfied, but she only registered 2h ago — stage2 is not due.
+        const longAgo = new Date(Date.now() - HOURS(30));
+        expect(dueStage(registeredAgo(2), ['stage1'], new Date(), longAgo)).toBeNull();
     });
 
     it('carries the right discount on each stage', () => {
