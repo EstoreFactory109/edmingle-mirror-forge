@@ -74,6 +74,10 @@ async function main() {
     if (!recent.length) console.log('  (none yet)');
     for (const r of recent) {
         console.log(`  ${String(r.status).padEnd(8)} ${r.lead_name ?? '-'} ${r.lead_phone ?? ''} -> ${r.funnel_slug ?? '-'} ${r.funnel_reason ? `[${r.funnel_reason}]` : ''}`);
+        // The sender is the whole point of this listing when a lead was
+        // skipped: it is how you learn what to actually put in
+        // trigger_senders, rather than guessing and debugging silence.
+        console.log(`           from: ${r.from_address ?? '(none parsed)'}  subject: ${r.subject ?? '-'}`);
         if (r.skip_reason) console.log(`           skipped: ${r.skip_reason}`);
         if (r.error) console.log(`           error: ${r.error}`);
     }
