@@ -282,7 +282,47 @@ export const env = {
      * Autopay requires a pre-debit notification ahead of a charge, so a start_at
      * minutes away is rejected or silently fails to debit.
      */
-    funnelReactivationMinLeadDays: Number(process.env.FUNNEL_REACTIVATION_MIN_LEAD_DAYS || 1)
+    funnelReactivationMinLeadDays: Number(process.env.FUNNEL_REACTIVATION_MIN_LEAD_DAYS || 1),
+
+    // ---- Gmail inbound leads -------------------------------------------------
+    // A connected mailbox is watched via Gmail push; mail from a configured
+    // sender is parsed into a lead and answered with a WhatsApp template.
+    gmailOauthClientId: process.env.GMAIL_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID,
+    gmailOauthClientSecret: process.env.GMAIL_OAUTH_CLIENT_SECRET,
+    /** Must match the redirect URI registered in the Google Cloud console exactly. */
+    gmailOauthRedirectUri: process.env.GMAIL_OAUTH_REDIRECT_URI
+        || `${(process.env.FUNNEL_PUBLIC_BASE_URL || "https://app.pregnancy101.in").replace(/\/+$/, "")}/api/gmail/oauth/callback`,
+    /** projects/<project>/topics/<topic> that Gmail publishes change events to. */
+    gmailPubsubTopic: process.env.GMAIL_PUBSUB_TOPIC,
+    /**
+     * The service account Google signs push requests as, and the audience it
+     * signs them for. Both are checked on every push: this endpoint sends
+     * WhatsApp messages, so an unauthenticated caller could message anyone.
+     */
+    gmailPushServiceAccount: process.env.GMAIL_PUSH_SERVICE_ACCOUNT,
+    gmailPushAudience: process.env.GMAIL_PUSH_AUDIENCE,
+
+    msg91WaInboundLeadTemplate: process.env.MSG91_WA_INBOUND_LEAD_TEMPLATE,
+    /** Used when nothing in the email identifies a funnel — see funnelResolver. */
+    gmailLeadDefaultFunnelSlug: process.env.GMAIL_LEAD_DEFAULT_FUNNEL_SLUG || "prenatal-onwards-program",
+    gmailLeadAiModel: process.env.GMAIL_LEAD_AI_MODEL || "gpt-4o-mini",
+    /** Below this the model's pick is discarded in favour of the default. */
+    gmailLeadAiMinConfidence: Number(process.env.GMAIL_LEAD_AI_MIN_CONFIDENCE || 0.6),
+    /**
+     * Which Gmail labels the push watch covers. Comma-separated.
+     *
+     * INBOX by default, which means Gmail notifies us about EVERY arriving
+     * message and the sender filter does the work on our side. On a personal
+     * mailbox that also files a skipped row for every newsletter.
+     *
+     * Narrow it by creating a Gmail filter that labels mail from the trigger
+     * sender, then naming that label here: Gmail then only notifies us about
+     * mail that already matched. Do this AFTER setup, not before — while the
+     * watch is on INBOX the diagnostic shows the real From of everything that
+     * arrives, which is how you confirm what address to actually filter on.
+     */
+    gmailWatchLabelIds: (process.env.GMAIL_WATCH_LABEL_IDS || "INBOX")
+        .split(",").map((s) => s.trim()).filter(Boolean)
 }
 
 export const razorpayConfig = {

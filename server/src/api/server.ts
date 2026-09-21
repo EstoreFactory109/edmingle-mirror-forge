@@ -31,6 +31,7 @@ import whatsappLogRoutes from "@/routes/whatsappLog/whatsappLog.routes"
 import automationControlRoutes from "@/routes/automationControl/automationControl.routes"
 import linkRoutes from "@/routes/link/link.routes"
 import funnelRoutes from "@/routes/funnel/funnel.routes"
+import gmailRoutes from "@/routes/gmail/gmail.routes"
 
 const app = express();
 
@@ -112,6 +113,10 @@ app.use("/api/automation-control",automationControlRoutes);
 // staticRoutes' "*" already handles that correctly — so only the JSON API lives
 // here, under /api, safely above staticRoutes.
 app.use("/api/funnel",funnelRoutes);
+// Inbound leads from a connected Gmail mailbox. /push is Google's Pub/Sub
+// endpoint and authenticates by signed token rather than by session — see the
+// controller; it must stay under /api so staticRoutes' "*" cannot swallow it.
+app.use("/api/gmail",gmailRoutes);
 // Expiring webinar links: GET /r/:token, public, redirects to the real webinar.
 // NOT under /api because the token goes in a WhatsApp button students tap — and
 // it MUST stay above staticRoutes below, whose "*" handler would otherwise

@@ -24,7 +24,8 @@ export type AutomationKey =
     | "extra_class_qa_reminders"
     | "webinar_link_schedules"
     | "funnel_nurture"
-    | "funnel_cancel_nurture";
+    | "funnel_cancel_nurture"
+    | "gmail_inbound_leads";
 
 export interface AutomationDef {
     key: AutomationKey;
@@ -102,6 +103,11 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         key: "funnel_cancel_nurture",
         label: "Funnel Win-back (cancelled before first renewal)",
         description: "Two WhatsApp follow-ups to someone who paid the ₹99 upfront and then cancelled before the first monthly debit — 10% off after 24 hours, then 20% off after 48 hours. Stops as soon as she re-subscribes."
+    },
+    {
+        key: "gmail_inbound_leads",
+        label: "Inbound Email Leads",
+        description: "WhatsApp reply sent automatically when an enquiry email arrives in the connected mailbox from a configured sender. The funnel link is chosen from the email's content."
     },
     {
         key: "webinar_link_schedules",

@@ -12,6 +12,7 @@ import { PostDueEnrollAutomationService } from "@/services/BackgroundAutomation/
 import { TrialReminderAutomationService } from "@/services/BackgroundAutomation/trialReminderAutomation.service"
 import { FunnelNurtureAutomationService } from "@/services/BackgroundAutomation/funnelNurtureAutomation.service"
 import { FunnelCancelNurtureAutomationService } from "@/services/BackgroundAutomation/funnelCancelNurtureAutomation.service"
+import { GmailWatchRenewalService } from "@/services/BackgroundAutomation/gmailWatchRenewal.service"
 import { RenewalExpiredReminderAutomationService } from "@/services/BackgroundAutomation/renewalExpiredReminderAutomation.service"
 import { VideoSelectionReminderAutomationService } from "@/services/BackgroundAutomation/videoSelectionReminderAutomation.service"
 import { ExtraClassOccurrenceGeneratorService } from "@/services/BackgroundAutomation/extraClassOccurrenceGenerator.service"
@@ -173,6 +174,14 @@ export function startAllAutomations(): void {
         logger.info('Funnel cancel-nurture automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize funnel cancel-nurture automation service: ${error}`);
+    }
+
+    // Keeps the Gmail push watch alive (it lapses after 7 days, silently)
+    try {
+        GmailWatchRenewalService.getInstance().startAutomation();
+        logger.info('Gmail watch renewal service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize Gmail watch renewal service: ${error}`);
     }
 
     // Start the post-expiry renewal reminder automation (1 / 3 / 7 days after expiry, daily 10 AM IST)
