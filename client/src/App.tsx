@@ -1,5 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from '@/components/ui/sonner';
+import PrivacyPolicy from "./pages/legal/PrivacyPolicy";
+import Terms from "./pages/legal/Terms";
 import Courses from '@/pages/Courses';
 import CourseDetail from '@/pages/CourseDetail';
 import Login from '@/pages/auth/Login';
@@ -131,6 +133,13 @@ function App() {
         {/* Home page removed — the login page is now the entry point. */}
         <Route path="/" element={<Navigate to="/auth/login" replace />} />
         <Route path="/courses" element={<Courses />} />
+        {/* Legal pages. Public and unauthenticated on purpose: Google fetches
+            both during OAuth verification for the gmail.readonly scope, and a
+            URL that only resolves to the app shell counts as missing. */}
+        <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/privacy-policy" element={<Navigate to="/privacy" replace />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/terms-of-service" element={<Navigate to="/terms" replace />} />
         {/* Marketing funnels. /f/:slug is the shareable link that goes in ads.
             /p101 was the original standalone page; it now redirects to the
             configured default funnel so links already shared keep working. */}
