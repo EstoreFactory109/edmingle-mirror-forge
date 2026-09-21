@@ -55,6 +55,10 @@ const subscriptionSchema: Schema<IRazorpaySubscription> = new Schema({
         enum: ['student_ui', 'student_whatsapp', 'admin', 'razorpay', 'inferred_halted', null]
     },
     cancel_at_cycle_end: { type: Boolean, default: false },
+    // When she decided to leave — see the field's doc comment on
+    // IRazorpaySubscription for why cancelled_at cannot serve this purpose.
+    // Indexed because the win-back automation's only query filters on it.
+    cancel_requested_at: { type: Date, default: null, index: true },
 
     last_charge_at: { type: Date, default: null },
     last_failure_at: { type: Date, default: null },

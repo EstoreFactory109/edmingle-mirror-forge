@@ -5,6 +5,8 @@ import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { GenerateInput } from "./funnelGenerator.service";
 import { PublicFunnel, toPublicFunnel } from "./funnelPublic";
+import { findPaidTrialWeek, reactivationFirstDebitAt } from "@/services/Payments/trialWeek";
+import { env } from "@/config/configurations";
 
 class FunnelService {
     private repository: FunnelRepository;
@@ -103,6 +105,11 @@ class FunnelService {
         // a failure here must not take the money page down, so it degrades to
         // "not enrolled" rather than erroring.
         let alreadyEnrolled = false;
+        // Whether the ₹99 trial week is already hers, so the page can price the
+        // order as "nothing due today" instead of selling her that week twice.
+        // Same helper the checkout uses, so the two cannot disagree.
+        let trialAlreadyPaid = false;
+        let trialFirstDebitOn: string | undefined;
         if (viewerUserId) {
             try {
                 const existing = await Enrollment.findOne({
@@ -114,12 +121,33 @@ class FunnelService {
             } catch (error: any) {
                 logger.error(`Funnel viewer enrollment check failed: ${error?.message ?? error}`);
             }
+
+            try {
+                const paidTrial = await findPaidTrialWeek(viewerUserId, funnel.course_id);
+                trialAlreadyPaid = Boolean(paidTrial);
+                if (paidTrial) {
+                    // The same date the mandate will actually be created with,
+                    // so the page does not promise a debit day that checkout
+                    // then moves.
+                    trialFirstDebitOn = reactivationFirstDebitAt(
+                        (paidTrial as any).start_at,
+                        env.funnelReactivationMinLeadDays
+                    ).toISOString();
+                }
+            } catch (error: any) {
+                // Degrades to the normal price on screen. The checkout resolves
+                // this independently and still charges nothing, so the failure
+                // is a cosmetic one rather than a double charge.
+                logger.error(`Funnel viewer trial-week check failed: ${error?.message ?? error}`);
+            }
         }
 
         const payload = toPublicFunnel(funnel, {
             is_authenticated: !!viewerUserId,
             first_name: viewerFirstName || undefined,
-            already_enrolled: alreadyEnrolled
+            already_enrolled: alreadyEnrolled,
+            trial_already_paid: trialAlreadyPaid,
+            trial_first_debit_on: trialFirstDebitOn
         });
 
         return new serviceResponse<PublicFunnel>(true, 200, "Funnel fetched successfully", payload);

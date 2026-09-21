@@ -88,6 +88,14 @@ export class FunnelNurtureAutomationService {
      * as soon as it is authenticated, while the Enrollment may be written by a
      * different path a moment later; either one appearing must stop the
      * sequence, so we look for whichever lands first.
+     *
+     * `authenticated_at` is checked in ADDITION to the live states, and that
+     * clause is what keeps this sequence and the win-back sequence apart. Once
+     * she cancels, her state is no longer in the list above — so without it she
+     * would silently re-enter this sequence on the REGISTRATION clock and be
+     * offered the same discounts twice, from two automations, at two different
+     * times. `authenticated_at` is stamped once when she pays and never
+     * cleared, so "has she ever paid" survives the cancellation.
      */
     private async hasPurchased(studentId: any, courseId: any): Promise<boolean> {
         if (!studentId || !courseId) return false;
@@ -95,7 +103,10 @@ export class FunnelNurtureAutomationService {
         const subscription = await Subscription.findOne({
             student_id: studentId,
             course_id: courseId,
-            state: { $in: ['authenticated', 'active', 'pending', 'halted', 'completed'] }
+            $or: [
+                { state: { $in: ['authenticated', 'active', 'pending', 'halted', 'completed'] } },
+                { authenticated_at: { $ne: null } }
+            ]
         }).select('_id').lean();
         if (subscription) return true;
 

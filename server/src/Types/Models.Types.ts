@@ -889,6 +889,22 @@ export interface IFunnelLead extends Document {
     nurture_sent?: string[];
     /** When the most recent nurture stage was actually delivered. */
     nurture_last_sent_at?: Date | null;
+
+    /**
+     * Win-back stages already delivered ('cancel_stage2' | 'cancel_stage3') to
+     * someone who authorised the mandate and then cancelled before the first
+     * recurring debit.
+     *
+     * Deliberately a SEPARATE list from `nurture_sent`. The two sequences run on
+     * different clocks — the one above from registration, this one from the
+     * cancellation — and the same person can legitimately be in both over her
+     * lifetime. Sharing one array would make "already sent" ambiguous and let a
+     * pre-purchase stage suppress a post-cancellation one.
+     */
+    cancel_nurture_sent?: string[];
+    /** When the most recent win-back stage was actually delivered. */
+    cancel_nurture_last_sent_at?: Date | null;
+
     /** Unguessable id in the offer link, resolved server-side at checkout. */
     discount_token?: string | null;
     /** Percent off the first-period amount. Never read from the client. */
@@ -970,6 +986,17 @@ export interface IRazorpaySubscription extends Document {
     cancelled_at?: Date | null;
     cancel_reason?: string | null;
     cancel_at_cycle_end?: boolean;
+    /**
+     * When she DECIDED to leave, as distinct from when the mandate finally died.
+     *
+     * `cancelled_at` is not a substitute. An end-of-cycle cancellation leaves
+     * the row `active` with no timestamp at all until Razorpay flips it days
+     * later, and a halted mandate never sets `cancelled_at` — so anything timed
+     * off the decision (the win-back sequence) would fire days late or never.
+     * Stamped by every cancellation path and never overwritten, so it survives
+     * the later state change.
+     */
+    cancel_requested_at?: Date | null;
 
     last_charge_at?: Date | null;
     last_failure_at?: Date | null;

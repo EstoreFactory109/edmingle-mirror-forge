@@ -464,6 +464,10 @@ class SubscriptionsRepository {
         this.mirrorEntity(sub, payload?.payload?.subscription?.entity);
         sub.state = 'halted';
         sub.cancel_reason = sub.cancel_reason ?? 'inferred_halted';
+        // A halt is the closest thing we get to "she revoked the mandate in her
+        // UPI app", and it never sets cancelled_at — so without this the
+        // win-back sequence would have no clock to run off and stay silent.
+        sub.cancel_requested_at = sub.cancel_requested_at ?? new Date();
         await sub.save();
         logger.error(`Mandate halted for ${sub.razorpay_subscription_id} — likely revoked in the UPI app`);
     };
@@ -472,6 +476,9 @@ class SubscriptionsRepository {
         this.mirrorEntity(sub, payload?.payload?.subscription?.entity);
         sub.state = 'cancelled';
         sub.cancelled_at = sub.cancelled_at ?? new Date();
+        // ?? so an end-of-cycle cancellation keeps the moment she actually
+        // asked, days earlier, rather than being back-dated to the lapse.
+        sub.cancel_requested_at = sub.cancel_requested_at ?? sub.cancelled_at;
         // Preserve a locally-set reason (student or admin initiated) rather than
         // overwriting it with the generic provider one.
         sub.cancel_reason = sub.cancel_reason ?? 'razorpay';

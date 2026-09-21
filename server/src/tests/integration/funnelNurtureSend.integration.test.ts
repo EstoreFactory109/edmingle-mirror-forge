@@ -260,3 +260,97 @@ describe('funnel nurture automation', () => {
         expect(sendMock).not.toHaveBeenCalled();
     });
 });
+
+/**
+ * Once she pays, this sequence goes silent — at EVERY stage, and whatever shape
+ * the payment record happens to take at that instant.
+ *
+ * One test covering one state at one stage was not enough for a rule this
+ * important. A discount offered to someone who has already paid is a real
+ * incident, and the states below are all reachable within minutes of a purchase
+ * depending on which webhook has landed.
+ */
+describe('a paying customer is never messaged', () => {
+    const payWith = (fields: Record<string, unknown>) =>
+        Subscription.collection.insertOne({
+            student_id: profileId,
+            course_id: COURSE_ID,
+            ...fields
+        } as any);
+
+    test('pays within the first hour, before stage1 is even due', async () => {
+        // The real-world pattern: register, pay the ₹99 minutes later. Stage 1
+        // comes due at +1h and must find her already bought.
+        await makeLead(1.5);
+        await payWith({ state: 'authenticated', authenticated_at: new Date() });
+
+        await service.checkAndSend();
+
+        expect(sendMock).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ['authenticated', { state: 'authenticated', authenticated_at: new Date() }],
+        ['active', { state: 'active' }],
+        ['pending', { state: 'pending' }],
+        ['halted', { state: 'halted' }],
+        ['completed', { state: 'completed' }]
+    ])('no stage2 for a %s mandate', async (_label, fields) => {
+        await makeLead(25, ['stage1']);
+        await payWith(fields);
+
+        await service.checkAndSend();
+
+        expect(sendMock).not.toHaveBeenCalled();
+    });
+
+    test('no stage3 either, at the very end of the sequence', async () => {
+        await makeLead(49, ['stage1', 'stage2']);
+        await payWith({ state: 'active' });
+
+        await service.checkAndSend();
+
+        expect(sendMock).not.toHaveBeenCalled();
+    });
+
+    test('an enrollment alone is enough, with no subscription row at all', async () => {
+        // The mandate webhook and the enrollment write are separate paths;
+        // whichever lands first has to stop the sequence.
+        await makeLead(25, ['stage1']);
+        const Enrollment = (await import('@/models/EnrollmentAndStudentManagement/enrollments.model')).default;
+        await Enrollment.collection.insertOne({
+            student_id: profileId,
+            course_id: COURSE_ID,
+            status: 'active'
+        } as any);
+
+        await service.checkAndSend();
+
+        expect(sendMock).not.toHaveBeenCalled();
+    });
+
+    test('paid and then CANCELLED is still paid, as far as this sequence is concerned', async () => {
+        // She belongs to the win-back sequence now. Without this she would be
+        // offered the same two discounts twice, on two different clocks.
+        await makeLead(25, ['stage1']);
+        await payWith({ state: 'cancelled', authenticated_at: new Date(), cancelled_at: new Date() });
+
+        await service.checkAndSend();
+
+        expect(sendMock).not.toHaveBeenCalled();
+    });
+
+    test('she drops out permanently, not just for this run', async () => {
+        await makeLead(25, ['stage1']);
+        await payWith({ state: 'active' });
+
+        await service.checkAndSend();
+        const lead: any = await FunnelLead.findOne({}).lean();
+        expect(lead.converted_at).not.toBeNull();
+
+        // Even with the payment record gone, converted_at keeps her out.
+        await Subscription.deleteMany({});
+        await service.checkAndSend();
+        expect(sendMock).not.toHaveBeenCalled();
+    });
+});

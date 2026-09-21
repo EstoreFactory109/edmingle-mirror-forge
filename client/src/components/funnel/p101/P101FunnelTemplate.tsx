@@ -548,11 +548,55 @@ export default function P101FunnelTemplate({
   const ready = phoneOk && nameOk;
   const payReady = ready && s.consent;
 
-  const orderRows = useMemo(
-    () => offer.order_rows.map((r) => ({ label: t(r.label), sub: t(r.sub), value: t(r.value) })),
+  /**
+   * She paid the ₹99 week already, cancelled the mandate, and has come back.
+   * The week is hers — she is usually still inside it — so she is restarting
+   * the monthly plan, not buying the week a second time.
+   */
+  const trialAlreadyPaid = Boolean(data.viewer?.trial_already_paid);
+  const restartDebitDate = useMemo(() => {
+    if (!data.viewer?.trial_first_debit_on) return startDate;
+    const parsed = new Date(data.viewer.trial_first_debit_on);
+    return Number.isNaN(parsed.getTime()) ? startDate : formatDebitDate(parsed);
+  }, [data.viewer?.trial_first_debit_on, startDate]);
+
+  /**
+   * The configured CTA sells the week ("Start my week for ₹99"), which is the
+   * wrong promise for someone who already owns it and is only restarting the
+   * billing. Derived once so the offer button and the pay button agree.
+   */
+  const primaryCta = trialAlreadyPaid ? 'Restart my plan' : t(offer.cta_primary);
+
+  const orderRows = useMemo(() => {
+    const rows = offer.order_rows.map((r) => ({ label: t(r.label), sub: t(r.sub), value: t(r.value) }));
+    if (!trialAlreadyPaid) return rows;
+
+    /**
+     * Replaced wholesale rather than patched. The configured rows are written
+     * around a first purchase — "Due today: ₹99", "P101 first week, live" — and
+     * substituting ₹0 into them produces sentences that read as a bug ("₹0 buys
+     * the week outright"). These are built from the live amounts, so they
+     * cannot drift from what is actually charged.
+     */
+    return [
+      {
+        label: 'Your first week',
+        sub: 'Already paid — you keep the access you bought',
+        value: 'Paid',
+      },
+      {
+        label: `Then ${formatINR(offer.recurring_amount)} a month`,
+        sub: `First debit on ${restartDebitDate}, cancel any time before it`,
+        value: formatINR(offer.recurring_amount),
+      },
+      {
+        label: 'Due today',
+        sub: 'Nothing — you are only restarting the monthly plan',
+        value: formatINR(0),
+      },
+    ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [offer.order_rows, copyVars],
-  );
+  }, [offer.order_rows, offer.recurring_amount, copyVars, trialAlreadyPaid, restartDebitDate]);
 
   const mandateFacts = useMemo(
     () => offer.mandate_facts.map((f) => t(f)),
@@ -1250,7 +1294,7 @@ export default function P101FunnelTemplate({
                       </div>
                     ))}
                   </div>
-                  <button type="button" className="p101-checkout-btn" onClick={goToCheckout}>{t(offer.cta_primary)}</button>
+                  <button type="button" className="p101-checkout-btn" onClick={goToCheckout}>{primaryCta}</button>
                   <p className="p101-offer-footnote">{t(offer.footnote)}</p>
                 </section>
 
@@ -1577,7 +1621,7 @@ export default function P101FunnelTemplate({
 
               <section className="p101-pay-section">
                 <button type="button" className={'p101-pay-btn' + (payReady ? ' p101-pay-btn--ready' : '')} onClick={onPay}>
-                  {payReady ? t(offer.cta_primary) : 'Approve the mandate to continue'}
+                  {payReady ? primaryCta : 'Approve the mandate to continue'}
                 </button>
                 <p className="p101-pay-footnote">{t(offer.pay_footnote)}</p>
                 <button type="button" className="p101-back-link-btn" onClick={() => goScreen('plan')}>Back to my plan</button>

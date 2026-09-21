@@ -252,7 +252,37 @@ export const env = {
 
     // Public origin the funnel is served from, for building the links we send.
     // Falls back to the same host the expiring webinar links already use.
-    funnelPublicBaseUrl: (process.env.FUNNEL_PUBLIC_BASE_URL || process.env.LINK_BASE_URL || "https://app.pregnancy101.in").replace(/\/+$/, "")
+    funnelPublicBaseUrl: (process.env.FUNNEL_PUBLIC_BASE_URL || process.env.LINK_BASE_URL || "https://app.pregnancy101.in").replace(/\/+$/, ""),
+
+    // ---- win-back: authorised the mandate, then cancelled before the first
+    // recurring debit ---------------------------------------------------------
+    //
+    // Reuses the SAME two approved templates as nurture stages 2 and 3 (10% then
+    // 20% off), so nothing new has to clear Meta review. Only the clock differs:
+    // these are measured from the cancellation, not from registration.
+    funnelCancelNurtureStage2Hours: Number(process.env.FUNNEL_CANCEL_NURTURE_STAGE2_HOURS || 24),
+    funnelCancelNurtureStage3Hours: Number(process.env.FUNNEL_CANCEL_NURTURE_STAGE3_HOURS || 48),
+    /**
+     * Whether a HALTED mandate counts as a cancellation.
+     *
+     * Halted is how a mandate revoked in the UPI app reaches us, which is the
+     * most likely way someone actually cancels — but it is also what repeated
+     * FAILED debits produce, and "still thinking about it?" reads wrong to
+     * someone whose payment merely bounced. On by default because staying
+     * silent on the common case is the worse failure; set to "false" to restrict
+     * the sequence to explicit cancellations.
+     */
+    funnelCancelNurtureIncludeHalted: (process.env.FUNNEL_CANCEL_NURTURE_INCLUDE_HALTED || "true").toLowerCase() !== "false",
+
+    /**
+     * Minimum days between reactivating and the first debit of the new mandate.
+     *
+     * Only applies to someone who already paid the trial week, whose first debit
+     * is otherwise placed on its ORIGINAL date — which may be in the past. UPI
+     * Autopay requires a pre-debit notification ahead of a charge, so a start_at
+     * minutes away is rejected or silently fails to debit.
+     */
+    funnelReactivationMinLeadDays: Number(process.env.FUNNEL_REACTIVATION_MIN_LEAD_DAYS || 1)
 }
 
 export const razorpayConfig = {

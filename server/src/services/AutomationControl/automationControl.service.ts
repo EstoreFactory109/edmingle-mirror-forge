@@ -23,7 +23,8 @@ export type AutomationKey =
     | "video_selection_reminders"
     | "extra_class_qa_reminders"
     | "webinar_link_schedules"
-    | "funnel_nurture";
+    | "funnel_nurture"
+    | "funnel_cancel_nurture";
 
 export interface AutomationDef {
     key: AutomationKey;
@@ -96,6 +97,11 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         key: "funnel_nurture",
         label: "Funnel Follow-ups",
         description: "Three WhatsApp follow-ups to someone who finished the funnel quiz but never paid (+1h value message, then 10% off, then 20% off). Stops as soon as she buys."
+    },
+    {
+        key: "funnel_cancel_nurture",
+        label: "Funnel Win-back (cancelled before first renewal)",
+        description: "Two WhatsApp follow-ups to someone who paid the ₹99 upfront and then cancelled before the first monthly debit — 10% off after 24 hours, then 20% off after 48 hours. Stops as soon as she re-subscribes."
     },
     {
         key: "webinar_link_schedules",

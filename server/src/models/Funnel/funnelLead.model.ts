@@ -58,6 +58,15 @@ const funnelLeadSchema: Schema<IFunnelLead> = new Schema({
     // (quiet hours, an outage, a template approved days after signup) still
     // spreads its messages a day apart instead of firing them back to back.
     nurture_last_sent_at: { type: Date, default: null },
+
+    // ---- win-back sequence (cancelled before the first recurring debit) ------
+    // Kept separate from nurture_sent above: that sequence is timed from
+    // registration and this one from the cancellation, and one person can pass
+    // through both. A shared array would let a pre-purchase stage silently
+    // suppress a post-cancellation one.
+    cancel_nurture_sent: { type: [String], default: [] },
+    cancel_nurture_last_sent_at: { type: Date, default: null },
+
     // The offer attached to stages 2 and 3. The token travels in the link; the
     // percent and deadline are only ever read back from HERE at checkout, never
     // taken from the query string, so a forwarded link cannot be edited into a

@@ -9,6 +9,7 @@ import SubscriptionsRepository from "@/repository/Payments/subscriptions.reposit
 import RazorpaySubscription from "@/models/Payments/subscription.model";
 import Profile from "@/models/Profile/profile.model";
 import { resolveNurtureDiscount } from '@/services/Funnel/nurtureDiscount';
+import { findPaidTrialWeek, reactivationFirstDebitAt } from '@/services/Payments/trialWeek';
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { resolveRecurringPaise } from "@/services/Funnel/funnelGenerator.service";
@@ -51,8 +52,19 @@ export interface CreateSubscriptionInput {
 interface ResolvedOffer {
     course: any;
     funnel: any | null;
-    /** The first-period charge. Never discounted — the offer is on the monthly. */
+    /**
+     * The first-period charge for THIS purchase. Never discounted — the nurture
+     * offer is on the monthly — but zero for someone who has already bought the
+     * trial week for this course. See `findPaidTrialWeek`.
+     */
     upfrontPaise: number;
+    /** True when the trial week was already paid, so nothing is due today. */
+    trialAlreadyPaid: boolean;
+    /**
+     * When the first recurring debit was originally scheduled, for a returning
+     * trial-payer. Null for a first-time buyer.
+     */
+    priorFirstDebitAt: Date | null;
     /** 0 when no offer applied. Kept for display and for the audit trail. */
     discountPercent: number;
     /** Undiscounted monthly price, so a struck-through figure is possible. */
@@ -123,6 +135,23 @@ class SubscriptionsService {
         const listUpfrontPaise = funnelOffer?.first_period_amount ?? env.funnelFirstPeriodAmountPaise;
 
         /**
+         * The trial week is charged once per student per course, ever.
+         *
+         * Keyed off the BUYER rather than off the win-back token on purpose: it
+         * is a rule about the trial week, not about a campaign. Someone who
+         * cancelled and finds her way back without a follow-up link must not be
+         * charged twice either.
+         */
+        const paidTrial = await findPaidTrialWeek(buyerId, course._id);
+        const trialAlreadyPaid = Boolean(paidTrial);
+        if (trialAlreadyPaid) {
+            logger.info(
+                `Trial week already paid by ${buyerId} for course ${course._id} — ` +
+                `nothing due today, first debit stays on the original schedule`
+            );
+        }
+
+        /**
          * The nurture offer discounts the MONTHLY price, not the first-period
          * amount — the ₹99 trial week is charged in full either way.
          *
@@ -145,7 +174,9 @@ class SubscriptionsService {
             offer: {
                 course,
                 funnel,
-                upfrontPaise: listUpfrontPaise,
+                upfrontPaise: trialAlreadyPaid ? 0 : listUpfrontPaise,
+                trialAlreadyPaid,
+                priorFirstDebitAt: (paidTrial as any)?.start_at ?? null,
                 discountPercent: discount?.percent ?? 0,
                 listRecurringPaise: recurring.paise,
                 firstPeriodDays: funnelOffer?.first_period_days ?? env.funnelFirstPeriodDays,
@@ -249,8 +280,29 @@ class SubscriptionsService {
 
         const planId = await this.getOrCreatePlan(offer.recurringPaise, offer.course.title, String(offer.course._id));
 
-        const startAt = new Date();
-        startAt.setDate(startAt.getDate() + offer.firstPeriodDays);
+        /**
+         * When the recurring cycle begins.
+         *
+         * First-time buyer: today + the first-period days she is paying for.
+         *
+         * Returning trial-payer: she is NOT buying another week, so starting a
+         * fresh first period would hand her a second one free. The debit
+         * instead lands where it was originally scheduled — which, while she is
+         * still inside her paid week, means her billing simply resumes on the
+         * day the disclosure already promised.
+         *
+         * Floored at a minimum lead time because that original date may be in
+         * the past (she came back after the week lapsed) and because UPI Autopay
+         * requires a pre-debit notification before the first charge; a start_at
+         * minutes away would be rejected or would fail to debit.
+         */
+        const startAt = offer.trialAlreadyPaid
+            ? reactivationFirstDebitAt(offer.priorFirstDebitAt, env.funnelReactivationMinLeadDays)
+            : (() => {
+                const d = new Date();
+                d.setDate(d.getDate() + offer.firstPeriodDays);
+                return d;
+            })();
         const expireBy = new Date(Date.now() + offer.authWindowMinutes * 60 * 1000);
 
         // Placeholder id so the unique index can fire before we spend a Razorpay
@@ -498,6 +550,11 @@ class SubscriptionsService {
             $set: {
                 cancel_reason: 'student_ui',
                 cancel_at_cycle_end: atCycleEnd,
+                // The decision happened NOW, whichever kind of cancellation
+                // this is. At cycle end the state does not change for days, so
+                // this is the only record of when she actually left — and the
+                // win-back sequence is timed from it.
+                cancel_requested_at: new Date(),
                 // At cycle end the mandate stays live until it lapses, so the
                 // state only changes now for an immediate cancellation.
                 ...(atCycleEnd ? {} : { state: 'cancelled', cancelled_at: new Date() })

@@ -20,6 +20,17 @@ export interface PublicFunnelViewer {
     first_name?: string;
     /** Set when the viewer already has an active enrollment for this course. */
     already_enrolled?: boolean;
+    /**
+     * Set when the viewer already bought the trial week for this course, so
+     * nothing is due today and only the monthly plan is being started.
+     *
+     * Comes from the same helper the checkout uses, deliberately: if the page
+     * worked this out separately it could advertise a price the payment sheet
+     * then contradicts.
+     */
+    trial_already_paid?: boolean;
+    /** ISO date of the first debit when reactivating. Set with the flag above. */
+    trial_first_debit_on?: string;
 }
 
 export function toPublicFunnel(funnel: IFunnel, viewer: PublicFunnelViewer) {

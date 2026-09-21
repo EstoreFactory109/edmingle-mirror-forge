@@ -24,6 +24,7 @@
     "diag:today": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/diag-today-schedule.ts",
     "diag:reminders": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/diag-batch-reminders.ts",
     "diag:funnel-nurture": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/test-funnel-nurture.ts",
+    "diag:funnel-cancel-nurture": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/test-funnel-cancel-nurture.ts",
     "diag:webinar-links": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/diag-webinar-links.ts",
     "diag:trainer-curriculum": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/diag-trainer-curriculum.ts",
     "whatsapp:logs": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/whatsapp-logs.ts",

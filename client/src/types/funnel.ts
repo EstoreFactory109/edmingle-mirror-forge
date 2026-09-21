@@ -229,6 +229,18 @@ export interface FunnelViewer {
     is_authenticated: boolean;
     first_name?: string;
     already_enrolled?: boolean;
+    /**
+     * She already bought the trial week for this course — she cancelled the
+     * mandate and came back. Nothing is due today; only the monthly plan is
+     * being restarted. Resolved server-side by the same helper the checkout
+     * uses, so the page cannot advertise a price the payment sheet contradicts.
+     */
+    trial_already_paid?: boolean;
+    /**
+     * ISO date the first debit of the restarted plan lands on — her ORIGINAL
+     * debit date, not today + a fresh first period. Set with the flag above.
+     */
+    trial_first_debit_on?: string;
 }
 
 export interface FunnelData {
