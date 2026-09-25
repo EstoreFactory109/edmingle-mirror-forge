@@ -207,12 +207,29 @@ jobs:
             IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/pregnancy101:latest"
 
             echo "🧹 Cleaning up old containers..."
-            # API container
+            # API container. `|| true` on stop/rm is fine (a first-ever deploy
+            # has nothing to remove) — but a container that refuses to be
+            # removed must be caught HERE, loudly, rather than letting the
+            # later `docker run --name pregnancy101-app` fail silently and
+            # leave the OLD container serving traffic while the step still
+            # reports success. This is exactly what happened on 2026-09-25:
+            # the workflow was green for three pushes in a row while
+            # production stayed four days stale.
             docker stop pregnancy101-app || true
             docker rm pregnancy101-app || true
-            # Background-automation worker container
+            if docker ps -a --format '{{.Names}}' | grep -qx pregnancy101-app; then
+              echo "❌ pregnancy101-app still exists after rm — refusing to continue, the new container would silently fail to start"
+              docker ps -a --filter name=pregnancy101-app
+              exit 1
+            fi
+            # Background-automation worker container — same reasoning.
             docker stop pregnancy101-worker || true
             docker rm pregnancy101-worker || true
+            if docker ps -a --format '{{.Names}}' | grep -qx pregnancy101-worker; then
+              echo "❌ pregnancy101-worker still exists after rm — refusing to continue"
+              docker ps -a --filter name=pregnancy101-worker
+              exit 1
+            fi
 
             # Detect env file path
             VM_USER="${{ secrets.VM_USER }}"
@@ -236,11 +253,16 @@ jobs:
               echo "Using env file: $ENV_FILE"
 
               echo "➡️  API container (APP_ROLE=api)..."
+              # No `|| true` and no `|| echo` here: a failure to start MUST
+              # fail the job. The old silent-success behaviour is the bug
+              # being fixed — "the step exited 0" must mean "the new
+              # container is actually running", not "the script finished
+              # executing lines".
               docker run -d --name pregnancy101-app -p 3000:3000 \
                 --env-file "$ENV_FILE" \
                 -e APP_ROLE=api \
                 --restart unless-stopped \
-                "$IMAGE"
+                "$IMAGE" || { echo "❌ API container failed to start"; exit 1; }
 
               echo "➡️  Worker container (APP_ROLE=worker)..."
               docker run -d --name pregnancy101-worker \
@@ -248,19 +270,35 @@ jobs:
                 -e APP_ROLE=worker \
                 -e WORKER_LEADER_LOCK=true \
                 --restart unless-stopped \
-                "$IMAGE"
+                "$IMAGE" || { echo "❌ Worker container failed to start"; exit 1; }
             else
               echo "⚠️ No server.env found — containers will start without backend env vars!"
               docker run -d --name pregnancy101-app -p 3000:3000 \
                 -e APP_ROLE=api \
                 --restart unless-stopped \
-                "$IMAGE" || echo "⚠️ API container failed to start."
+                "$IMAGE" || { echo "❌ API container failed to start"; exit 1; }
               docker run -d --name pregnancy101-worker \
                 -e APP_ROLE=worker \
                 -e WORKER_LEADER_LOCK=true \
                 --restart unless-stopped \
-                "$IMAGE" || echo "⚠️ Worker container failed to start."
+                "$IMAGE" || { echo "❌ Worker container failed to start"; exit 1; }
             fi
 
             echo "📋 Running containers:"
             docker ps --filter "name=pregnancy101" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" || true
+
+            # Proof the NEW image is what's actually serving, not just that a
+            # container with the right name exists. Compares the id of the
+            # image the running container uses against the id we just pulled
+            # — the whole class of bug this commit fixes is "a container is
+            # running, but it is the old one".
+            echo "🔍 Verifying the running containers are on the freshly pulled image..."
+            EXPECTED_ID=$(docker image inspect "$IMAGE" --format '{{.Id}}')
+            for NAME in pregnancy101-app pregnancy101-worker; do
+              RUNNING_ID=$(docker inspect "$NAME" --format '{{.Image}}' 2>/dev/null || echo "MISSING")
+              if [ "$RUNNING_ID" != "$EXPECTED_ID" ]; then
+                echo "❌ $NAME is not running the image just pulled (running=$RUNNING_ID expected=$EXPECTED_ID)"
+                exit 1
+              fi
+              echo "✅ $NAME is on the current image"
+            done
