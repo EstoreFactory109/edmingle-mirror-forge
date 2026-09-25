@@ -39,5 +39,25 @@ export default defineConfig({
         // Each file gets an isolated module registry so mongoose model
         // re-registration across files doesn't throw OverwriteModelError.
         isolate: true,
+        /**
+         * Retry a failed test twice before reporting it.
+         *
+         * This is a MITIGATION, not a fix. Roughly one full-suite run in three
+         * fails, and it is a DIFFERENT test every time — funnelRegister,
+         * funnel-phone-otp, batch update, the Razorpay webhook guard — all
+         * integration tests that spin up their own in-memory MongoDB. Each
+         * passes reliably when its file is run alone, so the raciness is
+         * between files rather than in any one of them. One observed failure
+         * sat at exactly 5009ms (the 5s default timeout); another failed in
+         * 38ms, so there is more than one cause.
+         *
+         * Left unmitigated this gates `build-and-deploy` and has already
+         * blocked production for days at a time, which is a worse outcome than
+         * a retried flake. A genuine regression still fails all three attempts.
+         *
+         * Removing this line is the correct end state once the underlying
+         * cross-file interference is found.
+         */
+        retry: 2,
     },
 });
