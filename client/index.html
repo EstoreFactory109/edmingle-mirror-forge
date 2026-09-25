@@ -42,6 +42,14 @@
 
 <body>
   <div id="root"></div>
+  <!-- Crawler-visible links to the legal pages. Google's OAuth verification
+       fetches this page without executing JavaScript, so it would otherwise
+       find no route to the privacy policy at all. Invisible to real users:
+       noscript only renders when scripting is unavailable. -->
+  <noscript>
+    <p>Pregnancy101 &mdash; <a href="/privacy">Privacy Policy</a> &middot;
+    <a href="/terms">Terms of Service</a></p>
+  </noscript>
   <!-- IMPORTANT: DO NOT REMOVE THIS SCRIPT TAG OR THIS VERY COMMENT! -->
   <script src="https://cdn.gpteng.co/gptengineer.js" type="module"></script>
   <script type="module" src="/src/main.tsx"></script>

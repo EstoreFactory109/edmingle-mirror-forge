@@ -32,6 +32,7 @@ import automationControlRoutes from "@/routes/automationControl/automationContro
 import linkRoutes from "@/routes/link/link.routes"
 import funnelRoutes from "@/routes/funnel/funnel.routes"
 import gmailRoutes from "@/routes/gmail/gmail.routes"
+import legalRoutes from "@/routes/legal/legal.routes"
 
 const app = express();
 
@@ -122,6 +123,11 @@ app.use("/api/gmail",gmailRoutes);
 // it MUST stay above staticRoutes below, whose "*" handler would otherwise
 // swallow it and serve index.html with a 200.
 app.use("/r",linkRoutes);
+// Privacy policy and terms, as SERVER-RENDERED html. Google fetches the privacy
+// URL during OAuth verification and does not reliably run JavaScript, so a
+// client-rendered route returns an empty shell and fails review. Must stay
+// above staticRoutes, whose "*" would otherwise serve the SPA for these paths.
+app.use("/",legalRoutes);
 // Static routes (SPA) - must come after API routes
 app.use("/",staticRoutes);
 
