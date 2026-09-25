@@ -183,9 +183,24 @@ class GmailController {
             ));
         }
 
+        /**
+         * Keep an EXISTING history cursor; only set one on a first connect.
+         *
+         * Overwriting it here would silently discard every message that arrived
+         * while the connection was down. That is not a rare edge case: an OAuth
+         * app in "Testing" is issued refresh tokens that die after 7 days, so a
+         * reconnect happens weekly, and each one would drop the leads that came
+         * in between the token expiring and someone noticing.
+         *
+         * A first connect still anchors at "now" rather than replaying the
+         * whole inbox — which would WhatsApp everyone who ever filled the form.
+         * If the preserved cursor is too old for Gmail to serve, the processor
+         * detects that and re-anchors with a logged warning.
+         */
+        const existing: any = await GmailConnection.findOne({ email }).select('last_history_id').lean();
         await GmailConnection.updateOne({ email }, {
             $set: {
-                last_history_id: watch.historyId,
+                ...(existing?.last_history_id ? {} : { last_history_id: watch.historyId }),
                 watch_expires_at: watch.expiration,
                 last_watch_renewed_at: new Date()
             }

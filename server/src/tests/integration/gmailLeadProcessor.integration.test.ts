@@ -385,3 +385,44 @@ describe('a dead refresh token is surfaced, not swallowed', () => {
         expect(connection.needs_reconnect).toBeFalsy();
     });
 });
+
+
+describe('a reconnect must not drop the backlog', () => {
+    /**
+     * The weekly reality of an OAuth app in "Testing": the refresh token dies
+     * after 7 days, mail keeps arriving, and someone reconnects hours or days
+     * later. Everything that landed in the gap is still sitting in Gmail and
+     * must still be processed — so the history cursor has to survive the
+     * reconnect rather than being reset to "now".
+     */
+    test('the cursor is preserved so gap messages are still read', async () => {
+        // Simulate the state after a reconnect: connection alive, cursor intact.
+        await GmailConnection.updateOne({ email: MAILBOX }, { $set: { last_history_id: '1000', needs_reconnect: false } });
+
+        // Gmail reports two messages added since that old cursor — i.e. mail
+        // that arrived while we were locked out.
+        listAddedMock.mockResolvedValue({ ids: ['gap-1', 'gap-2'], historyId: '1050', expired: false });
+        getMessageMock.mockImplementation(async (_t: string, id: string) => message({ id }));
+
+        const result = await processMailbox(MAILBOX);
+
+        expect(result.processed).toBe(2);
+        expect(sendMock).toHaveBeenCalledTimes(2);
+        // And the cursor advances only after the pass completes.
+        const c: any = await GmailConnection.findOne({ email: MAILBOX }).lean();
+        expect(c.last_history_id).toBe('1050');
+    });
+
+    test('a token failure leaves the cursor untouched for the next attempt', async () => {
+        const { GmailReauthRequiredError } = await import('@/services/Gmail/gmailClient');
+        getAccessTokenMock.mockRejectedValue(new GmailReauthRequiredError('Token has been expired or revoked.'));
+
+        await processMailbox(MAILBOX);
+
+        // Unchanged from the seed value — so once reconnected, the same window
+        // is re-read and nothing in the gap is skipped.
+        const c: any = await GmailConnection.findOne({ email: MAILBOX }).lean();
+        expect(c.last_history_id).toBe('1000');
+        expect(c.needs_reconnect).toBe(true);
+    });
+});
