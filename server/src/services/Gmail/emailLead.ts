@@ -110,8 +110,13 @@ export function parseEmailLead(input: { text?: string | null; html?: string | nu
         : htmlToText(input.html || '');
 
     const fields: Record<string, string> = {};
+    const lines = body.split(/\r?\n/);
 
-    for (const line of body.split(/\r?\n/)) {
+    /** A line that is only a label, e.g. "Name:" with the value below it. */
+    const isBareLabel = (line: string) => /^[^:]{1,60}:\s*$/.test(line.trim());
+
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
         // First colon only: "Location: First Trimester (1-12 weeks)" must keep
         // its parenthetical, and a value may legitimately contain a colon.
         const at = line.indexOf(':');
@@ -121,7 +126,32 @@ export function parseEmailLead(input: { text?: string | null; html?: string | nu
         // Trailing colons are stripped because converting </td> to ": " puts one
         // after the LAST cell of every table row, which would otherwise turn
         // "Anjali Sharma" into "Anjali Sharma:".
-        const value = line.slice(at + 1).replace(/[:\s]+$/, '').trim();
+        let value = line.slice(at + 1).replace(/[:\s]+$/, '').trim();
+
+        /**
+         * Label on its own line, value underneath:
+         *
+         *     Name:
+         *     Test new email
+         *
+         * Netlify sends this shape, and so do several other form tools. Without
+         * this the label line has an empty value and the value line has no
+         * colon, so BOTH are discarded and the email yields nothing at all.
+         *
+         * Scans forward past blank lines, and stops at the next bare label so a
+         * field left empty by the submitter cannot absorb the following one's
+         * value — "Phone:" with nothing after it must stay empty rather than
+         * silently swallow the email address two lines down.
+         */
+        if (!value) {
+            for (let j = i + 1; j < lines.length; j++) {
+                const next = lines[j].trim();
+                if (!next) continue;
+                if (isBareLabel(next)) break;
+                value = next.replace(/[:\s]+$/, '').trim();
+                break;
+            }
+        }
 
         // A key with spaces either side of nothing is a false positive from
         // prose ("Note: see below" is fine; "12:30" is not a field).

@@ -178,3 +178,92 @@ describe('html to text', () => {
         expect(htmlToText('<p>Rita&nbsp;ma&#39;am &amp; team</p>')).toBe("Rita ma'am & team");
     });
 });
+
+
+/**
+ * The Netlify contact form, pasted verbatim from a real submission.
+ *
+ * Its shape is fundamentally different from Framer's: the label sits on its own
+ * line and the value is underneath. Before this was handled the label line had
+ * an empty value and the value line had no colon, so both were discarded and
+ * the email produced NOTHING — no name, no phone, nothing to send.
+ */
+const NETLIFY_EMAIL = `Source Page:
+contact-us
+
+Name:
+Test new email
+
+Country Code:
++91
+
+Phone:
+7047718419
+
+Whatsapp:
++917047718419
+
+Email:
+ankanmandal2001@gmail.com
+
+Stage:
+Second trimester (weeks 14–27)
+
+Captcha:
+16
+
+Consent:
+yes`;
+
+describe('the Netlify contact form (label above value)', () => {
+    const lead = parseEmailLead({ text: NETLIFY_EMAIL });
+
+    it('finds the name from the line below the label', () => {
+        expect(lead.name).toBe('Test new email');
+    });
+
+    it('prefers the WhatsApp number and normalises it', () => {
+        // Both Phone and Whatsapp are present; WhatsApp is the one we message.
+        expect(lead.phone).toBe('917047718419');
+    });
+
+    it('finds the email', () => {
+        expect(lead.email).toBe('ankanmandal2001@gmail.com');
+    });
+
+    it('is sendable', () => {
+        expect(isSendable(lead)).toBe(true);
+    });
+
+    it('keeps the other fields for later use', () => {
+        expect(lead.fields['stage']).toBe('Second trimester (weeks 14–27)');
+        expect(lead.fields['source page']).toBe('contact-us');
+        expect(lead.fields['consent']).toBe('yes');
+        expect(lead.fields['country code']).toBe('+91');
+    });
+
+    it('does not let an empty field swallow the next one', () => {
+        // A submitter who leaves Phone blank must not have the Email value
+        // silently promoted into it.
+        const lead2 = parseEmailLead({
+            text: 'Name:\nPriya\n\nPhone:\n\nEmail:\nx@y.com'
+        });
+        expect(lead2.name).toBe('Priya');
+        expect(lead2.phone).toBeNull();
+        expect(lead2.email).toBe('x@y.com');
+    });
+});
+
+describe('both layouts keep working side by side', () => {
+    it('same-line format is unaffected by the multi-line support', () => {
+        const lead = parseEmailLead({ text: FRAMER_EMAIL });
+        expect(lead.name).toBe('Priyanshi');
+        expect(lead.phone).toBe('919074253011');
+    });
+
+    it('a mixed email resolves both shapes', () => {
+        const lead = parseEmailLead({ text: 'Name: Inline Person\nWhatsapp:\n9074253011' });
+        expect(lead.name).toBe('Inline Person');
+        expect(lead.phone).toBe('919074253011');
+    });
+});
