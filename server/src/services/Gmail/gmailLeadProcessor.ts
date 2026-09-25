@@ -52,16 +52,39 @@ export interface ProcessResult {
  * single most likely way this feature embarrasses us — Pub/Sub guarantees at
  * least once, not exactly once.
  */
-async function processMessage(
-    accessToken: string,
+/**
+ * One inbound message, however it reached us.
+ *
+ * Transport-neutral on purpose: the Gmail API and IMAP paths both normalise to
+ * this, so the sender filter, parser, funnel resolution and idempotency below
+ * are shared rather than duplicated per transport.
+ */
+export interface InboundMessage {
+    /** Stable unique id — Gmail's message id, or the RFC Message-ID over IMAP. */
+    id: string;
+    from: string | null;
+    subject: string | null;
+    text: string | null;
+    html: string | null;
+}
+
+/**
+ * Claims a message and acts on it.
+ *
+ * The claim is a unique-indexed insert and it happens FIRST. That insert is the
+ * lock: two concurrent passes carrying the same id race here, one wins, and the
+ * loser gets a duplicate-key error and stops. Doing the work first and
+ * recording it afterwards would send the same person two or three WhatsApps.
+ */
+export async function handleInboundMessage(
     connection: any,
-    messageId: string,
+    message: InboundMessage,
     candidates: FunnelCandidate[]
 ): Promise<'sent' | 'skipped'> {
     let claim: any;
     try {
         claim = await GmailLead.create({
-            gmail_message_id: messageId,
+            gmail_message_id: message.id,
             connection_email: connection.email,
             status: 'pending'
         });
@@ -70,18 +93,17 @@ async function processMessage(
         throw error;
     }
 
+    const messageId = message.id;
     const finish = async (patch: Record<string, unknown>) => {
         await GmailLead.updateOne({ _id: claim._id }, { $set: patch });
     };
 
     try {
-        const message = await getMessage(accessToken, messageId);
-        const from = extractAddress(message.headers['from']);
-        const subject = message.headers['subject'] ?? null;
+        const from = message.from;
+        const subject = message.subject;
 
-        // The sender is read off the FETCHED message, never off the push
-        // notification — the notification carries no sender, and trusting
-        // anything but Gmail's own copy of the header would make this
+        // The sender comes from the FETCHED message's own headers, never from a
+        // notification payload — trusting anything else would make this
         // spoofable into a WhatsApp-sending oracle.
         const allowed = (connection.trigger_senders ?? []) as string[];
         if (!from || !allowed.includes(from)) {
@@ -103,7 +125,7 @@ async function processMessage(
             return 'skipped';
         }
 
-        const haystack = [subject ?? '', message.text ?? '', message.snippet ?? ''].join('\n');
+        const haystack = [subject ?? '', message.text ?? ''].join('\n');
         const choice = await resolveFunnel(haystack, candidates);
         if (!choice) {
             await finish({
@@ -214,7 +236,31 @@ export async function processConnection(connection: any): Promise<ProcessResult>
         const candidates = await loadFunnelCandidates();
         for (const id of ids) {
             out.processed++;
-            const result = await processMessage(accessToken, connection, id, candidates);
+            let fetched;
+            try {
+                fetched = await getMessage(accessToken, id);
+            } catch (error: any) {
+                /**
+                 * Deliberately NOT recorded as a failed lead row.
+                 *
+                 * Nothing has been sent, so this message is safe — and correct
+                 * — to retry. Writing a row here would claim the id, and the
+                 * unique index would then stop it ever being picked up again:
+                 * one transient network blip would permanently lose a real
+                 * enquiry. The cursor also only advances after the pass, so the
+                 * next tick sees this id again.
+                 */
+                logger.error(`Gmail fetch failed for ${id}, will retry next pass: ${error?.message ?? error}`);
+                out.skipped++;
+                continue;
+            }
+            const result = await handleInboundMessage(connection, {
+                id,
+                from: extractAddress(fetched.headers['from']),
+                subject: fetched.headers['subject'] ?? null,
+                text: fetched.text,
+                html: fetched.html
+            }, candidates);
             if (result === 'sent') out.sent++; else out.skipped++;
         }
     }

@@ -310,14 +310,33 @@ describe('failures are recorded rather than lost', () => {
         expect(lead.error).toMatch(/IP not whitelisted/);
     });
 
-    test('a Gmail fetch failure does not take the whole run down', async () => {
+    test('a Gmail fetch failure is retried rather than permanently lost', async () => {
+        // Nothing was sent, so this message is safe to retry — and must be.
+        // Claiming a row here would let the unique index block it forever,
+        // turning one transient blip into a permanently lost enquiry.
         getMessageMock.mockRejectedValue(new Error('gmail 500'));
 
         await expect(processMailbox(MAILBOX)).resolves.toBeTruthy();
 
-        const lead: any = await GmailLead.findOne({}).lean();
-        expect(lead.status).toBe('failed');
-        expect(lead.error).toMatch(/gmail 500/);
+        expect(sendMock).not.toHaveBeenCalled();
+        expect(await GmailLead.countDocuments({})).toBe(0);
+
+        // Next pass succeeds and the lead is processed normally.
+        getMessageMock.mockResolvedValue(message());
+        await processMailbox(MAILBOX);
+        expect(sendMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('one bad message does not stop the others in the same pass', async () => {
+        listAddedMock.mockResolvedValue({ ids: ['bad-1', 'good-1'], historyId: '1001', expired: false });
+        getMessageMock.mockImplementation(async (_t: string, id: string) => {
+            if (id === 'bad-1') throw new Error('gmail 500');
+            return message({ id });
+        });
+
+        await processMailbox(MAILBOX);
+
+        expect(sendMock).toHaveBeenCalledTimes(1);
     });
 
     test('an expired history window re-anchors instead of retrying forever', async () => {

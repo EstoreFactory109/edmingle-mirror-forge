@@ -25,6 +25,14 @@ const gmailConnectionSchema = new Schema({
 
     /** Where Gmail history reading resumes. Advanced only after a successful pass. */
     last_history_id: { type: String, default: null },
+
+    // ---- IMAP cursor ---------------------------------------------------------
+    // UID-based rather than date- or \Seen-based: dates are ambiguous across
+    // clock skew, and marking messages read would hide them from the humans who
+    // also use this inbox. UIDVALIDITY detects the mailbox being recreated, the
+    // one case where UIDs are no longer comparable.
+    imap_uid_validity: { type: String, default: null },
+    imap_last_uid: { type: Number, default: null },
     watch_expires_at: { type: Date, default: null },
     last_watch_renewed_at: { type: Date, default: null },
     last_push_at: { type: Date, default: null },

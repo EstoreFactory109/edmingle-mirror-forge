@@ -13,6 +13,7 @@ import { TrialReminderAutomationService } from "@/services/BackgroundAutomation/
 import { FunnelNurtureAutomationService } from "@/services/BackgroundAutomation/funnelNurtureAutomation.service"
 import { FunnelCancelNurtureAutomationService } from "@/services/BackgroundAutomation/funnelCancelNurtureAutomation.service"
 import { GmailWatchRenewalService } from "@/services/BackgroundAutomation/gmailWatchRenewal.service"
+import { ImapLeadPollService } from "@/services/BackgroundAutomation/imapLeadPoll.service"
 import { RenewalExpiredReminderAutomationService } from "@/services/BackgroundAutomation/renewalExpiredReminderAutomation.service"
 import { VideoSelectionReminderAutomationService } from "@/services/BackgroundAutomation/videoSelectionReminderAutomation.service"
 import { ExtraClassOccurrenceGeneratorService } from "@/services/BackgroundAutomation/extraClassOccurrenceGenerator.service"
@@ -182,6 +183,14 @@ export function startAllAutomations(): void {
         logger.info('Gmail watch renewal service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize Gmail watch renewal service: ${error}`);
+    }
+
+    // Inbound leads over IMAP. Self-disables unless IMAP_USER /
+    // IMAP_APP_PASSWORD are set, so it ships safely alongside the push path.
+    try {
+        ImapLeadPollService.getInstance().startAutomation();
+    } catch (error) {
+        logger.error(`Failed to initialize IMAP lead poll service: ${error}`);
     }
 
     // Start the post-expiry renewal reminder automation (1 / 3 / 7 days after expiry, daily 10 AM IST)

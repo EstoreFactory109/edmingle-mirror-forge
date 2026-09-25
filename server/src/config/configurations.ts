@@ -322,7 +322,23 @@ export const env = {
      * arrives, which is how you confirm what address to actually filter on.
      */
     gmailWatchLabelIds: (process.env.GMAIL_WATCH_LABEL_IDS || "INBOX")
-        .split(",").map((s) => s.trim()).filter(Boolean)
+        .split(",").map((s) => s.trim()).filter(Boolean),
+
+    // ---- IMAP transport (replaces the Gmail API push path) -------------------
+    // Reading Gmail over IMAP with an App Password avoids the whole OAuth
+    // restricted-scope problem: no Google Cloud project, no consent screen, no
+    // verification, and no 7-day refresh-token expiry forcing a weekly manual
+    // reconnect. Polling replaces push; for enquiry email that is immaterial.
+    imapHost: process.env.IMAP_HOST || "imap.gmail.com",
+    imapPort: Number(process.env.IMAP_PORT || 993),
+    imapUser: process.env.IMAP_USER,
+    /** A Google App Password, NOT the account password. Requires 2-Step Verification. */
+    imapAppPassword: process.env.IMAP_APP_PASSWORD,
+    imapMailbox: process.env.IMAP_MAILBOX || "INBOX",
+    /** How often to check for new mail. */
+    imapPollCron: process.env.IMAP_POLL_CRON || "*/2 * * * *",
+    /** Ceiling per tick, so a large backlog is drained steadily rather than at once. */
+    imapMaxPerPoll: Number(process.env.IMAP_MAX_PER_POLL || 50)
 }
 
 export const razorpayConfig = {
