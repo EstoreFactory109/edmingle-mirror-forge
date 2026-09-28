@@ -62,12 +62,16 @@
     fbq('init', '1257723954101468');
     fbq('track', 'PageView');
   </script>
-  <noscript><img height="1" width="1" style="display:none"
-      src="https://www.facebook.com/tr?id=1257723954101468&ev=PageView&noscript=1" /></noscript>
   <!-- End Meta Pixel Code -->
 </head>
 
 <body>
+  <!-- Meta Pixel noscript pixel — must live in <body>, not <head>: the HTML5
+       spec (enforced by parse5, which vite-plugin-pwa uses to parse this file
+       at build time) only allows text/comments/a small tag allow-list inside
+       a <head> <noscript>, so an <img> there fails the build. -->
+  <noscript><img height="1" width="1" style="display:none"
+      src="https://www.facebook.com/tr?id=1257723954101468&ev=PageView&noscript=1" /></noscript>
   <div id="root"></div>
   <!-- Crawler-visible links to the legal pages. Google's OAuth verification
        fetches this page without executing JavaScript, so it would otherwise
