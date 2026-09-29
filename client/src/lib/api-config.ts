@@ -249,5 +249,14 @@ export const API_ENDPOINTS = {
     // Archives rather than hard-deletes — see the server repository.
     delete: '/funnel/delete-funnel',
   },
+  advertisementPages: {
+    public: '/advertisement-pages/public',
+    list: '/advertisement-pages',
+    create: '/advertisement-pages',
+    get: '/advertisement-pages',
+    update: '/advertisement-pages',
+    status: '/advertisement-pages',
+    archive: '/advertisement-pages',
+  },
   // Add other endpoints as needed
 };

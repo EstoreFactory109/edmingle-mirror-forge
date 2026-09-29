@@ -15,6 +15,7 @@ import PaymentSuccess from '@/pages/PaymentSuccess';
 import PaymentFailure from '@/pages/PaymentFailure';
 import BatchSelection from '@/pages/BatchSelection';
 import FunnelPage from '@/pages/funnel/FunnelPage';
+import AdvertisementPage from '@/pages/AdvertisementPage';
 // PWA install prompt temporarily disabled — clients should not see an install
 // option for now. Re-enable by restoring this import and the <PWAInstallPrompt />
 // render below (and switch the manifest `display` back to "standalone" in
@@ -73,6 +74,7 @@ import Categories from '@/pages/admin/Categories';
 import CategoriesPage from '@/pages/admin/CategoriesPage';
 import Payments from '@/pages/admin/Payments';
 import AdminFunnels from '@/pages/admin/Funnels';
+import AdminAdvertisementPages from '@/pages/admin/AdvertisementPages';
 import AdminMandates from '@/pages/admin/Mandates';
 import Users from '@/pages/admin/Users';
 import AdminSettings from '@/pages/admin/Settings';
@@ -147,6 +149,7 @@ function App() {
             expose: the plan screen is auth-gated like every screen past the
             quiz, so this shows the funnel's own OTP card to a stranger. */}
         <Route path="/f/:slug/plan" element={<FunnelPage initialScreen="plan" />} />
+        <Route path="/ad/:slug" element={<AdvertisementPage />} />
         <Route
           path="/p101"
           element={<Navigate to={`/f/${import.meta.env.VITE_FUNNEL_DEFAULT_SLUG || 'p101'}`} replace />}
@@ -257,6 +260,7 @@ function App() {
           <Route path="payments" element={<AdminLayout><Payments /></AdminLayout>} />
           {/* Marketing funnels + the UPI Autopay mandate ops view. */}
           <Route path="funnels" element={<AdminLayout><AdminFunnels /></AdminLayout>} />
+          <Route path="advertisement-pages" element={<AdminLayout><AdminAdvertisementPages /></AdminLayout>} />
           <Route path="mandates" element={<AdminLayout><AdminMandates /></AdminLayout>} />
           <Route path="settings" element={<Navigate to="/admin/settings/your-profile" replace />} />
 

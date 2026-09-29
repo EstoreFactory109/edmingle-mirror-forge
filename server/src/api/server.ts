@@ -33,6 +33,7 @@ import linkRoutes from "@/routes/link/link.routes"
 import funnelRoutes from "@/routes/funnel/funnel.routes"
 import gmailRoutes from "@/routes/gmail/gmail.routes"
 import legalRoutes from "@/routes/legal/legal.routes"
+import advertisementPageRoutes from "@/routes/advertisementPage/advertisementPage.routes"
 
 const app = express();
 
@@ -114,6 +115,7 @@ app.use("/api/automation-control",automationControlRoutes);
 // staticRoutes' "*" already handles that correctly — so only the JSON API lives
 // here, under /api, safely above staticRoutes.
 app.use("/api/funnel",funnelRoutes);
+app.use("/api/advertisement-pages", advertisementPageRoutes);
 // Inbound leads from a connected Gmail mailbox. /push is Google's Pub/Sub
 // endpoint and authenticates by signed token rather than by session — see the
 // controller; it must stay under /api so staticRoutes' "*" cannot swallow it.
