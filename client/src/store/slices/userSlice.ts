@@ -32,9 +32,27 @@ interface UserState {
   loading: boolean;
 }
 
+// Hydrate synchronously from localStorage at module load, not in a useEffect.
+// AuthContext's own rehydration effect runs too late for any descendant page
+// that dispatches an authenticated fetch (e.g. Courses' fetchAllCourses) in
+// its own mount effect — React fires child effects before ancestor effects,
+// so AuthProvider's rehydration would still see this slice as `user: null`
+// and the fetch would go out with no Authorization header, silently falling
+// back to the anonymous/public response.
+function loadStoredUser(): UserState['user'] {
+  try {
+    const stored = localStorage.getItem('user');
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
+}
+
+const storedUser = loadStoredUser();
+
 const initialState: UserState = {
-  user: null,
-  isAuthenticated: false,
+  user: storedUser,
+  isAuthenticated: storedUser !== null,
   loading: false,
 };
 
