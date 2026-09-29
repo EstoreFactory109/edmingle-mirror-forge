@@ -1293,6 +1293,13 @@ export default function P101FunnelTemplate({
                         <span>✓</span><span>{t(inc)}</span>
                       </div>
                     ))}
+                    {/* Fixed, not admin-content: every session is 60 minutes for
+                        every funnel, so it is stated once here rather than
+                        per-session — the week-one schedule below no longer
+                        carries a duration per row. */}
+                    <div className="p101-offer-include-row">
+                      <span>✓</span><span>All classes are 60 minutes, guided</span>
+                    </div>
                   </div>
                   <button type="button" className="p101-checkout-btn" onClick={goToCheckout}>{primaryCta}</button>
                   <p className="p101-offer-footnote">{t(offer.footnote)}</p>

@@ -663,14 +663,17 @@ export default function Funnels() {
 
                                     {routine.manual && (
                                         <div className="space-y-3">
-                                            {/* Column headers only where the row is actually a row.
-                                                Below sm the controls stack and label themselves. */}
-                                            <div className="hidden md:grid md:grid-cols-[72px_1fr_112px_64px_108px] md:gap-2 text-xs text-muted-foreground">
+                                            {/* Start time, duration and type are deliberately not editable here:
+                                                the funnel never shows per-session times any more — every session
+                                                follows the batch time the visitor picked and is stated ONCE, on the
+                                                pricing section, as "every class is 60 minutes". Type is fixed at
+                                                "guided" (mode: 'live' under the hood) for the same reason: there is
+                                                nothing left on the page that would show a different type. Existing
+                                                rows keep whatever was already stored (e.g. a fixed Saturday Q&A
+                                                time) — this only removes the ability to SET those from here. */}
+                                            <div className="hidden md:grid md:grid-cols-[72px_1fr] md:gap-2 text-xs text-muted-foreground">
                                                 <span />
                                                 <span>Session</span>
-                                                <span>Start time</span>
-                                                <span>Mins</span>
-                                                <span>Type</span>
                                             </div>
 
                                             {routine.days.map((d, i) => {
@@ -683,7 +686,7 @@ export default function Funnels() {
                                                 return (
                                                     <div
                                                         key={d.day_of_week}
-                                                        className="space-y-2 border-b pb-3 last:border-b-0 last:pb-0 md:space-y-0 md:border-0 md:pb-0 md:grid md:grid-cols-[72px_1fr_112px_64px_108px] md:gap-2 md:items-center"
+                                                        className="space-y-2 border-b pb-3 last:border-b-0 last:pb-0 md:space-y-0 md:border-0 md:pb-0 md:grid md:grid-cols-[72px_1fr] md:gap-2 md:items-center"
                                                     >
                                                         <span className="block text-xs font-medium md:font-normal md:text-muted-foreground">
                                                             {DAY_LABEL[d.day_of_week]}
@@ -693,41 +696,14 @@ export default function Funnels() {
                                                             placeholder="No session"
                                                             onChange={(e) => set({ session_title: e.target.value })}
                                                         />
-                                                        {/* sm:contents dissolves this wrapper into the row grid on
-                                                            wider screens, so the three small controls share one line
-                                                            on mobile and become real columns above it. */}
-                                                        <div className="grid grid-cols-3 gap-2 md:contents">
-                                                            <Input
-                                                                type="time"
-                                                                value={d.fixed_start_time}
-                                                                onChange={(e) => set({ fixed_start_time: e.target.value })}
-                                                            />
-                                                            <Input
-                                                                type="number" min={0} placeholder="mins"
-                                                                value={d.duration_minutes}
-                                                                onChange={(e) => set({ duration_minutes: e.target.value })}
-                                                            />
-                                                            <Select
-                                                                value={d.mode}
-                                                                onValueChange={(v) => set({ mode: v as 'live' | 'recorded' | 'none' })}
-                                                            >
-                                                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                                                <SelectContent>
-                                                                    <SelectItem value="live">Live</SelectItem>
-                                                                    <SelectItem value="recorded">Recorded</SelectItem>
-                                                                    <SelectItem value="none">No class</SelectItem>
-                                                                </SelectContent>
-                                                            </Select>
-                                                        </div>
                                                     </div>
                                                 );
                                             })}
 
                                             <p className="text-xs text-muted-foreground">
-                                                Leave a day blank for no session. <strong>Leave the start time empty</strong> and
-                                                that session follows whichever batch time the visitor picked — set a time only for a
-                                                slot that is the same for everyone, like a weekend Q&amp;A. “No class” shows your note
-                                                instead of a time. Refreshing from the course will no longer overwrite this.
+                                                Leave a day blank for no session. Every session follows the batch time
+                                                the visitor picked and runs 60 minutes, guided — shown once on the
+                                                pricing section rather than per day.
                                             </p>
                                         </div>
                                     )}

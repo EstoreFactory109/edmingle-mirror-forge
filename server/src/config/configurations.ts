@@ -338,7 +338,29 @@ export const env = {
     /** How often to check for new mail. */
     imapPollCron: process.env.IMAP_POLL_CRON || "*/2 * * * *",
     /** Ceiling per tick, so a large backlog is drained steadily rather than at once. */
-    imapMaxPerPoll: Number(process.env.IMAP_MAX_PER_POLL || 50)
+    imapMaxPerPoll: Number(process.env.IMAP_MAX_PER_POLL || 50),
+
+    // ---- mandate length -------------------------------------------------------
+    // A UPI Autopay mandate has no end date at Razorpay; total_count (number of
+    // monthly debits) is the only lever, and it is per subscription rather than
+    // per plan. Sizing it to the customer's due date replaces a flat 120 cycles
+    // — ten years — on a product whose content arc ends at week 40.
+    //
+    // Months of slack past the due date before the mandate closes. A due date is
+    // an estimate; ending exactly on it means a late baby meets a dead
+    // subscription, and Razorpay cannot extend one — recovering needs a whole
+    // new authorisation.
+    funnelMandateBufferMonths: Number(process.env.FUNNEL_MANDATE_BUFFER_MONTHS || 1),
+    /**
+     * Floor on the number of debits. Razorpay rejects total_count below 1.
+     *
+     * Worth revisiting commercially: a visitor whose due date has already passed
+     * still gets sold one ₹1000 cycle for a course finishing within days.
+     * Blocking the monthly plan for her (and offering only the ₹99 week) is a
+     * product decision, not a technical one, so this stays a floor rather than a
+     * refusal.
+     */
+    funnelMandateMinCycles: Number(process.env.FUNNEL_MANDATE_MIN_CYCLES || 1)
 }
 
 export const razorpayConfig = {

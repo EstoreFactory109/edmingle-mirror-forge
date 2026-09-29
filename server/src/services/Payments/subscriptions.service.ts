@@ -10,6 +10,7 @@ import RazorpaySubscription from "@/models/Payments/subscription.model";
 import Profile from "@/models/Profile/profile.model";
 import { resolveNurtureDiscount } from '@/services/Funnel/nurtureDiscount';
 import { findPaidTrialWeek, reactivationFirstDebitAt } from '@/services/Payments/trialWeek';
+import { mandateDurationFor } from '@/services/Payments/mandateDuration';
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { resolveRecurringPaise } from "@/services/Funnel/funnelGenerator.service";
@@ -254,7 +255,7 @@ class SubscriptionsService {
         }
         const offer = loaded.offer;
 
-        const profile = await Profile.findById(userId).select("_id first_name last_name email phone");
+        const profile = await Profile.findById(userId).select("_id first_name last_name email phone due_date");
         if (!profile) {
             return new serviceResponse<null>(false, 404, "Profile not found", null);
         }
@@ -305,6 +306,27 @@ class SubscriptionsService {
             })();
         const expireBy = new Date(Date.now() + offer.authWindowMinutes * 60 * 1000);
 
+        /**
+         * Size the mandate to her pregnancy rather than authorising ten years.
+         *
+         * Computed here rather than in loadOffer because it needs BOTH the
+         * profile (for the due date) and the final start_at — which differs for
+         * a returning trial-payer, whose first debit lands on the original
+         * schedule rather than a fresh first period.
+         */
+        const duration = mandateDurationFor({
+            dueDate: (profile as any).due_date ?? null,
+            startAt,
+            bufferMonths: env.funnelMandateBufferMonths,
+            minCycles: env.funnelMandateMinCycles,
+            fallbackCycles: offer.totalCount
+        });
+        logger.info(
+            `Mandate length for ${userId}: ${duration.totalCount} monthly cycle(s) [${duration.reason}] ` +
+            `(due ${(profile as any).due_date ? new Date((profile as any).due_date).toISOString().slice(0, 10) : 'unknown'}, ` +
+            `first debit ${startAt.toISOString().slice(0, 10)})`
+        );
+
         // Placeholder id so the unique index can fire before we spend a Razorpay
         // subscription. Replaced immediately after the API call.
         const placeholder = `pending_${new mongoose.Types.ObjectId().toString()}`;
@@ -322,7 +344,7 @@ class SubscriptionsService {
                 upfront_amount_paise: offer.upfrontPaise,
                 recurring_amount_paise: offer.recurringPaise,
                 mandate_max_paise: offer.mandateMaxPaise,
-                total_count: offer.totalCount,
+                total_count: duration.totalCount,
                 state: 'created',
                 start_at: startAt,
                 expire_by: expireBy,
@@ -348,7 +370,7 @@ class SubscriptionsService {
         try {
             sub = await this.razorpay.subscriptions.create({
                 plan_id: planId,
-                total_count: offer.totalCount,
+                total_count: duration.totalCount,
                 quantity: 1,
                 // Leave Razorpay's own customer comms on: they are the belt to
                 // our WhatsApp braces, and must not depend on MSG91 being up.
