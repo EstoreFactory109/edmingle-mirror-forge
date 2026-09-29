@@ -9,6 +9,7 @@ import {
     youtubeEmbedId,
     deriveMandateMaxPaise,
     mandateMaxNeedsAttention,
+    buildQuizQuestions,
 } from '@/services/Funnel/funnelGenerator.service';
 import { SEED_BANDS, SEED_MODULES, SEED_WEEK_ONE_ROWS } from '@/services/Funnel/funnelSeed';
 
@@ -309,5 +310,36 @@ describe('deriveMandateMaxPaise', () => {
     test('flags the case where the account cap needs raising', () => {
         expect(mandateMaxNeedsAttention(89900, 150000)).toBe(false);
         expect(mandateMaxNeedsAttention(250000, 150000)).toBe(true);
+    });
+});
+
+describe('buildQuizQuestions', () => {
+    test('keeps the required profile and contact boundaries around custom questions', () => {
+        const questions = buildQuizQuestions([
+            {
+                id: 'goal',
+                title: 'What would you like help with?',
+                subtitle: 'Choose one focus for your plan.',
+                options: [
+                    { id: 'sleep', label: 'Better sleep' },
+                    { id: 'mobility', label: 'More mobility' },
+                ],
+            },
+        ]);
+
+        expect(questions.map((question) => question.id)).toEqual(['week', 'goal', 'contact']);
+        expect(questions[1]).toMatchObject({
+            kind: 'choice',
+            title: 'What would you like help with?',
+            options: [
+                { id: 'sleep', label: 'Better sleep' },
+                { id: 'mobility', label: 'More mobility' },
+            ],
+        });
+    });
+
+    test('falls back to the standard quiz when no custom questions are provided', () => {
+        expect(buildQuizQuestions()).toHaveLength(6);
+        expect(buildQuizQuestions(null)).toHaveLength(6);
     });
 });

@@ -116,6 +116,13 @@ export interface GenerateFunnelInput {
     recurring_amount?: number;
     mandate_max_amount?: number;
     demo_video_url?: string;
+    /** Custom choice questions; the funnel always adds name/date and contact steps. */
+    quiz_questions?: Array<{
+        id?: string;
+        title: string;
+        subtitle?: string;
+        options: Array<{ id?: string; label: string }>;
+    }>;
 }
 
 const url = (path: string, suffix = '') => `${API_BASE_URL}${path}${suffix}`;

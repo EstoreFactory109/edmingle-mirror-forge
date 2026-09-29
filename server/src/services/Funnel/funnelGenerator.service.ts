@@ -1,5 +1,7 @@
 import { env } from "@/config/configurations";
 import {
+    IFunnelQuizOption,
+    IFunnelQuizQuestion,
     IFunnelBand,
     IFunnelBatchOption,
     IFunnelModule,
@@ -369,7 +371,78 @@ export interface GenerateInput {
         name?: string | null;
         /** Webinar link for the exit-intent free demo. */
         demoVideoUrl?: string | null;
+        /** Admin-authored choice questions. Name/date and contact stay system-owned. */
+        customQuizQuestions?: CustomQuizQuestionInput[] | null;
     };
+}
+
+export interface CustomQuizQuestionInput {
+    id?: string;
+    title: string;
+    subtitle?: string;
+    options: Array<{
+        id?: string;
+        label: string;
+    }>;
+}
+
+function copySeedQuestion(question: IFunnelQuizQuestion): IFunnelQuizQuestion {
+    return {
+        ...question,
+        options: question.options?.map((option) => ({ ...option })),
+        slider: question.slider ? { ...question.slider } : undefined
+    };
+}
+
+/**
+ * Builds the quiz boundary for a custom funnel. Admin-authored questions are
+ * choice questions inserted between the required profile and contact steps;
+ * the existing concern/restriction/partner logic remains available through
+ * the option flags when a caller supplies them later.
+ */
+export function buildQuizQuestions(custom?: CustomQuizQuestionInput[] | null): IFunnelQuizQuestion[] {
+    const seedNameDate = SEED_QUIZ_QUESTIONS.find((question) => question.kind === 'name_date');
+    const seedContact = SEED_QUIZ_QUESTIONS.find((question) => question.kind === 'contact');
+    if (!seedNameDate || !seedContact || !custom?.length) {
+        return SEED_QUIZ_QUESTIONS.map(copySeedQuestion);
+    }
+
+    const usedQuestionIds = new Set(['week', 'contact']);
+    const usedOptionIds = new Set<string>();
+    const questions: IFunnelQuizQuestion[] = [copySeedQuestion(seedNameDate)];
+
+    for (let questionIndex = 0; questionIndex < custom.length; questionIndex += 1) {
+        const input = custom[questionIndex];
+        const baseId = slugify(input.id?.trim() || input.title).slice(0, 50) || `question-${questionIndex + 1}`;
+        let questionId = baseId;
+        let suffix = 2;
+        while (usedQuestionIds.has(questionId)) questionId = `${baseId}-${suffix++}`;
+        usedQuestionIds.add(questionId);
+
+        const options: IFunnelQuizOption[] = [];
+        for (let optionIndex = 0; optionIndex < input.options.length; optionIndex += 1) {
+            const option = input.options[optionIndex];
+            const optionBaseId = slugify(option.id?.trim() || option.label).slice(0, 50) || `option-${optionIndex + 1}`;
+            let optionId = optionBaseId;
+            let optionSuffix = 2;
+            while (usedOptionIds.has(optionId)) optionId = `${optionBaseId}-${optionSuffix++}`;
+            usedOptionIds.add(optionId);
+            options.push({ id: optionId, label: option.label.trim() });
+        }
+
+        questions.push({
+            id: questionId,
+            kind: 'choice',
+            title: input.title.trim(),
+            subtitle: input.subtitle?.trim() || '',
+            options,
+            profile_field: null,
+            required: true
+        });
+    }
+
+    questions.push(copySeedQuestion(seedContact));
+    return questions;
 }
 
 /**
@@ -497,11 +570,7 @@ export function buildFunnelPayload(input: GenerateInput) {
             content: {
                 hero: { ...SEED_CONTENT_COPY.hero },
                 quiz: {
-                    questions: SEED_QUIZ_QUESTIONS.map((q) => ({
-                        ...q,
-                        options: q.options?.map((o) => ({ ...o })),
-                        slider: q.slider ? { ...q.slider } : undefined
-                    })),
+                    questions: buildQuizQuestions(overrides?.customQuizQuestions),
                     ...SEED_CONTENT_COPY.quiz
                 },
                 concerns: SEED_CONCERNS.map((c) => ({ ...c })),

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
@@ -57,6 +58,23 @@ const DAY_LABEL: Record<number, string> = {
     4: 'Thursday', 5: 'Friday', 6: 'Saturday',
 };
 
+interface QuizDraft {
+    id: string;
+    title: string;
+    subtitle: string;
+    options: { id: string; label: string }[];
+}
+
+const newQuizQuestion = (index: number): QuizDraft => ({
+    id: `question-${index + 1}`,
+    title: '',
+    subtitle: '',
+    options: [
+        { id: `option-${index + 1}-1`, label: '' },
+        { id: `option-${index + 1}-2`, label: '' },
+    ],
+});
+
 export default function Funnels() {
     const [funnels, setFunnels] = useState<FunnelSummary[]>([]);
     const [loading, setLoading] = useState(true);
@@ -70,6 +88,7 @@ export default function Funnels() {
     const [coursesLoading, setCoursesLoading] = useState(false);
     const [picked, setPicked] = useState<CourseOption | null>(null);
     const [form, setForm] = useState(emptyForm);
+    const [quizQuestions, setQuizQuestions] = useState<QuizDraft[]>([]);
     const [saving, setSaving] = useState(false);
 
     // Edit / delete
@@ -142,6 +161,7 @@ export default function Funnels() {
         setPicked(null);
         setCourseQuery('');
         setForm(emptyForm);
+        setQuizQuestions([]);
         setCreateOpen(true);
     };
 
@@ -158,6 +178,11 @@ export default function Funnels() {
 
     const create = async () => {
         if (!picked) return;
+        const customQuiz = quizQuestions.filter((question) => question.title.trim() || question.options.some((option) => option.label.trim()));
+        if (customQuiz.some((question) => !question.title.trim() || question.options.filter((option) => option.label.trim()).length < 2)) {
+            toast.error('Each custom quiz question needs a title and at least two options.');
+            return;
+        }
         setSaving(true);
         try {
             const res = await FunnelService.generateFunnel({
@@ -168,6 +193,16 @@ export default function Funnels() {
                 recurring_amount: Number(form.recurring_amount) || undefined,
                 mandate_max_amount: Number(form.mandate_max_amount) || undefined,
                 demo_video_url: form.demo_video_url.trim() || undefined,
+                quiz_questions: customQuiz.length > 0
+                    ? customQuiz.map((question) => ({
+                        id: question.id,
+                        title: question.title.trim(),
+                        subtitle: question.subtitle.trim() || undefined,
+                        options: question.options
+                            .filter((option) => option.label.trim())
+                            .map((option) => ({ id: option.id, label: option.label.trim() })),
+                    }))
+                    : undefined,
             });
             if (!res.success) { toast.error(res.message); return; }
 
@@ -559,6 +594,88 @@ export default function Funnels() {
                                     value={form.demo_video_url}
                                     onChange={(e) => setForm((f) => ({ ...f, demo_video_url: e.target.value }))} />
                                 <p className="text-xs text-muted-foreground">The webinar link for the free demo class, offered in the exit popup when a visitor leaves without paying. Sent to their WhatsApp as a private link that stops working after 3 clicks or 48 hours. Leave empty and the popup falls back to “message us”.</p>
+                            </div>
+
+                            <div className="space-y-3 rounded-md border p-3">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="space-y-1">
+                                        <Label>Custom quiz questions</Label>
+                                        <p className="text-xs text-muted-foreground">
+                                            Add choice questions for this funnel. Name, due date, and WhatsApp number are added automatically.
+                                            Leave this empty to use the standard quiz.
+                                        </p>
+                                    </div>
+                                    <Button
+                                        type="button" variant="outline" size="sm"
+                                        disabled={quizQuestions.length >= 8}
+                                        onClick={() => setQuizQuestions((questions) => [...questions, newQuizQuestion(questions.length)])}
+                                    >
+                                        <Plus className="mr-2 h-4 w-4" /> Add question
+                                    </Button>
+                                </div>
+
+                                {quizQuestions.map((question, questionIndex) => (
+                                    <div key={question.id} className="space-y-3 rounded-md bg-muted/40 p-3">
+                                        <div className="flex items-start gap-2">
+                                            <div className="flex-1 space-y-2">
+                                                <Label htmlFor={`c-quiz-title-${questionIndex}`}>Question {questionIndex + 1}</Label>
+                                                <Input
+                                                    id={`c-quiz-title-${questionIndex}`}
+                                                    placeholder="What would you like help with?"
+                                                    value={question.title}
+                                                    onChange={(e) => setQuizQuestions((questions) => questions.map((item, index) => index === questionIndex ? { ...item, title: e.target.value } : item))}
+                                                />
+                                                <Textarea
+                                                    placeholder="Optional supporting text"
+                                                    value={question.subtitle}
+                                                    onChange={(e) => setQuizQuestions((questions) => questions.map((item, index) => index === questionIndex ? { ...item, subtitle: e.target.value } : item))}
+                                                />
+                                            </div>
+                                            <Button
+                                                type="button" variant="ghost" size="icon" title="Remove question"
+                                                onClick={() => setQuizQuestions((questions) => questions.filter((_, index) => index !== questionIndex))}
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </Button>
+                                        </div>
+
+                                        <div className="space-y-2">
+                                            <div className="text-xs font-medium text-muted-foreground">Options</div>
+                                            {question.options.map((option, optionIndex) => (
+                                                <div key={option.id} className="flex items-center gap-2">
+                                                    <Input
+                                                        placeholder={`Option ${optionIndex + 1}`}
+                                                        value={option.label}
+                                                        onChange={(e) => setQuizQuestions((questions) => questions.map((item, index) => {
+                                                            if (index !== questionIndex) return item;
+                                                            return {
+                                                                ...item,
+                                                                options: item.options.map((entry, entryIndex) => entryIndex === optionIndex ? { ...entry, label: e.target.value } : entry),
+                                                            };
+                                                        }))}
+                                                    />
+                                                    <Button
+                                                        type="button" variant="ghost" size="icon" title="Remove option"
+                                                        disabled={question.options.length <= 2}
+                                                        onClick={() => setQuizQuestions((questions) => questions.map((item, index) => index === questionIndex
+                                                            ? { ...item, options: item.options.filter((_, entryIndex) => entryIndex !== optionIndex) }
+                                                            : item))}
+                                                    >
+                                                        <Trash2 className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
+                                            ))}
+                                            <Button
+                                                type="button" variant="ghost" size="sm"
+                                                onClick={() => setQuizQuestions((questions) => questions.map((item, index) => index === questionIndex
+                                                    ? { ...item, options: [...item.options, { id: `${item.id}-option-${item.options.length + 1}`, label: '' }] }
+                                                    : item))}
+                                            >
+                                                <Plus className="mr-2 h-4 w-4" /> Add option
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
 
                             <div className="space-y-2">

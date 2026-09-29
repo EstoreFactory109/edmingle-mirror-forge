@@ -25,13 +25,43 @@ class FunnelController {
      */
     generateFunnel = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const userId = req.User?.userId;
-        const { course_id, slug, name, first_period_amount, first_period_days, recurring_amount, mandate_max_amount, demo_video_url } = req.body;
+        const {
+            course_id, slug, name, first_period_amount, first_period_days,
+            recurring_amount, mandate_max_amount, demo_video_url, quiz_questions
+        } = req.body;
 
         if (!userId) {
             return res.status(401).json(new asyncError(401, "User not authenticated", []));
         }
         if (!course_id) {
             return res.status(400).json(new asyncError(400, "course_id is required", []));
+        }
+
+        if (quiz_questions !== undefined) {
+            const validQuiz = Array.isArray(quiz_questions)
+                && quiz_questions.length > 0
+                && quiz_questions.length <= 8
+                && quiz_questions.every((question: any) => (
+                    question && typeof question.title === 'string'
+                    && question.title.trim().length > 0
+                    && question.title.trim().length <= 200
+                    && (!question.subtitle || (typeof question.subtitle === 'string' && question.subtitle.length <= 300))
+                    && Array.isArray(question.options)
+                    && question.options.length >= 2
+                    && question.options.length <= 8
+                    && question.options.every((option: any) => (
+                        option && typeof option.label === 'string'
+                        && option.label.trim().length > 0
+                        && option.label.trim().length <= 160
+                    ))
+                ));
+            if (!validQuiz) {
+                return res.status(400).json(new asyncError(
+                    400,
+                    "Custom quiz questions need a title and 2-8 non-empty options (up to 8 questions).",
+                    []
+                ));
+            }
         }
 
         const toPaise = (rupees: unknown): number | null => {
@@ -48,7 +78,10 @@ class FunnelController {
             firstPeriodDays: first_period_days ? Number(first_period_days) : null,
             recurringAmountPaise: toPaise(recurring_amount),
             mandateMaxPaise: toPaise(mandate_max_amount),
-            demoVideoUrl: demo_video_url ? String(demo_video_url) : null
+            demoVideoUrl: demo_video_url ? String(demo_video_url) : null,
+            customQuizQuestions: quiz_questions === undefined
+                ? undefined
+                : (Array.isArray(quiz_questions) ? quiz_questions : null)
         });
 
         if (!result?.success) {
