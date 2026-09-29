@@ -153,7 +153,7 @@ const Recordings = () => {
           <h3 className="text-xl font-medium text-gray-900 mb-2">No recordings available</h3>
           <p className="text-gray-600 max-w-md mx-auto">
             Class recordings will appear here after your live sessions are recorded. 
-            Make sure you're enrolled in courses with scheduled live classes.
+            Make sure you're enrolled in courses with scheduled guided classes.
           </p>
         </div>
       ) : (

@@ -599,7 +599,7 @@ const Dashboard = () => {
                         onClick={() => window.open(nextClass.batch_id.zoom_join_url, '_blank')}
                       >
                         <Play className="h-3 w-3 mr-1" />
-                        {isClassOngoing(nextClass) ? 'Join Live Class' : 'Join Now'}
+                        {isClassOngoing(nextClass) ? 'Join Guided Class' : 'Join Now'}
                         <ExternalLink className="h-3 w-3 ml-1" />
                       </Button>
                     )}

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Heart, BookOpen, Video } from 'lucide-react';
 
 const PERKS = [
-  { icon: Video, text: 'Live expert-led classes from home' },
+  { icon: Video, text: 'Guided expert-led classes from home' },
   { icon: BookOpen, text: 'Curated prenatal learning paths' },
   { icon: Heart, text: 'Trusted by thousands of mothers' },
 ];

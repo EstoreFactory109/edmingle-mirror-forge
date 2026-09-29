@@ -190,7 +190,7 @@ const ClassSchedules = () => {
     <div className="container w-full max-w-6xl min-w-0 p-4 sm:p-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-800">Class Schedules</h1>
-        <p className="text-gray-600">View your upcoming and past live classes</p>
+        <p className="text-gray-600">View your upcoming and past guided classes</p>
       </div>
 
       {loading ? (

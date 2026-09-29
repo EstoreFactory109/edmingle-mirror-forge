@@ -44,7 +44,7 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
     return (
       <Card className="border-0 shadow-md">
         <CardHeader className="pb-2">
-          <CardTitle>Upcoming Live Classes</CardTitle>
+          <CardTitle>Upcoming Guided Classes</CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
           <div className="space-y-4">
@@ -67,7 +67,7 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
     return (
       <Card className="border-0 shadow-md">
         <CardHeader className="pb-2">
-          <CardTitle>Upcoming Live Classes</CardTitle>
+          <CardTitle>Upcoming Guided Classes</CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
           <div className="text-center p-4">
@@ -84,7 +84,7 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
     return (
       <Card className="border-0 shadow-md">
         <CardHeader className="pb-2">
-          <CardTitle>Upcoming Live Classes</CardTitle>
+          <CardTitle>Upcoming Guided Classes</CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
           <div className="text-center p-4">
@@ -110,7 +110,7 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
     return (
       <Card className="border-0 shadow-md">
         <CardHeader className="pb-2">
-          <CardTitle>Upcoming Live Classes</CardTitle>
+          <CardTitle>Upcoming Guided Classes</CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
           <div className="text-center p-4">
@@ -141,7 +141,7 @@ const UpcomingMeetings = ({ limit = 3, showViewAll = true, courseId }: UpcomingM
   return (
     <Card className="border-0 shadow-md">
       <CardHeader className="pb-2">
-        <CardTitle>Upcoming Live Classes</CardTitle>
+        <CardTitle>Upcoming Guided Classes</CardTitle>
       </CardHeader>
       <CardContent className="pt-0">
         <div className="space-y-4">

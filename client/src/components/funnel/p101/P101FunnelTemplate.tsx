@@ -3,7 +3,7 @@ import './P101Funnel.css';
 import bundledLogo from './assets/p101-logo.png';
 import bundledTrainerPhoto from './assets/rita.avif';
 import bundledBookPhoto from './assets/p101-book-set.png';
-import { computeWeekFromDueDate, dayLabel, firstDebitDate, formatDebitDate, formatINR, interpolate, to12h } from '@/lib/funnelCopy';
+import { computeWeekFromDueDate, dayLabel, firstDebitDate, formatDebitDate, formatINR, interpolate } from '@/lib/funnelCopy';
 import { DEFAULT_COUNTRY_CODE, isValidNationalNumber, splitDialCode } from '@/lib/countryCodes';
 import type { FunnelData, FunnelQuizOption } from '@/types/funnel';
 import FunnelAuthGate from './FunnelAuthGate';
@@ -460,20 +460,30 @@ export default function P101FunnelTemplate({
   // fixed_start_time === null follows whichever batch slot the visitor picked.
   // ---------------------------------------------------------------------
   const weekOneRows = useMemo(() => {
-    const batchTime = batchOption?.label ?? '';
     return content.week_one.rows.map((row) => {
       const session = titleFor(row);
       let time: string;
       if (row.mode === 'none') {
         time = row.note || '';
       } else {
-        const when = row.fixed_start_time ? to12h(row.fixed_start_time) : batchTime;
-        const mins = row.duration_minutes ? `, ${row.duration_minutes} min` : '';
-        time = `${when} IST${mins}${row.mode === 'live' ? ', live' : ''}`;
+        /**
+         * Neither the start time nor the duration is shown any more.
+         *
+         * Every session follows the batch time the visitor picked, and every
+         * class is 60 minutes — both facts are now stated ONCE on the pricing
+         * section rather than repeated against seven rows. The admin editor no
+         * longer collects either field, but funnels saved before that change
+         * still carry the old values, so they are ignored here rather than
+         * relied on being absent.
+         *
+         * "live" reads as a scheduling mode; "Guided" describes what the
+         * session actually is, which is what the customer is buying.
+         */
+        time = row.mode === 'recorded' ? 'Recorded' : 'Guided';
       }
       return { day: dayLabel(row.day_of_week), session, time };
     });
-  }, [content.week_one.rows, batchOption?.label, restricted]);
+  }, [content.week_one.rows, restricted]);
 
   // ---------------------------------------------------------------------
   // Module strip: 4-week windows forward from the visitor's current week,
@@ -1557,7 +1567,7 @@ export default function P101FunnelTemplate({
                 <div className="p101-offer-label">Paying today</div>
                 <div className="p101-checkout-price-row">
                   <span className="p101-checkout-price">{formatINR(offer.first_period_amount)}</span>
-                  <span className="p101-offer-price-sub">your first week, live</span>
+                  <span className="p101-offer-price-sub">your first week, guided</span>
                 </div>
               </section>
 

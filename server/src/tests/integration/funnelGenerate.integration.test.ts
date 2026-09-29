@@ -151,7 +151,7 @@ describe('POST /api/funnel/generate-funnel', () => {
         ]);
         expect(offer.order_rows).toHaveLength(3);
         expect(offer.order_rows.map((r: any) => r.label)).toEqual([
-            'P101 first week, live',
+            'P101 first week, guided',
             'Then {{recurring_amount}} a month',
             'Due today',
         ]);

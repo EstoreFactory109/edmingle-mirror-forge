@@ -1277,7 +1277,7 @@ const CourseContent = () => {
                   {course.types && (
                     <div className="bg-gray-50 p-4 rounded-lg">
                       <h3 className="text-lg font-semibold text-gray-900 mb-2">Course Type</h3>
-                      <p className="text-gray-700 capitalize">{course.types === 'live' ? 'Live Course' : 'Video Course'}</p>
+                      <p className="text-gray-700 capitalize">{course.types === 'live' ? 'Guided Course' : 'Video Course'}</p>
                     </div>
                   )}
 

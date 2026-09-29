@@ -180,7 +180,7 @@ export const SEED_WEEK_ONE_ROWS: IFunnelWeekOneRow[] = [
     { day_of_week: 4, session_title: 'Pregnancy Awareness Session', restricted_title: '', fixed_start_time: null, duration_minutes: 40, mode: 'live', note: '' },
     { day_of_week: 5, session_title: 'Prenatal Yoga (Routine 3)', restricted_title: 'Pregnancy awareness: safe movement', fixed_start_time: null, duration_minutes: 45, mode: 'live', note: '' },
     { day_of_week: 6, session_title: "Live Q&A with Rita ma'am", restricted_title: '', fixed_start_time: '17:00', duration_minutes: 45, mode: 'live', note: '' },
-    { day_of_week: 0, session_title: 'No live session', restricted_title: '', fixed_start_time: null, duration_minutes: null, mode: 'none', note: 'Recorded practice stays open all day' }
+    { day_of_week: 0, session_title: 'No guided session', restricted_title: '', fixed_start_time: null, duration_minutes: null, mode: 'none', note: 'Recorded practice stays open all day' }
 ];
 
 /**
@@ -237,7 +237,7 @@ export const SEED_TESTIMONIALS: IFunnelTestimonial[] = [
 export const SEED_FAQ: IFunnelFaq[] = [
     {
         id: 'f_live',
-        question: "What if I can't attend live?",
+        question: "What if I can't attend a guided class?",
         answer: 'The joining link stays active for 3 days after each session, so you can watch it whenever you\'re free.'
     },
     {
@@ -253,7 +253,7 @@ export const SEED_FAQ: IFunnelFaq[] = [
     {
         id: 'f_refund',
         question: 'Will my {{first_amount}} be refunded?',
-        answer: 'No, the {{first_amount}} buys the one-week live class outright and is not refunded. The printed guide is included only with the {{recurring_amount}} monthly plan, not the one-week class. That plan can be cancelled before day {{first_debit_day}} and then nothing further is charged.'
+        answer: 'No, the {{first_amount}} buys the one-week guided class outright and is not refunded. The printed guide is included only with the {{recurring_amount}} monthly plan, not the one-week class. That plan can be cancelled before day {{first_debit_day}} and then nothing further is charged.'
     }
 ];
 
@@ -262,7 +262,7 @@ export const SEED_FAQ: IFunnelFaq[] = [
 // ---------------------------------------------------------------------------
 export const SEED_OFFER_COPY = {
     offer_label: 'Your first week',
-    first_period_label: 'for {{first_period_days}} days, live',
+    first_period_label: 'for {{first_period_days}} days, guided',
     /**
      * The transparency line. The design brief makes its prominence a hard
      * requirement — body size, body colour, never shrunk, greyed out or
@@ -278,7 +278,7 @@ export const SEED_OFFER_COPY = {
     // own order row (rather than a separate "Included" line) is what stops the
     // week from silently promising a physical product it does not deliver.
     order_rows: [
-        { label: 'P101 first week, live', sub: '5 sessions, Monday to Friday, plus Saturday Q&A', value: '{{first_amount}}' },
+        { label: 'P101 first week, guided', sub: '5 sessions, Monday to Friday, plus Saturday Q&A', value: '{{first_amount}}' },
         { label: 'Then {{recurring_amount}} a month', sub: 'First debit on {{start_date}}, includes the printed guide, cancel any time before it', value: '{{recurring_amount}}' },
         { label: 'Due today', sub: 'One-time, via UPI', value: '{{first_amount}}' }
     ],
@@ -333,7 +333,7 @@ export const SEED_CONTENT_COPY = {
     week_one: {
         heading: 'What happens in your first week',
         note: 'Pick the batch time that suits you. The same time holds all week.',
-        note_restricted: 'Your batch time, six live sessions, no yoga. Meditation and information sessions instead.'
+        note_restricted: 'Your batch time, six guided sessions, no yoga. Meditation and information sessions instead.'
     },
     band_labels: {
         section_heading: 'Your remaining weeks',
@@ -368,7 +368,7 @@ export const SEED_CONTENT_COPY = {
         enabled: true,
         heading: 'Not ready to pay yet?',
         body: [
-            'Sit in on one live class first, free. You watch, you try what feels comfortable, you decide after.',
+            'Sit in on one guided class first, free. You watch, you try what feels comfortable, you decide after.',
             "Rita ma'am takes the demo herself. Nothing is charged and no card is needed."
         ],
         cta: 'Book my free demo class',
@@ -401,7 +401,7 @@ export const SEED_TRAINER_VIDEO_CAPTION = '40 seconds from Rita ma\'am';
  */
 export const SEED_TRAINER = {
     name: 'Rita Singha',
-    bio: 'Prenatal yoga educator and founder. 15 years teaching, more than 5,000 mothers supported. She takes the live sessions herself.',
+    bio: 'Prenatal yoga educator and founder. 15 years teaching, more than 5,000 mothers supported. She takes the guided sessions herself.',
     photo_url: '',
     video_url: 'https://www.youtube.com/watch?v=G23bsrNRxR4',
     video_embed_id: 'G23bsrNRxR4',

@@ -108,7 +108,7 @@ const Recordings: React.FC = () => {
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Live Class Recordings</h1>
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Guided Class Recordings</h1>
           <p className="text-gray-600">
             View and manage recordings from your Zoom live classes
           </p>
@@ -210,7 +210,7 @@ const Recordings: React.FC = () => {
                     <p className="text-gray-500 mb-4">
                       {searchTerm
                         ? 'Try adjusting your search term to see more results.'
-                        : 'Recordings will appear here after your live classes are completed.'}
+                        : 'Recordings will appear here after your guided classes are completed.'}
                     </p>
                   </div>
                 </CardContent>
@@ -220,7 +220,7 @@ const Recordings: React.FC = () => {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <FileVideo className="h-5 w-5" />
-                    Live Class Recordings
+                    Guided Class Recordings
                     <Badge variant="secondary">
                       {totalCount} recording{totalCount !== 1 ? 's' : ''}
                     </Badge>

@@ -205,7 +205,7 @@ const UpcomingClasses = () => {
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to Dashboard
           </Button>
-          <h1 className="text-xl font-bold text-gray-800 break-words sm:text-2xl">Upcoming Live Classes</h1>
+          <h1 className="text-xl font-bold text-gray-800 break-words sm:text-2xl">Upcoming Guided Classes</h1>
         </div>
         <div className="shrink-0 text-sm text-gray-500">
           {upcomingClasses.length} upcoming classes
@@ -304,7 +304,7 @@ const UpcomingClasses = () => {
               <Calendar className="h-10 w-10 text-gray-400" />
             </div>
             <h3 className="text-lg font-semibold text-gray-800 mb-2">No upcoming classes scheduled</h3>
-            <p className="text-gray-500 mb-6">You don't have any upcoming live classes at the moment.</p>
+            <p className="text-gray-500 mb-6">You don't have any upcoming guided classes at the moment.</p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Button 
                 onClick={() => navigate('/student/dashboard')}
