@@ -73,8 +73,7 @@ import ManualEnrollment from '@/pages/admin/ManualEnrollment';
 import Categories from '@/pages/admin/Categories';
 import CategoriesPage from '@/pages/admin/CategoriesPage';
 import Payments from '@/pages/admin/Payments';
-import AdminFunnels from '@/pages/admin/Funnels';
-import AdminAdvertisementPages from '@/pages/admin/AdvertisementPages';
+import Marketing from '@/pages/admin/Marketing';
 import AdminMandates from '@/pages/admin/Mandates';
 import Users from '@/pages/admin/Users';
 import AdminSettings from '@/pages/admin/Settings';
@@ -259,8 +258,9 @@ function App() {
           <Route path="categories-page" element={<AdminLayout><CategoriesPage /></AdminLayout>} />
           <Route path="payments" element={<AdminLayout><Payments /></AdminLayout>} />
           {/* Marketing funnels + the UPI Autopay mandate ops view. */}
-          <Route path="funnels" element={<AdminLayout><AdminFunnels /></AdminLayout>} />
-          <Route path="advertisement-pages" element={<AdminLayout><AdminAdvertisementPages /></AdminLayout>} />
+          <Route path="marketing" element={<AdminLayout><Marketing /></AdminLayout>} />
+          <Route path="funnels" element={<Navigate to="/admin/marketing?tab=funnels" replace />} />
+          <Route path="advertisement-pages" element={<Navigate to="/admin/marketing?tab=advertisements" replace />} />
           <Route path="mandates" element={<AdminLayout><AdminMandates /></AdminLayout>} />
           <Route path="settings" element={<Navigate to="/admin/settings/your-profile" replace />} />
 

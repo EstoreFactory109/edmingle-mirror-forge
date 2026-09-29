@@ -24,8 +24,7 @@ import {
   MessageSquare,
   Download,
   Megaphone,
-  Repeat,
-  LayoutTemplate
+  Repeat
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import NavItem, { NavItemType } from './NavItem';
@@ -72,8 +71,7 @@ const Sidebar = ({ user, signOut }: SidebarProps) => {
       children: [
         { name: 'Categories', path: '/admin/categories', icon: <Layers className="h-4 w-4" /> },
         { name: 'Courses', path: '/admin/courses', icon: <BookOpenCheck className="h-4 w-4" /> },
-        { name: 'Marketing Funnels', path: '/admin/funnels', icon: <Megaphone className="h-4 w-4" /> },
-        { name: 'Advertisement Pages', path: '/admin/advertisement-pages', icon: <LayoutTemplate className="h-4 w-4" /> },
+        { name: 'Marketing', path: '/admin/marketing', icon: <Megaphone className="h-4 w-4" /> },
         { name: 'Batches', path: '/admin/batches', icon: <Calendar className="h-4 w-4" /> },
         { name: 'Supplementary Classes', path: '/admin/supplementary-classes', icon: <Users className="h-4 w-4" /> },
         { name: 'Today Classes', path: '/admin/today-classes', icon: <Clock className="h-4 w-4" /> },
