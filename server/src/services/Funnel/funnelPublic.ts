@@ -1,5 +1,10 @@
 import { IFunnel } from "@/Types/Models.Types";
 
+const LEGACY_TRAINER_BIO =
+    'Prenatal yoga educator and founder. 15 years teaching, more than 5,000 mothers supported. She takes the live sessions herself.';
+const CURRENT_TRAINER_BIO =
+    'Prenatal yoga educator and founder. 15 years teaching, more than 5,000 mothers supported. She takes the guided sessions herself.';
+
 /**
  * Shapes a funnel document for the public endpoint.
  *
@@ -89,7 +94,11 @@ export function toPublicFunnel(funnel: IFunnel, viewer: PublicFunnelViewer) {
         trainer: funnel.trainer
             ? {
                 name: funnel.trainer.name,
-                bio: funnel.trainer.bio,
+                // Existing published funnels may still carry the pre-copy-change
+                // value in MongoDB; normalize it at the public boundary.
+                bio: funnel.trainer.bio === LEGACY_TRAINER_BIO
+                    ? CURRENT_TRAINER_BIO
+                    : funnel.trainer.bio,
                 photo_url: funnel.trainer.photo_url,
                 // Only the id: the raw watch URL is not needed to render an embed,
                 // and parsing it client-side is exactly what we avoided.
