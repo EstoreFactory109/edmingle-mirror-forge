@@ -65,13 +65,13 @@ interface QuizDraft {
     options: { id: string; label: string }[];
 }
 
-const newQuizQuestion = (index: number): QuizDraft => ({
-    id: `question-${index + 1}`,
+const newQuizQuestion = (): QuizDraft => ({
+    id: `question-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     title: '',
     subtitle: '',
     options: [
-        { id: `option-${index + 1}-1`, label: '' },
-        { id: `option-${index + 1}-2`, label: '' },
+        { id: `option-1`, label: '' },
+        { id: `option-2`, label: '' },
     ],
 });
 
@@ -608,7 +608,7 @@ export default function Funnels() {
                                     <Button
                                         type="button" variant="outline" size="sm"
                                         disabled={quizQuestions.length >= 8}
-                                        onClick={() => setQuizQuestions((questions) => [...questions, newQuizQuestion(questions.length)])}
+                                        onClick={() => setQuizQuestions((questions) => [...questions, newQuizQuestion()])}
                                     >
                                         <Plus className="mr-2 h-4 w-4" /> Add question
                                     </Button>

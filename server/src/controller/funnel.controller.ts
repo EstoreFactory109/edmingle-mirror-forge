@@ -40,7 +40,6 @@ class FunnelController {
         if (quiz_questions !== undefined) {
             const validQuiz = Array.isArray(quiz_questions)
                 && quiz_questions.length > 0
-                && quiz_questions.length <= 8
                 && quiz_questions.every((question: any) => (
                     question && typeof question.title === 'string'
                     && question.title.trim().length > 0
@@ -58,7 +57,7 @@ class FunnelController {
             if (!validQuiz) {
                 return res.status(400).json(new asyncError(
                     400,
-                    "Custom quiz questions need a title and 2-8 non-empty options (up to 8 questions).",
+                    "Custom quiz questions need a title and 2-8 non-empty options.",
                     []
                 ));
             }
