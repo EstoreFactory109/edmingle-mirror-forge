@@ -1256,7 +1256,7 @@ export default function P101FunnelTemplate({
                         <div className="p101-weekone-day">{d.day}</div>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div className="p101-weekone-session">{d.session}</div>
-                          <div className="p101-weekone-time">{d.time}</div>
+                          <div className="p101-weekone-time">{d.time}{d.session && d.time && <span className="p101-weekone-duration">Class Duration : 60 mins</span>}</div>
                         </div>
                       </div>
                     ))}

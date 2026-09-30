@@ -177,6 +177,7 @@
 .p101-weekone-day { flex: 0 0 42px; font-size: 15px; font-weight: 700; color: var(--p101-green); padding-top: 1px; }
 .p101-weekone-session { font-size: 17px; font-weight: 600; line-height: 1.4; }
 .p101-weekone-time { font-size: 15px; color: var(--p101-muted); margin-top: 2px; }
+.p101-weekone-duration { margin-left: 10px; color: var(--p101-body-strong); }
 
 .p101-rita-section { padding: 30px 0 30px 0; }
 .p101-rita-row { display: flex; gap: 16px; align-items: flex-start; padding: 0 20px; }
