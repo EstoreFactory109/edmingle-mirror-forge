@@ -360,7 +360,17 @@ export const env = {
      * product decision, not a technical one, so this stays a floor rather than a
      * refusal.
      */
-    funnelMandateMinCycles: Number(process.env.FUNNEL_MANDATE_MIN_CYCLES || 1)
+    funnelMandateMinCycles: Number(process.env.FUNNEL_MANDATE_MIN_CYCLES || 1),
+    /**
+     * Mandate length when the buyer has no due date on file.
+     *
+     * Twelve months, not the funnel's 120. A buyer with no due date is one who
+     * never took the quiz, so there is nothing to size the mandate against —
+     * but authorising a decade for that is exactly the thing this feature set
+     * out to stop. A year is long enough that nobody is cut off mid-course and
+     * short enough to be a reasonable thing to show at the UPI approval screen.
+     */
+    funnelMandateFallbackCycles: Number(process.env.FUNNEL_MANDATE_FALLBACK_CYCLES || 12)
 }
 
 export const razorpayConfig = {

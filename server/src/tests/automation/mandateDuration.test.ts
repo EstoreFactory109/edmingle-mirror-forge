@@ -13,7 +13,9 @@ import { mandateDurationFor } from '@/services/Payments/mandateDuration';
 const BASE = {
     bufferMonths: 1,
     minCycles: 1,
-    fallbackCycles: 120
+    // Matches the product default: a buyer with no due date gets a year, not
+    // the old flat 120 cycles.
+    fallbackCycles: 12
 };
 
 // First debit lands day 8, per first_period_days = 7.
@@ -43,7 +45,7 @@ describe('sized to the due date', () => {
 
         // 9 months to the due date, +1 buffer, +1 for the start_at debit.
         expect(r.totalCount).toBe(11);
-        expect(r.totalCount).toBeLessThan(120);
+        expect(r.totalCount).toBeLessThan(120); // nowhere near the old flat count
     });
 
     it('does not round a partial month up into an extra debit', () => {
@@ -101,7 +103,7 @@ describe('a buyer with no due date keeps the old behaviour', () => {
         // absence of a due date must fail long, not short.
         for (const missing of [null, undefined]) {
             const r = mandateDurationFor({ ...BASE, startAt: START, dueDate: missing });
-            expect(r.totalCount).toBe(120);
+            expect(r.totalCount).toBe(12);
             expect(r.reason).toBe('no_due_date');
         }
     });
@@ -109,7 +111,7 @@ describe('a buyer with no due date keeps the old behaviour', () => {
     it('treats an unparseable date as missing', () => {
         const r = mandateDurationFor({ ...BASE, startAt: START, dueDate: new Date('not a date') });
 
-        expect(r.totalCount).toBe(120);
+        expect(r.totalCount).toBe(12);
         expect(r.reason).toBe('no_due_date');
     });
 });

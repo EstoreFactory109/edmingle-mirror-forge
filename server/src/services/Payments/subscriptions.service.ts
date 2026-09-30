@@ -319,7 +319,10 @@ class SubscriptionsService {
             startAt,
             bufferMonths: env.funnelMandateBufferMonths,
             minCycles: env.funnelMandateMinCycles,
-            fallbackCycles: offer.totalCount
+            // Deliberately NOT offer.totalCount (120): no due date means we
+            // cannot size the mandate, and a decade is the outcome this was
+            // built to avoid. A year is the safe middle.
+            fallbackCycles: env.funnelMandateFallbackCycles
         });
         logger.info(
             `Mandate length for ${userId}: ${duration.totalCount} monthly cycle(s) [${duration.reason}] ` +
