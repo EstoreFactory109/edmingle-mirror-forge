@@ -49,6 +49,7 @@ const emptyForm = { first_period_amount: '99', recurring_amount: '', slug: '', n
 const emptyQuizSettings: QuizSettings = {
     show_due_date: true,
     welcome_text: 'Welcome to {{org_name}}',
+    intro_text: "Just being here shows how much you care about this pregnancy. Let's make the months ahead pain-free and happy.",
     question_title: "Let's start with the basics",
     question_subtitle: 'Your name and due date. We work out your week from there.',
     name_label: 'First name',
@@ -104,6 +105,7 @@ function QuizSettingsEditor({ value, onChange, prefix }: {
             </label>
             <div className="grid gap-3">
                 <div className="space-y-1"><Label htmlFor={`${prefix}-welcome`}>Welcome message</Label><Input id={`${prefix}-welcome`} value={value.welcome_text ?? ''} onChange={(e) => set('welcome_text', e.target.value)} /></div>
+                <div className="space-y-1"><Label htmlFor={`${prefix}-intro`}>Intro message</Label><Textarea id={`${prefix}-intro`} value={value.intro_text ?? ''} onChange={(e) => set('intro_text', e.target.value)} /></div>
                 <div className="space-y-1"><Label htmlFor={`${prefix}-title`}>Heading</Label><Input id={`${prefix}-title`} value={value.question_title ?? ''} onChange={(e) => set('question_title', e.target.value)} /></div>
                 <div className="space-y-1"><Label htmlFor={`${prefix}-subtitle`}>Supporting text</Label><Textarea id={`${prefix}-subtitle`} value={value.question_subtitle ?? ''} onChange={(e) => set('question_subtitle', e.target.value)} /></div>
                 <div className="grid grid-cols-2 gap-3">

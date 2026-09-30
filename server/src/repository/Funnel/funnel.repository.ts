@@ -369,6 +369,7 @@ class FunnelRepository {
             if (settings.continue_cta !== undefined) quiz.continue_cta = String(settings.continue_cta).trim();
             const firstQuestion = quiz.questions.find((question) => question.kind === 'name_date');
             if (firstQuestion) {
+                if (settings.intro_text !== undefined) firstQuestion.intro = String(settings.intro_text).trim();
                 if (settings.question_title !== undefined) firstQuestion.title = String(settings.question_title).trim();
                 if (settings.question_subtitle !== undefined) firstQuestion.subtitle = String(settings.question_subtitle).trim();
             }

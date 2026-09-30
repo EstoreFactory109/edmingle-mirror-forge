@@ -98,6 +98,7 @@ export interface UpdateFunnelInput {
 export interface QuizSettings {
     show_due_date?: boolean;
     welcome_text?: string;
+    intro_text?: string;
     question_title?: string;
     question_subtitle?: string;
     name_label?: string;

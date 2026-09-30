@@ -380,6 +380,7 @@ export interface GenerateInput {
 export interface QuizSettingsInput {
     show_due_date?: boolean;
     welcome_text?: string;
+    intro_text?: string;
     question_title?: string;
     question_subtitle?: string;
     name_label?: string;
@@ -510,6 +511,7 @@ export function buildFunnelPayload(input: GenerateInput) {
     const quizQuestions = buildQuizQuestions(overrides?.customQuizQuestions);
     const firstQuestion = quizQuestions.find((question) => question.kind === 'name_date');
     if (firstQuestion) {
+        if (quizSettings?.intro_text !== undefined) firstQuestion.intro = quizSettings.intro_text.trim();
         if (quizSettings?.question_title?.trim()) firstQuestion.title = quizSettings.question_title.trim();
         if (quizSettings?.question_subtitle !== undefined) firstQuestion.subtitle = quizSettings.question_subtitle.trim();
     }
