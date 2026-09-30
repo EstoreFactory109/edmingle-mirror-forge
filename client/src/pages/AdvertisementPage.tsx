@@ -31,7 +31,11 @@ function ButtonBlock({ block, page }: { block: AdvertisementBlock; page: Adverti
                 '--advertisement-text': page.text_color,
             } as CSSProperties}
         >
-            {block.label}
+            <span className="advertisement-action-copy">
+                <span className="advertisement-action-label">{block.label}</span>
+                {block.description && <span className="advertisement-action-description">{block.description}</span>}
+                {block.meta && <span className="advertisement-action-meta">{block.meta}</span>}
+            </span>
             <span aria-hidden="true">→</span>
         </a>
     );

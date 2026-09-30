@@ -8,8 +8,10 @@ export type AdvertisementBlock = {
     heading?: string;
     body?: string;
     label?: string;
+    description?: string;
+    meta?: string;
     href?: string;
-    variant?: 'primary' | 'secondary' | 'quiet';
+    variant?: 'primary' | 'secondary' | 'quiet' | 'card';
 };
 
 export type AdvertisementPage = {

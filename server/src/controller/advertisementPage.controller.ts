@@ -19,8 +19,10 @@ function cleanBlocks(value: unknown): IAdvertisementBlock[] | null {
             heading: String(raw.heading || '').trim(),
             body: String(raw.body || '').trim(),
             label: String(raw.label || '').trim(),
+            description: String(raw.description || '').trim(),
+            meta: String(raw.meta || '').trim(),
             href: String(raw.href || '').trim(),
-            variant: raw.variant === 'secondary' || raw.variant === 'quiet' ? raw.variant : 'primary',
+            variant: raw.variant === 'secondary' || raw.variant === 'quiet' || raw.variant === 'card' ? raw.variant : 'primary',
         } as IAdvertisementBlock;
         if (!block.id || block.id.length > 80) return null;
         if (block.type === 'text' && !block.heading && !block.body && !block.eyebrow) return null;

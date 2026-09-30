@@ -10,8 +10,10 @@ export interface IAdvertisementBlock {
     heading?: string;
     body?: string;
     label?: string;
+    description?: string;
+    meta?: string;
     href?: string;
-    variant?: 'primary' | 'secondary' | 'quiet';
+    variant?: 'primary' | 'secondary' | 'quiet' | 'card';
 }
 
 export interface IAdvertisementPage {
@@ -39,8 +41,10 @@ const BlockSchema = new Schema<IAdvertisementBlock>({
     heading: { type: String, default: '', maxLength: 300 },
     body: { type: String, default: '', maxLength: 1200 },
     label: { type: String, default: '', maxLength: 120 },
+    description: { type: String, default: '', maxLength: 500 },
+    meta: { type: String, default: '', maxLength: 160 },
     href: { type: String, default: '', maxLength: 1000 },
-    variant: { type: String, enum: ['primary', 'secondary', 'quiet'], default: 'primary' },
+    variant: { type: String, enum: ['primary', 'secondary', 'quiet', 'card'], default: 'primary' },
 }, { _id: false });
 
 const AdvertisementPageSchema = new Schema<IAdvertisementPage>({
