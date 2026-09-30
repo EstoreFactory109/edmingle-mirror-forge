@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/command';
 import { Copy, ExternalLink, Megaphone, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import FunnelService, {
-    type CourseOption, type DeleteAssessment, type FunnelSummary, type FunnelWarning, type WeekOneRow,
+    type CourseOption, type DeleteAssessment, type FunnelSummary, type FunnelWarning, type QuizSettings, type WeekOneRow,
 } from '@/services/FunnelService';
 import { copyToClipboard } from '@/lib/clipboard';
 import { formatINR } from '@/lib/funnelCopy';
@@ -46,6 +46,16 @@ const WARNING_COPY: Record<FunnelWarning, string> = {
 };
 
 const emptyForm = { first_period_amount: '99', recurring_amount: '', slug: '', name: '', mandate_max_amount: '', demo_video_url: '' };
+const emptyQuizSettings: QuizSettings = {
+    show_due_date: true,
+    welcome_text: 'Welcome to {{org_name}}',
+    question_title: "Let's start with the basics",
+    question_subtitle: 'Your name and due date. We work out your week from there.',
+    name_label: 'First name',
+    last_name_label: 'Last name',
+    due_date_label: 'Expected due date',
+    continue_cta: 'Continue',
+};
 
 /**
  * Monday first, Sunday last — reading order for a week, not the 0=Sunday
@@ -75,6 +85,38 @@ const newQuizQuestion = (): QuizDraft => ({
     ],
 });
 
+function QuizSettingsEditor({ value, onChange, prefix }: {
+    value: QuizSettings;
+    onChange: (next: QuizSettings) => void;
+    prefix: string;
+}) {
+    const set = (key: keyof QuizSettings, next: string | boolean) => onChange({ ...value, [key]: next });
+    return (
+        <div className="space-y-3 rounded-md border p-3">
+            <div>
+                <Label>First page messaging</Label>
+                <p className="text-xs text-muted-foreground">Customize the opening copy shown above the name form.</p>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={value.show_due_date !== false}
+                    onChange={(e) => set('show_due_date', e.target.checked)} />
+                Show expected due date
+            </label>
+            <div className="grid gap-3">
+                <div className="space-y-1"><Label htmlFor={`${prefix}-welcome`}>Welcome message</Label><Input id={`${prefix}-welcome`} value={value.welcome_text ?? ''} onChange={(e) => set('welcome_text', e.target.value)} /></div>
+                <div className="space-y-1"><Label htmlFor={`${prefix}-title`}>Heading</Label><Input id={`${prefix}-title`} value={value.question_title ?? ''} onChange={(e) => set('question_title', e.target.value)} /></div>
+                <div className="space-y-1"><Label htmlFor={`${prefix}-subtitle`}>Supporting text</Label><Textarea id={`${prefix}-subtitle`} value={value.question_subtitle ?? ''} onChange={(e) => set('question_subtitle', e.target.value)} /></div>
+                <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1"><Label htmlFor={`${prefix}-name`}>First name label</Label><Input id={`${prefix}-name`} value={value.name_label ?? ''} onChange={(e) => set('name_label', e.target.value)} /></div>
+                    <div className="space-y-1"><Label htmlFor={`${prefix}-last-name`}>Last name label</Label><Input id={`${prefix}-last-name`} value={value.last_name_label ?? ''} onChange={(e) => set('last_name_label', e.target.value)} /></div>
+                </div>
+                {value.show_due_date !== false && <div className="space-y-1"><Label htmlFor={`${prefix}-due-date`}>Due date label</Label><Input id={`${prefix}-due-date`} value={value.due_date_label ?? ''} onChange={(e) => set('due_date_label', e.target.value)} /></div>}
+                <div className="space-y-1"><Label htmlFor={`${prefix}-continue`}>Continue button text</Label><Input id={`${prefix}-continue`} value={value.continue_cta ?? ''} onChange={(e) => set('continue_cta', e.target.value)} /></div>
+            </div>
+        </div>
+    );
+}
+
 export default function Funnels() {
     const [funnels, setFunnels] = useState<FunnelSummary[]>([]);
     const [loading, setLoading] = useState(true);
@@ -88,6 +130,7 @@ export default function Funnels() {
     const [coursesLoading, setCoursesLoading] = useState(false);
     const [picked, setPicked] = useState<CourseOption | null>(null);
     const [form, setForm] = useState(emptyForm);
+    const [quizSettings, setQuizSettings] = useState<QuizSettings>(emptyQuizSettings);
     const [quizQuestions, setQuizQuestions] = useState<QuizDraft[]>([]);
     const [saving, setSaving] = useState(false);
 
@@ -113,6 +156,7 @@ export default function Funnels() {
         }[];
     } | null>(null);
     const [editForm, setEditForm] = useState(emptyForm);
+    const [editQuizSettings, setEditQuizSettings] = useState<QuizSettings>(emptyQuizSettings);
     const [deleting, setDeleting] = useState<FunnelSummary | null>(null);
     /**
      * Whether the funnel in the confirm dialog can be removed outright.
@@ -161,6 +205,7 @@ export default function Funnels() {
         setPicked(null);
         setCourseQuery('');
         setForm(emptyForm);
+        setQuizSettings(emptyQuizSettings);
         setQuizQuestions([]);
         setCreateOpen(true);
     };
@@ -193,6 +238,7 @@ export default function Funnels() {
                 recurring_amount: Number(form.recurring_amount) || undefined,
                 mandate_max_amount: Number(form.mandate_max_amount) || undefined,
                 demo_video_url: form.demo_video_url.trim() || undefined,
+                quiz_settings: quizSettings,
                 quiz_questions: customQuiz.length > 0
                     ? customQuiz.map((question) => ({
                         id: question.id,
@@ -230,6 +276,8 @@ export default function Funnels() {
         // Starts blank and fills in, rather than blocking the dialog on a fetch.
         setRoutine(null);
         const res = await FunnelService.getFunnelById(funnel._id);
+        const loaded = (res.data as { funnel?: { content?: { quiz?: Partial<QuizSettings> } } })?.funnel?.content?.quiz;
+        setEditQuizSettings({ ...emptyQuizSettings, ...loaded });
         const week = (res.data as { funnel?: { content?: { week_one?: { rows?: WeekOneRow[]; rows_source?: string } } } })?.funnel?.content?.week_one;
         setRoutine({
             manual: week?.rows_source === 'manual',
@@ -259,6 +307,7 @@ export default function Funnels() {
                 mandate_max_amount: Number(editForm.mandate_max_amount) || undefined,
                 // Sent even when empty: '' is how an admin removes the demo.
                 demo_video_url: editForm.demo_video_url.trim(),
+                quiz_settings: editQuizSettings,
                 /**
                  * Only sent once the admin has actually engaged with the
                  * routine: undefined leaves it untouched, so saving a price
@@ -596,6 +645,8 @@ export default function Funnels() {
                                 <p className="text-xs text-muted-foreground">The webinar link for the free demo class, offered in the exit popup when a visitor leaves without paying. Sent to their WhatsApp as a private link that stops working after 3 clicks or 48 hours. Leave empty and the popup falls back to “message us”.</p>
                             </div>
 
+                            <QuizSettingsEditor value={quizSettings} prefix="c-quiz-settings" onChange={setQuizSettings} />
+
                             <div className="space-y-3 rounded-md border p-3">
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="space-y-1">
@@ -747,6 +798,8 @@ export default function Funnels() {
                                 onChange={(e) => setEditForm((f) => ({ ...f, demo_video_url: e.target.value }))} />
                             <p className="text-xs text-muted-foreground">The webinar link for the free demo class, offered in the exit popup when a visitor leaves without paying. Sent to their WhatsApp as a private link that stops working after 3 clicks or 48 hours. Leave empty and the popup falls back to “message us”.</p>
                         </div>
+
+                        <QuizSettingsEditor value={editQuizSettings} prefix="e-quiz-settings" onChange={setEditQuizSettings} />
 
                         {/* ---------------- first week routine ---------------- */}
                         <div className="space-y-3 rounded-md border p-3">

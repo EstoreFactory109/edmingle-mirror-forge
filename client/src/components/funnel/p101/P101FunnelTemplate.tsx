@@ -179,6 +179,7 @@ export default function P101FunnelTemplate({
     last_name_label: content.quiz.last_name_label || 'Last name',
     last_name_placeholder: content.quiz.last_name_placeholder || 'Shah',
     due_date_label: content.quiz.due_date_label || 'Expected due date',
+    show_due_date: content.quiz.show_due_date !== false,
     week_unit_label: content.quiz.week_unit_label || 'weeks pregnant',
     phone_label: content.quiz.phone_label || 'WhatsApp number',
     phone_placeholder: content.quiz.phone_placeholder || '98765 43210',
@@ -554,7 +555,7 @@ export default function P101FunnelTemplate({
   // First quiz question: name + due date. Week is computed, never typed.
   const nameDateWeek = computeWeekFromDueDate(s.dueDate);
   const nameDateMonths = nameDateWeek !== null ? Math.floor(nameDateWeek / 4.345) : 0;
-  const nameDateReady = nameOk && nameDateWeek !== null;
+  const nameDateReady = nameOk && (!quizCopy.show_due_date || nameDateWeek !== null);
   const ready = phoneOk && nameOk;
   const payReady = ready && s.consent;
 
@@ -1028,15 +1029,15 @@ export default function P101FunnelTemplate({
                         placeholder={quizCopy.last_name_placeholder} className="p101-text-input"
                       />
                     </label>
-                    <label>
+                    {quizCopy.show_due_date && <label>
                       <span className="p101-field-label">{quizCopy.due_date_label}</span>
                       <input
                         type="date" value={s.dueDate}
                         onChange={(e) => patch({ dueDate: e.target.value })}
                         className="p101-text-input"
                       />
-                    </label>
-                    {nameDateWeek !== null && (
+                    </label>}
+                    {quizCopy.show_due_date && nameDateWeek !== null && (
                       <div className="p101-week-display">
                         <div className="p101-week-num">{nameDateWeek}</div>
                         <div className="p101-week-caption">{quizCopy.week_unit_label}</div>

@@ -27,7 +27,7 @@ class FunnelController {
         const userId = req.User?.userId;
         const {
             course_id, slug, name, first_period_amount, first_period_days,
-            recurring_amount, mandate_max_amount, demo_video_url, quiz_questions
+            recurring_amount, mandate_max_amount, demo_video_url, quiz_questions, quiz_settings
         } = req.body;
 
         if (!userId) {
@@ -78,6 +78,7 @@ class FunnelController {
             recurringAmountPaise: toPaise(recurring_amount),
             mandateMaxPaise: toPaise(mandate_max_amount),
             demoVideoUrl: demo_video_url ? String(demo_video_url) : null,
+            quizSettings: quiz_settings && typeof quiz_settings === 'object' ? quiz_settings : undefined,
             customQuizQuestions: quiz_questions === undefined
                 ? undefined
                 : (Array.isArray(quiz_questions) ? quiz_questions : null)
@@ -169,7 +170,7 @@ class FunnelController {
         const userId = req.User?.userId;
         if (!userId) return res.status(401).json(new asyncError(401, "User not authenticated", []));
 
-        const { name, slug, first_period_amount, first_period_days, recurring_amount, mandate_max_amount, demo_video_url, week_one_rows } = req.body;
+        const { name, slug, first_period_amount, first_period_days, recurring_amount, mandate_max_amount, demo_video_url, week_one_rows, quiz_settings } = req.body;
 
         const toPaise = (rupees: unknown): number | null => {
             if (rupees === undefined || rupees === null || rupees === "") return null;
@@ -191,7 +192,8 @@ class FunnelController {
             // being derived from the course. undefined leaves it untouched.
             week_one_rows: week_one_rows === undefined
                 ? undefined
-                : (Array.isArray(week_one_rows) ? week_one_rows : null)
+                : (Array.isArray(week_one_rows) ? week_one_rows : null),
+            quiz_settings: quiz_settings && typeof quiz_settings === 'object' ? quiz_settings : undefined
         });
 
         if (!result?.success) {

@@ -264,7 +264,8 @@ const ContentSchema = new Schema({
             due_date_label: { type: String, default: "", maxLength: 80 },
             week_unit_label: { type: String, default: "", maxLength: 80 },
             phone_label: { type: String, required: true, maxLength: 80 },
-            phone_placeholder: { type: String, default: "", maxLength: 80 }
+            phone_placeholder: { type: String, default: "", maxLength: 80 },
+            show_due_date: { type: Boolean, default: true }
         }, { _id: false }),
         required: true
     },

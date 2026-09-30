@@ -328,7 +328,8 @@ export const SEED_CONTENT_COPY = {
         due_date_label: 'Expected due date',
         week_unit_label: 'weeks pregnant',
         phone_label: 'WhatsApp number',
-        phone_placeholder: '98765 43210'
+        phone_placeholder: '98765 43210',
+        show_due_date: true
     },
     week_one: {
         heading: 'What happens in your first week',

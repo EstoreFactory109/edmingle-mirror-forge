@@ -5,7 +5,7 @@ import serviceResponse from "@/utils/serviceResponse";
 import { IFunnel, IFunnelWeekOneRow } from "@/Types/Models.Types";
 import { env } from "@/config/configurations";
 import { mintShareToken, slugCandidates, sourceFingerprint } from "@/services/Funnel/funnelSlug";
-import { buildFunnelPayload, GenerateInput, mandateMaxNeedsAttention, resolveRecurringPaise } from "@/services/Funnel/funnelGenerator.service";
+import { buildFunnelPayload, GenerateInput, mandateMaxNeedsAttention, resolveRecurringPaise, QuizSettingsInput } from "@/services/Funnel/funnelGenerator.service";
 import Course from "@/models/Courses/course.model";
 import FunnelSourceRepository from "./funnelSource.repository";
 
@@ -338,6 +338,7 @@ class FunnelRepository {
              * from the course on the next refresh.
              */
             week_one_rows?: IFunnelWeekOneRow[] | null;
+            quiz_settings?: QuizSettingsInput;
         }
     ) => {
         const denied = await this.requireAdmin(userId);
@@ -356,6 +357,22 @@ class FunnelRepository {
         if (typeof patch.mandate_max_amount === 'number') funnel.offer.mandate_max_amount = patch.mandate_max_amount;
         // Explicit undefined check: '' is a deliberate "remove the demo".
         if (patch.demo_video_url !== undefined) funnel.demo_video_url = patch.demo_video_url.trim();
+
+        if (patch.quiz_settings) {
+            const quiz = funnel.content.quiz;
+            const settings = patch.quiz_settings;
+            if (typeof settings.show_due_date === 'boolean') quiz.show_due_date = settings.show_due_date;
+            if (settings.welcome_text !== undefined) quiz.welcome_text = String(settings.welcome_text).trim();
+            if (settings.name_label !== undefined) quiz.name_label = String(settings.name_label).trim();
+            if (settings.last_name_label !== undefined) quiz.last_name_label = String(settings.last_name_label).trim();
+            if (settings.due_date_label !== undefined) quiz.due_date_label = String(settings.due_date_label).trim();
+            if (settings.continue_cta !== undefined) quiz.continue_cta = String(settings.continue_cta).trim();
+            const firstQuestion = quiz.questions.find((question) => question.kind === 'name_date');
+            if (firstQuestion) {
+                if (settings.question_title !== undefined) firstQuestion.title = String(settings.question_title).trim();
+                if (settings.question_subtitle !== undefined) firstQuestion.subtitle = String(settings.question_subtitle).trim();
+            }
+        }
 
         if (patch.week_one_rows !== undefined) {
             if (patch.week_one_rows === null) {

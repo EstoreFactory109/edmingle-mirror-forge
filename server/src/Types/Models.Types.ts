@@ -722,6 +722,7 @@ export interface IFunnelContent {
         week_unit_label: string;
         phone_label: string;
         phone_placeholder: string;
+        show_due_date?: boolean;
     };
     concerns: IFunnelConcernCopy[];
     concern_fallback_option_id: string;

@@ -3,7 +3,7 @@ import FunnelRepository from "@/repository/Funnel/funnel.repository";
 import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
-import { GenerateInput } from "./funnelGenerator.service";
+import { GenerateInput, QuizSettingsInput } from "./funnelGenerator.service";
 import { PublicFunnel, toPublicFunnel } from "./funnelPublic";
 import { findPaidTrialWeek, reactivationFirstDebitAt } from "@/services/Payments/trialWeek";
 import { env } from "@/config/configurations";
@@ -43,6 +43,7 @@ class FunnelService {
             mandate_max_amount?: number | null;
             demo_video_url?: string;
             week_one_rows?: IFunnelWeekOneRow[] | null;
+            quiz_settings?: QuizSettingsInput;
         }
     ) => {
         return await this.repository.updateFunnel(id, userId, patch);

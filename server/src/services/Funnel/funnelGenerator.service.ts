@@ -373,7 +373,19 @@ export interface GenerateInput {
         demoVideoUrl?: string | null;
         /** Admin-authored choice questions. Name/date and contact stay system-owned. */
         customQuizQuestions?: CustomQuizQuestionInput[] | null;
+        quizSettings?: QuizSettingsInput | null;
     };
+}
+
+export interface QuizSettingsInput {
+    show_due_date?: boolean;
+    welcome_text?: string;
+    question_title?: string;
+    question_subtitle?: string;
+    name_label?: string;
+    last_name_label?: string;
+    due_date_label?: string;
+    continue_cta?: string;
 }
 
 export interface CustomQuizQuestionInput {
@@ -494,6 +506,13 @@ export function buildFunnelPayload(input: GenerateInput) {
     const courseTitle = (course.title || 'Funnel').trim();
     const trainerName = [trainer?.first_name, trainer?.last_name].filter(Boolean).join(' ').trim();
     const embedId = youtubeEmbedId(course.intro_video_url || '');
+    const quizSettings = overrides?.quizSettings;
+    const quizQuestions = buildQuizQuestions(overrides?.customQuizQuestions);
+    const firstQuestion = quizQuestions.find((question) => question.kind === 'name_date');
+    if (firstQuestion) {
+        if (quizSettings?.question_title?.trim()) firstQuestion.title = quizSettings.question_title.trim();
+        if (quizSettings?.question_subtitle !== undefined) firstQuestion.subtitle = quizSettings.question_subtitle.trim();
+    }
 
     return {
         ok: true as const,
@@ -570,8 +589,14 @@ export function buildFunnelPayload(input: GenerateInput) {
             content: {
                 hero: { ...SEED_CONTENT_COPY.hero },
                 quiz: {
-                    questions: buildQuizQuestions(overrides?.customQuizQuestions),
-                    ...SEED_CONTENT_COPY.quiz
+                    ...SEED_CONTENT_COPY.quiz,
+                    questions: quizQuestions,
+                    ...(quizSettings?.show_due_date !== undefined ? { show_due_date: quizSettings.show_due_date } : {}),
+                    ...(quizSettings?.welcome_text !== undefined ? { welcome_text: quizSettings.welcome_text.trim() } : {}),
+                    ...(quizSettings?.name_label !== undefined ? { name_label: quizSettings.name_label.trim() } : {}),
+                    ...(quizSettings?.last_name_label !== undefined ? { last_name_label: quizSettings.last_name_label.trim() } : {}),
+                    ...(quizSettings?.due_date_label !== undefined ? { due_date_label: quizSettings.due_date_label.trim() } : {}),
+                    ...(quizSettings?.continue_cta !== undefined ? { continue_cta: quizSettings.continue_cta.trim() } : {})
                 },
                 concerns: SEED_CONCERNS.map((c) => ({ ...c })),
                 concern_fallback_option_id: 'general',

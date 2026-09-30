@@ -169,8 +169,9 @@ export interface FunnelContent {
         last_name_placeholder: string;
         due_date_label: string;
         week_unit_label: string;
-        phone_label: string;
-        phone_placeholder: string;
+      phone_label: string;
+      phone_placeholder: string;
+      show_due_date?: boolean;
     };
     concerns: FunnelConcernCopy[];
     concern_fallback_option_id: string;

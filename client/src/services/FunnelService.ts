@@ -92,6 +92,18 @@ export interface UpdateFunnelInput {
      * null hands it back to being derived. undefined leaves it untouched.
      */
     week_one_rows?: WeekOneRow[] | null;
+    quiz_settings?: QuizSettings;
+}
+
+export interface QuizSettings {
+    show_due_date?: boolean;
+    welcome_text?: string;
+    question_title?: string;
+    question_subtitle?: string;
+    name_label?: string;
+    last_name_label?: string;
+    due_date_label?: string;
+    continue_cta?: string;
 }
 
 /** One day of the first-week routine. `day_of_week` is 0 = Sunday. */
@@ -116,6 +128,7 @@ export interface GenerateFunnelInput {
     recurring_amount?: number;
     mandate_max_amount?: number;
     demo_video_url?: string;
+    quiz_settings?: QuizSettings;
     /** Custom choice questions; the funnel always adds name/date and contact steps. */
     quiz_questions?: Array<{
         id?: string;
