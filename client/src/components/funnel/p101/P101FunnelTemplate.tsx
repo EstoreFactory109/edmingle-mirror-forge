@@ -554,6 +554,30 @@ export default function P101FunnelTemplate({
 
   // First quiz question: name + due date. Week is computed, never typed.
   const nameDateWeek = computeWeekFromDueDate(s.dueDate);
+
+  /**
+   * What actually goes to the server for the pregnancy question — never the
+   * leftover UI default.
+   *
+   * `s.week` starts at `sliderConfig?.default ?? 24` and, when show_due_date
+   * is off, nothing on this screen ever changes it: the due-date input is not
+   * rendered, so `nameDateWeek` stays null and the Continue button's fallback
+   * (`nameDateWeek ?? s.week`) sends 24 as if she had typed it. The server then
+   * treats 24 as a real self-report and derives a due date from it — a "trying
+   * to conceive" visitor on a funnel with the due-date question explicitly
+   * turned off would be recorded as pregnant, 24 weeks, with a fabricated due
+   * date computed from today. That polluted a real profile and then sized her
+   * mandate against a pregnancy that was never reported.
+   *
+   * Guarded here rather than by changing what `s.week` IS, because `s.week`
+   * is used throughout this component for the plan/module personalisation
+   * that still needs a concrete number to render; only the OUTBOUND payload
+   * needs to distinguish "she told us" from "this is just where the slider
+   * sits by default".
+   */
+  const pregnancyAnswers = quizCopy.show_due_date
+    ? { [sliderQuestion?.id ?? 'week']: s.week, due_date: s.dueDate }
+    : {};
   const nameDateMonths = nameDateWeek !== null ? Math.floor(nameDateWeek / 4.345) : 0;
   const nameDateReady = nameOk && (!quizCopy.show_due_date || nameDateWeek !== null);
   const ready = phoneOk && nameOk;
@@ -630,7 +654,7 @@ export default function P101FunnelTemplate({
         name: [s.name.trim(), s.lastName.trim()].filter(Boolean).join(' '),
         phone: s.phone,
         country_code: s.countryCode,
-        answers: { ...s.answers, [sliderQuestion?.id ?? 'week']: s.week, due_date: s.dueDate },
+        answers: { ...s.answers, ...pregnancyAnswers },
       });
 
       // The number already has an account. We must NOT hand out a session on a
@@ -686,7 +710,7 @@ export default function P101FunnelTemplate({
       country_code: s.countryCode,
       batchOptionId: s.batchOptionId,
       batchId: batchOption?.batch_id ?? null,
-      answers: { ...s.answers, [sliderQuestion?.id ?? 'week']: s.week },
+      answers: { ...s.answers, ...pregnancyAnswers },
     });
   };
 
