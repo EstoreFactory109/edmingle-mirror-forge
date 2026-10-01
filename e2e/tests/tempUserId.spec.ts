@@ -38,7 +38,11 @@ test.describe('tempUserId / localhost session integrity', () => {
     test('logged-in student is not bounced to mandatory-info @smoke', async ({ page }) => {
         await loginWithPassword(page);
         await page.goto('/student/dashboard');
-        await page.waitForLoadState('networkidle');
+        // The dashboard keeps background API activity alive, so networkidle is
+        // not a stable readiness signal. Wait for the route and its visible
+        // heading instead.
+        await page.waitForURL('**/student/dashboard', { timeout: 20_000 });
+        await expect(page.getByRole('heading', { name: /welcome back/i })).toBeVisible({ timeout: 20_000 });
         // The stale-tempUserId bug used to redirect here; assert it does not.
         await expect(page).not.toHaveURL(/\/auth\/mandatory-info/);
 
