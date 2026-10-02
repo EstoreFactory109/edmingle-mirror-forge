@@ -146,12 +146,35 @@
 .advertisement-action--card:hover { border-color: var(--advertisement-accent); background: color-mix(in srgb, var(--advertisement-accent) 8%, #fff); }
 
 .advertisement-loading {
-    display: grid;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
     min-height: 100vh;
-    place-items: center;
+    padding: 24px;
+    text-align: center;
     color: #6b645b;
     font-family: Figtree, ui-sans-serif, system-ui, sans-serif;
 }
+
+/* The retry affordance on a failed (not "page is gone") load. No per-page
+   accent colour is available here — this renders before any page content is
+   known — so it uses the "entry" page's own accent (#2C5A1E) as the fixed
+   fallback, matching what the visitor is actually about to see rather than an
+   unrelated guessed colour. */
+.advertisement-retry-btn {
+    padding: 12px 28px;
+    border: none;
+    border-radius: 999px;
+    background: #2C5A1E;
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.advertisement-retry-btn:hover { background: #244a19; }
 
 @media (min-width: 720px) {
     .advertisement-page { padding: 32px; }

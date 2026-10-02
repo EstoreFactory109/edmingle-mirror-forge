@@ -41,20 +41,60 @@ function ButtonBlock({ block, page }: { block: AdvertisementBlock; page: Adverti
     );
 }
 
+type LoadState = 'loading' | 'ready' | 'not_found' | 'error';
+
 export default function AdvertisementPage() {
     const slug = window.location.pathname.split('/').filter(Boolean).pop() || '';
     const [page, setPage] = useState<AdvertisementPageData | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [state, setState] = useState<LoadState>('loading');
+    // Bumped to re-run the effect when the visitor taps "Try again" — the
+    // service already retries transient failures internally, this is for the
+    // rarer case where even that gives up (a longer outage, not a blip).
+    const [retryToken, setRetryToken] = useState(0);
 
     useEffect(() => {
-        void AdvertisementPageService.getPublic(slug).then((res) => {
-            setPage(res.data?.page ?? null);
-            setLoading(false);
-        });
-    }, [slug]);
+        let cancelled = false;
+        setState('loading');
 
-    if (loading) return <div className="advertisement-loading">Loading…</div>;
-    if (!page) return <div className="advertisement-loading">This page is no longer available.</div>;
+        AdvertisementPageService.getPublic(slug)
+            .then((res) => {
+                if (cancelled) return;
+                if (res.data?.page) {
+                    setPage(res.data.page);
+                    setState('ready');
+                } else if (res.status === 404) {
+                    // Final: the slug genuinely is not a published page.
+                    setState('not_found');
+                } else {
+                    // Every retry inside the service already failed. Distinct
+                    // from not_found on purpose — "we couldn't load this" is
+                    // true and retryable; "this page is gone" was a lie the
+                    // old code told on every network hiccup.
+                    setState('error');
+                }
+            })
+            .catch(() => {
+                // Belt and braces: the service itself does not reject, but a
+                // rejected promise here must never be the reason this screen
+                // hangs on "Loading…" forever, which is the literal bug this
+                // whole chain of fixes was written for.
+                if (!cancelled) setState('error');
+            });
+
+        return () => { cancelled = true; };
+    }, [slug, retryToken]);
+
+    if (state === 'loading') return <div className="advertisement-loading">Loading…</div>;
+    if (state === 'not_found') return <div className="advertisement-loading">This page is no longer available.</div>;
+    if (state === 'error') {
+        return (
+            <div className="advertisement-loading">
+                <p>Could not load this page. Please check your connection.</p>
+                <button type="button" className="advertisement-retry-btn" onClick={() => setRetryToken((n) => n + 1)}>Try again</button>
+            </div>
+        );
+    }
+    if (!page) return null; // state === 'ready' always carries a page; unreachable, satisfies the type checker.
 
     return (
         <main
