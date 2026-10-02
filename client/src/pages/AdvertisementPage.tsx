@@ -43,6 +43,55 @@ function ButtonBlock({ block, page }: { block: AdvertisementBlock; page: Adverti
 
 type LoadState = 'loading' | 'ready' | 'not_found' | 'error';
 
+/**
+ * Closes the one remaining gap the /ad/ navigateFallback exclusion cannot:
+ * a visitor whose phone already had ANY service worker installed before that
+ * exclusion shipped is still controlled by the OLD worker on their very next
+ * tap. That worker does not yet know to let /ad/ through, so it serves
+ * whatever shell it last cached — not necessarily even a 404, potentially an
+ * older, less-fixed version of this exact page — before the browser's update
+ * check (itself only triggered by this same page load) can swap it out.
+ *
+ * `skipWaiting`/`clientsClaim` make the new worker take over without
+ * requiring every tab to close, but not before the request already in
+ * flight. The one thing a page CAN still do is notice the handoff happening
+ * underneath it and reload itself once the new worker is in control — so the
+ * stale response is corrected automatically rather than requiring the
+ * visitor to tap a second time, which is what was happening before this.
+ *
+ * Deliberately scoped to this one page rather than the whole app: this
+ * component is stateless and read-only, so a silent reload costs nothing. The
+ * same pattern applied app-wide would reload a student mid-form or mid-payment
+ * whenever any deploy landed, which is the reason the app does not already do
+ * this globally.
+ */
+function useSelfHealOnWorkerUpdate(slug: string) {
+    useEffect(() => {
+        if (!('serviceWorker' in navigator)) return;
+
+        // At most once per slug per tab — a reload that itself raced into
+        // another controllerchange must not loop.
+        const flag = `ad-worker-healed:${slug}`;
+        if (sessionStorage.getItem(flag)) return;
+
+        let healed = false;
+        const onControllerChange = () => {
+            if (healed) return;
+            healed = true;
+            try { sessionStorage.setItem(flag, '1'); } catch { /* private mode: worst case, reloads again next tap */ }
+            window.location.reload();
+        };
+        navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+
+        // Ask immediately rather than wait for the browser's own passive
+        // timing — the whole point is shortening the window in which the OLD
+        // worker is still the one answering this visitor.
+        navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => { /* best-effort */ });
+
+        return () => navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+    }, [slug]);
+}
+
 export default function AdvertisementPage() {
     const slug = window.location.pathname.split('/').filter(Boolean).pop() || '';
     const [page, setPage] = useState<AdvertisementPageData | null>(null);
@@ -51,6 +100,8 @@ export default function AdvertisementPage() {
     // service already retries transient failures internally, this is for the
     // rarer case where even that gives up (a longer outage, not a blip).
     const [retryToken, setRetryToken] = useState(0);
+
+    useSelfHealOnWorkerUpdate(slug);
 
     useEffect(() => {
         let cancelled = false;
