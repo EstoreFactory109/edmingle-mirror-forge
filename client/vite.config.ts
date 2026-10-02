@@ -85,7 +85,15 @@ export default defineConfig(({ mode }) => ({
         //
         // /r/  — expiring webinar links, must hit Express to be counted and redirected
         // /api/ — the REST API; fetches aren't navigations, but never serve a shell for it
-        navigateFallbackDenylist: [/^\/r\//, /^\/api\//],
+        // /ad/ — paid marketing landing pages. A visitor whose browser already has
+        //   ANY service worker installed from an earlier visit to this origin (not
+        //   necessarily to this page) would otherwise get an OLD cached shell —
+        //   from before this route existed, or before any later fix to it — with
+        //   no network request ever happening. Reported as "works in incognito,
+        //   not in a normal browser": incognito has no installed worker so it
+        //   always fetches fresh, same as a stale shell never being on the path.
+        //   These pages are commissioned per campaign and must always be current.
+        navigateFallbackDenylist: [/^\/r\//, /^\/api\//, /^\/ad\//],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/api\./i,
