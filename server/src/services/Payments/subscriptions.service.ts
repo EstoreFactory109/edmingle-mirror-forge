@@ -7,6 +7,7 @@ import Funnel from "@/models/Funnel/funnel.model";
 import RazorpayPlan from "@/models/Payments/razorpay_plan.model";
 import SubscriptionsRepository from "@/repository/Payments/subscriptions.repository";
 import RazorpaySubscription from "@/models/Payments/subscription.model";
+import Payment from "@/models/Payments/payments.model";
 import Profile from "@/models/Profile/profile.model";
 import { resolveNurtureDiscount } from '@/services/Funnel/nurtureDiscount';
 import { findPaidTrialWeek, reactivationFirstDebitAt } from '@/services/Payments/trialWeek';
@@ -525,6 +526,12 @@ class SubscriptionsService {
             }
         }
 
+        const upfrontPayment = await Payment.findOne({
+            razorpay_subscription_id: sub.razorpay_subscription_id,
+            payment_kind: 'subscription_upfront',
+            status: 'completed',
+        }).select('razorpay_payment_id').lean();
+
         return new serviceResponse(true, 200, "ok", {
             state: sub.state,
             enrollmentId: sub.enrollment_id ? String(sub.enrollment_id) : null,
@@ -532,6 +539,8 @@ class SubscriptionsService {
             recurringAmountPaise: sub.recurring_amount_paise,
             firstDebitOn: sub.start_at ? new Date(sub.start_at).toISOString().slice(0, 10) : null,
             failureReason: sub.last_failure_description ?? null,
+            paymentId: upfrontPayment?.razorpay_payment_id ?? null,
+            upfrontAmountPaise: sub.upfront_amount_paise,
             // The upfront cleared but the enrollment write did not: she has paid
             // and must be told access is being set up, not that it failed.
             manualReview: sub.state === 'authenticated' && !sub.enrollment_id

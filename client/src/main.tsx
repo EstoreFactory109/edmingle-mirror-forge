@@ -11,9 +11,13 @@ import { store } from './store/store'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { installAuthInterceptors } from './lib/sessionExpiry'
+import { captureGclid } from './lib/googleAds'
 
 // Detect expired/invalid auth tokens on ANY API call and route to login cleanly.
 installAuthInterceptors();
+
+// Keep the Google Ads click id before any redirect can strip the query string.
+captureGclid();
 
 // Create a QueryClient instance
 const queryClient = new QueryClient({

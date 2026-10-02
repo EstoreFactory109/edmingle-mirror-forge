@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from '@/components/ui/sonner';
 import Courses from '@/pages/Courses';
 import CourseDetail from '@/pages/CourseDetail';
@@ -122,6 +122,12 @@ import TrainerReports from '@/pages/trainer/Reports';
 import TrainerSettings from '@/pages/trainer/Settings';
 import TrainerSupplementaryClasses from '@/pages/trainer/SupplementaryClasses';
 
+// Carries the query string (gclid, utm_*, ?d=) through the legacy /p101 alias.
+function FunnelRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/f/${import.meta.env.VITE_FUNNEL_DEFAULT_SLUG || 'p101'}${search}`} replace />;
+}
+
 function App() {
   return (
     <>
@@ -151,7 +157,7 @@ function App() {
         <Route path="/ad/:slug" element={<AdvertisementPage />} />
         <Route
           path="/p101"
-          element={<Navigate to={`/f/${import.meta.env.VITE_FUNNEL_DEFAULT_SLUG || 'p101'}`} replace />}
+          element={<FunnelRedirect />}
         />
 
         <Route path="/course/:id" element={<CourseDetail />} />

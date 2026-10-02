@@ -12,12 +12,15 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useFunnelRegistration } from './useFunnelRegistration';
 import {
     clearPendingSubscription,
+    clearPendingPaymentId,
     createSubscription,
     fetchSubscriptionStatus,
     openMandateCheckout,
+    readPendingPaymentId,
     readPendingSubscription,
 } from '@/services/subscriptionCheckout';
 import { formatINR as toINR } from '@/lib/funnelCopy';
+import { pushP101DemoPurchase } from '@/lib/googleAds';
 
 type Screen = 'quiz' | 'build' | 'plan' | 'thanks' | 'checkout' | 'paying' | 'verify';
 
@@ -333,6 +336,15 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
         if (!localId) return null;
         const status = await fetchSubscriptionStatus(localId);
         if (status && (status.state === 'authenticated' || status.state === 'active')) {
+            const transactionId = status.paymentId ?? readPendingPaymentId(localId);
+            if (transactionId) {
+                pushP101DemoPurchase(
+                    status.upfrontAmountPaise / 100,
+                    'INR',
+                    transactionId,
+                );
+            }
+            clearPendingPaymentId(localId);
             clearPendingSubscription();
         }
         return status;

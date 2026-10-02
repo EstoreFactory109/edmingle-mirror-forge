@@ -1,6 +1,7 @@
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { fetchWithCredentials } from '@/lib/utils';
 import { loadRazorpay } from '@/lib/razorpayLoader';
+import { pushP101DemoPurchase } from '@/lib/googleAds';
 
 /**
  * UPI Autopay mandate checkout for the marketing funnel.
@@ -51,10 +52,13 @@ export interface SubscriptionStatus {
     firstDebitOn: string | null;
     failureReason: string | null;
     manualReview: boolean;
+    paymentId: string | null;
+    upfrontAmountPaise: number;
 }
 
 /** Survives an iOS cold restore after the UPI hand-off. */
 const RESUME_KEY = 'p101PendingSubscription';
+const PAYMENT_KEY = 'p101PendingSubscriptionPayment';
 
 export function rememberPendingSubscription(localId: string): void {
     try { sessionStorage.setItem(RESUME_KEY, localId); } catch { /* private mode */ }
@@ -66,6 +70,18 @@ export function readPendingSubscription(): string | null {
 
 export function clearPendingSubscription(): void {
     try { sessionStorage.removeItem(RESUME_KEY); } catch { /* ignore */ }
+}
+
+export function rememberPendingPaymentId(localId: string, paymentId: string): void {
+    try { sessionStorage.setItem(`${PAYMENT_KEY}:${localId}`, paymentId); } catch { /* private mode */ }
+}
+
+export function readPendingPaymentId(localId: string): string | null {
+    try { return sessionStorage.getItem(`${PAYMENT_KEY}:${localId}`); } catch { return null; }
+}
+
+export function clearPendingPaymentId(localId: string): void {
+    try { sessionStorage.removeItem(`${PAYMENT_KEY}:${localId}`); } catch { /* ignore */ }
 }
 
 export async function createSubscription(input: {
@@ -176,6 +192,13 @@ export async function openMandateCheckout(opts: {
         },
         handler: async (response: any) => {
             onStateChange('verifying');
+            if (response?.razorpay_payment_id) {
+                rememberPendingPaymentId(init.localSubscriptionId, response.razorpay_payment_id);
+                // Razorpay only calls this handler on success. Pushing here as well as
+                // after polling means a visitor who closes the tab still counts; the
+                // shared per-payment-id dedupe stops the second push.
+                pushP101DemoPurchase(init.upfrontAmountPaise / 100, 'INR', response.razorpay_payment_id);
+            }
             try {
                 // Advisory: the webhook is authoritative. Swallowed on purpose —
                 // a failure here does not mean the mandate failed.
