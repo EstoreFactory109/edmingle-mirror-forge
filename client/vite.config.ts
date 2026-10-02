@@ -70,6 +70,22 @@ export default defineConfig(({ mode }) => ({
         // optional libs (e.g. jsPDF) are lazy-loaded into separate chunks anyway.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024, // 8 MiB
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // Keep the install download to the app shell (index.html + entry JS/CSS).
+        // A new worker cannot take over until its whole precache has downloaded,
+        // so on a slow phone a heavy precache keeps the OLD worker in charge for
+        // longer — the window in which it serves a stale shell. Images and the
+        // lazily imported PDF libs (jsPDF and its optional deps, used only by the
+        // admin video-audit export) load from the network when actually needed.
+        manifestTransforms: [
+          async (entries) => ({
+            manifest: entries.filter(
+              (e) =>
+                !/\.png$/i.test(e.url) &&
+                !/^assets\/(jspdf|html2canvas|purify|index\.es)[.-]/.test(e.url)
+            ),
+            warnings: [],
+          }),
+        ],
         // New SW takes control immediately and old precaches are purged, so a
         // published update reaches users on their next load (no stale bundle).
         clientsClaim: true,
