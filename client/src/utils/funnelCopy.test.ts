@@ -4,6 +4,7 @@ import {
     interpolate,
     to12h,
     dayLabel,
+    bareBatchTime,
     firstDebitDate,
     formatDebitDate,
     computeWeekFromDueDate,
@@ -102,6 +103,21 @@ describe('to12h / dayLabel', () => {
     test('dayLabel follows the 0 = Sunday convention used by BatchSchedule', () => {
         expect([0, 1, 2, 3, 4, 5, 6].map(dayLabel)).toEqual(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
         expect(dayLabel(9)).toBe('');
+    });
+});
+
+describe('bareBatchTime', () => {
+    test('leaves the stored labels as they are', () => {
+        expect(['7:00 AM', '10:00 PM'].map(bareBatchTime)).toEqual(['7:00 AM', '10:00 PM']);
+    });
+
+    test('strips an IST an admin typed in, so the buttons never show "IST IST"', () => {
+        expect(bareBatchTime('7:00 AM IST')).toBe('7:00 AM');
+        expect(bareBatchTime(' 7:00 AM ist ')).toBe('7:00 AM');
+    });
+
+    test('does not touch IST inside a word', () => {
+        expect(bareBatchTime('Mist')).toBe('Mist');
     });
 });
 

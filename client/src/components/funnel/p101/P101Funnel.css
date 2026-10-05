@@ -169,8 +169,14 @@
    them is offered. Three fixed columns wrap to as many rows as it takes and
    keep a short final row left-aligned at the same chip width, where flex:1
    would stretch a lone last chip across the screen. */
-.p101-batch-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 20px; }
-.p101-batch-btn { min-height: 48px; padding: 0 4px; border-radius: 12px; font-size: 16px; font-weight: 700; white-space: nowrap; cursor: pointer; border: 1.5px solid var(--p101-batch-border); background: #fff; color: var(--p101-batch-text); }
+/* minmax(0, 1fr), not 1fr: a plain 1fr track cannot shrink below its content,
+   so "10:00 PM IST" pushed the row ~14px past a 360px phone and the page scrolled
+   sideways. The time itself never breaks; on very narrow phones (<360px) the
+   smaller "IST" drops under it inside the same 48px button instead. */
+.p101-batch-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 20px; }
+.p101-batch-btn { min-height: 48px; padding: 0 4px; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; border: 1.5px solid var(--p101-batch-border); background: #fff; color: var(--p101-batch-text); }
+.p101-batch-time { white-space: nowrap; }
+.p101-batch-tz { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .p101-batch-btn--selected { border-color: var(--p101-green); background: var(--p101-green); color: #fff; }
 .p101-weekone-list { display: flex; flex-direction: column; }
 .p101-weekone-row { display: flex; gap: 14px; padding: 13px 0; border-top: 1px solid #E2EAD3; }

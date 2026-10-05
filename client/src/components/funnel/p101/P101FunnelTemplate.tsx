@@ -3,7 +3,7 @@ import './P101Funnel.css';
 import bundledLogo from './assets/p101-logo.png';
 import bundledTrainerPhoto from './assets/rita.avif';
 import bundledBookPhoto from './assets/p101-book-set.png';
-import { computeWeekFromDueDate, dayLabel, firstDebitDate, formatDebitDate, formatINR, interpolate } from '@/lib/funnelCopy';
+import { bareBatchTime, computeWeekFromDueDate, dayLabel, firstDebitDate, formatDebitDate, formatINR, interpolate } from '@/lib/funnelCopy';
 import { DEFAULT_COUNTRY_CODE, isValidNationalNumber, splitDialCode } from '@/lib/countryCodes';
 import type { FunnelData, FunnelQuizOption } from '@/types/funnel';
 import FunnelAuthGate from './FunnelAuthGate';
@@ -1246,7 +1246,7 @@ export default function P101FunnelTemplate({
                         className={'p101-batch-btn' + (s.batchOptionId === b.id ? ' p101-batch-btn--selected' : '')}
                         onClick={() => patch({ batchOptionId: b.id })}
                       >
-                        {b.label}
+                        <span className="p101-batch-time">{bareBatchTime(b.label)}</span> <span className="p101-batch-tz">IST</span>
                       </button>
                     ))}
                   </div>
@@ -1638,7 +1638,7 @@ export default function P101FunnelTemplate({
                       className={'p101-batch-btn' + (s.batchOptionId === b.id ? ' p101-batch-btn--selected' : '')}
                       onClick={() => patch({ batchOptionId: b.id })}
                     >
-                      {b.label}
+                      <span className="p101-batch-time">{bareBatchTime(b.label)}</span> <span className="p101-batch-tz">IST</span>
                     </button>
                   ))}
                 </div>

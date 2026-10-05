@@ -72,6 +72,19 @@ export function to12h(hhmm: string | null | undefined): string {
     return `${h12}:${m[2]} ${suffix}`;
 }
 
+/**
+ * A batch label without any trailing "IST", so the funnel can render the zone
+ * itself: "7:00 AM IST" -> "7:00 AM", "7:00 AM" -> "7:00 AM".
+ *
+ * Stored labels are bare today, but an admin could type the suffix in; stripping
+ * it here means the batch buttons never show "IST IST". The {{batch_time}} copy
+ * variable is NOT routed through this — seeded copy already writes
+ * "{{batch_time}} IST" around the bare label.
+ */
+export function bareBatchTime(label: string): string {
+    return label.trim().replace(/\s*\bIST$/i, '');
+}
+
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** 0-6 (0 = Sunday) -> "Sun".."Sat", matching BatchSchedule's convention. */
