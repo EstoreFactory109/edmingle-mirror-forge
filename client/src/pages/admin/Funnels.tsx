@@ -644,7 +644,7 @@ export default function Funnels() {
                                 <Input id="c-demo" type="url" placeholder="https://event.webinarjam.com/..."
                                     value={form.demo_video_url}
                                     onChange={(e) => setForm((f) => ({ ...f, demo_video_url: e.target.value }))} />
-                                <p className="text-xs text-muted-foreground">The webinar link for the free demo class, offered in the exit popup when a visitor leaves without paying. Sent to their WhatsApp as a private link that stops working after 3 clicks or 48 hours. Leave empty and the popup falls back to “message us”.</p>
+                                <p className="text-xs text-muted-foreground">The webinar link for the free demo class, offered in the exit popup when a visitor leaves without paying. Sent to their WhatsApp as a private link that stops working after 3 days. Leave empty and the popup falls back to “message us”.</p>
                             </div>
 
                             <QuizSettingsEditor value={quizSettings} prefix="c-quiz-settings" onChange={setQuizSettings} />
@@ -798,7 +798,7 @@ export default function Funnels() {
                             <Input id="e-demo" type="url" placeholder="https://event.webinarjam.com/..."
                                 value={editForm.demo_video_url}
                                 onChange={(e) => setEditForm((f) => ({ ...f, demo_video_url: e.target.value }))} />
-                            <p className="text-xs text-muted-foreground">The webinar link for the free demo class, offered in the exit popup when a visitor leaves without paying. Sent to their WhatsApp as a private link that stops working after 3 clicks or 48 hours. Leave empty and the popup falls back to “message us”.</p>
+                            <p className="text-xs text-muted-foreground">The webinar link for the free demo class, offered in the exit popup when a visitor leaves without paying. Sent to their WhatsApp as a private link that stops working after 3 days. Leave empty and the popup falls back to “message us”.</p>
                         </div>
 
                         <QuizSettingsEditor value={editQuizSettings} prefix="e-quiz-settings" onChange={setEditQuizSettings} />
