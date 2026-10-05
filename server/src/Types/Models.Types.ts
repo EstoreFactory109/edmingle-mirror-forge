@@ -1015,6 +1015,8 @@ export interface IRazorpaySubscription extends Document {
     notes_snapshot?: Record<string, string>;
     batch_id?: ObjectId | null;
     batch_joined?: boolean;
+    /** When today's class link was sent right after the funnel welcome. Set once. */
+    today_class_link_sent_at?: Date | null;
     createdAt?: Date;
     updatedAt?: Date;
 }

@@ -79,6 +79,12 @@ export const getISTMinutesOfDay = (date: Date = new Date()): number => {
     return hours * 60 + minutes;
 };
 
+/** IST weekday as BatchSchedule.day_of_week counts it: 0 = Sunday … 6 = Saturday. */
+export const getISTDayOfWeek = (date: Date = new Date()): number => {
+    // IST is a fixed +05:30 with no DST, so shifting and reading UTC is exact.
+    return new Date(date.getTime() + (5 * 60 + 30) * 60 * 1000).getUTCDay();
+};
+
 /**
  * Valid weekday names for day-wise schedules (lowercase)
  */

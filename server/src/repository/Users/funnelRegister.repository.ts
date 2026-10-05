@@ -5,6 +5,7 @@ import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { env } from "@/config/configurations";
 import sendMsg91Otp, { normalizeMobile, sendMsg91WaTemplate } from "@/services/Msg91/sendMsg91Otp.service";
+import { sendTodayClassLink } from "@/services/Funnel/funnelTodayClass.service";
 import { IFunnelLead, IUser } from "@/Types/Models.Types";
 
 /**
@@ -464,6 +465,9 @@ class FunnelRegisterRepository {
                  */
                 sendMsg91WaTemplate(nextPhone, env.msg91WaFunnelWelcomeTemplate, {
                     bodyValues: [updated?.first_name || profile.first_name || 'there']
+                }).then(async (welcome) => {
+                    // A buyer gets today's class link right after the welcome — never before it.
+                    if (welcome?.success) await sendTodayClassLink(String(profile._id), nextPhone);
                 }).catch((error: any) => {
                     logger.error(`funnel welcome message failed for ${profile._id}: ${error?.message ?? error}`);
                 });

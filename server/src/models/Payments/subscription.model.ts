@@ -75,7 +75,8 @@ const subscriptionSchema: Schema<IRazorpaySubscription> = new Schema({
     // Which batch the visitor picked, and whether the join has been applied.
     // Membership itself lives on the Batch/SubBatch side.
     batch_id: { type: Schema.Types.ObjectId, ref: "Batch", default: null },
-    batch_joined: { type: Boolean, default: false }
+    batch_joined: { type: Boolean, default: false },
+    today_class_link_sent_at: { type: Date, default: null }
 }, { timestamps: true, collection: "razorpay_subscriptions" });
 
 // The two cron queries.
