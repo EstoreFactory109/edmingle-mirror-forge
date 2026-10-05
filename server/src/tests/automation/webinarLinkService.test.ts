@@ -21,8 +21,7 @@ const PHONES = ['919000000001', '919000000002'];
 beforeAll(async () => {
     process.env.LINK_EXPIRY_ENABLED = 'true';
     process.env.LINK_BASE_URL = 'https://app.pregnancy101.in';
-    process.env.LINK_MAX_CLICKS = '3';
-    process.env.LINK_TTL_HOURS = '48';
+    process.env.LINK_TTL_HOURS = '72';
     process.env.LINK_REUSE_HOURS = '1';
 
     mongo = await MongoMemoryServer.create();
@@ -59,15 +58,15 @@ describe('minting', () => {
         expect(link.url).toBe(`https://app.pregnancy101.in/r/${link.token}`);
     });
 
-    test('persists the click budget and deadline', async () => {
+    test('persists a 3-day deadline and no click limit', async () => {
         await mintForRecipients([PHONES[0]], WEBINAR);
 
         const row = await ShortLink.findOne({ phone: PHONES[0] }).lean() as any;
         expect(row.click_count).toBe(0);
-        expect(row.max_clicks).toBe(3);
+        expect(row.max_clicks).toBeUndefined();
         expect(row.original_url).toBe(WEBINAR);
-        expect(row.expires_at.getTime()).toBeGreaterThan(Date.now() + 47 * 3600 * 1000);
-        expect(row.expires_at.getTime()).toBeLessThan(Date.now() + 49 * 3600 * 1000);
+        expect(row.expires_at.getTime()).toBeGreaterThan(Date.now() + 71 * 3600 * 1000);
+        expect(row.expires_at.getTime()).toBeLessThan(Date.now() + 73 * 3600 * 1000);
     });
 
     test('tokens are URL-safe', async () => {
@@ -102,9 +101,7 @@ describe('reuse', () => {
         expect(await ShortLink.countDocuments({})).toBe(1);
     });
 
-    test('reuses an EXHAUSTED token, so the budget is per recipient per webinar', async () => {
-        // This is the point of the whole reuse rule: the 30- and 15-minute
-        // reminders must not hand out 3 fresh clicks each.
+    test('reuses a token regardless of how often it was clicked', async () => {
         const first = await mintForRecipients([PHONES[0]], WEBINAR);
         const token = first.get(PHONES[0])!.token;
         await ShortLink.updateOne({ token }, { $set: { click_count: 3 } });
@@ -116,12 +113,9 @@ describe('reuse', () => {
     });
 
     test('does NOT reuse a token minted before the reuse window', async () => {
-        // The bug this fixes: one webinar_link is shared by 14 schedules, so
-        // reusing for the link's full 48h lifetime gave a student ONE 3-click
-        // budget across every session in two days. A later class must mint fresh.
         const first = await mintForRecipients([PHONES[0]], WEBINAR);
         const token = first.get(PHONES[0])!.token;
-        // Still well inside its 48h lifetime, but older than the 1h reuse window.
+        // Still well inside its lifetime, but older than the 1h reuse window.
         // Mongoose marks createdAt immutable under `timestamps`, so go via the driver.
         await ShortLink.collection.updateOne({ token }, { $set: { createdAt: new Date(Date.now() - 2 * 3600 * 1000) } });
 
@@ -133,7 +127,7 @@ describe('reuse', () => {
         expect(old).not.toBeNull();
     });
 
-    test('DOES reuse within the window, so a class\'s two reminders share a budget', async () => {
+    test('DOES reuse within the window, so a class\'s two reminders carry the same link', async () => {
         const first = await mintForRecipients([PHONES[0]], WEBINAR);
         const token = first.get(PHONES[0])!.token;
         // 15 minutes later — the gap between the 30- and 15-minute reminders.

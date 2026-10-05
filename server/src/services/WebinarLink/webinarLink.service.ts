@@ -7,15 +7,9 @@ import ShortLink from "@/models/ShortLink/shortLink.model";
  * Per-recipient expiring webinar links, minted and enforced entirely in-house.
  *
  * Each recipient gets their OWN unguessable token pointing at GET /r/:token on
- * this app, which counts the clicks and refuses once the budget or the deadline
- * is gone (see linkRedirect.controller). A forwarded link dies after a few
- * clicks instead of working forever, and because each row carries the phone it
- * was minted for, a leak is attributable.
- *
- * Chosen over short.io because link expiry there is a paid-tier feature, and
- * because short.io counts robot clicks against the limit — with a budget of 3, a
- * single link scanner would eat a third of it. Owning the redirect lets us
- * ignore non-browser requests entirely.
+ * this app, which refuses once the deadline is gone (see linkRedirect.controller).
+ * Clicks are counted for reporting only; there is no click limit. Because each
+ * row carries the phone it was minted for, a leak is attributable.
  *
  * FAIL-OPEN, always. Every failure path resolves to "no token for this
  * recipient", and the caller then sends the original link. Missing an expiry
@@ -46,7 +40,7 @@ export function isLinkExpiryConfigured(): boolean {
  * Mirrors normalizeMobile() in sendMsg91Otp.service — a bare 10-digit Indian
  * number gets the 91 prefix. Without that, the same student stored as
  * "7047718419" in one place and "917047718419" in another would key to two
- * different rows and quietly get TWO tokens, i.e. double the click budget.
+ * different rows and quietly get TWO tokens.
  */
 function normalizePhone(phone: string): string {
     const digits = (phone || "").replace(/\D/g, "");
@@ -67,16 +61,8 @@ export function urlForToken(token: string): string {
  * Expiring links for one webinar URL, one per recipient.
  *
  * Reuses a token the recipient was given for this URL within the last
- * linkReuseHours, rather than minting a second one. Note this ignores
- * `click_count` on purpose — inside that window a recipient who has spent all 3
- * clicks gets the same exhausted token back, because the delivery paths send the
- * same link at 30 and 15 minutes before a session, again after a worker restart,
- * and again if one phone in the cohort fails. Minting fresh on each would hand
- * out 3 more clicks every time and defeat the limit.
- *
- * The window is deliberately about one class long, NOT the link's 48h lifetime:
- * one webinar_link is shared by 14 schedules, so reusing for the full lifetime
- * gave a student a single budget across every session in two days.
+ * linkReuseHours, rather than minting a second one, so the 30- and 15-minute
+ * reminders for one class carry the same link.
  *
  * @returns a map keyed by the phone strings exactly as passed in. A phone is
  *          ABSENT whenever minting did not work for it; the caller must then
@@ -113,13 +99,8 @@ export async function mintForRecipients(
         };
 
         // 1. Reuse a token this recipient was given RECENTLY for this webinar.
-        //
-        // Bounded by linkReuseHours, not by the link's 48h lifetime. The same
-        // webinar_link is shared by 14 schedules — every time slot for a weekday
-        // pair — so reusing for the full lifetime handed a student one 3-click
-        // budget across every session in two days. Bounding it to roughly one
-        // class means the 30- and 15-minute reminders still share a budget while
-        // the next session mints a fresh token.
+        // Bounded by linkReuseHours so each later session mints a fresh token
+        // with its own full lifetime.
         const reuseSince = new Date(Date.now() - env.linkReuseHours * 60 * 60 * 1000);
         const existing = await ShortLink.find({
             phone: { $in: [...byNormalized.keys()] },
@@ -157,7 +138,6 @@ export async function mintForRecipients(
                 phone,
                 original_url: originalURL,
                 click_count: 0,
-                max_clicks: env.linkMaxClicks,
                 expires_at: expiresAt
             }));
 
@@ -194,7 +174,7 @@ export async function mintForRecipients(
             logger.warn(`Webinar link mint: ${missed} recipient(s) got no link — they receive the original webinar link`);
         }
         if (minted.size > 0) {
-            logger.info(`Webinar links minted: ${minted.size} (limit ${env.linkMaxClicks} clicks / ${env.linkTtlHours}h) for ${originalURL}`);
+            logger.info(`Webinar links minted: ${minted.size} (valid ${env.linkTtlHours}h) for ${originalURL}`);
         }
 
         return results;

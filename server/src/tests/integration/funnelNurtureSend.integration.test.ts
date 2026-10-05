@@ -41,8 +41,7 @@ beforeAll(async () => {
     // Stage 1 mints an expiring link for the funnel's demo video, so the
     // expiring-link feature has to be on for that stage to send at all.
     process.env.LINK_EXPIRY_ENABLED = 'true';
-    process.env.LINK_MAX_CLICKS = '3';
-    process.env.LINK_TTL_HOURS = '48';
+    process.env.LINK_TTL_HOURS = '72';
 
     mongo = await MongoMemoryServer.create();
     await mongoose.connect(mongo.getUri());

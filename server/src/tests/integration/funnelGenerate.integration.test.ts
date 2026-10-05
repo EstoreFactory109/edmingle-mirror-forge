@@ -1229,10 +1229,9 @@ describe('POST /api/funnel/request-demo/:key', () => {
 
         expect(result.success).toBe(true);
 
-        // An expiring row exists for the DEMO url, budgeted per recipient.
+        // An expiring row exists for the DEMO url, per recipient.
         const link = await ShortLink.findOne({ original_url: 'https://event.webinarjam.com/go/live/xyz' });
         expect(link).not.toBeNull();
-        expect(link!.max_clicks).toBeGreaterThan(0);
         expect(link!.expires_at.getTime()).toBeGreaterThan(Date.now());
 
         // button_1 is the token (base is <LINK_BASE_URL>/r/), button_2 is the

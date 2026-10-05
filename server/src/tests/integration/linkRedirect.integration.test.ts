@@ -4,13 +4,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import express from 'express';
 import request from 'supertest';
 
-/**
- * The expiring-link redirect, end to end against a real Mongo.
- *
- * This is the part short.io made untestable: when a third party enforces the
- * limit, "does the 4th click actually fail?" can only be checked by hand. Owning
- * the redirect means CI can assert it, including the concurrency guarantee.
- */
+/** The expiring-link redirect, end to end against a real Mongo. Time-based expiry only. */
 
 let mongo: MongoMemoryServer;
 let ShortLink: typeof import('@/models/ShortLink/shortLink.model').default;
@@ -28,7 +22,6 @@ beforeAll(async () => {
     process.env.LINK_EXPIRY_ENABLED = 'true';
     process.env.LINK_BASE_URL = 'https://app.pregnancy101.in';
     process.env.LINK_EXPIRED_URL = EXPIRED_PAGE;
-    process.env.LINK_MAX_CLICKS = '3';
 
     mongo = await MongoMemoryServer.create();
     await mongoose.connect(mongo.getUri());
@@ -51,8 +44,7 @@ const makeLink = (overrides: Record<string, unknown> = {}) =>
         phone: '919000000001',
         original_url: WEBINAR,
         click_count: 0,
-        max_clicks: 3,
-        expires_at: new Date(Date.now() + 48 * 3600 * 1000),
+        expires_at: new Date(Date.now() + 72 * 3600 * 1000),
         ...overrides
     } as any);
 
@@ -61,23 +53,28 @@ beforeEach(async () => {
 });
 
 describe('GET /r/:token', () => {
-    test('the first three clicks redirect to the webinar, the fourth does not', async () => {
+    test('a live link keeps redirecting no matter how many times it is clicked', async () => {
         const link = await makeLink();
 
-        for (let i = 1; i <= 3; i++) {
+        for (let i = 1; i <= 10; i++) {
             const res = await asBrowser(request(app).get(`/r/${link.token}`));
             expect(res.status).toBe(302);
             expect(res.headers.location).toBe(WEBINAR);
         }
 
-        const fourth = await asBrowser(request(app).get(`/r/${link.token}`));
-        expect(fourth.headers.location).toBe(EXPIRED_PAGE);
-
         const after = await ShortLink.findOne({ token: link.token }).lean() as any;
-        expect(after.click_count).toBe(3); // the refused click did not increment
+        expect(after.click_count).toBe(10);
     });
 
-    test('a link past its deadline refuses even with clicks left', async () => {
+    test('a link with a high click count still works before its deadline', async () => {
+        const link = await makeLink({ click_count: 50 });
+
+        const res = await asBrowser(request(app).get(`/r/${link.token}`));
+
+        expect(res.headers.location).toBe(WEBINAR);
+    });
+
+    test('a link past its deadline refuses', async () => {
         const link = await makeLink({ expires_at: new Date(Date.now() - 1000), click_count: 0 });
 
         const res = await asBrowser(request(app).get(`/r/${link.token}`));
@@ -94,9 +91,7 @@ describe('GET /r/:token', () => {
         expect(res.headers.location).toBe(EXPIRED_PAGE);
     });
 
-    test('a bot prefetch redirects but does NOT spend a click', async () => {
-        // WhatsApp and link scanners hit the URL before any human does. With a
-        // budget of 3, counting them would burn a third of it.
+    test('a bot prefetch redirects but is NOT counted as a click', async () => {
         const link = await makeLink();
 
         const res = await request(app)
@@ -110,8 +105,8 @@ describe('GET /r/:token', () => {
         expect(after.click_count).toBe(0);
     });
 
-    test('a bot cannot use an already-exhausted link', async () => {
-        const link = await makeLink({ click_count: 3 });
+    test('a bot cannot use an expired link', async () => {
+        const link = await makeLink({ expires_at: new Date(Date.now() - 1000) });
 
         const res = await request(app)
             .get(`/r/${link.token}`)
@@ -120,9 +115,7 @@ describe('GET /r/:token', () => {
         expect(res.headers.location).toBe(EXPIRED_PAGE);
     });
 
-    test('ten simultaneous clicks consume exactly three', async () => {
-        // The guarantee that makes the limit real. A read-then-write would let
-        // all ten pass their check before any of them incremented.
+    test('ten simultaneous clicks all redirect and are all counted', async () => {
         const link = await makeLink();
 
         const responses = await Promise.all(
@@ -130,22 +123,10 @@ describe('GET /r/:token', () => {
         );
 
         const allowed = responses.filter((r) => r.headers.location === WEBINAR);
-        expect(allowed).toHaveLength(3);
+        expect(allowed).toHaveLength(10);
 
         const after = await ShortLink.findOne({ token: link.token }).lean() as any;
-        expect(after.click_count).toBe(3);
-    });
-
-    test('each recipient burns only their own budget', async () => {
-        const mine = await makeLink({ phone: '919000000001' });
-        const theirs = await makeLink({ phone: '919000000002' });
-
-        for (let i = 0; i < 3; i++) {
-            await asBrowser(request(app).get(`/r/${mine.token}`));
-        }
-
-        expect((await asBrowser(request(app).get(`/r/${mine.token}`))).headers.location).toBe(EXPIRED_PAGE);
-        expect((await asBrowser(request(app).get(`/r/${theirs.token}`))).headers.location).toBe(WEBINAR);
+        expect(after.click_count).toBe(10);
     });
 
     test('is mounted ABOVE the SPA catch-all in api/server.ts', async () => {

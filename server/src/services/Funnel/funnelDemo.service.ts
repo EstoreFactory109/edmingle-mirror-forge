@@ -12,8 +12,7 @@ import mintForRecipients from "@/services/WebinarLink/webinarLink.service";
  * Sends ONE WhatsApp template carrying two url buttons:
  *
  *   button_1  <LINK_BASE_URL>/r/{{1}}   the demo, as a per-recipient expiring
- *                                       link (3 clicks / 48h) so a forwarded
- *                                       link dies quickly
+ *                                       link (valid LINK_TTL_HOURS, default 72h)
  *   button_2  <LINK_BASE_URL>/f/{{1}}   "<slug>/plan" — back to their own plan
  *                                       page, already signed in. Permanent on
  *                                       purpose: it is the link that closes the

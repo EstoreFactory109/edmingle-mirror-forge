@@ -111,8 +111,7 @@ export const env = {
 
     // ---- expiring webinar links (self-hosted) -------------------------------
     // Each recipient gets their OWN link, served by GET /r/:token on this app,
-    // that stops working after linkMaxClicks clicks or linkTtlHours hours. A link
-    // a student forwards to a non-payer therefore dies quickly. No third party is
+    // that stops working linkTtlHours hours after it is minted. No third party is
     // involved — see webinarLink.service.ts and linkRedirect.controller.ts.
     //
     // Entirely optional and fails open: with LINK_EXPIRY_ENABLED unset/false, or
@@ -132,25 +131,13 @@ export const env = {
     //               body. Needs NO template edit, because a body variable accepts
     //               any URL. Use this while the webinar templates are In Review.
     linkDelivery: process.env.LINK_DELIVERY === "button" ? "button" : "inline",
-    // Clicks one recipient's link survives. Stored per link at mint time, so
-    // changing this never retroactively revives or kills links already sent.
-    linkMaxClicks: Number(process.env.LINK_MAX_CLICKS || 3),
-    // How long a minted link keeps working, in hours. The "or 2 days" half of the
-    // rule; the click limit is the other half.
-    linkTtlHours: Number(process.env.LINK_TTL_HOURS || 48),
-    // How long a token is REUSED for, in hours — deliberately much shorter than
-    // linkTtlHours.
-    //
-    // Reuse exists so the 30- and 15-minute reminders for ONE class share a click
-    // budget; without it each message would grant a fresh 3 clicks and the limit
-    // would mean nothing. But reuse keys on (phone, webinar link), and the SAME
-    // webinar_link is shared by 14 schedules — every time slot for a weekday pair.
-    // Reusing for the full 48h therefore gave a student ONE budget across every
-    // session in two days, locking out anyone attending more than once.
-    //
-    // Must stay shorter than the gap between consecutive sessions a student might
-    // attend (currently >= 2h), and longer than the 15 minutes between a class's
-    // two reminders.
+    // How long a minted link keeps working, in hours. This is the ONLY expiry
+    // rule — there is no click limit.
+    linkTtlHours: Number(process.env.LINK_TTL_HOURS || 72),
+    // How long a token is REUSED for, in hours, so the 30- and 15-minute
+    // reminders for one class carry the same link. Keep it shorter than the gap
+    // between consecutive sessions (currently >= 2h) so each session gets a
+    // fresh link with its own full linkTtlHours lifetime.
     linkReuseHours: Number(process.env.LINK_REUSE_HOURS || 1),
     // Where a dead link redirects. Blank = a built-in minimal "link expired" page,
     // so this works with no frontend route needing to exist.

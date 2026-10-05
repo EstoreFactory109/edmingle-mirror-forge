@@ -18,21 +18,13 @@ import ShortLink from "@/models/ShortLink/shortLink.model";
  */
 
 /**
- * Requests that must NOT spend a click.
- *
- * WhatsApp, link scanners and preview fetchers all hit URLs before any human
- * does. With a budget of 3, one prefetch is a third of it. These still get
- * redirected — they just don't count.
+ * Requests that must NOT be counted as a click. WhatsApp, link scanners and
+ * preview fetchers all hit URLs before any human does; they still get
+ * redirected, they just don't count.
  */
 const NON_HUMAN_UA = /facebookexternalhit|whatsapp|bot\b|crawler|spider|preview|curl|wget|python-requests|headlesschrome|slackbot|telegrambot|bingpreview|facebot/i;
 
-/**
- * Whether this looks like a person actually opening the link.
- *
- * Deliberately biased toward NOT counting: an uncounted click costs a little
- * leak protection, a wrongly counted one locks a paying student out of a class
- * starting in fifteen minutes.
- */
+/** Whether this looks like a person actually opening the link. */
 export function isHumanNavigation(userAgent: string | undefined, accept: string | undefined): boolean {
     const ua = userAgent || "";
     if (!ua) return false;                       // No UA at all — a script, not a browser.
@@ -73,13 +65,8 @@ function sendExpiredPage(res: Response): Response {
 }
 
 /**
- * Consume one click and redirect, or refuse.
- *
- * The budget check lives in the QUERY, not in application code. `click_count`
- * and `expires_at` are part of the filter, so the increment only happens for a
- * document that still qualifies — MongoDB matches and updates atomically. A
- * read-then-check-then-write would let three simultaneous taps all pass their
- * check before any of them incremented.
+ * Redirect while the link is inside its time window, or refuse. Clicks are
+ * counted for reporting only — they never expire a link.
  */
 export const redirectLink = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
     const token = req.params.token;
@@ -88,9 +75,9 @@ export const redirectLink = asyncHandler(async (req: Request, res: Response): Pr
     const counted = isHumanNavigation(req.get("user-agent"), req.get("accept"));
 
     if (!counted) {
-        // Still honour the link, just don't spend the budget on a machine.
+        // Still honour the link, just don't count a machine as a click.
         const link: any = await ShortLink.findOne({ token }).lean();
-        if (!link || link.expires_at <= new Date() || link.click_count >= link.max_clicks) {
+        if (!link || link.expires_at <= new Date()) {
             return sendExpiredPage(res);
         }
         res.redirect(302, link.original_url);
@@ -98,11 +85,7 @@ export const redirectLink = asyncHandler(async (req: Request, res: Response): Pr
     }
 
     const link: any = await ShortLink.findOneAndUpdate(
-        {
-            token,
-            expires_at: { $gt: new Date() },
-            $expr: { $lt: ["$click_count", "$max_clicks"] }
-        },
+        { token, expires_at: { $gt: new Date() } },
         {
             $inc: { click_count: 1 },
             $set: { last_clicked_at: new Date() }
@@ -111,12 +94,12 @@ export const redirectLink = asyncHandler(async (req: Request, res: Response): Pr
     ).lean();
 
     if (!link) {
-        // Unknown, expired, or exhausted — indistinguishable to the clicker on
-        // purpose, so a token can't be probed for validity.
+        // Unknown or expired — indistinguishable to the clicker on purpose, so a
+        // token can't be probed for validity.
         return sendExpiredPage(res);
     }
 
-    logger.info(`Webinar link ${token} used ${link.click_count}/${link.max_clicks} (phone ${link.phone})`);
+    logger.info(`Webinar link ${token} clicked ${link.click_count} time(s) (phone ${link.phone})`);
     res.redirect(302, link.original_url);
     return res;
 });

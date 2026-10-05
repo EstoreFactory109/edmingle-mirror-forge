@@ -43,8 +43,7 @@ import { isLinkExpiryConfigured, mintForRecipients, type WebinarLinkResult } fro
  * ---- OPTIONAL: expiring links -------------------------------------------
  * When link expiry is configured (see webinarLink.service.ts) each recipient
  * gets their OWN link — `<LINK_BASE_URL>/r/<token>`, served by this app — that
- * stops working after a few clicks or a couple of days, so a forwarded link
- * dies. This REUSES the templates above; no new template is approved.
+ * stops working LINK_TTL_HOURS after it is sent. This REUSES the templates above; no new template is approved.
  *
  * `linkDelivery` picks how it is delivered:
  *

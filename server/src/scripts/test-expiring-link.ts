@@ -4,10 +4,7 @@
  * Mints a real link for the phone number you pass in, prints it, and optionally
  * sends it over WhatsApp through the same path a real webinar reminder takes.
  *
- * The expiry check is manual and deliberate: open the printed URL
- * LINK_MAX_CLICKS + 1 times and confirm the last one is refused. Note that
- * opening it in a browser counts, but curl does not — non-browser requests are
- * redirected without spending the budget (see linkRedirect.controller).
+ * Links expire only by time (LINK_TTL_HOURS); there is no click limit.
  *
  * Touches the database because reuse is part of the behaviour: run it twice with
  * the same phone and the second run must print the SAME token.
@@ -38,7 +35,6 @@ async function main() {
     console.log('  -------------');
     console.log('  Enabled:      ', env.linkExpiryEnabled ? 'yes' : 'no  ❌ (set LINK_EXPIRY_ENABLED=true)');
     console.log('  Base URL:     ', env.linkBaseUrl || 'MISSING ❌ (set LINK_BASE_URL)');
-    console.log('  Max clicks:   ', env.linkMaxClicks);
     console.log('  TTL hours:    ', env.linkTtlHours);
     console.log('  Expired page: ', env.linkExpiredUrl || '(built-in)');
     console.log('  Delivery:     ', env.linkDelivery);
@@ -75,7 +71,7 @@ async function main() {
 
     console.log('\n  ✅ URL:        ', link.url);
     console.log('  Button {{1}}: ', link.token);
-    console.log(`\n  Open it in a BROWSER ${env.linkMaxClicks + 1} times — number ${env.linkMaxClicks + 1} must be refused.`);
+    console.log(`\n  It keeps working for ${env.linkTtlHours}h, however many times it is opened.`);
     console.log('  Re-run this command to confirm reuse returns the SAME token.');
 
     if (alsoSend) {
