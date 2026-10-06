@@ -7,7 +7,8 @@ import AuthLayout from '@/components/auth/AuthLayout';
 import GoogleSignUpButton from '@/components/student/GoogleSignUpButton';
 import { Eye, EyeOff } from 'lucide-react';
 import { stashReturnToFromUrl } from '@/lib/authReturnTo';
-import { COUNTRY_CODES, countryByCode, flagEmoji, isValidNationalNumber } from '@/lib/countryCodes';
+import { countryByCode, isValidNationalNumber } from '@/lib/countryCodes';
+import CountryCodeCombobox from '@/components/auth/CountryCodeCombobox';
 
 const inputClass =
   'h-11 border-gray-200 focus-visible:ring-pregnancy101-primary focus-visible:border-pregnancy101-primary';
@@ -115,26 +116,16 @@ const Signup = () => {
             WhatsApp number
           </label>
           <div className="flex gap-2">
-            <select
-              aria-label="Country code"
+            <CountryCodeCombobox
+              className="w-32"
               value={countryCode}
-              onChange={(e) => {
-                const next = e.target.value;
+              onChange={(next) => {
                 setCountryCode(next);
                 // A number typed for one country doesn't carry over to another.
                 setContactNumber((n) => n.slice(0, countryByCode(next).digits));
                 setPhoneError('');
               }}
-              required
-              className={`${inputClass} w-28 shrink-0 rounded-md border bg-white px-2 text-sm ${countryCode ? 'text-gray-900' : 'text-gray-400'}`}
-            >
-              <option value="" disabled>Code</option>
-              {COUNTRY_CODES.map((c) => (
-                <option key={c.iso} value={c.code} title={c.name}>
-                  {flagEmoji(c.iso)} +{c.code}
-                </option>
-              ))}
-            </select>
+            />
             <Input
               id="contactNumber"
               type="tel"

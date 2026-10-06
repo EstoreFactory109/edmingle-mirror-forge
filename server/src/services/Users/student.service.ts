@@ -4,7 +4,9 @@ import {AuthTokens} from "@/utils/tokens";
 import serviceResponse from "@/utils/serviceResponse";
 import { IStudentExtraInfo } from "@/Types/Models.Types";
 import SendOTPService from "@/services/Whatsapp/sendOTP.service";
+import sendMsg91Otp from "@/services/Msg91/sendMsg91Otp.service";
 import { env } from "@/config/configurations";
+import { splitDialCode } from "@/services/Funnel/funnelCountryCodes";
 
 class StudentService{
     private repository:StudentRepository;
@@ -134,10 +136,92 @@ class StudentService{
         return new serviceResponse(true,200,"Phone number verified successfully",dataToSend);
     }
 
+    /**
+     * An old account holds this number WITHOUT its dial code. Prove the new,
+     * fully-qualified number is hers by sending the code TO it — never to the
+     * +91 guess the old record implies.
+     */
+    startPhoneClaimService = async(profile:any,newPhone:string)=>{
+        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        await this.repository.startPhoneClaim(String(profile._id), newPhone, otp, new Date(Date.now() + 10 * 60 * 1000));
+        const sent = await sendMsg91Otp(newPhone, otp, env.msg91WaOtpTemplate);
+        if(!sent?.success){
+            return new serviceResponse(false, 500, "Failed to send OTP", null);
+        }
+        logger.info(`Phone claim started for ${profile._id} -> ${newPhone}`);
+        return new serviceResponse(true, 200, "OTP sent successfully", { phone: newPhone, claim: true });
+    }
+
+    /** null when there is no pending claim for this number. */
+    private verifyPhoneClaim = async(newPhone:string,otp:string)=>{
+        const empty = {accessToken:'',first_name:'',last_name:'',email:'',role:'',userId:''};
+        const pending: any = await this.repository.findPendingClaim(newPhone);
+        if(!pending) return null;
+
+        if(pending.otp_locked_until && new Date(pending.otp_locked_until) > new Date()){
+            return new serviceResponse(false,429,"Too many incorrect codes. Please request a new one in a few minutes.",empty);
+        }
+        if(!pending.otp || pending.otp !== otp){
+            const attempt = await this.repository.registerFailedOtpAttempt(pending.email, env.otpMaxAttempts, env.otpLockoutMinutes);
+            return attempt?.data?.locked
+                ? new serviceResponse(false,429,"Too many incorrect codes. Please request a new one in a few minutes.",empty)
+                : new serviceResponse(false,400,"Invalid OTP",empty);
+        }
+        if(pending.otp_expiry < new Date()){
+            return new serviceResponse(false,400,"OTP expired",empty);
+        }
+
+        let profile: any;
+        try {
+            profile = await this.repository.completePhoneClaim(String(pending._id), newPhone);
+        } catch (error: any) {
+            if(error?.code === 11000){
+                return new serviceResponse(false,409,"That number is already used by another account.",empty);
+            }
+            throw error;
+        }
+        if(!profile){
+            return new serviceResponse(false,400,"No active code. Please request a new one.",empty);
+        }
+        logger.info(`Phone claim completed for ${profile._id}: number is now ${newPhone}`);
+
+        const accessToken = new AuthTokens({email:profile.email,userId:profile._id}).generateAccessToken();
+        if(!accessToken){
+            return new serviceResponse(false,401,"Token could not be generated",empty);
+        }
+        return new serviceResponse(true,200,"Phone number verified successfully",{
+            accessToken,
+            first_name:profile.first_name,
+            last_name:profile.last_name,
+            email:profile.email,
+            role:profile.role,
+            userId:profile._id,
+            phone:profile.phone
+        });
+    }
+
+    /**
+     * A number typed with its dial code is matched by the same rules as signup —
+     * never by "last 10 digits", which could send the code to another country's
+     * number. Only a bare number (older clients) keeps the last-10 fallback.
+     */
+    private findForOtpLogin = async(phone:string)=>{
+        const split = splitDialCode(phone);
+        if(!split) return { found: await this.repository.findByPhone(phone), split: null };
+        const match = await this.repository.findSignupMatch(split.cc, split.national);
+        const found = match.kind === "exists"
+            ? new serviceResponse<any>(true, 200, "Account found", match.profile)
+            : new serviceResponse<any>(false, 404, "No account found with this phone number", null);
+        return { found, split, match };
+    }
+
     // ----- Login with OTP -----
     // Send a login OTP to a user's WhatsApp, looked up by phone (any saved format).
     sendLoginOtpService = async(phone:string)=>{
-        const found = await this.repository.findByPhone(phone);
+        const { found, split, match } = await this.findForOtpLogin(phone);
+        if(split && match?.kind === "claim"){
+            return this.startPhoneClaimService(match.profile, `${split.cc}${split.national}`);
+        }
         if(!found?.success){
             return new serviceResponse(false, found?.status || 404, found?.message || "No account found with this phone number", null);
         }
@@ -155,7 +239,11 @@ class StudentService{
 
     // Verify a login OTP and issue an access token (reuses the OTP verification + token logic).
     verifyLoginOtpService = async(phone:string, otp:string)=>{
-        const found = await this.repository.findByPhone(phone);
+        const { found, split } = await this.findForOtpLogin(phone);
+        if(split){
+            const claimed = await this.verifyPhoneClaim(`${split.cc}${split.national}`, otp);
+            if(claimed) return claimed;
+        }
         if(!found?.success){
             return new serviceResponse(false, found?.status || 404, found?.message || "No account found with this phone number", null);
         }

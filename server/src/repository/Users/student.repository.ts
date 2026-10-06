@@ -371,6 +371,58 @@ class StudentRepository implements IStudentRepository {
      * The code is CLEARED on lockout, so an attacker cannot keep guessing the
      * same live code after the window reopens — she simply requests a new one.
      */
+    /**
+     * How a number given WITH its dial code relates to existing accounts.
+     *
+     *   exists -> the same full number, or an old code-less number and cc is 91
+     *             (a code-less number has always meant India).
+     *   claim  -> an old code-less, never-verified number, and cc is NOT 91: most
+     *             likely the same person who left the code out. Ownership is
+     *             proven by an OTP to the NEW number (see startPhoneClaim).
+     *   none   -> no match, or the code-less number was verified on +91 (a
+     *             different person's Indian number).
+     */
+    findSignupMatch = async(cc:string,national:string)=>{
+        const full = `${cc}${national}`;
+        const candidates = await Profile.find({ phone: { $regex: national.split("").join("\\D*") } })
+            .select("_id email phone role first_name last_name verified");
+        const digitsOf = (p: any) => String(p.phone || "").replace(/\D/g, "");
+
+        const exact = candidates.find((p: any) => digitsOf(p) === full);
+        if (exact) return { kind: "exists" as const, profile: exact };
+
+        const codeless = candidates.find((p: any) =>
+            !String(p.phone).includes("+") && [national, `0${national}`].includes(digitsOf(p)));
+        if (!codeless) return { kind: "none" as const, profile: null };
+        if (cc === "91") return { kind: "exists" as const, profile: codeless };
+        return codeless.verified
+            ? { kind: "none" as const, profile: null }
+            : { kind: "claim" as const, profile: codeless };
+    }
+
+    /** Parks the new number on the old account with a code that was sent TO that new number. */
+    startPhoneClaim = async(profileId:string,newPhone:string,otp:string,otpExpiry:Date)=>{
+        await Profile.updateOne(
+            { _id: profileId },
+            { $set: { pending_phone: newPhone, otp, otp_expiry: otpExpiry, otp_purpose: "claim_phone", otp_attempts: 0, otp_locked_until: null } }
+        );
+    }
+
+    findPendingClaim = async(newPhone:string)=>{
+        return Profile.findOne({ pending_phone: newPhone, otp_purpose: "claim_phone" })
+            .select("_id email otp otp_expiry otp_locked_until");
+    }
+
+    /** The code came back from the new number: it becomes the account's number, now verified. */
+    completePhoneClaim = async(profileId:string,newPhone:string)=>{
+        // findOneAndUpdate so the model's verified-student hooks fire.
+        return Profile.findOneAndUpdate(
+            { _id: profileId, pending_phone: newPhone },
+            { $set: { phone: newPhone, pending_phone: null, verified: true, otp: null, otp_expiry: null, otp_purpose: null, otp_attempts: 0, otp_locked_until: null } },
+            { new: true }
+        );
+    }
+
     registerFailedOtpAttempt = async(email:string,maxAttempts:number,lockoutMinutes:number)=>{
         const profile = await Profile.findOne({email:email}).select("otp_attempts");
         if(!profile){

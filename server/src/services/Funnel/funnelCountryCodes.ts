@@ -43,3 +43,17 @@ export function isValidFunnelPhone(countryCode: string, nationalDigits: string):
     if (countryCode === '91') return /^[6-9]\d{9}$/.test(nationalDigits);
     return true;
 }
+
+/**
+ * "+19407580742" -> { cc: '1', national: '9407580742' }, or null when the number
+ * carries no recognisable dial code. A bare 10-digit number is never split: it
+ * has always meant an Indian number here.
+ */
+export function splitDialCode(raw: string): { cc: string; national: string } | null {
+    const digits = (raw || '').replace(/\D/g, '');
+    if (!raw?.includes('+') && digits.length <= 10) return null;
+    const code = Object.keys(FUNNEL_COUNTRY_DIGITS)
+        .sort((a, b) => b.length - a.length)
+        .find((c) => digits.startsWith(c) && digits.length - c.length === FUNNEL_COUNTRY_DIGITS[c]);
+    return code ? { cc: code, national: digits.slice(code.length) } : null;
+}

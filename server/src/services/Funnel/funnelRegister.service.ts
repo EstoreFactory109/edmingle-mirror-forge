@@ -55,12 +55,15 @@ class FunnelRegisterService {
             return new serviceResponse<null>(false, 400, "Enter a valid WhatsApp number", null);
         }
 
-        // findByPhone matches on the last 10 digits, so every stored format
-        // (+91…, 91…, bare 10-digit) resolves to the same account.
-        const existing = await this.studentRepository.findByPhone(input.phone);
+        // With a dial code, the same rules as signup: a code-less old number is the
+        // same account for +91, a claim (log in, prove the new number) when never
+        // verified, and someone else when it was verified on +91.
+        const existingProfile: any = countryCode
+            ? (await this.studentRepository.findSignupMatch(countryCode, national)).profile
+            : (await this.studentRepository.findByPhone(input.phone))?.data;
 
-        if (existing?.success && existing.data) {
-            const profile: any = existing.data;
+        if (existingProfile) {
+            const profile: any = existingProfile;
             const profileId = String(profile._id);
             // Answers are still recorded against the existing profile, so nothing she typed is lost.
             const lead = await this.repository.recordLead(profileId, input, meta, false);

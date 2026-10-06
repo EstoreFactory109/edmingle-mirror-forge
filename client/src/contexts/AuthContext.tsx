@@ -340,6 +340,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      // The number belongs to an older account saved without its country code:
+      // a code was sent to this number, and entering it logs her into that account.
+      if (data?.data?.claimRequired) {
+        toast.info(data.message);
+        navigate('/auth/login', { state: { otpPhone: `+${data.data.phone}`, otpSent: true } });
+        return;
+      }
+
       toast.success('Account created successfully! Please verify your phone number.');
       // After successful signup, redirect to OTP verification page
       navigate('/auth/otp-verification', {

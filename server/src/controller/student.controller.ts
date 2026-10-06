@@ -30,12 +30,14 @@ class StudentController{
         // The signup form sends the dial code separately; store it in front of the
         // number so it is never mistaken for an Indian one. Callers that send no
         // country_code (admin tools) keep the old behaviour.
+        let dial: { cc: string; national: string } | null = null;
         if(country_code !== undefined){
             const cc = String(country_code).replace(/\D/g, "");
             const national = String(phone).replace(/\D/g, "");
             if(!isValidFunnelPhone(cc, national)){
                 return res.status(400).json(new asyncError(400,"Please enter a valid WhatsApp number for the selected country",[]));
             }
+            dial = { cc, national };
             phone = `${cc}${national}`;
         }
         // Enforce the minimum password length on the plaintext. The schema's
@@ -55,12 +57,25 @@ class StudentController{
         // Check if user is being created by an admin (req.User will be set if authenticated)
         const createdByAdmin = req.User?.role === 'admin';
 
-        // Same person, different format: findByPhone tries the full number first,
-        // then the last 10 digits, so "19407580742" finds an old "9407580742".
+        // Same person, different format. With a dial code the rules are in
+        // findSignupMatch; without one (older clients) the full number is tried
+        // first, then the last 10 digits.
         if(!createdByAdmin){
-            const existing = await this.repository.findByPhone(phone);
-            if(existing?.success){
-                return res.status(409).json(new asyncError(409,"An account with this WhatsApp number already exists. Please log in to your account.",[]));
+            const exists = () => res.status(409).json(new asyncError(409,"An account with this WhatsApp number already exists. Please log in to your account.",[]));
+            if(dial){
+                const match = await this.repository.findSignupMatch(dial.cc, dial.national);
+                if(match.kind === "exists") return exists();
+                if(match.kind === "claim"){
+                    // No new account: the old one keeps her history, and the code
+                    // goes to the number she just typed, not the +91 guess.
+                    const claim = await this.service.startPhoneClaimService(match.profile, phone);
+                    if(!claim.success){
+                        return res.status(claim.status).json(new asyncError(claim.status,claim.message,[]));
+                    }
+                    return res.status(200).json(new asyncResponse(200,"This WhatsApp number is linked to an existing account. We sent a code to confirm it is yours.",{ claimRequired: true, phone }));
+                }
+            } else if((await this.repository.findByPhone(phone))?.success){
+                return exists();
             }
         }
 

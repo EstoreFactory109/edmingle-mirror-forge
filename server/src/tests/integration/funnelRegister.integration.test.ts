@@ -293,6 +293,23 @@ describe('POST /api/student/funnel-register — known phone (takeover guard)', (
         expect(await Profile.countDocuments({})).toBe(1);
     });
 
+    test('a +1 visitor whose 10 digits match a VERIFIED Indian code-less number is someone else -> new account', async () => {
+        await Profile.collection.insertOne({ first_name: 'Old', email: 'in@example.com', phone: '9876543210', role: 'student', verified: true } as any);
+
+        const res = await register({ phone: '19876543210', country_code: '1' });
+
+        expect(res.status).toBe(201);
+        expect(await Profile.countDocuments({})).toBe(2);
+    });
+
+    test('a +1 visitor whose 10 digits match an UNVERIFIED code-less number is sent to log in', async () => {
+        await Profile.collection.insertOne({ first_name: 'Old', email: 'in@example.com', phone: '9876543210', role: 'student', verified: false } as any);
+
+        const res = await register({ phone: '19876543210', country_code: '1' });
+
+        expect(res.body.data.existingAccount).toBe(true);
+    });
+
     test('does not create a second account, and does not rename the first', async () => {
         await register();
         await register({ name: 'Attacker' });

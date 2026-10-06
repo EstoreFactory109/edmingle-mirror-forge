@@ -148,8 +148,8 @@ describe('Signup (integration, in-memory DB)', () => {
     expect(await Profile.countDocuments({})).toBe(0);
   });
 
-  const existing = (phone: string) =>
-    Profile.collection.insertOne({ first_name: 'Old', email: `old_${Math.random()}@example.com`, phone, role: 'student' } as any);
+  const existing = (phone: string, verified = false) =>
+    Profile.collection.insertOne({ first_name: 'Old', email: `old_${Math.random()}@example.com`, phone, role: 'student', verified } as any);
 
   test('step 1: the full number (code + digits) already exists -> 409', async () => {
     await existing('919876543210');
@@ -159,12 +159,103 @@ describe('Signup (integration, in-memory DB)', () => {
     expect(res.body?.message).toMatch(/already exists/i);
   });
 
-  test('step 2: only the last 10 digits match an old number saved without a code -> 409', async () => {
-    await existing('9407580742');
-    const res = await signup({ phone: '9407580742', country_code: '1' });
+  test('step 2 with +91: an old code-less number is the same number -> 409', async () => {
+    await existing('9876543210');
+    const res = await signup({ phone: '9876543210', country_code: '91' });
 
     expect(res.status).toBe(409);
-    expect(await Profile.countDocuments({})).toBe(1);
+  });
+
+  test('step 2 with another code, old number never verified -> claim: code goes to the NEW number', async () => {
+    const { insertedId } = await existing('9407580742');
+    const res = await signup({ phone: '9407580742', country_code: '1' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ claimRequired: true, phone: '19407580742' });
+    expect(await Profile.countDocuments({})).toBe(1); // no second account
+
+    const sendOtp = (await import('@/services/Msg91/sendMsg91Otp.service')).default as any;
+    expect(sendOtp.mock.calls.at(-1)[0]).toBe('19407580742'); // not 919407580742
+
+    const parked = await Profile.findById(insertedId).select('phone pending_phone otp otp_purpose');
+    expect(parked!.phone).toBe('9407580742'); // unchanged until the code comes back
+    expect(parked!.pending_phone).toBe('19407580742');
+
+    const verified = await request(app).post('/api/student/verify-login-otp').send({ phone: '+19407580742', otp: parked!.otp });
+    expect(verified.status, verified.text).toBe(200);
+    expect(verified.body.data.accessToken).toEqual(expect.any(String));
+
+    const after = await Profile.findById(insertedId).select('phone pending_phone verified');
+    expect(after!.phone).toBe('19407580742');
+    expect(after!.pending_phone ?? null).toBeNull();
+    expect(after!.verified).toBe(true);
+  });
+
+  test('a wrong code does not change the number', async () => {
+    const { insertedId } = await existing('9407580742');
+    await signup({ phone: '9407580742', country_code: '1' });
+
+    const res = await request(app).post('/api/student/verify-login-otp').send({ phone: '+19407580742', otp: '000000' });
+    expect(res.status).toBe(400);
+    expect((await Profile.findById(insertedId))!.phone).toBe('9407580742');
+  });
+
+  test('step 2 with another code, old number VERIFIED on +91 -> a different person, signs up', async () => {
+    await existing('9407580742', true);
+    const res = await signup({ phone: '9407580742', country_code: '1' });
+
+    expect(res.status, res.text).toBe(200);
+    expect(res.body.data?.claimRequired).toBeUndefined();
+    expect(await Profile.findOne({ phone: '19407580742' })).toBeTruthy();
+    expect(await Profile.countDocuments({})).toBe(2);
+  });
+
+  test('an old number with a DIFFERENT code is a different number -> signs up', async () => {
+    await existing('+919407580742');
+    const res = await signup({ phone: '9407580742', country_code: '1' });
+
+    expect(res.status, res.text).toBe(200);
+    expect(await Profile.countDocuments({})).toBe(2);
+  });
+
+  test('works for any code, not just +1 (UK)', async () => {
+    await existing('7440012246');
+    const res = await signup({ phone: '7440012246', country_code: '44' });
+
+    expect(res.body.data).toEqual({ claimRequired: true, phone: '447440012246' });
+  });
+
+  test('OTP login with a +code number never falls back to the +91 version of a verified number', async () => {
+    await existing('9407580742', true);
+    const res = await request(app).post('/api/student/login-otp').send({ phone: '+19407580742' });
+
+    expect(res.status).toBe(404);
+  });
+
+  test('OTP login with +91 finds an old code-less number, and the full login works', async () => {
+    const { insertedId } = await existing('9876543210', true);
+    const sent = await request(app).post('/api/student/login-otp').send({ phone: '+919876543210' });
+    expect(sent.status, sent.text).toBe(200);
+
+    const { otp } = (await Profile.findById(insertedId).select('otp'))!;
+    const res = await request(app).post('/api/student/verify-login-otp').send({ phone: '+919876543210', otp });
+    expect(res.status, res.text).toBe(200);
+    expect(res.body.data.accessToken).toEqual(expect.any(String));
+  });
+
+  test('OTP login with +91 does not reach a +1 account that shares the 10 digits', async () => {
+    await existing('+19876543210', true);
+    const res = await request(app).post('/api/student/login-otp').send({ phone: '+919876543210' });
+
+    expect(res.status).toBe(404);
+  });
+
+  test('OTP login with a +code number starts the same claim', async () => {
+    const { insertedId } = await existing('9407580742');
+    const res = await request(app).post('/api/student/login-otp').send({ phone: '+19407580742' });
+
+    expect(res.status).toBe(200);
+    expect((await Profile.findById(insertedId))!.pending_phone).toBe('19407580742');
   });
 
   test('finds an old number saved with spaces and brackets', async () => {

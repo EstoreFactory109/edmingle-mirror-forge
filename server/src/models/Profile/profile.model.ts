@@ -130,7 +130,7 @@ const userSchema:Schema<IUser> = new Schema({
      */
     otp_purpose:{
         type:String,
-        enum:["login","signup","forgot"],
+        enum:["login","signup","forgot","claim_phone"],
         required:false
     },
     /**

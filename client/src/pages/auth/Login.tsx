@@ -7,21 +7,31 @@ import AuthLayout from '@/components/auth/AuthLayout';
 import GoogleLoginButton from '@/components/student/GoogleLoginButton';
 import { Eye, EyeOff } from 'lucide-react';
 import { stashReturnToFromUrl, popReturnTo } from '@/lib/authReturnTo';
+import { countryByCode, isValidNationalNumber, splitDialCode } from '@/lib/countryCodes';
+import CountryCodeCombobox from '@/components/auth/CountryCodeCombobox';
 
 const inputClass =
   'h-11 border-gray-200 focus-visible:ring-pregnancy101-primary focus-visible:border-pregnancy101-primary';
 
 const Login = () => {
-  // Sent here from the funnel with the number she typed: funnel accounts have no password.
-  const otpPhone = (useLocation().state as { otpPhone?: string } | null)?.otpPhone ?? '';
+  // Sent here with the number she typed: from the funnel (funnel accounts have no
+  // password), or from signup when the code has already been sent.
+  const navState = useLocation().state as { otpPhone?: string; otpSent?: boolean } | null;
+  const otpPhone = navState?.otpPhone ?? '';
   const [mode, setMode] = useState<'password' | 'otp'>(otpPhone ? 'otp' : 'password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  // OTP login
-  const [phone, setPhone] = useState(otpPhone);
+  // OTP login. No default code: she must pick her country, so a non-Indian
+  // number is never looked up (or texted) as an Indian one.
+  const prefilled = otpPhone ? splitDialCode(otpPhone) : null;
+  const [countryCode, setCountryCode] = useState(prefilled?.countryCode ?? '');
+  const [phone, setPhone] = useState(prefilled?.phone ?? '');
+  const [phoneError, setPhoneError] = useState('');
   const [otp, setOtp] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
+  const [otpSent, setOtpSent] = useState(!!(otpPhone && navState?.otpSent));
+  const maxDigits = countryCode ? countryByCode(countryCode).digits : 15;
+  const fullPhone = `+${countryCode}${phone}`;
   const { signIn, sendLoginOtp, verifyLoginOtp, loading, user, userRole } = useAuth();
   const navigate = useNavigate();
 
@@ -54,13 +64,22 @@ const Login = () => {
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = await sendLoginOtp(phone.trim());
+    if (!countryCode) {
+      setPhoneError('Please select your country code.');
+      return;
+    }
+    if (!isValidNationalNumber(countryCode, phone)) {
+      setPhoneError(`Enter a valid ${countryByCode(countryCode).digits}-digit number for +${countryCode}.`);
+      return;
+    }
+    setPhoneError('');
+    const ok = await sendLoginOtp(fullPhone);
     if (ok) setOtpSent(true);
   };
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    await verifyLoginOtp(phone.trim(), otp.trim());
+    await verifyLoginOtp(fullPhone, otp.trim());
   };
 
   return (
@@ -156,17 +175,38 @@ const Login = () => {
           <label htmlFor="phone" className="text-sm font-medium text-gray-700">
             WhatsApp number
           </label>
-          <Input
-            id="phone"
-            type="tel"
-            placeholder="98765 43210"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            required
-            disabled={otpSent}
-            className={inputClass}
-          />
-          <p className="text-xs text-gray-500">Enter your registered WhatsApp number.</p>
+          <div className="flex gap-2">
+            <CountryCodeCombobox
+              className="w-32"
+              value={countryCode}
+              disabled={otpSent}
+              onChange={(next) => {
+                setCountryCode(next);
+                setPhone((n) => n.slice(0, countryByCode(next).digits));
+                setPhoneError('');
+              }}
+            />
+            <Input
+              id="phone"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              placeholder="98765 43210"
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value.replace(/\D/g, '').slice(0, maxDigits));
+                setPhoneError('');
+              }}
+              required
+              disabled={otpSent}
+              className={inputClass}
+            />
+          </div>
+          {phoneError ? (
+            <p className="text-xs text-red-600">{phoneError}</p>
+          ) : (
+            <p className="text-xs text-gray-500">Select your country code and enter your registered WhatsApp number.</p>
+          )}
         </div>
 
         {otpSent && (
