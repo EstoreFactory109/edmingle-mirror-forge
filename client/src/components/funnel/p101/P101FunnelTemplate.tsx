@@ -57,7 +57,15 @@ export interface CheckoutPayload {
 
 export interface P101FunnelTemplateProps {
   data: FunnelData;
-  onLeadCapture?: (payload: LeadCapturePayload) => Promise<{ requiresOtp?: boolean; phone?: string } | void>;
+  onLeadCapture?: (payload: LeadCapturePayload) => Promise<{
+    requiresOtp?: boolean;
+    phone?: string;
+    existingAccount?: boolean;
+    alreadyEnrolled?: boolean;
+    courseId?: string | null;
+  } | void>;
+  /** The number already has an account: send her to the app's login, then to the course. */
+  onExistingAccountLogin?: (payload: { phone: string; courseId: string | null; alreadyEnrolled: boolean }) => void;
   onCheckout?: (payload: CheckoutPayload) => Promise<void> | void;
   /** Persists the courier address captured on the thank-you screen. */
   onSaveAddress?: (payload: AddressPayload) => Promise<void> | void;
@@ -141,6 +149,7 @@ interface FunnelState {
 export default function P101FunnelTemplate({
   data,
   onLeadCapture,
+  onExistingAccountLogin,
   onCheckout,
   onSaveAddress: onSaveAddressProp,
   initialScreen = null,
@@ -273,6 +282,9 @@ export default function P101FunnelTemplate({
    * reversible: the card comes back from the link underneath.
    */
   const [verifySkipped, setVerifySkipped] = useState(false);
+
+  /** Set when the number already has an account — she is sent to log in to the app instead. */
+  const [existingAccount, setExistingAccount] = useState<{ alreadyEnrolled: boolean; courseId: string | null } | null>(null);
 
   const [payStage, setPayStage] = useState<'opening' | 'verifying' | 'failed' | 'timeout'>('opening');
   const [payReason, setPayReason] = useState<string | null>(null);
@@ -657,23 +669,11 @@ export default function P101FunnelTemplate({
         answers: { ...s.answers, ...pregnancyAnswers },
       });
 
-      // The number already has an account. We must NOT hand out a session on a
-      // phone number alone — that would mean typing a stranger's number gets you
-      // their account — so prove it with an OTP first.
-      if (result && 'requiresOtp' in result && result.requiresOtp) {
+      // The number already has an account: no session is handed out, and she
+      // is asked to log in to the app and buy there.
+      if (result && result.existingAccount) {
         timers.current.forEach(clearTimeout);
-        setAuthGate({
-          open: true,
-          pendingScreen: 'plan',
-          // result.phone is the account's STORED value (fully dial-code
-          // qualified, exactly as the server wrote it) and is authoritative;
-          // the fallback reconstructs the same shape from local state rather
-          // than sending just the national digits, which would not match a
-          // non-Indian account's stored phone.
-          phone: ('phone' in result ? result.phone : '') || `${s.countryCode}${s.phone}`,
-          heading: s.name.trim() ? `Welcome back, ${s.name.trim()}` : 'Welcome back',
-          body: 'You already have an account. We sent a 6-digit code to your WhatsApp so we can open your plan.',
-        });
+        setExistingAccount({ alreadyEnrolled: !!result.alreadyEnrolled, courseId: result.courseId ?? null });
       }
     } catch {
       // Never leave the visitor watching an animation that will not finish.
@@ -949,6 +949,51 @@ export default function P101FunnelTemplate({
   // settles would flash the OTP card at an already-logged-in visitor.
   if (authLoading) {
     return <div className="p101-root"><div className="p101-app" aria-busy="true" /></div>;
+  }
+
+  if (existingAccount) {
+    const enrolled = existingAccount.alreadyEnrolled;
+    return (
+      <div className="p101-root">
+        <div className="p101-app">
+          <div className="p101-shell">
+            <div className="p101-quiz-body">
+              <div>
+                <h1 className="p101-q-title">
+                  {enrolled ? 'You already have this program' : 'You already have an account'}
+                </h1>
+                <p className="p101-q-sub">
+                  {enrolled
+                    ? `The number +${s.countryCode} ${s.phone} is already enrolled in this program. Log in to your account to join your classes.`
+                    : `The number +${s.countryCode} ${s.phone} is already registered with us. Please log in to your account and purchase the program inside the app.`}
+                </p>
+              </div>
+              <div className="p101-form">
+                <button
+                  type="button" className="p101-submit-btn"
+                  onClick={() => onExistingAccountLogin?.({
+                    phone: `${s.countryCode}${s.phone}`,
+                    courseId: existingAccount.courseId,
+                    alreadyEnrolled: enrolled,
+                  })}
+                >
+                  Log in to my account
+                </button>
+                <button
+                  type="button" className="p101-back-link-btn"
+                  onClick={() => {
+                    setExistingAccount(null);
+                    patch({ screen: 'quiz', step: contactStepIndex });
+                  }}
+                >
+                  Not my number? Change it
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   // The gate, and a render-time guard so no other code path can slip a

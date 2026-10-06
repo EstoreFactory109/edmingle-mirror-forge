@@ -12,9 +12,12 @@ import { useAuth } from '@/contexts/AuthContext';
  */
 
 export interface FunnelRegisterResult {
-    /** The number already has an account, so an OTP must prove ownership. */
     requiresOtp: boolean;
-    /** Stored phone, in whatever format we hold it — pass this to sendLoginOtp. */
+    /** The number already has an account: she must log in to the app and buy there. */
+    existingAccount?: boolean;
+    /** That account already owns this funnel's course. */
+    alreadyEnrolled?: boolean;
+    courseId?: string | null;
     phone?: string;
     userId?: string;
     leadId?: string | null;
@@ -86,8 +89,14 @@ export function useFunnelRegistration(funnelSlug: string, funnelId?: string) {
 
             const data = body?.data ?? {};
 
-            if (data.requiresOtp) {
-                return { requiresOtp: true, phone: data.phone, leadId: data.leadId ?? null };
+            if (data.existingAccount) {
+                return {
+                    requiresOtp: false,
+                    existingAccount: true,
+                    alreadyEnrolled: !!data.alreadyEnrolled,
+                    courseId: data.courseId ?? null,
+                    leadId: data.leadId ?? null,
+                };
             }
 
             // Session only, no navigation — the visitor stays in the funnel.

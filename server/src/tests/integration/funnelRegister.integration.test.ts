@@ -15,7 +15,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
  * The behaviour that matters most here is the account-takeover policy:
  *
  *   new phone      -> account created AND a session issued (frictionless)
- *   known phone    -> NO session, requiresOtp instead
+ *   known phone    -> NO session, existingAccount instead (log in to the app)
  *
  * If that second case ever regresses, typing a stranger's phone number into a
  * public web form would hand over their account. It is asserted from several
@@ -211,12 +211,86 @@ describe('POST /api/student/funnel-register — known phone (takeover guard)', (
         const second = await register({ name: 'Attacker' });
 
         expect(second.status).toBe(200);
-        expect(second.body.data.requiresOtp).toBe(true);
+        expect(second.body.data.existingAccount).toBe(true);
         expect(second.body.data.isNewUser).toBe(false);
-        // The three ways a session could leak, all absent.
+        // The ways a session or account detail could leak, all absent.
         expect(second.body.data.accessToken).toBeUndefined();
         expect(second.headers['set-cookie']).toBeUndefined();
         expect(second.body.data.password).toBeUndefined();
+        expect(second.body.data.phone).toBeUndefined();
+    });
+
+    test('tells her to log in and buy in the app, with the funnel\'s course', async () => {
+        const courseId = new mongoose.Types.ObjectId();
+        await mongoose.connection.db!.collection('funnels').insertOne({ slug: 'pregnancy-101', course_id: courseId });
+        await register();
+
+        const res = await register();
+
+        expect(res.body.data.existingAccount).toBe(true);
+        expect(res.body.data.alreadyEnrolled).toBe(false);
+        expect(res.body.data.courseId).toBe(String(courseId));
+        expect(res.body.message).toMatch(/log in/i);
+        await mongoose.connection.db!.collection('funnels').deleteMany({});
+    });
+
+    test('says she already has the program when the account is enrolled in it', async () => {
+        const courseId = new mongoose.Types.ObjectId();
+        await mongoose.connection.db!.collection('funnels').insertOne({ slug: 'pregnancy-101', course_id: courseId });
+        await register();
+        const profile = await Profile.findOne({ phone: NORMALISED });
+        await mongoose.connection.db!.collection('enrollments').insertOne({
+            student_id: profile!._id, course_id: courseId, status: 'active', expire_date: new Date(Date.now() + 86400e3)
+        });
+
+        const res = await register();
+
+        expect(res.body.data.existingAccount).toBe(true);
+        expect(res.body.data.alreadyEnrolled).toBe(true);
+        await mongoose.connection.db!.collection('funnels').deleteMany({});
+        await mongoose.connection.db!.collection('enrollments').deleteMany({});
+    });
+
+    test('the same visit re-submitting (already logged in as the account it just created) continues', async () => {
+        const first = await register();
+        const token = first.body.data.accessToken as string;
+
+        const again = await register().set('Authorization', `Bearer ${token}`);
+
+        expect(again.status).toBe(200);
+        expect(again.body.data.existingAccount).toBeUndefined();
+        expect(again.body.data.accessToken).toEqual(expect.any(String));
+        expect(await Profile.countDocuments({})).toBe(1);
+    });
+
+    test('an older funnel account, even while logged in, is sent to log in to the app', async () => {
+        const first = await register();
+        const token = first.body.data.accessToken as string;
+        await Profile.collection.updateOne({ phone: NORMALISED }, { $set: { createdAt: new Date(Date.now() - 2 * 86400e3) } });
+
+        const again = await register().set('Authorization', `Bearer ${token}`);
+
+        expect(again.body.data.existingAccount).toBe(true);
+        expect(again.body.data.accessToken).toBeUndefined();
+    });
+
+    test('someone logged in as a DIFFERENT account is still sent to log in', async () => {
+        const mine = await register({ phone: '919812345678' });
+        await register();
+
+        const res = await register().set('Authorization', `Bearer ${mine.body.data.accessToken}`);
+
+        expect(res.body.data.existingAccount).toBe(true);
+        expect(res.body.data.accessToken).toBeUndefined();
+    });
+
+    test('recognises an old account whose number was saved with spaces', async () => {
+        await Profile.collection.insertOne({ first_name: 'Old', email: 'old@example.com', phone: '+91 98765 43213', role: 'student' } as any);
+
+        const res = await register({ phone: '919876543213', country_code: '91' });
+
+        expect(res.body.data.existingAccount).toBe(true);
+        expect(await Profile.countDocuments({})).toBe(1);
     });
 
     test('does not create a second account, and does not rename the first', async () => {
@@ -228,7 +302,7 @@ describe('POST /api/student/funnel-register — known phone (takeover guard)', (
         expect(profile!.first_name).toBe('Ananya');
     });
 
-    test('still records the answers, so nothing typed is lost at the OTP step', async () => {
+    test('still records the answers, so nothing typed is lost', async () => {
         await register();
         await register({ name: 'Ananya' });
 

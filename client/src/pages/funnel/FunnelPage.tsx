@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clarityTag, loadClarity } from '@/lib/clarity';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import type { RootState } from '@/store/store';
 import FunnelService from '@/services/FunnelService';
@@ -258,10 +258,22 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
         answers: Record<string, string | number>;
     }) => {
         const result = await register(payload);
+        if (result.existingAccount) {
+            return { existingAccount: true, alreadyEnrolled: result.alreadyEnrolled, courseId: result.courseId };
+        }
         // A brand-new number is now logged in, and its phone is still unproven.
-        if (!result.requiresOtp) setVerifiedPhone(false);
-        return { requiresOtp: result.requiresOtp, phone: result.phone };
+        setVerifiedPhone(false);
+        return { requiresOtp: false };
     }, [register]);
+
+    const navigate = useNavigate();
+    const handleExistingAccountLogin = useCallback(({ phone, courseId, alreadyEnrolled }: {
+        phone: string; courseId: string | null; alreadyEnrolled: boolean;
+    }) => {
+        const destination = alreadyEnrolled ? '/student/dashboard' : courseId ? `/course/${courseId}` : '/courses';
+        // Phone travels in router state, not the URL, so it never lands in history or analytics.
+        navigate(`/auth/login?returnTo=${encodeURIComponent(destination)}`, { state: { otpPhone: `+${phone}` } });
+    }, [navigate]);
 
     const handleSaveAddress = useCallback(async (patch: { line: string; city: string; pincode: string }) => {
         await saveAddress(patch);
@@ -389,6 +401,7 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
                 isPhoneVerified={isPhoneVerified}
                 authLoading={authLoading && !authSettled}
                 onLeadCapture={handleLeadCapture}
+                onExistingAccountLogin={handleExistingAccountLogin}
                 onSaveAddress={handleSaveAddress}
                 onPhoneVerified={() => setVerifiedPhone(true)}
                 accountPhone={accountPhone}

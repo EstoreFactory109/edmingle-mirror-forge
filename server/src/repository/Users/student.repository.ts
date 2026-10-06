@@ -340,8 +340,9 @@ class StudentRepository implements IStudentRepository {
             return new serviceResponse<any>(false, 400, "Invalid phone number", null);
         }
         const last10 = digits.slice(-10);
-        // last10 is digits-only, so it is a safe regex literal.
-        const candidates = await Profile.find({ phone: { $regex: last10 } })
+        // Digits only, so a safe regex literal. \D* between them also finds numbers
+        // saved with spaces, dashes or brackets ("+1 (250) 204-0599").
+        const candidates = await Profile.find({ phone: { $regex: last10.split("").join("\\D*") } })
             .select("_id email phone role first_name last_name verified");
 
         // Prefer an exact full-number match (same country code); fall back to last-10.

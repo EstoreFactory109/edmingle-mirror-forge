@@ -1,6 +1,10 @@
 import crypto from "crypto";
+import { isValidObjectId } from "mongoose";
 import Profile from "@/models/Profile/profile.model";
 import FunnelLead from "@/models/Funnel/funnelLead.model";
+import Funnel from "@/models/Funnel/funnel.model";
+import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
+import { isEnrollmentExpired } from "@/utils/enrollmentExpiration";
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { env } from "@/config/configurations";
@@ -248,6 +252,28 @@ class FunnelRegisterRepository {
             logger.error(`funnel-register failed: ${error?.message ?? error}`);
             return new serviceResponse<null>(false, 500, "Failed to create account", null);
         }
+    };
+
+    /** Where a matched account came from, and whether it already owns this funnel's course. */
+    getExistingAccountContext = async (profileId: string, funnelId?: string | null, funnelSlug?: string) => {
+        const profile = await Profile.findById(profileId).select("signup_source createdAt").lean();
+        const funnel = funnelId && isValidObjectId(funnelId)
+            ? await Funnel.findById(funnelId).select("course_id").lean()
+            : funnelSlug ? await Funnel.findOne({ slug: funnelSlug }).select("course_id").lean() : null;
+        const courseId = funnel?.course_id ? String(funnel.course_id) : null;
+
+        let alreadyEnrolled = false;
+        if (courseId) {
+            const enrollments = await Enrollment.find({ student_id: profileId, course_id: courseId }).select("status expire_date");
+            alreadyEnrolled = enrollments.some((e) => e.status !== "inactive" && !isEnrollmentExpired(e));
+        }
+
+        return {
+            signupSource: (profile as any)?.signup_source as string | undefined,
+            createdAt: (profile as any)?.createdAt as Date | undefined,
+            courseId,
+            alreadyEnrolled
+        };
     };
 
     /**

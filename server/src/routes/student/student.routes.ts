@@ -53,7 +53,7 @@ router.post("/verify-login-otp", otpVerifyLimiter, studentController.verifyLogin
 // Public: this IS the registration boundary. Creates a passwordless student from
 // a name + WhatsApp number and logs them in, but only for a number we have never
 // seen — a known number gets requiresOtp instead of a session.
-router.post("/funnel-register", funnelRegisterLimiter, studentController.funnelRegister);
+router.post("/funnel-register", funnelRegisterLimiter, optionalAuthenticate, studentController.funnelRegister);
 // Authenticated: writes PII (the courier address) to a specific profile.
 router.post("/funnel-profile", authenticate, studentController.funnelProfile);
 // Post-purchase WhatsApp verification on the thank-you screen, which also lets

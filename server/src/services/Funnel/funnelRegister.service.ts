@@ -18,12 +18,14 @@ import { DEFAULT_FUNNEL_COUNTRY_CODE, isValidFunnelPhone } from "./funnelCountry
  *                        account to take over, and the only content is what the
  *                        visitor themselves just typed. Frictionless, which is
  *                        the whole point of the funnel.
- *   phone we know     -> NEVER issue a session. Return requiresOtp and let the
- *                        existing WhatsApp OTP flow prove it is really them.
- *
- * A returning visitor has already converted once, so a code costs nothing; a
- * first-time visitor sees no extra step at all.
+ *   phone we know     -> NEVER issue a session. Return existingAccount: she is
+ *                        told to log in to the app and buy there. The one
+ *                        exception is the same visit — already logged in as the
+ *                        funnel account this funnel created for her just now.
  */
+
+/** A funnel account this young, already in the session, is the same visit re-submitting. */
+const SAME_VISIT_MS = 24 * 60 * 60 * 1000;
 class FunnelRegisterService {
     private repository: FunnelRegisterRepository;
     private studentRepository: StudentRepository;
@@ -33,7 +35,7 @@ class FunnelRegisterService {
         this.studentRepository = studentRepository;
     }
 
-    registerFromFunnelService = async (input: FunnelRegisterInput, meta: RequestMeta) => {
+    registerFromFunnelService = async (input: FunnelRegisterInput, meta: RequestMeta, sessionUserId?: string | null) => {
         // Manual guards, matching the house style (no zod/joi on the server).
         const name = (input?.name ?? "").trim();
         if (name.length < 2) {
@@ -59,22 +61,35 @@ class FunnelRegisterService {
 
         if (existing?.success && existing.data) {
             const profile: any = existing.data;
-            // Answers are still recorded against the existing profile, so nothing
-            // she typed is lost if she abandons at the OTP step.
-            const lead = await this.repository.recordLead(String(profile._id), input, meta, false);
-            logger.info(`funnel-register: known phone, OTP required (profile ${profile._id})`);
+            const profileId = String(profile._id);
+            // Answers are still recorded against the existing profile, so nothing she typed is lost.
+            const lead = await this.repository.recordLead(profileId, input, meta, false);
+            const context = await this.repository.getExistingAccountContext(profileId, input.funnel_id, input.funnel_slug);
 
-            // 200, not 409: this is a branch rather than an error, and the error
-            // envelope has no data slot to carry the phone the client needs for
-            // the OTP call. A 401 would be worse still — the client's global
+            const sameVisit = sessionUserId === profileId
+                && context.signupSource === "funnel"
+                && !!context.createdAt
+                && Date.now() - new Date(context.createdAt).getTime() < SAME_VISIT_MS;
+            if (sameVisit) {
+                logger.info(`funnel-register: same visit re-submitting (profile ${profileId})`);
+                return this.sessionFor(profile, lead?.data?._id ?? null, false, 200);
+            }
+
+            logger.info(`funnel-register: known phone, sent to log in (profile ${profileId}, enrolled: ${context.alreadyEnrolled})`);
+            // 200, not 409: a branch rather than an error, and the error envelope
+            // has no data slot. A 401 would be worse — the client's global
             // interceptor inspects 401s and could force a spurious logout.
             return new serviceResponse<Record<string, unknown>>(
                 true, 200,
-                "You already have an account. Verify your WhatsApp number to continue.",
+                context.alreadyEnrolled
+                    ? "You already have this program. Log in to your account to join your classes."
+                    : "You already have an account. Log in to your account and purchase inside the app.",
                 {
-                    requiresOtp: true,
+                    existingAccount: true,
+                    alreadyEnrolled: context.alreadyEnrolled,
+                    courseId: context.courseId,
+                    requiresOtp: false,
                     isNewUser: false,
-                    phone: profile.phone,
                     leadId: lead?.data?._id ?? null
                 }
             );
@@ -85,7 +100,12 @@ class FunnelRegisterService {
 
         const profile: any = created.data;
         const lead = await this.repository.recordLead(String(profile._id), input, meta, true);
+        logger.info(`funnel-register: new passwordless student ${profile._id}`);
+        return this.sessionFor(profile, lead?.data?._id ?? null, true, 201);
+    };
 
+    /** Field-for-field the same shape verifyLoginOtp returns, so the client reuses its session helper. */
+    private sessionFor = (profile: any, leadId: unknown, isNewUser: boolean, status: number) => {
         const accessToken = new AuthTokens({
             userId: String(profile._id),
             email: profile.email
@@ -96,11 +116,7 @@ class FunnelRegisterService {
             return new serviceResponse<null>(false, 401, "Token could not be generated", null);
         }
 
-        logger.info(`funnel-register: new passwordless student ${profile._id}`);
-
-        // Field-for-field the same shape verifyLoginOtp returns, so the client
-        // can reuse its existing session-application helper unchanged.
-        return new serviceResponse<Record<string, unknown>>(true, 201, "Registered", {
+        return new serviceResponse<Record<string, unknown>>(true, status, "Registered", {
             accessToken,
             first_name: profile.first_name,
             last_name: profile.last_name ?? "",
@@ -108,9 +124,9 @@ class FunnelRegisterService {
             role: profile.role,
             userId: String(profile._id),
             phone: profile.phone,
-            isNewUser: true,
+            isNewUser,
             requiresOtp: false,
-            leadId: lead?.data?._id ?? null
+            leadId
         });
     };
 

@@ -33,7 +33,7 @@ type AuthContextType = {
   verifyLoginOtp: (phone: string, otp: string, options?: { redirect?: boolean }) => Promise<boolean>;
   /** Establish a session without navigating. Used by the marketing funnel. */
   applySession: (data: any) => void;
-  signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string, pregnancyStage?: string, trimester?: string, dueDate?: string, extra?: { address?: string; pincode?: string; medicalConditions?: string; workProfession?: string; currentPregnancyWeek?: string }) => Promise<void>;
+  signUp: (email: string, password: string, firstName: string, lastName: string, contactNumber?: string, pregnancyStage?: string, trimester?: string, dueDate?: string, extra?: { address?: string; pincode?: string; medicalConditions?: string; workProfession?: string; currentPregnancyWeek?: string; countryCode?: string }) => Promise<void>;
   signOut: () => Promise<void>;
   // Admin-only: start "login as user" for the given user id.
   startImpersonation: (userId: string) => Promise<boolean>;
@@ -298,7 +298,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signUp = async (email: string, password: string, firstName: string, lastName: string, contactNumber = '', pregnancyStage = '', trimester = '', dueDate = '', extra: { address?: string; pincode?: string; medicalConditions?: string; workProfession?: string; currentPregnancyWeek?: string } = {}) => {
+  const signUp = async (email: string, password: string, firstName: string, lastName: string, contactNumber = '', pregnancyStage = '', trimester = '', dueDate = '', extra: { address?: string; pincode?: string; medicalConditions?: string; workProfession?: string; currentPregnancyWeek?: string; countryCode?: string } = {}) => {
     try {
       setLoading(true);
       
@@ -314,6 +314,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           last_name: lastName,
           email,
           phone: contactNumber,
+          country_code: extra.countryCode || undefined,
           role: 'student', // Default role is student
           password,
           // Pregnancy / contact details are no longer collected at signup — the
@@ -344,7 +345,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       navigate('/auth/otp-verification', {
         state: {
           email: email,
-          phone: contactNumber
+          // Exactly as the server stores it — resend-otp matches on it.
+          phone: extra.countryCode ? `${extra.countryCode}${contactNumber}` : contactNumber
         }
       });
     } catch (error) {

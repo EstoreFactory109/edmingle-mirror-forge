@@ -10,6 +10,7 @@ import { NextTokens } from "@/utils/tokens";
 import SendOTPService from "@/services/Whatsapp/sendOTP.service";
 import FunnelRegisterRepository from "@/repository/Users/funnelRegister.repository";
 import FunnelRegisterService from "@/services/Funnel/funnelRegister.service";
+import { isValidFunnelPhone } from "@/services/Funnel/funnelCountryCodes";
 
 class StudentController{
     private repository = new StudentRepository();
@@ -19,11 +20,23 @@ class StudentController{
    
 
     createUser = asyncHandler(async (req:Request,res:Response):Promise<Response>=>{
-        const {first_name,last_name,email,phone,role,password,pregnancy_stage,trimester,due_date,address,pincode,medical_conditions,work_profession,current_pregnancy_week}:{first_name:string,last_name:string,email:string,phone:string,role:string,password:string,pregnancy_stage:string,trimester?:string,due_date?:string,address?:string,pincode?:string,medical_conditions?:string,work_profession?:string,current_pregnancy_week?:number} = req.body;
+        const {first_name,last_name,email,role,password,pregnancy_stage,trimester,due_date,address,pincode,medical_conditions,work_profession,current_pregnancy_week,country_code}:{first_name:string,last_name:string,email:string,role:string,password:string,pregnancy_stage:string,trimester?:string,due_date?:string,address?:string,pincode?:string,medical_conditions?:string,work_profession?:string,current_pregnancy_week?:number,country_code?:string} = req.body;
+        let phone: string = req.body.phone;
         const extraInfo = { address, pincode, medical_conditions, work_profession, current_pregnancy_week };
         if(!first_name || !last_name || !email || !phone || !role || !password){
             logger.error("All fields are required");
             return res.status(400).json(new asyncError(400,"All fields are required",[]));
+        }
+        // The signup form sends the dial code separately; store it in front of the
+        // number so it is never mistaken for an Indian one. Callers that send no
+        // country_code (admin tools) keep the old behaviour.
+        if(country_code !== undefined){
+            const cc = String(country_code).replace(/\D/g, "");
+            const national = String(phone).replace(/\D/g, "");
+            if(!isValidFunnelPhone(cc, national)){
+                return res.status(400).json(new asyncError(400,"Please enter a valid WhatsApp number for the selected country",[]));
+            }
+            phone = `${cc}${national}`;
         }
         // Enforce the minimum password length on the plaintext. The schema's
         // minlength runs against the bcrypt HASH (always 60 chars), so it never
@@ -41,7 +54,16 @@ class StudentController{
         
         // Check if user is being created by an admin (req.User will be set if authenticated)
         const createdByAdmin = req.User?.role === 'admin';
-        
+
+        // Same person, different format: findByPhone tries the full number first,
+        // then the last 10 digits, so "19407580742" finds an old "9407580742".
+        if(!createdByAdmin){
+            const existing = await this.repository.findByPhone(phone);
+            if(existing?.success){
+                return res.status(409).json(new asyncError(409,"An account with this WhatsApp number already exists. Please log in to your account.",[]));
+            }
+        }
+
         const createUserResponse = await this.service.createUserService(first_name,last_name,email,phone,role,password,pregnancy_stage,trimester,createdByAdmin,due_date,extraInfo);
         if(!createUserResponse?.success){
             logger.error("Student could not be created");
@@ -232,7 +254,8 @@ class StudentController{
 
         const registerResponse = await this.funnelService.registerFromFunnelService(
             {name,phone,country_code,funnel_slug,funnel_id,answers,utm,referrer},
-            {ip: req.ip, userAgent: req.get("user-agent") ?? ""}
+            {ip: req.ip, userAgent: req.get("user-agent") ?? ""},
+            req.User?.userId ?? null
         );
 
         if(!registerResponse?.success){
@@ -242,9 +265,8 @@ class StudentController{
 
         const data = registerResponse.data as Record<string, unknown>;
 
-        // The known-phone branch issues no session: it returns requiresOtp and the
-        // client sends her through the existing WhatsApp OTP flow instead.
-        if(data?.requiresOtp){
+        // The known-phone branch issues no session: she is told to log in to the app instead.
+        if(data?.existingAccount){
             return res.status(registerResponse.status).json(new asyncResponse(registerResponse.status,registerResponse.message,data));
         }
 

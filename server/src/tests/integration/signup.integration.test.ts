@@ -120,6 +120,73 @@ describe('Signup (integration, in-memory DB)', () => {
     expect(created, 'no profile should be created for an invalid password').toBeNull();
   });
 
+  const signup = (over: Record<string, unknown>) =>
+    request(app).post('/api/student/create-student').send({
+      first_name: 'Cc', last_name: 'Test', email: `cc_${Math.random()}@example.com`,
+      role: 'student', password: 'Test@12345', ...over,
+    });
+
+  test('stores the selected country code in front of the number', async () => {
+    const res = await signup({ phone: '9407580742', country_code: '1' });
+
+    expect(res.status, res.text).toBe(200);
+    expect((await Profile.findOne({ phone: '19407580742' }))).toBeTruthy();
+  });
+
+  test('stores an Indian number as 91 + digits', async () => {
+    const res = await signup({ phone: '98765 43210', country_code: '91' });
+
+    expect(res.status, res.text).toBe(200);
+    expect((await Profile.findOne({ phone: '919876543210' }))).toBeTruthy();
+  });
+
+  test('rejects a number with the wrong length for the selected country', async () => {
+    const res = await signup({ phone: '94075807', country_code: '1' });
+
+    expect(res.status).toBe(400);
+    expect(res.body?.message).toMatch(/valid WhatsApp number/i);
+    expect(await Profile.countDocuments({})).toBe(0);
+  });
+
+  const existing = (phone: string) =>
+    Profile.collection.insertOne({ first_name: 'Old', email: `old_${Math.random()}@example.com`, phone, role: 'student' } as any);
+
+  test('step 1: the full number (code + digits) already exists -> 409', async () => {
+    await existing('919876543210');
+    const res = await signup({ phone: '9876543210', country_code: '91' });
+
+    expect(res.status).toBe(409);
+    expect(res.body?.message).toMatch(/already exists/i);
+  });
+
+  test('step 2: only the last 10 digits match an old number saved without a code -> 409', async () => {
+    await existing('9407580742');
+    const res = await signup({ phone: '9407580742', country_code: '1' });
+
+    expect(res.status).toBe(409);
+    expect(await Profile.countDocuments({})).toBe(1);
+  });
+
+  test('finds an old number saved with spaces and brackets', async () => {
+    await existing('+1 (250) 204-0599');
+    const res = await signup({ phone: '2502040599', country_code: '1' });
+
+    expect(res.status).toBe(409);
+  });
+
+  test('no match in either step -> signs up', async () => {
+    await existing('919876543210');
+    const res = await signup({ phone: '9876543299', country_code: '91' });
+
+    expect(res.status, res.text).toBe(200);
+  });
+
+  test('rejects an unknown country code', async () => {
+    const res = await signup({ phone: '9407580742', country_code: '999' });
+
+    expect(res.status).toBe(400);
+  });
+
   test('rejects signup when a required field is missing', async () => {
     const res = await request(app)
       .post('/api/student/create-student')

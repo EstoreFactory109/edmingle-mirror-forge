@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,12 +12,14 @@ const inputClass =
   'h-11 border-gray-200 focus-visible:ring-pregnancy101-primary focus-visible:border-pregnancy101-primary';
 
 const Login = () => {
-  const [mode, setMode] = useState<'password' | 'otp'>('password');
+  // Sent here from the funnel with the number she typed: funnel accounts have no password.
+  const otpPhone = (useLocation().state as { otpPhone?: string } | null)?.otpPhone ?? '';
+  const [mode, setMode] = useState<'password' | 'otp'>(otpPhone ? 'otp' : 'password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   // OTP login
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(otpPhone);
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const { signIn, sendLoginOtp, verifyLoginOtp, loading, user, userRole } = useAuth();
