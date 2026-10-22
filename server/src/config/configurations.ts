@@ -357,7 +357,28 @@ export const env = {
      * out to stop. A year is long enough that nobody is cut off mid-course and
      * short enough to be a reasonable thing to show at the UPI approval screen.
      */
-    funnelMandateFallbackCycles: Number(process.env.FUNNEL_MANDATE_FALLBACK_CYCLES || 12)
+    funnelMandateFallbackCycles: Number(process.env.FUNNEL_MANDATE_FALLBACK_CYCLES || 12),
+
+    // ---- Funnel free bonus: day-2 thank-you video ----------------------------
+    // A one-time WhatsApp sent ~48h after she pays the funnel trial (any
+    // funnel — scoped by Subscription.funnel_id being set, not one hardcoded
+    // slug). Unlike the nurture/cancel-nurture sequences this is not a sales
+    // message and carries no discount, so it is sent WHETHER OR NOT she has
+    // since cancelled: every real funnel buyer checked in production so far
+    // cancelled within minutes of paying, so gating this on "still active"
+    // would mean almost nobody ever receives it. It is a goodwill touch tied
+    // to having paid, not to staying subscribed.
+    msg91WaFunnelBonusTemplate: process.env.MSG91_WA_FUNNEL_BONUS_TEMPLATE,
+    // Hours after authenticated_at, not a calendar day — consistent with how
+    // every other stage in this project is measured ("the day after" = +48h
+    // in the cancel-nurture sequence, not next-midnight).
+    funnelBonusDelayHours: Number(process.env.FUNNEL_BONUS_DELAY_HOURS || 48),
+    // A single fixed URL, never personalised per recipient, so the template's
+    // button can be fully static — no {{1}} base-plus-token the way the
+    // expiring links need. Kept in config rather than hardcoded so swapping
+    // the playlist later needs no redeploy, only an env change.
+    funnelBonusVideoUrl: process.env.FUNNEL_BONUS_VIDEO_URL
+        || "https://www.youtube.com/playlist?list=PLZ0RgFG-IgSw"
 }
 
 export const razorpayConfig = {

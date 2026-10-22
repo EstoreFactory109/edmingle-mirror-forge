@@ -60,6 +60,14 @@ const subscriptionSchema: Schema<IRazorpaySubscription> = new Schema({
     // Indexed because the win-back automation's only query filters on it.
     cancel_requested_at: { type: Date, default: null, index: true },
 
+    // When the day-2 "thank you, here's a free bonus" WhatsApp went out. Lives
+    // here rather than on FunnelLead because the trigger — authenticated_at —
+    // already lives here, and because it is keyed to THIS mandate rather than
+    // to the student+funnel pair: a later re-subscribe is a new row with its
+    // own authenticated_at, so it earns its own bonus message on its own day 2
+    // rather than being silently skipped as "already sent".
+    free_bonus_sent_at: { type: Date, default: null },
+
     last_charge_at: { type: Date, default: null },
     last_failure_at: { type: Date, default: null },
     last_failure_code: { type: String, default: null },

@@ -145,3 +145,5 @@ playwright-report/
 test-results/
 
 *.pdf
+# Local data exports (contain PII) — never commit
+*.csv

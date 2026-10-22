@@ -999,6 +999,9 @@ export interface IRazorpaySubscription extends Document {
      */
     cancel_requested_at?: Date | null;
 
+    /** When the day-2 post-purchase "free bonus" WhatsApp went out, if ever. */
+    free_bonus_sent_at?: Date | null;
+
     last_charge_at?: Date | null;
     last_failure_at?: Date | null;
     last_failure_code?: string | null;

@@ -12,6 +12,7 @@ import { PostDueEnrollAutomationService } from "@/services/BackgroundAutomation/
 import { TrialReminderAutomationService } from "@/services/BackgroundAutomation/trialReminderAutomation.service"
 import { FunnelNurtureAutomationService } from "@/services/BackgroundAutomation/funnelNurtureAutomation.service"
 import { FunnelCancelNurtureAutomationService } from "@/services/BackgroundAutomation/funnelCancelNurtureAutomation.service"
+import { FunnelBonusAutomationService } from "@/services/BackgroundAutomation/funnelBonusAutomation.service"
 import { GmailWatchRenewalService } from "@/services/BackgroundAutomation/gmailWatchRenewal.service"
 import { ImapLeadPollService } from "@/services/BackgroundAutomation/imapLeadPoll.service"
 import { RenewalExpiredReminderAutomationService } from "@/services/BackgroundAutomation/renewalExpiredReminderAutomation.service"
@@ -175,6 +176,15 @@ export function startAllAutomations(): void {
         logger.info('Funnel cancel-nurture automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize funnel cancel-nurture automation service: ${error}`);
+    }
+
+    // Funnel day-2 free bonus — a thank-you video, sent regardless of later cancellation
+    try {
+        const funnelBonusService = FunnelBonusAutomationService.getInstance();
+        funnelBonusService.startAutomation();
+        logger.info('Funnel bonus automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize funnel bonus automation service: ${error}`);
     }
 
     // Keeps the Gmail push watch alive (it lapses after 7 days, silently)

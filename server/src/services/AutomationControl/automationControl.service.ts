@@ -25,6 +25,7 @@ export type AutomationKey =
     | "webinar_link_schedules"
     | "funnel_nurture"
     | "funnel_cancel_nurture"
+    | "funnel_bonus"
     | "gmail_inbound_leads";
 
 export interface AutomationDef {
@@ -103,6 +104,11 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         key: "funnel_cancel_nurture",
         label: "Funnel Win-back (cancelled before first renewal)",
         description: "Two WhatsApp follow-ups to someone who paid the ₹99 upfront and then cancelled before the first monthly debit — 10% off after 24 hours, then 20% off after 48 hours. Stops as soon as she re-subscribes."
+    },
+    {
+        key: "funnel_bonus",
+        label: "Funnel Free Bonus (day 2)",
+        description: "One-time WhatsApp sent ~48 hours after someone pays the funnel trial, with a free bonus video playlist. Sent whether or not she has since cancelled — not a sales message."
     },
     {
         key: "gmail_inbound_leads",
