@@ -20,7 +20,7 @@ import {
     readPendingSubscription,
 } from '@/services/subscriptionCheckout';
 import { formatINR as toINR } from '@/lib/funnelCopy';
-import { pushP101DemoPurchase } from '@/lib/googleAds';
+import { pushP101DemoPurchase, pushP101GoogleAdsConversion } from '@/lib/googleAds';
 
 type Screen = 'quiz' | 'build' | 'plan' | 'thanks' | 'checkout' | 'paying' | 'verify';
 
@@ -351,6 +351,11 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
             const transactionId = status.paymentId ?? readPendingPaymentId(localId);
             if (transactionId) {
                 pushP101DemoPurchase(
+                    status.upfrontAmountPaise / 100,
+                    'INR',
+                    transactionId,
+                );
+                pushP101GoogleAdsConversion(
                     status.upfrontAmountPaise / 100,
                     'INR',
                     transactionId,

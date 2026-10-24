@@ -1,7 +1,7 @@
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { fetchWithCredentials } from '@/lib/utils';
 import { loadRazorpay } from '@/lib/razorpayLoader';
-import { pushP101DemoPurchase } from '@/lib/googleAds';
+import { pushP101DemoPurchase, pushP101GoogleAdsConversion } from '@/lib/googleAds';
 
 /**
  * UPI Autopay mandate checkout for the marketing funnel.
@@ -198,6 +198,7 @@ export async function openMandateCheckout(opts: {
                 // after polling means a visitor who closes the tab still counts; the
                 // shared per-payment-id dedupe stops the second push.
                 pushP101DemoPurchase(init.upfrontAmountPaise / 100, 'INR', response.razorpay_payment_id);
+                pushP101GoogleAdsConversion(init.upfrontAmountPaise / 100, 'INR', response.razorpay_payment_id);
             }
             try {
                 // Advisory: the webhook is authoritative. Swallowed on purpose —
