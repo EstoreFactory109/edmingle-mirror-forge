@@ -91,6 +91,12 @@ export function toPublicFunnel(funnel: IFunnel, viewer: PublicFunnelViewer) {
                 : (funnel.theme?.vars ?? {})
         },
         branding: funnel.branding,
+        language_options: (funnel.language_options ?? []).map((option: any) => ({
+            id: option.id,
+            label: option.label,
+            course_id: String(option.course_id),
+            batch_options: option.batch_options ?? []
+        })),
         trainer: funnel.trainer
             ? {
                 name: funnel.trainer.name,

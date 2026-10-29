@@ -129,6 +129,10 @@ export interface IBatchSchedule extends Document{
     // 'multiple' -> webinar_link is a page listing several webinars for this slot
     // Decides which MSG91 template / button base the reminder uses.
     webinar_link_mode?:'single'|'multiple';
+    /** Optional alternate link for paid ₹99 first-week users. */
+    trial_webinar_link?:string;
+    /** Template/link mode for trial_webinar_link. */
+    trial_webinar_link_mode?:'single'|'multiple';
     createdAt?:Date;
     updatedAt?:Date;
 }
@@ -810,6 +814,12 @@ export interface IFunnel extends Document {
     status: FunnelStatus;
     /** Admin-facing label; defaults to the course title. */
     name: string;
+    language_options?: {
+        id: string;
+        label: string;
+        course_id: ObjectId;
+        batch_options: IFunnelBatchOption[];
+    }[];
     created_by?: ObjectId;
     published_at?: Date | null;
     /** Webinar link for the exit-intent free demo. Never sent to the client. */

@@ -3,11 +3,17 @@ import cron from 'node-cron';
 import BatchSchedule from '@/models/Courses/batch_schedules';
 import Batch from '@/models/Courses/batches.model';
 import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
+import RazorpaySubscription from '@/models/Payments/subscription.model';
 import { isEnrollmentExpired } from '@/utils/enrollmentExpiration';
 import SendReminderService from '@/services/Whatsapp/sendReminder.service';
 import SendWebinarReminderService from '@/services/Whatsapp/sendWebinarReminder.service';
 import logger from '@/utils/logger';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
+
+type ReminderRecipient = {
+    phone: string;
+    isPaidTrialWeek: boolean;
+};
 
 /**
  * Sends WhatsApp class reminders 30 minutes and 15 minutes before each
@@ -135,15 +141,15 @@ export class BatchReminderAutomationService {
                     const key = `${schedule._id}:${dateStr}:${offset}`;
                     if (this.sentReminders.has(key)) continue;
 
-                    const phones = await this.getActiveStudentPhones(batch);
-                    if (phones.length === 0) {
+                    const recipients = await this.getActiveStudentRecipients(batch);
+                    if (recipients.length === 0) {
                         // No active students with a phone right now. Don't mark — if an
                         // enrollment changes within the window, a later tick can still send.
                         continue;
                     }
 
                     logger.info(
-                        `Batch reminder (${offset} min before) for "${batch.title}" at ${schedule.start_time} → ${phones.length} student(s)`
+                        `Batch reminder (${offset} min before) for "${batch.title}" at ${schedule.start_time} → ${recipients.length} student(s)`
                     );
 
                     // Optimistically mark BEFORE sending so two near-simultaneous ticks can't
@@ -152,18 +158,12 @@ export class BatchReminderAutomationService {
                     // reminder.
                     this.sentReminders.add(key);
 
-                    // Webinars use their own template, where the link is a
-                    // "Join Now" button — which of the two webinar templates depends
-                    // on whether the link is one webinar or a page listing several.
-                    // Live/Zoom classes keep the original template with the join link
-                    // inline in the body.
+                    // Webinars use their own template. If a schedule has a trial
+                    // link, paid first-week students receive that instead of the
+                    // full class-topics link; everyone else stays on the normal link.
                     const sending = isWebinar
-                        ? SendWebinarReminderService.sendBulkReminders(
-                            phones,
-                            reminderLink,
-                            schedule.webinar_link_mode ?? 'single'
-                          )
-                        : SendReminderService.sendBulkReminders(phones, reminderLink);
+                        ? this.sendWebinarReminderGroups(recipients, schedule)
+                        : SendReminderService.sendBulkReminders(recipients.map(r => r.phone), reminderLink);
 
                     sending
                         .then(result => {
@@ -188,8 +188,8 @@ export class BatchReminderAutomationService {
     }
 
     /**
-     * Returns phone numbers of students with active, non-expired enrollments
-     * in this batch's course.
+     * Returns reminder recipients with active, non-expired enrollments in this
+     * batch's course, plus whether they are still inside the paid ₹99 first week.
      *
      * ROSTER-driven for every course type (live, video, webinar): a student
      * only receives a reminder once they are on THIS batch's roster
@@ -199,7 +199,7 @@ export class BatchReminderAutomationService {
      * the 7 AM / 9 AM reminders. The roster is the only thing that records which
      * time slot a student attends (enrollments carry no batch reference).
      */
-    private async getActiveStudentPhones(batch: any): Promise<string[]> {
+    private async getActiveStudentRecipients(batch: any): Promise<ReminderRecipient[]> {
         const courseId = batch.course_id?._id ?? batch.course_id;
         const students: any[] = Array.isArray(batch.students) ? batch.students : [];
         if (!courseId || students.length === 0) return [];
@@ -216,13 +216,61 @@ export class BatchReminderAutomationService {
                 .map(e => e.student_id.toString())
         );
 
-        const phones: string[] = [];
+        const activeStudents = students.filter((student) => activeStudentIds.has(student._id.toString()));
+        const activeIds = activeStudents.map((s: any) => s._id);
+        const now = new Date();
+        const trialSubs = await RazorpaySubscription.find({
+            student_id: { $in: activeIds },
+            course_id: courseId,
+            upfront_amount_paise: { $gt: 0 },
+            start_at: { $gt: now },
+            state: { $in: ['authenticated', 'active', 'pending', 'paused', 'cancelled'] }
+        }).select('student_id').lean();
+        const trialStudentIds = new Set((trialSubs as any[]).map((s) => s.student_id.toString()));
+
+        const recipients: ReminderRecipient[] = [];
         for (const student of students) {
             if (!activeStudentIds.has(student._id.toString())) continue;
             const phone = student.phone || student.contact_number;
-            if (phone) phones.push(phone.toString());
+            if (phone) {
+                recipients.push({
+                    phone: phone.toString(),
+                    isPaidTrialWeek: trialStudentIds.has(student._id.toString())
+                });
+            }
         }
-        return phones;
+        return recipients;
+    }
+
+    private async sendWebinarReminderGroups(recipients: ReminderRecipient[], schedule: any) {
+        const trialLink = typeof schedule.trial_webinar_link === 'string' ? schedule.trial_webinar_link.trim() : '';
+        const normal: string[] = [];
+        const trial: string[] = [];
+
+        for (const recipient of recipients) {
+            if (recipient.isPaidTrialWeek && trialLink) trial.push(recipient.phone);
+            else normal.push(recipient.phone);
+        }
+
+        const sends = [];
+        if (normal.length > 0) {
+            sends.push(SendWebinarReminderService.sendBulkReminders(
+                normal,
+                schedule.webinar_link,
+                schedule.webinar_link_mode ?? 'single'
+            ));
+        }
+        if (trial.length > 0) {
+            sends.push(SendWebinarReminderService.sendBulkReminders(
+                trial,
+                trialLink,
+                schedule.trial_webinar_link_mode ?? 'single'
+            ));
+        }
+
+        const results = await Promise.all(sends);
+        const failed = results.find((r) => !r.success);
+        return failed ?? results[0]!;
     }
 
     /**

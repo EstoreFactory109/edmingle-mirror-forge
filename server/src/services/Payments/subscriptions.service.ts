@@ -98,6 +98,26 @@ class SubscriptionsService {
     private loadOffer = async (input: CreateSubscriptionInput, buyerId?: string): Promise<
         { ok: true; offer: ResolvedOffer } | { ok: false; status: number; code: string; message: string }
     > => {
+        const funnel = input.funnel_id
+            ? await Funnel.findById(input.funnel_id)
+            : input.funnel_slug
+                ? await Funnel.findOne({ slug: input.funnel_slug })
+                : null;
+
+        if (funnel) {
+            const allowedCourseIds = new Set<string>([
+                String(funnel.course_id),
+                ...((funnel.language_options ?? []) as any[]).map((option) => String(option.course_id))
+            ]);
+            if (!allowedCourseIds.has(String(input.course_id))) {
+                logger.error(`Subscription refused: course ${input.course_id} is not allowed for funnel ${funnel.slug}`);
+                return {
+                    ok: false, status: 400, code: 'COURSE_NOT_ALLOWED_FOR_FUNNEL',
+                    message: "This course is not available from this page. Please refresh and try again."
+                };
+            }
+        }
+
         const course = await Course.findById(input.course_id).select(
             "_id title price recurring_price_id is_published"
         ).lean();
@@ -105,12 +125,6 @@ class SubscriptionsService {
         if (!course) {
             return { ok: false, status: 404, code: 'COURSE_NOT_FOUND', message: "Course not found" };
         }
-
-        const funnel = input.funnel_id
-            ? await Funnel.findById(input.funnel_id)
-            : input.funnel_slug
-                ? await Funnel.findOne({ slug: input.funnel_slug })
-                : null;
 
         const funnelOffer = funnel?.offer;
 
@@ -130,7 +144,12 @@ class SubscriptionsService {
 
         const batchId = (() => {
             if (!funnelOffer || !input.batch_option_id) return null;
-            const option = funnel?.content?.batch_options?.find((b: any) => b.id === input.batch_option_id);
+            const languageOption = ((funnel?.language_options ?? []) as any[])
+                .find((option) => String(option.course_id) === String(input.course_id));
+            const options = languageOption?.batch_options?.length
+                ? languageOption.batch_options
+                : funnel?.content?.batch_options;
+            const option = options?.find((b: any) => b.id === input.batch_option_id);
             return option?.batch_id ? String(option.batch_id) : null;
         })();
 

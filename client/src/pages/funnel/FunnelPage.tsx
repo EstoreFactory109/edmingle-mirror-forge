@@ -301,6 +301,7 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
     }, [confirmPhoneOtp]);
 
     const handleCheckout = useCallback(async (payload: {
+        courseId: string;
         name: string;
         phone: string;
         country_code: string;
@@ -311,7 +312,7 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
         if (!data) return;
         try {
             const init = await createSubscription({
-                courseId: data.course_id,
+                courseId: payload.courseId || data.course_id,
                 funnelSlug: data.slug,
                 funnelId: data.funnel_id,
                 batchOptionId: payload.batchOptionId,

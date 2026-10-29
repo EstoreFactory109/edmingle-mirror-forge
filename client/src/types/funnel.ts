@@ -244,6 +244,13 @@ export interface FunnelViewer {
     trial_first_debit_on?: string;
 }
 
+export interface FunnelLanguageOption {
+    id: string;
+    label: string;
+    course_id: string;
+    batch_options: FunnelBatchOption[];
+}
+
 export interface FunnelData {
     slug: string;
     template: 'p101_week1_v1';
@@ -255,6 +262,7 @@ export interface FunnelData {
     /** Overrides only; anything absent falls through to the stylesheet default. */
     theme: { vars: Record<string, string> };
     branding: FunnelBranding;
+    language_options?: FunnelLanguageOption[];
     trainer: FunnelTrainer | null;
     content: FunnelContent;
     viewer: FunnelViewer;

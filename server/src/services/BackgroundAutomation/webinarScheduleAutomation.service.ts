@@ -4,6 +4,8 @@ import CurriculumSection from '@/models/Curriculum/curriculum_sections.model';
 import CurriculumMaterial from '@/models/Curriculum/curriculum_materials.model';
 import Curriculum from '@/models/Curriculum/curriculum.model';
 import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.model';
+import Batch from '@/models/Courses/batches.model';
+import BatchSchedule from '@/models/Courses/batch_schedules';
 import '@/models/Profile/profile.model';
 import { isEnrollmentExpired } from '@/utils/enrollmentExpiration';
 import { getISTDateNumber, getISTMinutesOfDay, isDayScheduleActive } from '@/utils/istDateUtils';
@@ -51,6 +53,9 @@ import { isAutomationEnabled } from '@/services/AutomationControl/automationCont
 /** IST hour at which a due webinar link goes out. */
 const DEFAULT_SEND_HOUR_IST = 7;
 
+type WebinarRecipient = { studentId: string; phone: string };
+type BatchTimedRecipientGroup = { batchTitle: string; startTime: string; endTime: string; recipients: WebinarRecipient[] };
+
 /**
  * Whether a material's webinar schedule falls on `now`'s IST calendar day.
  *
@@ -96,6 +101,16 @@ export const pendingStudentIdsForToday = (
         ? new Set((material.webinar_sent_student_ids || []).map((id: any) => id.toString()))
         : new Set<string>();
     return candidateStudentIds.filter((id) => !alreadySent.has(id));
+};
+
+export const reminderOffsetForBatchTime = (startTime: string, now: Date = new Date()): 30 | 15 | null => {
+    if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(startTime || '')) return null;
+    const [hours, minutes] = startTime.split(':').map(Number);
+    const scheduleMinutes = hours * 60 + minutes;
+    const minutesUntil = scheduleMinutes - getISTMinutesOfDay(now);
+    if (minutesUntil > 15 && minutesUntil <= 30) return 30;
+    if (minutesUntil > 0 && minutesUntil <= 15) return 15;
+    return null;
 };
 
 export class WebinarScheduleAutomationService {
@@ -148,9 +163,6 @@ export class WebinarScheduleAutomationService {
             }
 
             const now = new Date();
-            if (!isWebinarSendTimeReached(now)) {
-                return; // Too early in the IST day; a later tick will handle it.
-            }
             const todayIst = getISTDateNumber(now);
 
             const sections = await CurriculumSection.find({
@@ -186,7 +198,8 @@ export class WebinarScheduleAutomationService {
             }).lean();
 
             // Recipients are per course, and several materials can share one course.
-            const recipientCache = new Map<string, Array<{ studentId: string; phone: string }>>();
+            const recipientCache = new Map<string, WebinarRecipient[]>();
+            const batchTimedRecipientCache = new Map<string, BatchTimedRecipientGroup[]>();
 
             for (const material of materials as any[]) {
                 try {
@@ -212,6 +225,24 @@ export class WebinarScheduleAutomationService {
                     }
 
                     if (!isWebinarMaterialDueToday(material, now)) continue;
+
+                    if (material.webinar_schedule_type === 'date') {
+                        let groups = batchTimedRecipientCache.get(courseId);
+                        if (!groups) {
+                            groups = await this.getBatchTimedActiveStudents(courseId, now);
+                            batchTimedRecipientCache.set(courseId, groups);
+                        }
+                        if (groups.length === 0) {
+                            logger.info(`Webinar schedule: no active batch-rostered students for course ${courseId} — nothing to send for material ${material._id}`);
+                            continue;
+                        }
+                        await this.sendDatewiseMaterialByBatchTime(material, groups, todayIst, now);
+                        continue;
+                    }
+
+                    if (!isWebinarSendTimeReached(now)) {
+                        continue; // Too early in the IST day; a later tick will handle it.
+                    }
 
                     let recipients = recipientCache.get(courseId);
                     if (!recipients) {
@@ -319,6 +350,138 @@ export class WebinarScheduleAutomationService {
             logger.error(`Error loading active students for course ${courseId}: ${error.message}`);
             return [];
         }
+    }
+
+    private async getBatchTimedActiveStudents(courseId: string, now: Date): Promise<BatchTimedRecipientGroup[]> {
+        try {
+            const batches = await Batch.find({ course_id: courseId })
+                .select('_id title start_date end_date students')
+                .populate('students', 'first_name phone contact_number')
+                .lean();
+            if (!batches || batches.length === 0) return [];
+
+            const activeBatches = (batches as any[]).filter((batch) => this.isBatchActiveToday(batch, now));
+            if (activeBatches.length === 0) return [];
+
+            const batchIds = activeBatches.map((b) => b._id);
+            const schedules = await BatchSchedule.find({ batch_id: { $in: batchIds } })
+                .select('batch_id start_time end_time')
+                .lean();
+            const scheduleByBatch = new Map<string, any>();
+            for (const schedule of schedules as any[]) {
+                const key = schedule.batch_id?.toString();
+                if (key && !scheduleByBatch.has(key)) scheduleByBatch.set(key, schedule);
+            }
+
+            const studentIds = [...new Set(activeBatches.flatMap((batch: any) =>
+                (batch.students || []).map((student: any) => student?._id).filter(Boolean)
+            ))];
+            if (studentIds.length === 0) return [];
+
+            const enrollments = await Enrollment.find({
+                student_id: { $in: studentIds },
+                course_id: courseId,
+                status: { $ne: 'inactive' }
+            }).select('student_id expire_date status').lean();
+            const activeStudentIds = new Set(
+                (enrollments as any[])
+                    .filter(e => !isEnrollmentExpired(e))
+                    .map(e => e.student_id.toString())
+            );
+
+            const seenStudents = new Set<string>();
+            const seenPhones = new Set<string>();
+            const groups: BatchTimedRecipientGroup[] = [];
+
+            for (const batch of activeBatches as any[]) {
+                const schedule = scheduleByBatch.get(batch._id.toString());
+                if (!schedule?.start_time || !schedule?.end_time) continue;
+
+                const recipients: WebinarRecipient[] = [];
+                for (const student of batch.students || []) {
+                    const studentId = student?._id?.toString();
+                    const phone = student?.phone || student?.contact_number;
+                    if (!studentId || !phone) continue;
+                    if (!activeStudentIds.has(studentId)) continue;
+                    const phoneKey = phone.toString().trim();
+                    if (!phoneKey || seenStudents.has(studentId) || seenPhones.has(phoneKey)) continue;
+                    seenStudents.add(studentId);
+                    seenPhones.add(phoneKey);
+                    recipients.push({ studentId, phone: phoneKey });
+                }
+
+                if (recipients.length > 0) {
+                    groups.push({
+                        batchTitle: batch.title,
+                        startTime: schedule.start_time,
+                        endTime: schedule.end_time,
+                        recipients
+                    });
+                }
+            }
+
+            return groups;
+        } catch (error: any) {
+            logger.error(`Error loading batch-timed webinar recipients for course ${courseId}: ${error.message}`);
+            return [];
+        }
+    }
+
+    private async sendDatewiseMaterialByBatchTime(material: any, groups: BatchTimedRecipientGroup[], todayIst: number, now: Date): Promise<void> {
+        const mode: WebinarLinkMode = material.webinar_link_mode === 'multiple' ? 'multiple' : 'single';
+        const alreadySent = material.webinar_sent_date === todayIst
+            ? new Set((material.webinar_sent_keys || []).map((key: any) => String(key)))
+            : new Set<string>();
+
+        for (const group of groups) {
+            const offset = reminderOffsetForBatchTime(group.startTime, now);
+            if (offset === null) continue;
+
+            const pending = group.recipients.filter((recipient) => !alreadySent.has(`${todayIst}:${recipient.studentId}:${offset}`));
+            if (pending.length === 0) continue;
+
+            logger.info(`Webinar schedule: sending "${material.title}" ${offset}-min link to ${pending.length} student(s) in ${group.batchTitle}`);
+            const result = await SendWebinarReminderService.sendBulkReminders(
+                pending.map((recipient) => recipient.phone),
+                material.webinar_link.trim(),
+                mode
+            );
+
+            const studentIdByPhone = new Map(pending.map((recipient) => [recipient.phone, recipient.studentId]));
+            const sentKeys = (Array.isArray(result.data) ? result.data : [])
+                .filter((entry: any) => entry?.success)
+                .map((entry: any) => studentIdByPhone.get(entry.phoneNumber))
+                .filter(Boolean)
+                .map((studentId: string) => `${todayIst}:${studentId}:${offset}`);
+
+            if (sentKeys.length === 0) {
+                logger.error(`Webinar schedule: every ${offset}-min send failed for material ${material._id} / ${group.batchTitle} — will retry next tick`);
+                continue;
+            }
+
+            const update = material.webinar_sent_date === todayIst
+                ? {
+                    $set: { webinar_sent_date: todayIst },
+                    $addToSet: { webinar_sent_keys: { $each: sentKeys } }
+                }
+                : {
+                    $set: { webinar_sent_date: todayIst, webinar_sent_keys: sentKeys, webinar_sent_student_ids: [] }
+                };
+            await CurriculumMaterial.updateOne({ _id: material._id }, update);
+            material.webinar_sent_date = todayIst;
+            material.webinar_sent_keys = [...new Set([...(material.webinar_sent_keys || []), ...sentKeys])];
+            for (const key of sentKeys) alreadySent.add(key);
+
+            logger.info(`Webinar schedule: recorded ${sentKeys.length} ${offset}-min batch-timed send(s) for material ${material._id}`);
+        }
+    }
+
+    private isBatchActiveToday(batch: any, now: Date): boolean {
+        const todayNumber = getISTDateNumber(now);
+        const startNumber = batch.start_date ? getISTDateNumber(new Date(batch.start_date)) : null;
+        const endNumber = batch.end_date ? getISTDateNumber(new Date(batch.end_date)) : null;
+        if (!startNumber || !endNumber) return false;
+        return todayNumber >= startNumber && todayNumber <= endNumber;
     }
 }
 

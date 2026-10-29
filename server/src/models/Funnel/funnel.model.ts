@@ -119,6 +119,13 @@ const BatchOptionSchema: Schema<IFunnelBatchOption> = new Schema({
     batch_id: { type: Schema.Types.ObjectId, ref: "Batch", default: null }
 }, { _id: false });
 
+const LanguageOptionSchema = new Schema({
+    id: { type: String, required: true, trim: true, maxLength: 40 },
+    label: { type: String, required: true, trim: true, maxLength: 80 },
+    course_id: { type: Schema.Types.ObjectId, required: true, ref: "Course" },
+    batch_options: { type: [BatchOptionSchema], default: [] }
+}, { _id: false });
+
 const OrderRowSchema = new Schema({
     label: { type: String, required: true, maxLength: 160 },
     sub: { type: String, default: "", maxLength: 240 },
@@ -398,6 +405,7 @@ const funnelSchema: Schema<IFunnel> = new Schema({
     /** When the row was reduced to a slug-reserving tombstone. */
     purged_at: { type: Date, default: null },
     name: { type: String, required: true, trim: true, maxLength: 200 },
+    language_options: { type: [LanguageOptionSchema], default: [] },
     created_by: { type: Schema.Types.ObjectId, ref: "Profile" },
     published_at: { type: Date, default: null },
     // Counters are written with atomic $inc from the public tracking endpoint and

@@ -78,6 +78,26 @@ const batchScheduleSchema: Schema<IBatchSchedule> = new Schema({
         type: String,
         enum: ['single', 'multiple'],
         default: 'single'
+    },
+    trial_webinar_link: {
+        // Optional alternate link for students still inside the paid ₹99 first week.
+        // If absent, the regular webinar_link is sent to everyone.
+        type: String,
+        required: false,
+        trim: true,
+        validate: {
+            validator: function(v: string) {
+                if (!v) return true;
+                return /^https?:\/\/.+/i.test(v);
+            },
+            message: "Trial webinar link must be a valid URL"
+        }
+    },
+    trial_webinar_link_mode: {
+        // Same meaning as webinar_link_mode, but for trial_webinar_link.
+        type: String,
+        enum: ['single', 'multiple'],
+        default: 'single'
     }
 }, {
     timestamps: { createdAt: true, updatedAt: false } // Only track creation time

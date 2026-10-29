@@ -28,7 +28,7 @@ import PhoneField from './PhoneField';
  * the data as `restricts_exercise` / `includes_partner_seat` flags.
  */
 
-type Screen = 'quiz' | 'build' | 'plan' | 'thanks' | 'checkout' | 'paying' | 'verify';
+type Screen = 'quiz' | 'build' | 'language' | 'plan' | 'thanks' | 'checkout' | 'paying' | 'verify';
 
 export interface LeadCapturePayload {
   name: string;
@@ -47,6 +47,7 @@ export interface AddressPayload {
 }
 
 export interface CheckoutPayload {
+  courseId: string;
   name: string;
   phone: string;
   country_code: string;
@@ -116,7 +117,7 @@ export interface P101FunnelTemplateProps {
  * `build` stays public on purpose: it shows a generic animation with no user
  * data, and it is the natural place to hide the registration round trip.
  */
-const PROTECTED_SCREENS: ReadonlySet<Screen> = new Set(['plan', 'checkout', 'paying', 'thanks', 'verify']);
+const PROTECTED_SCREENS: ReadonlySet<Screen> = new Set(['language', 'plan', 'checkout', 'paying', 'thanks', 'verify']);
 
 interface FunnelState {
   screen: Screen;
@@ -135,6 +136,7 @@ interface FunnelState {
   /** Dial code with no "+", e.g. "91". */
   countryCode: string;
   batchOptionId: string;
+  languageOptionId: string | null;
   faq: string | null;
   bandOpen: number;
   sticky: boolean;
@@ -223,6 +225,7 @@ export default function P101FunnelTemplate({
     phone: '',
     countryCode: DEFAULT_COUNTRY_CODE.code,
     batchOptionId: content.batch_options[0]?.id ?? '',
+    languageOptionId: data.language_options?.[0]?.id ?? null,
     faq: null,
     bandOpen: 0,
     sticky: initialSticky,
@@ -363,7 +366,7 @@ export default function P101FunnelTemplate({
     [700, 1700, 2700].forEach((t, i) => {
       timers.current.push(setTimeout(() => patch({ build: i + 1 }), t));
     });
-    timers.current.push(setTimeout(() => goScreen('plan'), 4000));
+    timers.current.push(setTimeout(() => goScreen((data.language_options?.length ?? 0) > 1 ? 'language' : 'plan'), 4000));
   };
 
   // ---------------------------------------------------------------------
@@ -376,7 +379,14 @@ export default function P101FunnelTemplate({
     [offer.first_period_days],
   );
 
-  const batchOption = content.batch_options.find((b) => b.id === s.batchOptionId) ?? content.batch_options[0];
+  const selectedLanguageOption = (data.language_options ?? []).find((option) => option.id === s.languageOptionId)
+    ?? data.language_options?.[0]
+    ?? null;
+  const activeCourseId = selectedLanguageOption?.course_id ?? data.course_id;
+  const activeBatchOptions = selectedLanguageOption?.batch_options?.length
+    ? selectedLanguageOption.batch_options
+    : content.batch_options;
+  const batchOption = activeBatchOptions.find((b) => b.id === s.batchOptionId) ?? activeBatchOptions[0];
 
   const copyVars = useMemo(() => ({
     first_amount: formatINR(offer.first_period_amount),
@@ -705,12 +715,21 @@ export default function P101FunnelTemplate({
     setPayElapsed(0);
     goScreen('paying');
     await onCheckout?.({
+      courseId: activeCourseId,
       name: [s.name.trim(), s.lastName.trim()].filter(Boolean).join(' '),
       phone: s.phone,
       country_code: s.countryCode,
       batchOptionId: s.batchOptionId,
       batchId: batchOption?.batch_id ?? null,
       answers: { ...s.answers, ...pregnancyAnswers },
+    });
+  };
+
+  const chooseLanguage = (languageId: string) => {
+    const option = data.language_options?.find((item) => item.id === languageId);
+    patch({
+      languageOptionId: languageId,
+      batchOptionId: option?.batch_options?.[0]?.id ?? content.batch_options[0]?.id ?? ''
     });
   };
 
@@ -1210,6 +1229,33 @@ export default function P101FunnelTemplate({
             </div>
           )}
 
+          {s.screen === 'language' && (
+            <div className="p101-thanks-wrap" style={{ justifyContent: 'center' }}>
+              <div>
+                <div className="p101-thanks-check">🌐</div>
+                <h1 className="p101-thanks-title">Choose your class language</h1>
+                <p className="p101-thanks-line">Your plan stays the same. We will show batch timings and checkout for the language you choose.</p>
+              </div>
+              <div className="p101-address-card">
+                <div className="p101-cta-col">
+                  {(data.language_options ?? []).map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      className="p101-submit-btn"
+                      onClick={() => {
+                        chooseLanguage(option.id);
+                        goScreen('plan');
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
           {s.screen === 'plan' && (
             <>
               <div style={{ paddingBottom: s.sticky ? 96 : 8 }}>
@@ -1285,7 +1331,7 @@ export default function P101FunnelTemplate({
                     {restricted ? content.week_one.note_restricted : content.week_one.note}
                   </p>
                   <div className="p101-batch-row">
-                    {content.batch_options.map((b) => (
+                    {activeBatchOptions.map((b) => (
                       <button
                         key={b.id} type="button"
                         className={'p101-batch-btn' + (s.batchOptionId === b.id ? ' p101-batch-btn--selected' : '')}
@@ -1677,7 +1723,7 @@ export default function P101FunnelTemplate({
                 <h2>Your batch time</h2>
                 <p className="p101-batch-note">Change it later by messaging us. All week runs at this time.</p>
                 <div className="p101-batch-row" style={{ marginBottom: 0 }}>
-                  {content.batch_options.map((b) => (
+                  {activeBatchOptions.map((b) => (
                     <button
                       key={b.id} type="button"
                       className={'p101-batch-btn' + (s.batchOptionId === b.id ? ' p101-batch-btn--selected' : '')}

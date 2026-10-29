@@ -207,6 +207,14 @@ const curriculumMaterialSchema: Schema<ICurriculumMaterial> = new Schema({
         ref: "Profile",
         required: false,
         default: []
+    },
+    webinar_sent_keys: {
+        // Fine-grained send ledger for batch-timed datewise sends.
+        // Format: `${YYYYMMDD}:${studentId}:${offset}` where offset is 30 or 15.
+        // Reset whenever webinar_sent_date is not today.
+        type: [String],
+        required: false,
+        default: []
     }
 }, {
     timestamps: true

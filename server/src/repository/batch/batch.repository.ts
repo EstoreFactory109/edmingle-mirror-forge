@@ -267,12 +267,19 @@ class BatchRepository {
             batchSchedule.emailforTheMeeting = availableEmailResponse.data.availableEmail;
             batchSchedule.webinar_link = undefined;
             batchSchedule.webinar_link_mode = undefined;
+            batchSchedule.trial_webinar_link = undefined;
+            batchSchedule.trial_webinar_link_mode = undefined;
             console.log(`DEBUG: Repository - Selected email ${batchSchedule.emailforTheMeeting} for schedule ${batchSchedule.start_time}-${batchSchedule.end_time}`)
         } else {
             batchSchedule.emailforTheMeeting = undefined;
             // Anything other than an explicit 'multiple' means the link is a single
             // webinar — the pre-existing behaviour for schedules created before this field.
             batchSchedule.webinar_link_mode = batchSchedule.webinar_link_mode === 'multiple' ? 'multiple' : 'single';
+            if (batchSchedule.trial_webinar_link) {
+                batchSchedule.trial_webinar_link_mode = batchSchedule.trial_webinar_link_mode === 'multiple' ? 'multiple' : 'single';
+            } else {
+                batchSchedule.trial_webinar_link_mode = undefined;
+            }
         }
         
         let newBatchSchedule;
@@ -466,9 +473,19 @@ class BatchRepository {
 
         if (isWebinarCourse) {
             batchSchedule.emailforTheMeeting = undefined;
+            if (batchSchedule.webinar_link_mode !== undefined) {
+                batchSchedule.webinar_link_mode = batchSchedule.webinar_link_mode === 'multiple' ? 'multiple' : 'single';
+            }
+            if (batchSchedule.trial_webinar_link) {
+                batchSchedule.trial_webinar_link_mode = batchSchedule.trial_webinar_link_mode === 'multiple' ? 'multiple' : 'single';
+            } else if (batchSchedule.trial_webinar_link !== undefined) {
+                batchSchedule.trial_webinar_link_mode = undefined;
+            }
         } else {
             batchSchedule.webinar_link = undefined;
             batchSchedule.webinar_link_mode = undefined;
+            batchSchedule.trial_webinar_link = undefined;
+            batchSchedule.trial_webinar_link_mode = undefined;
         }
 
         const updatedBatchSchedule = await BatchSchedule.findByIdAndUpdate(id, batchSchedule, { new: true });

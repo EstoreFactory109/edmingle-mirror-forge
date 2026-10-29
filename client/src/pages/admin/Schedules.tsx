@@ -40,6 +40,8 @@ const scheduleFormSchema = z.object({
   // Whether the link above is one webinar or a page listing several. Each mode
   // has its own WhatsApp template, because their URLs sit under different bases.
   webinarLinkMode: z.enum(["single", "multiple"]),
+  trialWebinarLink: z.string().optional(),
+  trialWebinarLinkMode: z.enum(["single", "multiple"]),
 }).refine((data) => {
   const start = data.startTime.split(':').map(Number);
   const end = data.endTime.split(':').map(Number);
@@ -79,6 +81,8 @@ interface Batch {
     end_time: string;
     webinar_link?: string;
     webinar_link_mode?: WebinarLinkMode;
+    trial_webinar_link?: string;
+    trial_webinar_link_mode?: WebinarLinkMode;
   }>;
 }
 
@@ -115,6 +119,8 @@ const Schedules = () => {
       endTime: "",
       webinarLink: "",
       webinarLinkMode: "single",
+      trialWebinarLink: "",
+      trialWebinarLinkMode: "single",
     },
   });
 
@@ -158,6 +164,8 @@ const Schedules = () => {
       endTime: "",
       webinarLink: "",
       webinarLinkMode: "single",
+      trialWebinarLink: "",
+      trialWebinarLinkMode: "single",
     });
     setSameLinkForAllDays(true);
     setPerDayLinks({});
@@ -174,6 +182,8 @@ const Schedules = () => {
       endTime: schedule.end_time,
       webinarLink: schedule.webinar_link || "",
       webinarLinkMode: schedule.webinar_link_mode || "single",
+      trialWebinarLink: schedule.trial_webinar_link || "",
+      trialWebinarLinkMode: schedule.trial_webinar_link_mode || "single",
     });
     setApplyToScheduleIds([]);
     setOpenModal("edit");
@@ -256,6 +266,8 @@ const Schedules = () => {
             end_time: values.endTime,
             webinar_link: linkForDay(dayStr),
             webinar_link_mode: values.webinarLinkMode,
+            trial_webinar_link: values.trialWebinarLink?.trim() || '',
+            trial_webinar_link_mode: values.trialWebinarLinkMode,
           };
 
           return createBatchSchedule(scheduleData);
@@ -303,6 +315,8 @@ const Schedules = () => {
           end_time: values.endTime,
           webinar_link: link,
           webinar_link_mode: values.webinarLinkMode,
+          trial_webinar_link: values.trialWebinarLink?.trim() || '',
+          trial_webinar_link_mode: values.trialWebinarLinkMode,
         };
 
         const scheduleId = selectedSchedule.id || selectedSchedule._id;
@@ -334,6 +348,8 @@ const Schedules = () => {
               res: await BatchService.updateBatchSchedule(id, {
                 webinar_link: link,
                 webinar_link_mode: values.webinarLinkMode,
+                trial_webinar_link: values.trialWebinarLink?.trim() || '',
+                trial_webinar_link_mode: values.trialWebinarLinkMode,
               }),
             }))
           );
@@ -947,6 +963,45 @@ const Schedules = () => {
                             )}
                           </div>
                         )}
+
+                        <FormField
+                          control={form.control}
+                          name="trialWebinarLink"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>₹99 Trial Link</FormLabel>
+                              <FormControl>
+                                <Input type="url" placeholder="https://..." {...field} />
+                              </FormControl>
+                              <FormDescription>
+                                Optional. Paid first-week students receive this instead of the normal webinar link.
+                              </FormDescription>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+
+                        <FormField
+                          control={form.control}
+                          name="trialWebinarLinkMode"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>₹99 Trial Link Type</FormLabel>
+                              <Select onValueChange={field.onChange} value={field.value}>
+                                <FormControl>
+                                  <SelectTrigger>
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  <SelectItem value="single">Single link — one webinar</SelectItem>
+                                  <SelectItem value="multiple">Multiple links — a page listing several webinars</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
                       </div>
                     );
                   }
@@ -972,6 +1027,45 @@ const Schedules = () => {
                               <Input type="url" placeholder="https://..." {...field} />
                             </FormControl>
                             <FormDescription>{linkHelp} Required for webinar course schedules.</FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name="trialWebinarLink"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>₹99 Trial Link</FormLabel>
+                            <FormControl>
+                              <Input type="url" placeholder="https://..." {...field} />
+                            </FormControl>
+                            <FormDescription>
+                              Optional. Paid first-week students receive this instead of the normal webinar link.
+                            </FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name="trialWebinarLinkMode"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>₹99 Trial Link Type</FormLabel>
+                            <Select onValueChange={field.onChange} value={field.value}>
+                              <FormControl>
+                                <SelectTrigger>
+                                  <SelectValue />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                <SelectItem value="single">Single link — one webinar</SelectItem>
+                                <SelectItem value="multiple">Multiple links — a page listing several webinars</SelectItem>
+                              </SelectContent>
+                            </Select>
                             <FormMessage />
                           </FormItem>
                         )}

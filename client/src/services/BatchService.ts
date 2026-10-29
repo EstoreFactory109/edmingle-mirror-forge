@@ -32,6 +32,8 @@ export interface Batch {
     end_time: string;
     webinar_link?: string;
     webinar_link_mode?: WebinarLinkMode;
+    trial_webinar_link?: string;
+    trial_webinar_link_mode?: WebinarLinkMode;
   }>; // Populated schedule data
   students?: string[] | any[]; // Array of student IDs or populated student objects
 }
@@ -45,6 +47,8 @@ export interface BatchSchedule {
   end_time: string; // HH:MM format
   webinar_link?: string;
   webinar_link_mode?: WebinarLinkMode;
+  trial_webinar_link?: string;
+  trial_webinar_link_mode?: WebinarLinkMode;
   emailforTheMeeting?: string;
   created_at?: string;
   updated_at?: string;
@@ -77,6 +81,8 @@ export interface CreateBatchScheduleRequest {
   end_time: string;
   webinar_link?: string;
   webinar_link_mode?: WebinarLinkMode;
+  trial_webinar_link?: string;
+  trial_webinar_link_mode?: WebinarLinkMode;
 }
 
 export interface UpdateBatchScheduleRequest {
@@ -86,6 +92,8 @@ export interface UpdateBatchScheduleRequest {
   end_time?: string;
   webinar_link?: string;
   webinar_link_mode?: WebinarLinkMode;
+  trial_webinar_link?: string;
+  trial_webinar_link_mode?: WebinarLinkMode;
 }
 
 export interface TodaySchedule {
@@ -101,6 +109,8 @@ export interface TodaySchedule {
   end_time: string;
   webinar_link: string | null;
   webinar_link_mode: WebinarLinkMode;
+  trial_webinar_link?: string | null;
+  trial_webinar_link_mode?: WebinarLinkMode;
   zoom_join_url: string | null;
   zoom_start_url: string | null;
   zoom_meeting_id: string | null;
