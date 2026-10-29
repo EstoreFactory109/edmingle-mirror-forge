@@ -885,7 +885,11 @@ const Courses = () => {
       const url = rawUrl ? rawUrl.replace(/^https?:\/\/[^/]+/, window.location.origin) : '';
       if (!url) throw new Error('No link returned');
       if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(url);
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch {
+          window.prompt('Copy this public course link', url);
+        }
       } else {
         window.prompt('Copy this public course link', url);
       }
