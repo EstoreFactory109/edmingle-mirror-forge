@@ -223,6 +223,9 @@
 .p101-book-section { padding: 30px 20px; }
 .p101-book-card { border-radius: 18px; overflow: hidden; border: 1px solid var(--p101-border-2); background: #fff; }
 .p101-book-caption { margin: 0; padding: 18px; font-size: 17px; line-height: 1.6; }
+.p101-bonus-card { padding: 4px 0 18px; }
+.p101-bonus-title { font-weight: 800; font-size: 21px; padding-bottom: 8px; }
+.p101-bonus-list { padding: 0 18px; margin: 0; }
 /* Inline call / WhatsApp links in the final thank-you copy. */
 .p101-thanks-inline-link { color: var(--p101-primary); font-weight: 600; text-decoration: underline; }
 

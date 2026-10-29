@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import './P101Funnel.css';
 import bundledLogo from './assets/p101-logo.png';
 import bundledTrainerPhoto from './assets/rita.avif';
-import bundledBookPhoto from './assets/p101-book-set.png';
 import { bareBatchTime, computeWeekFromDueDate, dayLabel, firstDebitDate, formatDebitDate, formatINR, interpolate } from '@/lib/funnelCopy';
 import { DEFAULT_COUNTRY_CODE, isValidNationalNumber, splitDialCode } from '@/lib/countryCodes';
 import type { FunnelData, FunnelQuizOption } from '@/types/funnel';
@@ -808,8 +807,6 @@ export default function P101FunnelTemplate({
     goScreen('quiz');
   };
 
-  const bookPhoto = content.assets.find((a) => a.slot === 'book_photo');
-
   /** wa.me links, built from the branding number so nothing is hardcoded. */
   const waLink = (text?: string) => {
     const number = (branding.whatsapp_number || '').replace(/\D/g, '');
@@ -1432,18 +1429,12 @@ export default function P101FunnelTemplate({
                 </section>
 
                 <section className="p101-book-section">
-                  <div className="p101-book-card">
-                    {/* Falls back to the bundled product shot rather than a
-                        "photograph placeholder" box: the order rows promise a
-                        couriered physical guide, and an empty slot on the money
-                        page reads as an unfinished site. An admin-uploaded
-                        asset still overrides it. */}
-                    <img
-                      src={bookPhoto?.url || bundledBookPhoto}
-                      alt={bookPhoto?.alt || 'The printed P101 prenatal guide, monthly booklets'}
-                      className="p101-book-image"
-                    />
-                    <p className="p101-book-caption">{t(bookPhoto?.caption || content.book_caption)}</p>
+                  <div className="p101-book-card p101-bonus-card">
+                    <p className="p101-book-caption p101-bonus-title">2 free bonus</p>
+                    <div className="p101-offer-includes p101-bonus-list">
+                      <div className="p101-offer-include-row"><span>✓</span><span>FAQ videos</span></div>
+                      <div className="p101-offer-include-row"><span>✓</span><span>Partner Yoga</span></div>
+                    </div>
                   </div>
                 </section>
 
