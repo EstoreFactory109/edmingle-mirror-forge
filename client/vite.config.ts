@@ -70,7 +70,10 @@ export default defineConfig(({ mode }) => ({
         // optional libs (e.g. jsPDF) are lazy-loaded into separate chunks anyway.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024, // 8 MiB
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
-        // Keep the install download to the app shell (index.html + entry JS/CSS).
+        // Keep the install download to versioned static assets only.
+        // Do NOT precache index.html: the shell is the thing that points at the
+        // current hashed JS bundle, so a cached shell is exactly how users keep
+        // seeing an old funnel after deployment.
         // A new worker cannot take over until its whole precache has downloaded,
         // so on a slow phone a heavy precache keeps the OLD worker in charge for
         // longer — the window in which it serves a stale shell. Images and the
@@ -80,6 +83,7 @@ export default defineConfig(({ mode }) => ({
           async (entries) => ({
             manifest: entries.filter(
               (e) =>
+                e.url !== 'index.html' &&
                 !/\.png$/i.test(e.url) &&
                 !/^assets\/(jspdf|html2canvas|purify|index\.es)[.-]/.test(e.url)
             ),
@@ -101,6 +105,9 @@ export default defineConfig(({ mode }) => ({
         //
         // /r/  — expiring webinar links, must hit Express to be counted and redirected
         // /api/ — the REST API; fetches aren't navigations, but never serve a shell for it
+        // /f/  — marketing/payment funnels. These must always load the newest
+        //   server HTML/JS because stale copy or checkout logic directly affects
+        //   paid acquisition and payment conversion.
         // /ad/ — paid marketing landing pages. A visitor whose browser already has
         //   ANY service worker installed from an earlier visit to this origin (not
         //   necessarily to this page) would otherwise get an OLD cached shell —
@@ -109,20 +116,9 @@ export default defineConfig(({ mode }) => ({
         //   not in a normal browser": incognito has no installed worker so it
         //   always fetches fresh, same as a stale shell never being on the path.
         //   These pages are commissioned per campaign and must always be current.
-        navigateFallbackDenylist: [/^\/r\//, /^\/api\//, /^\/ad\//],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/api\./i,
-            handler: "NetworkFirst",
-            options: {
-              cacheName: "api-cache",
-              expiration: {
-                maxEntries: 50,
-                maxAgeSeconds: 60 * 60 * 24,
-              },
-            },
-          },
-        ],
+        navigateFallbackDenylist: [/^\/r\//, /^\/api\//, /^\/f\//, /^\/ad\//],
+        // No runtime API caching. API, funnel and payment responses must be live.
+        runtimeCaching: [],
       },
     }),
 
