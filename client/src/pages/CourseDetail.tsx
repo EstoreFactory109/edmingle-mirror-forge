@@ -73,6 +73,7 @@ const formatDurationLabel = (duration: number, durationType: string) => {
 
 const CourseDetail = () => {
   const { id } = useParams<{ id: string }>();
+  const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
   const { courses, loading: coursesLoading } = useSelector(
@@ -85,17 +86,46 @@ const CourseDetail = () => {
   // expired trial, or purchased) — used to hide the "Start Free Trial" button.
   const [hasEnrollment, setHasEnrollment] = useState(false);
   const [selectedPricing, setSelectedPricing] = useState<PricingPlan | null>(null);
+  const [sharedCourse, setSharedCourse] = useState<any | null>(null);
+  const [sharedLoading, setSharedLoading] = useState(false);
   // The intro video autoplays muted (browsers block autoplay with sound until the user
   // interacts). Clicking "unmute" is that interaction, so we reload the embed with audio.
   const [videoMuted, setVideoMuted] = useState(true);
 
   useEffect(() => {
-    if (courses.length === 0) {
+    if (!token && courses.length === 0) {
       dispatch(fetchAllCourses());
     }
-  }, [dispatch, courses.length]);
+  }, [dispatch, courses.length, token]);
 
-  const course = courses.find((c) => c._id === id);
+  useEffect(() => {
+    let cancelled = false;
+    const fetchSharedCourse = async () => {
+      if (!token) return;
+      try {
+        setSharedLoading(true);
+        const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.getByShare}/${encodeURIComponent(token)}`, {
+          headers: {
+            'Content-Type': 'application/json',
+            ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
+          },
+          credentials: 'include',
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(body?.message || 'Course not found');
+        if (!cancelled) setSharedCourse(body.data?.course || null);
+      } catch (error) {
+        console.error('Shared course fetch error:', error);
+        if (!cancelled) setSharedCourse(null);
+      } finally {
+        if (!cancelled) setSharedLoading(false);
+      }
+    };
+    fetchSharedCourse();
+    return () => { cancelled = true; };
+  }, [token]);
+
+  const course = sharedCourse || courses.find((c) => c._id === id);
 
   useEffect(() => {
     if (course && Array.isArray(course.price) && course.price.length > 0) {
@@ -121,7 +151,8 @@ const CourseDetail = () => {
   // THIS course page, so after signing up they land here again instead of the
   // dashboard. The signup → OTP / Google flows already honour returnTo.
   const goToSignupForCourse = () => {
-    navigate(`/auth/signup?returnTo=${encodeURIComponent(`/course/${id}`)}`);
+    const returnPath = token ? `/course-link/${token}` : `/course/${id}`;
+    navigate(`/auth/signup?returnTo=${encodeURIComponent(returnPath)}`);
   };
 
   const handleEnroll = async () => {
@@ -169,7 +200,10 @@ const CourseDetail = () => {
         return;
       }
 
-      const response = await fetch(`${API_BASE_URL}/course/course-by-id/${course._id}`, {
+      const detailUrl = token
+        ? `${API_BASE_URL}${API_ENDPOINTS.course.getByShare}/${encodeURIComponent(token)}`
+        : `${API_BASE_URL}/course/course-by-id/${course._id}`;
+      const response = await fetch(detailUrl, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -390,7 +424,7 @@ const CourseDetail = () => {
     </Card>
   ) : null;
 
-  if (coursesLoading) {
+  if (coursesLoading || sharedLoading) {
     return (
       <div className="min-h-screen flex flex-col">
         <Navbar />

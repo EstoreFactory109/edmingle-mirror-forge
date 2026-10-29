@@ -161,6 +161,7 @@ function App() {
         />
 
         <Route path="/course/:id" element={<CourseDetail />} />
+        <Route path="/course-link/:token" element={<CourseDetail />} />
 
         <Route path="/course/:id" element={<CourseDetail />} /> 
         <Route path="/checkout" element={<CheckoutPage />} />

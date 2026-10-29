@@ -56,7 +56,8 @@ import {
   Upload,
   Image as ImageIcon,
   MoreVertical,
-  ExternalLink
+  ExternalLink,
+  Link as LinkIcon
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
@@ -864,6 +865,37 @@ const Courses = () => {
     }
   };
 
+  const handleCopyPublicLink = async (courseId: string) => {
+    if (!user?.accessToken) {
+      toast.error('Authentication required');
+      return;
+    }
+    try {
+      const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.course.generateShareLink}/${courseId}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${user.accessToken}`,
+        },
+        credentials: 'include',
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.message || 'Could not generate link');
+      const rawUrl = body?.data?.url as string | undefined;
+      const url = rawUrl ? rawUrl.replace(/^https?:\/\/[^/]+/, window.location.origin) : '';
+      if (!url) throw new Error('No link returned');
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        window.prompt('Copy this public course link', url);
+      }
+      toast.success('Public course link copied');
+    } catch (error: any) {
+      console.error('Public link error:', error);
+      toast.error(error?.message || 'Could not copy public link');
+    }
+  };
+
   const handleEditImageSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -1362,6 +1394,12 @@ const Courses = () => {
                             <Pencil className="mr-2 h-4 w-4" />
                             Edit
                           </DropdownMenuItem>
+                          {course.hidden && (
+                            <DropdownMenuItem onClick={() => handleCopyPublicLink(course._id)}>
+                              <LinkIcon className="mr-2 h-4 w-4" />
+                              Copy Public Link
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuItem 
                             onClick={() => {
                               setSelectedCourseId(course._id);

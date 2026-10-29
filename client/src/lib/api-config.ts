@@ -63,6 +63,8 @@ export const API_ENDPOINTS = {
     create: '/course/create-course',
     getAll: '/course/all-course',
     getById: '/course/course-by-id',
+    getByShare: '/course/share',
+    generateShareLink: '/course/share-link',
     update: '/course/update-course',
     delete: '/course/delete-course',
   },

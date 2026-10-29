@@ -9,6 +9,9 @@ import asyncResponse from "@/utils/asyncResponse";
 import { NextTokens } from "@/utils/tokens";
 import uploadToCloudinary from "@/services/cloudinary/cloudinary";
 import { filterByDisplay, filterCurriculumHierarchy } from "@/utils/displayFilter";
+import Course from "@/models/Courses/course.model";
+import CourseShareLink from "@/models/Courses/courseShareLink.model";
+import crypto from "crypto";
 
 
 class CourseController{
@@ -142,6 +145,90 @@ class CourseController{
         }
         
         return res.status(getCourseByIdResponse.status).json(new asyncResponse(getCourseByIdResponse.status,getCourseByIdResponse.message,getCourseByIdResponse.data));
+    })
+
+    getCourseByShareToken = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const token = String(req.params.token || '').trim();
+        if(!token){
+            return res.status(400).json(new asyncError(400,"Share token is required",[]));
+        }
+
+        const share = await CourseShareLink.findOneAndUpdate(
+            { token, active: true },
+            { $inc: { click_count: 1 }, $set: { last_clicked_at: new Date() } },
+            { new: true }
+        ).lean();
+        if(!share){
+            return res.status(404).json(new asyncError(404,"Course not found",[]));
+        }
+
+        const course = await Course.findById(share.course_id)
+            .populate('category', '_id name')
+            .populate('created_by', '_id first_name last_name')
+            .populate('trainers', '_id first_name last_name')
+            .populate({
+                path: 'curriculums',
+                populate: {
+                    path: 'sections',
+                    populate: { path: 'materials', model: 'CurriculumMaterial' }
+                }
+            });
+        if(!course || !course.is_published){
+            return res.status(404).json(new asyncError(404,"Course not found",[]));
+        }
+
+        if(course.curriculums){
+            const filtered = (course.curriculums as any[])
+                .map(curriculum => filterCurriculumHierarchy(curriculum, 'student', null))
+                .filter(curriculum => curriculum !== null);
+            (course as any).curriculums = filtered;
+        }
+
+        return res.status(200).json(new asyncResponse(200,"Course fetched successfully",{ course, share_token: token }));
+    })
+
+    generateCourseShareLink = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
+        const userId = req.User?.userId;
+        if(!userId){
+            return res.status(401).json(new asyncError(401,"User not authenticated",[]));
+        }
+        if(req.User?.role !== 'admin'){
+            return res.status(403).json(new asyncError(403,"Only admins can generate course share links",[]));
+        }
+
+        const courseId = String(req.params.id || req.body.course_id || '').trim();
+        if(!courseId){
+            return res.status(400).json(new asyncError(400,"Course ID is required",[]));
+        }
+
+        const course = await Course.findById(courseId).select('_id').lean();
+        if(!course){
+            return res.status(404).json(new asyncError(404,"Course not found",[]));
+        }
+
+        const existing = await CourseShareLink.findOne({ course_id: courseId, active: true }).lean();
+        if(existing){
+            return res.status(200).json(new asyncResponse(200,"Course share link fetched",{
+                token: existing.token,
+                url: `${req.protocol}://${req.get('host')}/course-link/${existing.token}`
+            }));
+        }
+
+        let token = '';
+        for(let i = 0; i < 5; i++){
+            const candidate = crypto.randomBytes(9).toString('base64url');
+            const taken = await CourseShareLink.exists({ token: candidate });
+            if(!taken){ token = candidate; break; }
+        }
+        if(!token){
+            return res.status(500).json(new asyncError(500,"Could not generate share link",[]));
+        }
+
+        const created = await CourseShareLink.create({ token, course_id: courseId, created_by: userId, active: true });
+        return res.status(201).json(new asyncResponse(201,"Course share link generated",{
+            token: created.token,
+            url: `${req.protocol}://${req.get('host')}/course-link/${created.token}`
+        }));
     })
 
     updateCourse = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
