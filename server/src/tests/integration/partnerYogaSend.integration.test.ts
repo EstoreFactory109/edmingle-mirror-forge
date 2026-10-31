@@ -122,6 +122,13 @@ describe('when it fires', () => {
         await service.checkAndSend(ist(SUN1, '19:00'));
         expect(sendMock).toHaveBeenCalledTimes(1);
         expect(sendMock.mock.calls[0][0]).toBe('919000000001');
+        expect(sendMock.mock.calls[0][2]).toEqual({ bodyValues: ['Priya'] });
+    });
+
+    test('falls back to "there" when the student has no first name', async () => {
+        await Profile.collection.updateOne({ _id: priya }, { $unset: { first_name: 1 } });
+        await service.checkAndSend(ist(SUN1, '19:00'));
+        expect(sendMock.mock.calls[0][2]).toEqual({ bodyValues: ['there'] });
     });
 
     test('catches up a missed tick, but not hours later', async () => {

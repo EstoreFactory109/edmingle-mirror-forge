@@ -167,7 +167,7 @@ export class PartnerYogaAutomationService {
                     }
                     phonesThisRun.add(r.phone);
 
-                    const result = await sendMsg91WaTemplate(r.phone, templates[routine]);
+                    const result = await sendMsg91WaTemplate(r.phone, templates[routine], { bodyValues: [r.name] });
                     if (result.success) {
                         sentCount++;
                     } else {
@@ -185,7 +185,7 @@ export class PartnerYogaAutomationService {
     }
 
     /** Roster students holding a paid, active, non-trial, unexpired enrollment for the batch's course. */
-    private async paidRosterStudents(batch: any, now: Date): Promise<Array<{ studentId: string; phone: string }>> {
+    private async paidRosterStudents(batch: any, now: Date): Promise<Array<{ studentId: string; phone: string; name: string }>> {
         const students = (batch.students ?? []).filter((s: any) => s && s._id && s.phone);
         if (students.length === 0) return [];
 
@@ -203,13 +203,13 @@ export class PartnerYogaAutomationService {
         }
 
         const seen = new Set<string>();
-        const result: Array<{ studentId: string; phone: string }> = [];
+        const result: Array<{ studentId: string; phone: string; name: string }> = [];
         for (const s of students) {
             const studentId = String(s._id);
             const phone = String(s.phone).trim();
             if (!paid.has(studentId) || seen.has(studentId) || !phone) continue;
             seen.add(studentId);
-            result.push({ studentId, phone });
+            result.push({ studentId, phone, name: String(s.first_name || '').trim() || 'there' });
         }
         return result;
     }
