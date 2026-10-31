@@ -378,7 +378,12 @@ export const env = {
     // expiring links need. Kept in config rather than hardcoded so swapping
     // the playlist later needs no redeploy, only an env change.
     funnelBonusVideoUrl: process.env.FUNNEL_BONUS_VIDEO_URL
-        || "https://www.youtube.com/playlist?list=PLZ0RgFG-IgSw"
+        || "https://www.youtube.com/playlist?list=PLZ0RgFG-IgSw",
+
+    // Sunday Partner Yoga bonus: two static templates (link inline, no
+    // variables), alternated per student. Silent until both are set.
+    msg91WaPartnerYoga1Template: process.env.MSG91_WA_PARTNER_YOGA_1_TEMPLATE,
+    msg91WaPartnerYoga2Template: process.env.MSG91_WA_PARTNER_YOGA_2_TEMPLATE
 }
 
 export const razorpayConfig = {

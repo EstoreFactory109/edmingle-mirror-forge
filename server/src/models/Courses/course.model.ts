@@ -89,6 +89,11 @@ const courseSchema: Schema<ICourse> = new Schema({
         required: true,
         default: false
     },
+    partner_yoga_enabled: {
+        // When true, paid students get the alternating Partner Yoga bonus on Sundays.
+        type: Boolean,
+        default: false
+    },
     curriculums:{
         type: [Schema.Types.ObjectId],
         required: false,

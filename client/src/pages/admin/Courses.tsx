@@ -110,6 +110,7 @@ interface Course {
   hidden?: boolean;
   hidden_from?: 'all' | 'students' | 'trainers';
   free_trial?: boolean;
+  partner_yoga_enabled?: boolean;
   created_by?: string;
   category?: string;
   price?: Pricing[];
@@ -233,7 +234,8 @@ const Courses = () => {
     trainers: [] as string[],
     hidden: false,
     hidden_from: 'all' as 'all' | 'students' | 'trainers',
-    free_trial: false
+    free_trial: false,
+    partner_yoga_enabled: false
   });
 
   const [editCourse, setEditCourse] = useState({
@@ -254,7 +256,8 @@ const Courses = () => {
     intro_video_url: "",
     hidden: false,
     hidden_from: 'all' as 'all' | 'students' | 'trainers',
-    free_trial: false
+    free_trial: false,
+    partner_yoga_enabled: false
   });
 
   // Monitor user state changes and trigger fetch if needed
@@ -510,6 +513,7 @@ const Courses = () => {
           hidden: course.hidden || false,
           hidden_from: course.hidden_from || 'all',
           free_trial: course.free_trial || false,
+          partner_yoga_enabled: course.partner_yoga_enabled || false,
           created_by: course.created_by,
           category: course.category,
           price: Array.isArray(course.price) ? course.price : [],
@@ -653,7 +657,8 @@ const Courses = () => {
       }],
       hidden: false,
       hidden_from: 'all',
-      free_trial: false
+      free_trial: false,
+      partner_yoga_enabled: false
     });
     // Clean up any existing image preview
     if (imagePreview) {
@@ -716,6 +721,7 @@ const Courses = () => {
       formData.append('hidden', (newCourse.hidden ?? false).toString());
       formData.append('hidden_from', newCourse.hidden ? (newCourse.hidden_from || 'all') : 'all');
       formData.append('free_trial', (newCourse.free_trial ?? false).toString());
+      formData.append('partner_yoga_enabled', (newCourse.partner_yoga_enabled ?? false).toString());
       
       console.log("Create Course - Sending data:", {
         title: newCourse.title,
@@ -770,7 +776,8 @@ const Courses = () => {
         trainers: [],
         hidden: false,
         hidden_from: 'all',
-        free_trial: false
+        free_trial: false,
+        partner_yoga_enabled: false
       });
 
       setSelectedTrainers([]);
@@ -856,7 +863,8 @@ const Courses = () => {
         intro_video_url: course.intro_video_url || "",
         hidden: course.hidden || false,
         hidden_from: course.hidden_from || 'all',
-        free_trial: course.free_trial || false
+        free_trial: course.free_trial || false,
+        partner_yoga_enabled: course.partner_yoga_enabled || false
       });
       setEditSelectedImage(null);
       setEditImagePreview(course.image_url || null);
@@ -967,6 +975,7 @@ const Courses = () => {
       formData.append('hidden', editCourse.hidden.toString());
       formData.append('hidden_from', editCourse.hidden ? (editCourse.hidden_from || 'all') : 'all');
       formData.append('free_trial', editCourse.free_trial.toString());
+      formData.append('partner_yoga_enabled', (editCourse.partner_yoga_enabled ?? false).toString());
       if (editSelectedImage) {
         formData.append('image', editSelectedImage);
       }
@@ -1021,7 +1030,8 @@ const Courses = () => {
         intro_video_url: "",
         hidden: false,
         hidden_from: 'all',
-        free_trial: false
+        free_trial: false,
+        partner_yoga_enabled: false
       });
       setEditSelectedImage(null);
       setEditImagePreview(null);
@@ -1834,6 +1844,25 @@ const Courses = () => {
               </div>
             </div>
 
+            <div className="flex items-center space-x-2 p-4 bg-rose-50 border border-rose-200 rounded-lg">
+              <Checkbox
+                id="partner_yoga_enabled"
+                checked={newCourse.partner_yoga_enabled}
+                onCheckedChange={(checked) => setNewCourse({...newCourse, partner_yoga_enabled: !!checked})}
+              />
+              <div className="grid gap-1.5 leading-none">
+                <Label
+                  htmlFor="partner_yoga_enabled"
+                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                >
+                  Sunday Partner Yoga bonus
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Every Sunday at their batch time, paid students get the Partner Yoga bonus video — Routine 1 and Routine 2 alternately.
+                </p>
+              </div>
+            </div>
+
             <div className="space-y-2">
               <Label>Assign Trainers</Label>
               <Popover>
@@ -2216,6 +2245,25 @@ const Courses = () => {
                 </Label>
                 <p className="text-xs text-muted-foreground">
                   Lets users start a one-time 7-day free trial. Access is blocked after 7 days unless they purchase. Purchase reminders are sent on day 4, day 6 and 3 hours before it ends.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center space-x-2 p-4 bg-rose-50 border border-rose-200 rounded-lg">
+              <Checkbox
+                id="edit-partner_yoga_enabled"
+                checked={editCourse.partner_yoga_enabled}
+                onCheckedChange={(checked) => setEditCourse({...editCourse, partner_yoga_enabled: !!checked})}
+              />
+              <div className="grid gap-1.5 leading-none">
+                <Label
+                  htmlFor="edit-partner_yoga_enabled"
+                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                >
+                  Sunday Partner Yoga bonus
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Every Sunday at their batch time, paid students get the Partner Yoga bonus video — Routine 1 and Routine 2 alternately.
                 </p>
               </div>
             </div>

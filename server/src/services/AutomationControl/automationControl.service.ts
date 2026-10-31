@@ -26,6 +26,7 @@ export type AutomationKey =
     | "funnel_nurture"
     | "funnel_cancel_nurture"
     | "funnel_bonus"
+    | "partner_yoga_bonus"
     | "gmail_inbound_leads";
 
 export interface AutomationDef {
@@ -109,6 +110,11 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         key: "funnel_bonus",
         label: "Funnel Free Bonus (day 2)",
         description: "One-time WhatsApp sent ~48 hours after someone pays the funnel trial, with a free bonus video playlist. Sent whether or not she has since cancelled — not a sales message."
+    },
+    {
+        key: "partner_yoga_bonus",
+        label: "Sunday Partner Yoga Bonus",
+        description: "Every Sunday at each batch's class time, paid students of courses with the Partner Yoga toggle on get Routine 1 or Routine 2 (alternating per student)."
     },
     {
         key: "gmail_inbound_leads",

@@ -70,6 +70,7 @@ export interface ICourse extends Document{
     hidden:boolean; // If true, course is hidden from public and can only be accessed by admin-enrolled students
     hidden_from?:'all' | 'students' | 'trainers'; // Who a hidden course is hidden from (default 'all'). Only meaningful when hidden === true.
     free_trial?:boolean; // If true, users can start a one-time 7-day free trial
+    partner_yoga_enabled?:boolean; // If true, paid students get the Sunday Partner Yoga bonus
     categories?:string[]; // Array of category ObjectIds
     curriculums?:string[]; // Array of curriculum ObjectIds
     types:'live' | 'video' | 'webinar';

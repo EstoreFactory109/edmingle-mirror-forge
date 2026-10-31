@@ -13,6 +13,7 @@ import { TrialReminderAutomationService } from "@/services/BackgroundAutomation/
 import { FunnelNurtureAutomationService } from "@/services/BackgroundAutomation/funnelNurtureAutomation.service"
 import { FunnelCancelNurtureAutomationService } from "@/services/BackgroundAutomation/funnelCancelNurtureAutomation.service"
 import { FunnelBonusAutomationService } from "@/services/BackgroundAutomation/funnelBonusAutomation.service"
+import { PartnerYogaAutomationService } from "@/services/BackgroundAutomation/partnerYogaAutomation.service"
 import { GmailWatchRenewalService } from "@/services/BackgroundAutomation/gmailWatchRenewal.service"
 import { ImapLeadPollService } from "@/services/BackgroundAutomation/imapLeadPoll.service"
 import { RenewalExpiredReminderAutomationService } from "@/services/BackgroundAutomation/renewalExpiredReminderAutomation.service"
@@ -185,6 +186,14 @@ export function startAllAutomations(): void {
         logger.info('Funnel bonus automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize funnel bonus automation service: ${error}`);
+    }
+
+    // Sunday Partner Yoga bonus — alternating routines at each batch's class time
+    try {
+        PartnerYogaAutomationService.getInstance().startAutomation();
+        logger.info('Partner yoga automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize partner yoga automation service: ${error}`);
     }
 
     // Keeps the Gmail push watch alive (it lapses after 7 days, silently)
