@@ -383,7 +383,13 @@ export const env = {
     // Sunday Partner Yoga bonus: two static templates (link inline, no
     // variables), alternated per student. Silent until both are set.
     msg91WaPartnerYoga1Template: process.env.MSG91_WA_PARTNER_YOGA_1_TEMPLATE,
-    msg91WaPartnerYoga2Template: process.env.MSG91_WA_PARTNER_YOGA_2_TEMPLATE
+    msg91WaPartnerYoga2Template: process.env.MSG91_WA_PARTNER_YOGA_2_TEMPLATE,
+    // Where each routine's button lands. Sent as a per-student expiring link,
+    // so the templates' URL button must be approved as <LINK_BASE_URL>/r/{{1}}.
+    partnerYogaRoutine1Url: process.env.PARTNER_YOGA_ROUTINE_1_URL
+        || "https://event.webinarjam.com/k50r1k/register/209omwugl",
+    partnerYogaRoutine2Url: process.env.PARTNER_YOGA_ROUTINE_2_URL
+        || "https://event.webinarjam.com/k50r1k/register/3g085puyx"
 }
 
 export const razorpayConfig = {

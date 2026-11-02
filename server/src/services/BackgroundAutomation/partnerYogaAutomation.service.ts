@@ -9,6 +9,7 @@ import Enrollment from '@/models/EnrollmentAndStudentManagement/enrollments.mode
 import PartnerYogaSend from '@/models/AutomationControl/partnerYogaSend.model';
 import '@/models/Profile/profile.model';
 import { sendMsg91WaTemplate } from '@/services/Msg91/sendMsg91Otp.service';
+import { mintForRecipients } from '@/services/WebinarLink/webinarLink.service';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 import { isEnrollmentExpired } from '@/utils/enrollmentExpiration';
 import { getISTDateNumber, getISTDayOfWeek, getISTMinutesOfDay } from '@/utils/istDateUtils';
@@ -57,6 +58,11 @@ export const pickSundaySendMinutes = (schedules: Array<{ day_of_week: number; st
  * Runs every 5 minutes on Sundays. Each send is claimed first by inserting a
  * PartnerYogaSend row (unique per student per Sunday), and released if MSG91
  * rejects it so the next tick retries.
+ *
+ * The session link goes out as a per-student expiring link in the template's
+ * URL button. With no link to put there (expiry switched off, minting failed)
+ * nothing is sent: the button-only template has nowhere to fall back to an
+ * inline link, so the claim is released and a later tick retries.
  */
 export class PartnerYogaAutomationService {
     private static instance: PartnerYogaAutomationService;
@@ -106,6 +112,7 @@ export class PartnerYogaAutomationService {
                 2: env.msg91WaPartnerYoga2Template
             } as const;
             if (!templates[1] || !templates[2]) return;
+            const sessionUrls = { 1: env.partnerYogaRoutine1Url, 2: env.partnerYogaRoutine2Url } as const;
 
             const courses = await Course.find({ partner_yoga_enabled: true }).select('_id').lean();
             if (courses.length === 0) return;
@@ -167,7 +174,18 @@ export class PartnerYogaAutomationService {
                     }
                     phonesThisRun.add(r.phone);
 
-                    const result = await sendMsg91WaTemplate(r.phone, templates[routine], { bodyValues: [r.name] });
+                    const token = (await mintForRecipients([r.phone], sessionUrls[routine])).get(r.phone)?.token;
+                    if (!token) {
+                        await PartnerYogaSend.deleteOne({ _id: claimId });
+                        phonesThisRun.delete(r.phone);
+                        logger.error(`Partner yoga: no expiring link for ${r.phone} (is LINK_EXPIRY_ENABLED on?) — not sent, will retry`);
+                        continue;
+                    }
+
+                    const result = await sendMsg91WaTemplate(r.phone, templates[routine], {
+                        bodyValues: [r.name],
+                        buttonValue: token
+                    });
                     if (result.success) {
                         sentCount++;
                     } else {

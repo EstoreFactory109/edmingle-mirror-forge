@@ -14,6 +14,8 @@ let Batch: any;
 let BatchSchedule: any;
 let Enrollment: any;
 let PartnerYogaSend: any;
+let ShortLink: any;
+let env: any;
 let service: any;
 let pickSundaySendMinutes: any;
 
@@ -35,6 +37,8 @@ let priya: mongoose.Types.ObjectId;
 beforeAll(async () => {
     process.env.MSG91_WA_PARTNER_YOGA_1_TEMPLATE = 'yoga_routine_1';
     process.env.MSG91_WA_PARTNER_YOGA_2_TEMPLATE = 'yoga_routine_2';
+    process.env.LINK_EXPIRY_ENABLED = 'true';
+    process.env.LINK_BASE_URL = 'https://app.test';
 
     mongo = await MongoMemoryServer.create();
     await mongoose.connect(mongo.getUri());
@@ -46,6 +50,8 @@ beforeAll(async () => {
     Enrollment = (await import('@/models/EnrollmentAndStudentManagement/enrollments.model')).default;
     PartnerYogaSend = (await import('@/models/AutomationControl/partnerYogaSend.model')).default;
     await PartnerYogaSend.init();
+    ShortLink = (await import('@/models/ShortLink/shortLink.model')).default;
+    env = (await import('@/config/configurations')).env;
 
     const mod = await import('@/services/BackgroundAutomation/partnerYogaAutomation.service');
     service = mod.PartnerYogaAutomationService.getInstance();
@@ -98,7 +104,7 @@ const routinesSent = () => sendMock.mock.calls.map((c: any[]) => c[1]);
 beforeEach(async () => {
     sendMock.mockReset();
     sendMock.mockResolvedValue(ok());
-    await Promise.all([Profile, Course, Batch, BatchSchedule, Enrollment, PartnerYogaSend]
+    await Promise.all([Profile, Course, Batch, BatchSchedule, Enrollment, PartnerYogaSend, ShortLink]
         .map((m) => m.deleteMany({})));
 
     courseId = await addCourse(true);
@@ -122,13 +128,13 @@ describe('when it fires', () => {
         await service.checkAndSend(ist(SUN1, '19:00'));
         expect(sendMock).toHaveBeenCalledTimes(1);
         expect(sendMock.mock.calls[0][0]).toBe('919000000001');
-        expect(sendMock.mock.calls[0][2]).toEqual({ bodyValues: ['Priya'] });
+        expect(sendMock.mock.calls[0][2]).toEqual({ bodyValues: ['Priya'], buttonValue: expect.any(String) });
     });
 
     test('falls back to "there" when the student has no first name', async () => {
         await Profile.collection.updateOne({ _id: priya }, { $unset: { first_name: 1 } });
         await service.checkAndSend(ist(SUN1, '19:00'));
-        expect(sendMock.mock.calls[0][2]).toEqual({ bodyValues: ['there'] });
+        expect(sendMock.mock.calls[0][2].bodyValues).toEqual(['there']);
     });
 
     test('catches up a missed tick, but not hours later', async () => {
@@ -226,6 +232,37 @@ describe('alternation', () => {
         await service.checkAndSend(ist(SUN2, '19:00'));
         const byPhone = Object.fromEntries(sendMock.mock.calls.map((c: any[]) => [c[0], c[1]]));
         expect(byPhone).toEqual({ '919000000001': 'yoga_routine_2', '919000000003': 'yoga_routine_1' });
+    });
+});
+
+describe('expiring link in the button', () => {
+    test("the button carries the student's own expiring link to her routine", async () => {
+        await service.checkAndSend(ist(SUN1, '19:00'));
+        await service.checkAndSend(ist(SUN2, '19:00'));
+
+        const tokens = sendMock.mock.calls.map((c: any[]) => c[2].buttonValue);
+        expect(tokens[0]).not.toBe(tokens[1]);
+
+        const [first, second] = await Promise.all(tokens.map((token: string) => ShortLink.findOne({ token }).lean()));
+        expect(first.original_url).toBe('https://event.webinarjam.com/k50r1k/register/209omwugl');
+        expect(second.original_url).toBe('https://event.webinarjam.com/k50r1k/register/3g085puyx');
+        expect(first.phone).toBe('919000000001');
+        expect(new Date(first.expires_at).getTime()).toBeGreaterThan(Date.now());
+    });
+
+    test('no expiring link means no send, and the claim is released for a retry', async () => {
+        const saved = env.linkExpiryEnabled;
+        env.linkExpiryEnabled = false;
+        try {
+            await service.checkAndSend(ist(SUN1, '19:00'));
+            expect(sendMock).not.toHaveBeenCalled();
+            expect(await PartnerYogaSend.countDocuments({})).toBe(0);
+        } finally {
+            env.linkExpiryEnabled = saved;
+        }
+
+        await service.checkAndSend(ist(SUN1, '19:05'));
+        expect(sendMock).toHaveBeenCalledTimes(1);
     });
 });
 
