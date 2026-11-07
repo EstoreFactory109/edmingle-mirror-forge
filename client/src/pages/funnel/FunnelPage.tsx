@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clarityTag, loadClarity } from '@/lib/clarity';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import type { RootState } from '@/store/store';
 import FunnelService from '@/services/FunnelService';
@@ -21,6 +21,7 @@ import {
 } from '@/services/subscriptionCheckout';
 import { formatINR as toINR } from '@/lib/funnelCopy';
 import { pushP101DemoPurchase, pushP101GoogleAdsConversion } from '@/lib/googleAds';
+import { coldEntry, parseFunnelPath, pathFor, type FunnelLocation } from '@/lib/funnelRoutes';
 
 type Screen = 'quiz' | 'build' | 'plan' | 'thanks' | 'checkout' | 'paying' | 'verify';
 
@@ -44,8 +45,43 @@ const SCREEN_FROM_QUERY: Record<string, { screen: Screen; sticky?: boolean; exit
 };
 
 /**
- * Public container for a course's marketing funnel: `/f/:slug`.
+ * This tab has seen the ₹99 go through for this funnel. Per tab on purpose
+ * (sessionStorage), like the pending-mandate key it follows: it only has to
+ * outlive the reloads of one purchase visit. See coldEntry.
+ */
+const paidKey = (slug: string) => `p101FunnelPaid:${slug}`;
+function readPaidThisSession(slug: string): boolean {
+    try { return sessionStorage.getItem(paidKey(slug)) === '1'; } catch { return false; }
+}
+function rememberPaidThisSession(slug: string): void {
+    try { sessionStorage.setItem(paidKey(slug), '1'); } catch { /* private mode */ }
+}
+
+/**
+ * The batch and language she paid for, kept for a payment page that reopens
+ * cold after the UPI app — the thank-you screen names her batch.
+ */
+type Selection = { batchOptionId: string; languageOptionId: string | null };
+const selectionKey = (slug: string) => `p101FunnelSelection:${slug}`;
+function readSelection(slug: string): Selection | null {
+    try {
+        const parsed = JSON.parse(sessionStorage.getItem(selectionKey(slug)) ?? 'null');
+        return parsed && typeof parsed.batchOptionId === 'string' ? parsed : null;
+    } catch { return null; }
+}
+function rememberSelection(slug: string, selection: Selection): void {
+    try { sessionStorage.setItem(selectionKey(slug), JSON.stringify(selection)); } catch { /* private mode */ }
+}
+
+/**
+ * Public container for a course's marketing funnel: `/f/:slug/*`.
  *
+ * Every screen has its own path (`/q/2`, `/plan`, `/checkout`, ... — see
+ * lib/funnelRoutes), but this stays ONE mounted page: the answers, name and
+ * phone live in the template's memory, and a page per screen would drop them
+ * at every step. The template moves the URL as it changes screen, and the
+ * browser's back/forward come back in as requests it may refuse.
+  *
  * Owns everything that is NOT the page itself — fetching, the document title and
  * web font, theme-variable injection, the loading and not-found states — so the
  * template underneath stays a pure view with no network access of its own.
@@ -54,19 +90,24 @@ const SCREEN_FROM_QUERY: Record<string, { screen: Screen; sticky?: boolean; exit
  * static routes already serves index.html for it, which is the correct behaviour
  * here. Only the JSON API lives under /api.
  */
-export interface FunnelPageProps {
-    /**
-     * Forces a starting screen regardless of environment, for the real routes
-     * that deep-link into the funnel (currently /f/:slug/plan, the target of
-     * the demo message's "Continue my plan" button). Distinct from the
-     * dev-only ?screen= links, which stay dev-only.
-     */
-    initialScreen?: 'plan' | null;
-}
-
-export default function FunnelPage({ initialScreen: forcedScreen = null }: FunnelPageProps = {}) {
-    const { slug = '' } = useParams<{ slug: string }>();
+export default function FunnelPage() {
+    const { slug = '', '*': subPath = '' } = useParams<{ slug: string; '*': string }>();
     const [searchParams] = useSearchParams();
+    const location = useLocation();
+    /**
+     * The screen a fresh load opens on, decided once from the path it arrived
+     * at. Fixed for the life of the page so later URL changes never re-run the
+     * saved-answers fetch below. `/f/:slug/plan` — the demo message's
+     * "Continue my plan" button — still opens the plan.
+     */
+    const [entry] = useState<FunnelLocation>(() => coldEntry(parseFunnelPath(subPath), {
+        hasPendingSubscription: !!readPendingSubscription(),
+        paidThisSession: readPaidThisSession(slug),
+    }));
+    const forcedScreen = entry.screen === 'quiz' ? null : entry.screen;
+    const [entrySelection] = useState(() => (
+        ['paying', 'thanks', 'verify'].includes(entry.screen) ? readSelection(slug) : null
+    ));
     const { user, userRole, loading: authLoading } = useAuth();
     /**
      * The account's stored phone, for prefilling the verification field.
@@ -275,6 +316,69 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
         navigate(`/auth/login?returnTo=${encodeURIComponent(destination)}`, { state: { otpPhone: `+${phone}` } });
     }, [navigate]);
 
+    // ---------------------------------------------------------------------
+    // URL <-> screen. The template reports every screen change and the URL
+    // follows; a path change it did not report is the browser's back/forward,
+    // handed back to it as a request.
+    // ---------------------------------------------------------------------
+    const funnelPath = (rest: string) => `/f/${slug}${rest ? `/${rest}` : ''}${location.search}`;
+    const currentRest = subPath.replace(/^\/+|\/+$/g, '');
+    const initialRest = useMemo(
+        () => pathFor(deepLink?.screen ?? entry.screen, deepLinkStep ?? entry.step),
+        // Decided once, like `entry`.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [],
+    );
+    const reportedRest = useRef(initialRest);
+    const [historyRequest, setHistoryRequest] = useState<(FunnelLocation & { id: number }) | null>(null);
+
+    // A mid-quiz or payment path on a fresh load opens somewhere else (see
+    // coldEntry); make the address bar say where she actually is.
+    useEffect(() => {
+        if (currentRest !== initialRest) navigate(funnelPath(initialRest), { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const handleScreenChange = useCallback((next: FunnelLocation, mode: 'push' | 'replace') => {
+        const rest = pathFor(next.screen, next.step);
+        reportedRest.current = rest;
+        navigate(funnelPath(rest), { replace: mode === 'replace' });
+        // funnelPath reads location.search so gclid, utm_* and the ?d= offer id
+        // ride along on every step; a stale copy would drop a discount.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [navigate, slug, location.search]);
+
+    useEffect(() => {
+        if (currentRest === reportedRest.current) return;
+        const parsed = parseFunnelPath(currentRest);
+        if (!parsed) {
+            navigate(funnelPath(reportedRest.current), { replace: true });
+            return;
+        }
+        reportedRest.current = currentRest;
+        setHistoryRequest({ ...parsed, id: Date.now() });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentRest]);
+
+    /**
+     * One Meta PageView per screen, so drop-off shows up per step.
+     *
+     * index.html already fires the one for the first load. Settled for a
+     * moment before firing, so a back step the template refuses (and snaps
+     * straight back) is not counted as two visits.
+     */
+    const trackedRest = useRef(initialRest);
+    useEffect(() => {
+        if (currentRest === trackedRest.current) return;
+        const timer = setTimeout(() => {
+            trackedRest.current = currentRest;
+            const parsed = parseFunnelPath(currentRest);
+            (window as unknown as { fbq?: (...args: unknown[]) => void }).fbq?.('track', 'PageView');
+            if (parsed) clarityTag('funnel_screen', parsed.screen);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [currentRest]);
+
     const handleSaveAddress = useCallback(async (patch: { line: string; city: string; pincode: string }) => {
         await saveAddress(patch);
     }, [saveAddress]);
@@ -308,8 +412,13 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
         batchOptionId: string;
         batchId: string | null;
         answers: Record<string, string | number>;
+        languageOptionId?: string | null;
     }) => {
         if (!data) return;
+        rememberSelection(slug, {
+            batchOptionId: payload.batchOptionId,
+            languageOptionId: payload.languageOptionId ?? null,
+        });
         try {
             const init = await createSubscription({
                 courseId: payload.courseId || data.course_id,
@@ -342,7 +451,7 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
         }
         // searchParams is read inside for the `?d=` offer id; without it here the
         // callback closes over a stale value and the discount silently vanishes.
-    }, [data, searchParams]);
+    }, [data, searchParams, slug]);
 
     const handlePollStatus = useCallback(async () => {
         const localId = pendingSubscriptionId ?? readPendingSubscription();
@@ -364,9 +473,10 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
             }
             clearPendingPaymentId(localId);
             clearPendingSubscription();
+            rememberPaidThisSession(slug);
         }
         return status;
-    }, [pendingSubscriptionId]);
+    }, [pendingSubscriptionId, slug]);
 
     if (state === 'loading' || !answersSettled) {
         // Painted in the brand's background colour rather than white: on a slow
@@ -395,7 +505,7 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
                  */
                 key={savedAnswers ? 'rehydrated' : 'initial'}
                 data={data}
-                initialScreen={forcedScreen ?? deepLink?.screen ?? null}
+                initialScreen={deepLink?.screen ?? forcedScreen}
                 initialAnswers={savedAnswers?.answers ?? null}
                 initialWeek={savedAnswers?.week ?? null}
                 initialDueDate={savedAnswers?.due_date ?? null}
@@ -415,6 +525,9 @@ export default function FunnelPage({ initialScreen: forcedScreen = null }: Funne
                 onConfirmPhoneOtp={handleConfirmPhoneOtp}
                 onCheckout={handleCheckout}
                 onPollStatus={handlePollStatus}
+                onScreenChange={handleScreenChange}
+                historyRequest={historyRequest}
+                initialSelection={entrySelection}
             />
         </div>
     );

@@ -146,14 +146,13 @@ function App() {
         {/* Marketing funnels. /f/:slug is the shareable link that goes in ads.
             /p101 was the original standalone page; it now redirects to the
             configured default funnel so links already shared keep working. */}
-        <Route path="/f/:slug" element={<FunnelPage />} />
-        {/* Deep link straight to the plan screen, for the "Continue my plan"
-            button in the demo-class WhatsApp message. A real path rather than
-            ?screen=plan because a WhatsApp url button appends its variable to
-            a fixed base, and a "?" inside that variable is unreliable. Safe to
-            expose: the plan screen is auth-gated like every screen past the
-            quiz, so this shows the funnel's own OTP card to a stranger. */}
-        <Route path="/f/:slug/plan" element={<FunnelPage initialScreen="plan" />} />
+        {/* One route for every funnel screen (/f/:slug, /f/:slug/q/2,
+            /f/:slug/plan, /checkout, /thanks, ...) so the page stays mounted and
+            keeps the visitor's answers as the URL changes. Which path opens what
+            on a fresh load is decided in lib/funnelRoutes. /f/:slug/plan is also
+            the "Continue my plan" WhatsApp button's target — a real path because
+            a url button appends its variable to a fixed base. */}
+        <Route path="/f/:slug/*" element={<FunnelPage />} />
         <Route path="/ad/:slug" element={<AdvertisementPage />} />
         <Route
           path="/p101"

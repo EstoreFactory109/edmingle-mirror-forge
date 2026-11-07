@@ -4,6 +4,7 @@ import bundledLogo from './assets/p101-logo.png';
 import bundledTrainerPhoto from './assets/rita.avif';
 import { bareBatchTime, computeWeekFromDueDate, dayLabel, firstDebitDate, formatDebitDate, formatINR, interpolate } from '@/lib/funnelCopy';
 import { DEFAULT_COUNTRY_CODE, isValidNationalNumber, splitDialCode } from '@/lib/countryCodes';
+import { canEnterFromHistory, historyMode, pathFor, type FunnelLocation } from '@/lib/funnelRoutes';
 import type { FunnelData, FunnelQuizOption } from '@/types/funnel';
 import FunnelAuthGate from './FunnelAuthGate';
 import PhoneField from './PhoneField';
@@ -53,6 +54,8 @@ export interface CheckoutPayload {
   batchOptionId: string;
   batchId: string | null;
   answers: Record<string, string | number>;
+  /** The language picked on the language screen, when the funnel has one. */
+  languageOptionId?: string | null;
 }
 
 export interface P101FunnelTemplateProps {
@@ -108,6 +111,23 @@ export interface P101FunnelTemplateProps {
    * fresh page load. Without it a paying customer would face a blank field.
    */
   accountPhone?: string | null;
+  /**
+   * Mirrors the current screen into the URL. Not passed by the admin preview,
+   * which then never touches the address bar.
+   */
+  onScreenChange?: (location: FunnelLocation, mode: 'push' | 'replace') => void;
+  /**
+   * A back/forward step in the browser. Obeyed only when it makes sense for
+   * where she is in the flow (see canEnterFromHistory); otherwise the URL is
+   * snapped back through onScreenChange.
+   */
+  historyRequest?: (FunnelLocation & { id: number }) | null;
+  /**
+   * The batch and language chosen before the UPI hand-off, for a page that
+   * reopens on the payment screens with its memory gone. Without it the
+   * thank-you line would name the first batch rather than hers.
+   */
+  initialSelection?: { batchOptionId: string; languageOptionId: string | null } | null;
 }
 
 /**
@@ -171,6 +191,9 @@ export default function P101FunnelTemplate({
   initialWeek = null,
   initialDueDate = null,
   onRequestDemo,
+  onScreenChange,
+  historyRequest = null,
+  initialSelection = null,
 }: P101FunnelTemplateProps) {
   const { offer, branding, content, trainer } = data;
   const questions = content.quiz.questions;
@@ -223,8 +246,8 @@ export default function P101FunnelTemplate({
     lastName: '',
     phone: '',
     countryCode: DEFAULT_COUNTRY_CODE.code,
-    batchOptionId: content.batch_options[0]?.id ?? '',
-    languageOptionId: data.language_options?.[0]?.id ?? null,
+    batchOptionId: initialSelection?.batchOptionId || (content.batch_options[0]?.id ?? ''),
+    languageOptionId: initialSelection?.languageOptionId ?? data.language_options?.[0]?.id ?? null,
     faq: null,
     bandOpen: 0,
     sticky: initialSticky,
@@ -320,6 +343,14 @@ export default function P101FunnelTemplate({
    */
   const isAuthedRef = useRef(isAuthenticated);
   useEffect(() => { isAuthedRef.current = isAuthenticated; }, [isAuthenticated]);
+
+  /**
+   * How far she has got this visit, for the back-button guard. Refs rather than
+   * state because nothing renders from them; they are read when a history step
+   * arrives.
+   */
+  const registeredRef = useRef(false);
+  const paidRef = useRef(false);
 
   const patch = (partial: Partial<FunnelState>) => setS((prev) => ({ ...prev, ...partial }));
 
@@ -683,6 +714,8 @@ export default function P101FunnelTemplate({
       if (result && result.existingAccount) {
         timers.current.forEach(clearTimeout);
         setExistingAccount({ alreadyEnrolled: !!result.alreadyEnrolled, courseId: result.courseId ?? null });
+      } else {
+        registeredRef.current = true;
       }
     } catch {
       // Never leave the visitor watching an animation that will not finish.
@@ -720,6 +753,7 @@ export default function P101FunnelTemplate({
       country_code: s.countryCode,
       batchOptionId: s.batchOptionId,
       batchId: batchOption?.batch_id ?? null,
+      languageOptionId: s.languageOptionId,
       answers: { ...s.answers, ...pregnancyAnswers },
     });
   };
@@ -953,6 +987,69 @@ export default function P101FunnelTemplate({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.screen, payStage, onPollStatus]);
+
+  /**
+   * Mirrors the screen into the URL.
+   *
+   * Watches the state rather than wrapping goScreen, so every way of moving —
+   * quiz steps, the auth gate landing, the registration error path — is
+   * reflected without touching each call site. The first render is skipped:
+   * the container has already put the entry screen in the URL.
+   */
+  const reportedPath = useRef<string | null>(null);
+  const reportedScreen = useRef<Screen | null>(null);
+  const fromHistory = useRef(false);
+  useEffect(() => {
+    if (PROTECTED_SCREENS.has(s.screen)) registeredRef.current = true;
+    if (s.screen === 'thanks' || s.screen === 'verify') paidRef.current = true;
+
+    const step = s.screen === 'quiz' ? s.step : 0;
+    const path = pathFor(s.screen, step);
+    const previous = reportedScreen.current;
+    const first = reportedPath.current === null;
+    const unchanged = path === reportedPath.current;
+    reportedPath.current = path;
+    reportedScreen.current = s.screen;
+
+    if (fromHistory.current) {
+      // The browser already moved the URL here.
+      fromHistory.current = false;
+      return;
+    }
+    if (first || unchanged) return;
+    onScreenChange?.({ screen: s.screen, step }, historyMode(previous));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.screen, s.step]);
+
+  /** A back/forward step: go there if the flow allows it, else snap the URL back. */
+  useEffect(() => {
+    if (!historyRequest) return;
+    const target = { screen: historyRequest.screen, step: historyRequest.step };
+    const current = { screen: s.screen, step: s.screen === 'quiz' ? s.step : 0 };
+    if (target.screen === current.screen && target.step === current.step) return;
+
+    const allowed = (target.screen !== 'quiz' || target.step < totalSteps)
+      && canEnterFromHistory(s.screen, target, {
+        registered: registeredRef.current,
+        paid: paidRef.current,
+        payInFlight: s.screen === 'paying' && (payStage === 'opening' || payStage === 'verifying'),
+      });
+
+    if (!allowed) {
+      onScreenChange?.(current, 'replace');
+      return;
+    }
+    fromHistory.current = true;
+    setAuthGate((g) => (g.open ? { ...g, open: false } : g));
+    patch({
+      screen: target.screen,
+      ...(target.screen === 'quiz' ? { step: target.step } : {}),
+      sticky: false,
+      exitOpen: false,
+    });
+    window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyRequest?.id]);
 
   const currentQuestion = questions[s.step];
   const stepLabel = t(content.quiz.step_label_template, { n: s.step + 1, total: totalSteps });
