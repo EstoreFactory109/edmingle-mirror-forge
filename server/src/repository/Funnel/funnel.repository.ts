@@ -5,7 +5,8 @@ import serviceResponse from "@/utils/serviceResponse";
 import { IFunnel, IFunnelWeekOneRow } from "@/Types/Models.Types";
 import { env } from "@/config/configurations";
 import { mintShareToken, slugCandidates, sourceFingerprint } from "@/services/Funnel/funnelSlug";
-import { buildFunnelPayload, GenerateInput, mandateMaxNeedsAttention, resolveRecurringPaise, QuizSettingsInput } from "@/services/Funnel/funnelGenerator.service";
+import { buildFunnelPayload, deriveBatchOptions, GenerateInput, mandateMaxNeedsAttention, resolveRecurringPaise, QuizSettingsInput } from "@/services/Funnel/funnelGenerator.service";
+import mongoose from "mongoose";
 import Course from "@/models/Courses/course.model";
 import FunnelSourceRepository from "./funnelSource.repository";
 
@@ -68,6 +69,64 @@ class FunnelRepository {
             w.push('mandate_max_below_recurring');
         }
         return w;
+    };
+
+    /**
+     * Turns the admin's language rows (a label and a course each) into the
+     * funnel's language options, with every option's batch times read from its
+     * own course — the times on the plan screen and the batch joined after
+     * payment both come from the language she picks.
+     *
+     * Refuses rather than saving a language that would break checkout: a
+     * course with no class times yet, or no monthly price when the funnel does
+     * not set one itself. One language alone is refused too, because the
+     * language screen only appears for two or more.
+     */
+    private buildLanguageOptions = async (
+        rows: { label: string; course_id: string }[],
+        funnelRecurringPaise: number | null | undefined
+    ): Promise<{ ok: true; options: NonNullable<IFunnel['language_options']> } | { ok: false; message: string }> => {
+        if (rows.length === 0) return { ok: true, options: [] };
+        if (rows.length === 1) return { ok: false, message: "Add at least two languages, or remove them all." };
+        if (rows.length > 6) return { ok: false, message: "A funnel can offer at most 6 languages." };
+
+        const options: NonNullable<IFunnel['language_options']> = [];
+        const seenLabels = new Set<string>();
+        const seenCourses = new Set<string>();
+        const seenIds = new Set<string>();
+
+        for (const row of rows) {
+            const label = String(row?.label ?? '').trim().slice(0, 80);
+            const courseId = String(row?.course_id ?? '').trim();
+            if (!label) return { ok: false, message: "Every language needs a name, like Hindi." };
+            if (!mongoose.isValidObjectId(courseId)) return { ok: false, message: `Pick a course for ${label}.` };
+            if (seenLabels.has(label.toLowerCase())) return { ok: false, message: `${label} is listed twice.` };
+            if (seenCourses.has(courseId)) return { ok: false, message: `${label} uses a course another language already uses.` };
+            seenLabels.add(label.toLowerCase());
+            seenCourses.add(courseId);
+
+            const source = await this.source.loadSource(courseId);
+            if (!source.success || !source.data) return { ok: false, message: `${label}: the course was not found.` };
+            const { course, batches } = source.data;
+
+            if (!funnelRecurringPaise && !resolveRecurringPaise(course as any, null).ok) {
+                return { ok: false, message: `${label}: "${course.title}" has no monthly price, so checkout would refuse it.` };
+            }
+
+            const { options: batchOptions, isPlaceholder } = deriveBatchOptions(batches);
+            if (isPlaceholder) {
+                return { ok: false, message: `${label}: "${course.title}" has no batch with a class time yet.` };
+            }
+
+            const base = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'lang';
+            let id = base;
+            for (let n = 2; seenIds.has(id); n++) id = `${base}-${n}`;
+            seenIds.add(id);
+
+            options.push({ id, label, course_id: course._id, batch_options: batchOptions } as any);
+        }
+
+        return { ok: true, options };
     };
 
     /**
@@ -265,7 +324,7 @@ class FunnelRepository {
      * 1-month price, and finding that out after picking is a worse experience
      * than being told up front.
      */
-    listCourseOptions = async (userId: string, q?: string, limit = 25) => {
+    listCourseOptions = async (userId: string, q?: string, limit = 25, courseIds?: string[]) => {
         const denied = await this.requireAdmin(userId);
         if (denied) return denied;
 
@@ -276,6 +335,7 @@ class FunnelRepository {
             const safe = q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
             query.title = { $regex: safe, $options: "i" };
         }
+        if (courseIds?.length) query._id = { $in: courseIds.filter((id) => mongoose.isValidObjectId(id)).slice(0, 50) };
 
         const courses = await Course.find(query)
             .select("_id title is_published hidden price recurring_price_id")
@@ -339,6 +399,8 @@ class FunnelRepository {
              */
             week_one_rows?: IFunnelWeekOneRow[] | null;
             quiz_settings?: QuizSettingsInput;
+            /** Replaces the language choices; [] removes them. undefined leaves them untouched. */
+            language_options?: { label: string; course_id: string }[];
         }
     ) => {
         const denied = await this.requireAdmin(userId);
@@ -421,6 +483,12 @@ class FunnelRepository {
                 funnel.content.week_one.rows = cleaned as typeof funnel.content.week_one.rows;
                 funnel.content.week_one.rows_source = 'manual';
             }
+        }
+
+        if (patch.language_options !== undefined) {
+            const built = await this.buildLanguageOptions(patch.language_options, funnel.offer?.recurring_amount);
+            if (!built.ok) return new serviceResponse<null>(false, 400, built.message, null);
+            funnel.language_options = built.options as typeof funnel.language_options;
         }
 
         const wantedSlug = patch.slug?.trim().toLowerCase();
@@ -618,6 +686,25 @@ class FunnelRepository {
                 bio: funnel.trainer?.bio || built.payload.trainer.bio,
                 photo_url: funnel.trainer?.photo_url || built.payload.trainer.photo_url
             } as typeof funnel.trainer;
+        }
+
+        // Each language's batch times are re-read from its own course too. One
+        // that no longer builds (its course lost its batches) is kept as it was
+        // rather than dropped from a live page; the edit dialog says why.
+        if (funnel.language_options?.length) {
+            const rebuilt = await this.buildLanguageOptions(
+                funnel.language_options.map((o: any) => ({ label: o.label, course_id: String(o.course_id) })),
+                funnel.offer?.recurring_amount
+            );
+            if (rebuilt.ok) {
+                const idByCourse = new Map(funnel.language_options.map((o: any) => [String(o.course_id), o.id]));
+                // Ids kept, so a visitor mid-checkout keeps her choice.
+                funnel.language_options = rebuilt.options.map((o: any) => ({
+                    ...o, id: idByCourse.get(String(o.course_id)) ?? o.id
+                })) as typeof funnel.language_options;
+            } else {
+                logger.warn(`Funnel resync for ${funnel.slug}: language options kept as they were (${rebuilt.message})`);
+            }
         }
 
         funnel.source_synced_at = new Date();

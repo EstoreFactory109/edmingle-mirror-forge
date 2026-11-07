@@ -27,8 +27,8 @@ class FunnelService {
         return await this.repository.getAllFunnels(userId, courseId, status, q);
     };
 
-    listCourseOptionsService = async (userId: string, q?: string, limit?: number) => {
-        return await this.repository.listCourseOptions(userId, q, limit);
+    listCourseOptionsService = async (userId: string, q?: string, limit?: number, ids?: string[]) => {
+        return await this.repository.listCourseOptions(userId, q, limit, ids);
     };
 
     updateFunnelService = async (
@@ -44,6 +44,7 @@ class FunnelService {
             demo_video_url?: string;
             week_one_rows?: IFunnelWeekOneRow[] | null;
             quiz_settings?: QuizSettingsInput;
+            language_options?: { label: string; course_id: string }[];
         }
     ) => {
         return await this.repository.updateFunnel(id, userId, patch);

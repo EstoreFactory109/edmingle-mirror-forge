@@ -93,6 +93,8 @@ export interface UpdateFunnelInput {
      */
     week_one_rows?: WeekOneRow[] | null;
     quiz_settings?: QuizSettings;
+    /** Replaces the language choices; [] removes them. undefined leaves them untouched. */
+    language_options?: { label: string; course_id: string }[];
 }
 
 export interface QuizSettings {
@@ -243,8 +245,11 @@ class FunnelService {
     }
 
     /** Courses available to build a funnel from, searchable. */
-    static async getCourseOptions(q?: string) {
-        const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+    static async getCourseOptions(q?: string, ids?: string[]) {
+        const params = new URLSearchParams();
+        if (q?.trim()) params.set('q', q.trim());
+        if (ids?.length) params.set('ids', ids.join(','));
+        const qs = params.toString() ? `?${params}` : '';
         const res = await fetchWithCredentials(url(API_ENDPOINTS.funnel.courseOptions, qs));
         return unwrap<{ courses: CourseOption[] }>(res);
     }

@@ -154,7 +154,9 @@ class FunnelController {
 
         const q = req.query.q ? String(req.query.q) : undefined;
         const limit = req.query.limit ? Number(req.query.limit) : 25;
-        const result = await this.service.listCourseOptionsService(userId, q, Number.isFinite(limit) ? limit : 25);
+        // ?ids=a,b looks up exact courses, e.g. the ones a funnel's languages already use.
+        const ids = req.query.ids ? String(req.query.ids).split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+        const result = await this.service.listCourseOptionsService(userId, q, Number.isFinite(limit) ? limit : 25, ids);
 
         if (!result?.success) return res.status(result.status).json(new asyncError(result.status, result.message, []));
         return res.status(result.status).json(new asyncResponse(result.status, result.message, result.data));
@@ -170,7 +172,7 @@ class FunnelController {
         const userId = req.User?.userId;
         if (!userId) return res.status(401).json(new asyncError(401, "User not authenticated", []));
 
-        const { name, slug, first_period_amount, first_period_days, recurring_amount, mandate_max_amount, demo_video_url, week_one_rows, quiz_settings } = req.body;
+        const { name, slug, first_period_amount, first_period_days, recurring_amount, mandate_max_amount, demo_video_url, week_one_rows, quiz_settings, language_options } = req.body;
 
         const toPaise = (rupees: unknown): number | null => {
             if (rupees === undefined || rupees === null || rupees === "") return null;
@@ -193,7 +195,12 @@ class FunnelController {
             week_one_rows: week_one_rows === undefined
                 ? undefined
                 : (Array.isArray(week_one_rows) ? week_one_rows : null),
-            quiz_settings: quiz_settings && typeof quiz_settings === 'object' ? quiz_settings : undefined
+            quiz_settings: quiz_settings && typeof quiz_settings === 'object' ? quiz_settings : undefined,
+            // An array replaces the language choices ([] removes them);
+            // undefined leaves them untouched.
+            language_options: Array.isArray(language_options)
+                ? language_options.map((o: any) => ({ label: String(o?.label ?? ''), course_id: String(o?.course_id ?? '') }))
+                : undefined
         });
 
         if (!result?.success) {

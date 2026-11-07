@@ -158,6 +158,15 @@ export default function Funnels() {
         }[];
     } | null>(null);
     const [editForm, setEditForm] = useState(emptyForm);
+    /**
+     * The class-language choices (one course per language), or null while the
+     * funnel loads. Sent only once touched, so saving a price change never
+     * rewrites them.
+     */
+    const [languages, setLanguages] = useState<{ label: string; course_id: string }[] | null>(null);
+    const [languagesTouched, setLanguagesTouched] = useState(false);
+    const [languageCourseQuery, setLanguageCourseQuery] = useState('');
+    const [languageCourses, setLanguageCourses] = useState<CourseOption[]>([]);
     const [editQuizSettings, setEditQuizSettings] = useState<QuizSettings>(emptyQuizSettings);
     const [deleting, setDeleting] = useState<FunnelSummary | null>(null);
     /**
@@ -202,6 +211,30 @@ export default function Funnels() {
         }, 250);
         return () => clearTimeout(t);
     }, [createOpen, courseQuery]);
+
+    // Courses for the language pickers, searchable. The courses already picked
+    // stay in the list so their names keep showing whatever the search says.
+    useEffect(() => {
+        if (!editing) return;
+        const t = setTimeout(async () => {
+            const res = await FunnelService.getCourseOptions(languageCourseQuery);
+            const found = res.data?.courses ?? [];
+            setLanguageCourses((current) => {
+                const picked = new Set((languages ?? []).map((l) => l.course_id));
+                const kept = current.filter((c) => picked.has(c._id) && !found.some((f) => f._id === c._id));
+                return [...kept, ...found];
+            });
+        }, 250);
+        return () => clearTimeout(t);
+        // languages is read only to keep the picked courses; re-searching on
+        // every keystroke in a language name is not wanted.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editing, languageCourseQuery]);
+
+    const setLanguageRow = (index: number, patch: Partial<{ label: string; course_id: string }>) => {
+        setLanguagesTouched(true);
+        setLanguages((rows) => (rows ?? []).map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    };
 
     const openCreate = () => {
         setPicked(null);
@@ -277,7 +310,18 @@ export default function Funnels() {
         // The routine is not on the list projection, so load the funnel itself.
         // Starts blank and fills in, rather than blocking the dialog on a fetch.
         setRoutine(null);
+        setLanguages(null);
+        setLanguagesTouched(false);
+        setLanguageCourseQuery('');
         const res = await FunnelService.getFunnelById(funnel._id);
+        const savedLanguages = ((res.data as { funnel?: { language_options?: { label: string; course_id: string }[] } })
+            ?.funnel?.language_options ?? []).map((o) => ({ label: o.label, course_id: String(o.course_id) }));
+        setLanguages(savedLanguages);
+        if (savedLanguages.length) {
+            const titles = await FunnelService.getCourseOptions(undefined, savedLanguages.map((l) => l.course_id));
+            const saved = titles.data?.courses ?? [];
+            setLanguageCourses((current) => [...saved, ...current.filter((c) => !saved.some((s) => s._id === c._id))]);
+        }
         const loaded = (res.data as { funnel?: { content?: { quiz?: Partial<QuizSettings> } } })?.funnel?.content?.quiz;
         setEditQuizSettings({ ...emptyQuizSettings, ...loaded });
         const week = (res.data as { funnel?: { content?: { week_one?: { rows?: WeekOneRow[]; rows_source?: string } } } })?.funnel?.content?.week_one;
@@ -299,6 +343,17 @@ export default function Funnels() {
 
     const saveEdit = async () => {
         if (!editing) return;
+        const languageRows = languagesTouched && languages
+            ? languages.filter((l) => l.label.trim() || l.course_id)
+            : undefined;
+        if (languageRows?.length === 1) {
+            toast.error('Add at least two languages, or remove them all. The language page only shows for two or more.');
+            return;
+        }
+        if (languageRows?.some((l) => !l.label.trim() || !l.course_id)) {
+            toast.error('Every language needs a name and a course.');
+            return;
+        }
         setSaving(true);
         try {
             const res = await FunnelService.updateFunnel(editing._id, {
@@ -310,6 +365,7 @@ export default function Funnels() {
                 // Sent even when empty: '' is how an admin removes the demo.
                 demo_video_url: editForm.demo_video_url.trim(),
                 quiz_settings: editQuizSettings,
+                language_options: languageRows?.map((l) => ({ label: l.label.trim(), course_id: l.course_id })),
                 /**
                  * Only sent once the admin has actually engaged with the
                  * routine: undefined leaves it untouched, so saving a price
@@ -802,6 +858,78 @@ export default function Funnels() {
                         </div>
 
                         <QuizSettingsEditor value={editQuizSettings} prefix="e-quiz-settings" onChange={setEditQuizSettings} />
+
+                        {/* ---------------- class languages ---------------- */}
+                        <div className="space-y-3 rounded-md border p-3">
+                            <div className="space-y-1">
+                                <Label>Class languages</Label>
+                                <p className="text-xs text-muted-foreground">
+                                    With two or more, visitors choose a language after the quiz. Each language is its
+                                    own course: its batch times are shown, and she joins its batch after paying.
+                                </p>
+                            </div>
+
+                            {languages === null ? (
+                                <p className="text-xs text-muted-foreground">Loading the current languages…</p>
+                            ) : (
+                                <>
+                                    {languages.length > 0 && (
+                                        <div className="space-y-2">
+                                            <Label htmlFor="e-lang-search" className="text-xs font-normal text-muted-foreground">
+                                                Find a course for the list below
+                                            </Label>
+                                            <div className="relative">
+                                                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                                                <Input id="e-lang-search" className="pl-8" placeholder="e.g. prenatal"
+                                                    value={languageCourseQuery}
+                                                    onChange={(e) => setLanguageCourseQuery(e.target.value)} />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {languages.map((row, i) => (
+                                        <div key={i} className="grid grid-cols-1 gap-2 md:grid-cols-[140px_1fr_auto] md:items-center">
+                                            <Input value={row.label} placeholder="Language, e.g. Hindi"
+                                                aria-label={`Language ${i + 1} name`}
+                                                onChange={(e) => setLanguageRow(i, { label: e.target.value })} />
+                                            <Select value={row.course_id || undefined}
+                                                onValueChange={(value) => setLanguageRow(i, { course_id: value })}>
+                                                <SelectTrigger aria-label={`Language ${i + 1} course`}>
+                                                    <SelectValue placeholder="Pick its course" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {languageCourses.map((course) => (
+                                                        <SelectItem key={course._id} value={course._id}>
+                                                            {course.title}
+                                                            {!course.is_published ? ' (unpublished)' : ''}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            <Button type="button" variant="ghost" size="icon" aria-label={`Remove language ${i + 1}`}
+                                                onClick={() => {
+                                                    setLanguagesTouched(true);
+                                                    setLanguages((rows) => (rows ?? []).filter((_, j) => j !== i));
+                                                }}>
+                                                <Trash2 className="h-4 w-4" />
+                                            </Button>
+                                        </div>
+                                    ))}
+
+                                    <Button type="button" variant="outline" size="sm"
+                                        onClick={() => {
+                                            setLanguagesTouched(true);
+                                            setLanguages((rows) => [...(rows ?? []), { label: '', course_id: '' }]);
+                                        }}>
+                                        <Plus className="mr-1 h-4 w-4" /> Add language
+                                    </Button>
+                                    <p className="text-xs text-muted-foreground">
+                                        Every course needs a batch with class times. Refreshing the funnel from its
+                                        course also refreshes each language’s batch times.
+                                    </p>
+                                </>
+                            )}
+                        </div>
 
                         {/* ---------------- first week routine ---------------- */}
                         <div className="space-y-3 rounded-md border p-3">

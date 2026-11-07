@@ -1323,3 +1323,127 @@ describe('GET /api/funnel/my-answers/:key', () => {
         expect(res.body.data).toEqual({ answers: {}, week: null, due_date: null });
     });
 });
+
+describe('class languages (one course per language)', () => {
+    const update = (id: string, body: Record<string, unknown>, token = adminToken) =>
+        request(app).put(`/api/funnel/update-funnel/${id}`).set('Authorization', `Bearer ${token}`).send(body);
+    const withBatch = async (courseId: unknown, times: string[]) => {
+        const batch = await Batch.create({
+            course_id: courseId, title: `Batch ${times.join(',')}`, max_students: 30,
+            start_date: new Date(Date.now() + 86400000), end_date: new Date(Date.now() + 30 * 86400000),
+        });
+        // One slot per weekday: a batch has at most one session a day.
+        const slots = await BatchSchedule.create(times.map((t, i) => ({
+            batch_id: batch._id, day_of_week: i + 1, start_time: t,
+            end_time: `${String((Number(t.slice(0, 2)) + 1) % 24).padStart(2, '0')}:${t.slice(3)}`,
+        })));
+        await Batch.findByIdAndUpdate(batch._id, { schedule: slots.map((s) => s._id) });
+        return batch;
+    };
+    const setup = async () => {
+        const hindi = await makeCourse({ title: 'Prenatal Hindi' });
+        const english = await makeCourse({ title: 'Prenatal English' });
+        const marathi = await makeCourse({ title: 'Prenatal Marathi' });
+        const hindiBatch = await withBatch(hindi._id, ['06:30', '19:00']);
+        await withBatch(english._id, ['07:00']);
+        await withBatch(marathi._id, ['18:00']);
+        const gen = await generate({ course_id: String(hindi._id) });
+        return { id: gen.body.data.funnel._id as string, hindi, english, marathi, hindiBatch };
+    };
+
+    test('saves three languages, each with its own course\'s batch times, and the public page shows them', async () => {
+        const { id, hindi, english, marathi, hindiBatch } = await setup();
+        const res = await update(id, { language_options: [
+            { label: 'Hindi', course_id: String(hindi._id) },
+            { label: 'English', course_id: String(english._id) },
+            { label: 'Marathi', course_id: String(marathi._id) },
+        ] });
+
+        expect(res.status).toBe(200);
+        const options = res.body.data.funnel.language_options;
+        expect(options.map((o: any) => [o.id, o.label])).toEqual([['hindi', 'Hindi'], ['english', 'English'], ['marathi', 'Marathi']]);
+        expect(options[0].batch_options.map((b: any) => [b.label, String(b.batch_id)]))
+            .toEqual([['6:30 AM', String(hindiBatch._id)], ['7:00 PM', String(hindiBatch._id)]]);
+        expect(options[2].batch_options.map((b: any) => b.label)).toEqual(['6:00 PM']);
+
+        const funnel = await Funnel.findById(id);
+        await Funnel.updateOne({ _id: id }, { status: 'published', published_at: new Date() });
+        const pub = await request(app).get(`/api/funnel/public-funnel/${funnel!.slug}`).expect(200);
+        expect(pub.body.data.language_options.map((o: any) => o.course_id))
+            .toEqual([String(hindi._id), String(english._id), String(marathi._id)]);
+    });
+
+    test('a price edit alone leaves the languages untouched; [] removes them', async () => {
+        const { id, hindi, english } = await setup();
+        await update(id, { language_options: [
+            { label: 'Hindi', course_id: String(hindi._id) }, { label: 'English', course_id: String(english._id) },
+        ] }).expect(200);
+
+        await update(id, { recurring_amount: 1100 }).expect(200);
+        expect((await Funnel.findById(id).lean())!.language_options).toHaveLength(2);
+
+        await update(id, { language_options: [] }).expect(200);
+        expect((await Funnel.findById(id).lean())!.language_options).toEqual([]);
+    });
+
+    test('refuses what would break checkout, and saves nothing', async () => {
+        const { id, hindi, english } = await setup();
+        const noBatches = await makeCourse({ title: 'Prenatal Tamil' });
+        const cases: [unknown[], RegExp][] = [
+            [[{ label: 'Hindi', course_id: String(hindi._id) }], /at least two/],
+            [[{ label: 'Hindi', course_id: String(hindi._id) }, { label: 'Tamil', course_id: String(noBatches._id) }], /no batch with a class time/],
+            [[{ label: 'Hindi', course_id: String(hindi._id) }, { label: 'English', course_id: String(hindi._id) }], /another language already uses/],
+            [[{ label: 'Hindi', course_id: String(hindi._id) }, { label: 'hindi', course_id: String(english._id) }], /listed twice/],
+            [[{ label: 'Hindi', course_id: String(hindi._id) }, { label: '', course_id: String(english._id) }], /needs a name/],
+            [[{ label: 'Hindi', course_id: String(hindi._id) }, { label: 'English', course_id: 'nope' }], /Pick a course for English/],
+            [[{ label: 'Hindi', course_id: String(hindi._id) }, { label: 'English', course_id: String(new mongoose.Types.ObjectId()) }], /not found/],
+        ];
+        for (const [rows, message] of cases) {
+            const res = await update(id, { language_options: rows });
+            expect(res.status).toBe(400);
+            expect(res.body.message).toMatch(message);
+        }
+        expect((await Funnel.findById(id).lean())!.language_options).toEqual([]);
+    });
+
+    test('without a funnel price, a language course with no monthly price is refused', async () => {
+        const { id, hindi } = await setup();
+        const unpriced = await makeCourse({ title: 'Prenatal Bengali', price: [] });
+        await withBatch(unpriced._id, ['08:00']);
+        await Funnel.updateOne({ _id: id }, { $set: { 'offer.recurring_amount': 0 } });
+        const res = await update(id, { language_options: [
+            { label: 'Hindi', course_id: String(hindi._id) }, { label: 'Bengali', course_id: String(unpriced._id) },
+        ] });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toMatch(/no monthly price/);
+    });
+
+    test('a resync refreshes each language\'s batch times and keeps its id', async () => {
+        const { id, hindi, english } = await setup();
+        await update(id, { language_options: [
+            { label: 'Hindi', course_id: String(hindi._id) }, { label: 'English', course_id: String(english._id) },
+        ] }).expect(200);
+        await Funnel.updateOne({ _id: id }, { $set: { 'language_options.1.id': 'en' } });
+        await withBatch(english._id, ['20:00']);
+
+        await request(app).post(`/api/funnel/resync-funnel/${id}`).set('Authorization', `Bearer ${adminToken}`).expect(200);
+        const english2 = (await Funnel.findById(id).lean())!.language_options![1];
+        expect(english2.id).toBe('en');
+        expect(english2.batch_options.map((b: any) => b.label)).toEqual(['7:00 AM', '8:00 PM']);
+    });
+
+    test('the course list can look up exact courses by id, for the names of the ones already picked', async () => {
+        const { hindi, marathi } = await setup();
+        const res = await request(app).get(`/api/funnel/course-options?ids=${hindi._id},${marathi._id},junk`)
+            .set('Authorization', `Bearer ${adminToken}`).expect(200);
+        expect(res.body.data.courses.map((c: any) => c.title).sort()).toEqual(['Prenatal Hindi', 'Prenatal Marathi']);
+    });
+
+    test('rejects a non-admin', async () => {
+        const { id, hindi, english } = await setup();
+        const res = await update(id, { language_options: [
+            { label: 'Hindi', course_id: String(hindi._id) }, { label: 'English', course_id: String(english._id) },
+        ] }, studentToken);
+        expect(res.status).toBe(403);
+    });
+});
