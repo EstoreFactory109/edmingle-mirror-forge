@@ -312,7 +312,7 @@ export interface IZoomMeeting extends Document{
     host_id:string;
     host_email:string;
     meeting_id:string;
-    meeting_password:string;
+    meeting_password?:string;
     meeting_url:string;
     meeting_start_url:string;
     createdAt?:Date;
@@ -341,7 +341,7 @@ export interface IPermanentZoomMeeting extends Document {
     agenda?: string;
     join_url: string;
     start_url: string;
-    password: string;
+    password?: string;
     encrypted_password?: string;
     settings: IPermanentZoomMeetingSettings;
     zoom_created_at: Date;

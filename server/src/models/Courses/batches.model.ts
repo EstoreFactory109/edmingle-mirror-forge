@@ -115,9 +115,10 @@ const batchSchema: Schema<IBatch> = new Schema({
         validate: {
             validator: function(v: string) {
                 if (!v) return true; // Allow empty/null values
-                return /^https?:\/\/.+\.zoom\.us\/j\/.+$/i.test(v);
+                return /^https?:\/\/.+\.zoom\.us\/j\/.+$/i.test(v)
+                    || /^https:\/\/meet\.google\.com\/[a-z0-9-]+(\?.*)?$/i.test(v);
             },
-            message: "Zoom join URL must be a valid Zoom meeting URL"
+            message: "Join URL must be a valid Zoom or Google Meet meeting URL"
         }
     },
     zoom_start_url: {
@@ -127,9 +128,11 @@ const batchSchema: Schema<IBatch> = new Schema({
         validate: {
             validator: function(v: string) {
                 if (!v) return true; // Allow empty/null values
-                return /^https?:\/\/.+\.zoom\.us\/s\/.+$/i.test(v);
+                // Google Meet has no separate host link: the start URL is the same meet.google.com URL.
+                return /^https?:\/\/.+\.zoom\.us\/s\/.+$/i.test(v)
+                    || /^https:\/\/meet\.google\.com\/[a-z0-9-]+(\?.*)?$/i.test(v);
             },
-            message: "Zoom start URL must be a valid Zoom meeting start URL"
+            message: "Start URL must be a valid Zoom start URL or Google Meet meeting URL"
         }
     },
     // Legacy fields - kept for backward compatibility during migration

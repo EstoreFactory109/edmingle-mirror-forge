@@ -798,22 +798,12 @@ class BatchController {
                 logger.info(`Batch ${batchId} already has ${existingRecordingsCount} recording(s), will add new recording to array`);
             }
 
-            // Import ZoomService dynamically
-            const { default: ZoomService } = await import('@/services/zoom/zoom.service');
-            
-            // Get access token
-            const tokenResponse = await ZoomService.getAccessToken();
-            if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
-                logger.error("Failed to get Zoom access token");
-                return res.status(500).json(new asyncError(500, "Failed to get Zoom access token", []));
-            }
-
-            // Fetch the recording
-            const recordingResponse = await ZoomService.getZoomMeetingRecordingLink(
-                batch.zoom_meeting_id,
-                tokenResponse.data.access_token,
-                batchId
-            );
+            // Fetch the recording (Zoom or Google Meet, detected from the meeting id)
+            const { default: MeetingProvider } = await import('@/services/meeting/meeting.provider');
+            const recordingResponse = await MeetingProvider.fetchBatchRecording({
+                _id: batch._id ?? batchId,
+                zoom_meeting_id: batch.zoom_meeting_id,
+            });
 
             if (recordingResponse?.success) {
                 logger.info(`Successfully fetched recording for batch ${batchId}`);

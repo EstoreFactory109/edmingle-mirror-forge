@@ -851,7 +851,7 @@ class ExtraClassRepository {
         extraClassId: string, 
         zoomData: {
             zoom_meeting_id: string;
-            zoom_meeting_password: string;
+            zoom_meeting_password?: string; // absent for Google Meet (no meeting password)
             zoom_join_url: string;
             zoom_start_url: string;
         }

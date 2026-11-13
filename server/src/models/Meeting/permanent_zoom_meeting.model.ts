@@ -75,9 +75,10 @@ const permanentZoomMeetingSchema: Schema<IPermanentZoomMeeting> = new Schema(
             required: true,
             trim: true,
         },
+        // Google Meet rooms have no password.
         password: {
             type: String,
-            required: true,
+            required: false,
             trim: true,
         },
         encrypted_password: {

@@ -43,9 +43,21 @@ class DashboardController {
             return res.status(404).json(new asyncResponse(404, 'No active Demo Class meeting found', null));
         }
 
-        // Fetch fresh start_url from Zoom API (contains a valid ZAK token for host auth)
+        // Fetch fresh start_url from Zoom API (contains a valid ZAK token for host auth).
+        // A Google Meet room (meeting_id "spaces/...") has no separate host link: the
+        // join URL is the start URL, so there is nothing to refresh.
         let startUrl: string = meeting.join_url;
+        const isMeetRoom = String(meeting.meeting_id).startsWith('spaces/');
         try {
+            if (isMeetRoom) {
+                return res.status(200).json(new asyncResponse(200, 'Demo Class meeting fetched', {
+                    topic: meeting.topic,
+                    meeting_id: meeting.meeting_id,
+                    start_url: meeting.join_url,
+                    join_url: meeting.join_url,
+                    status: meeting.status,
+                }));
+            }
             const tokenResponse = await ZoomService.getAccessToken();
             if (tokenResponse?.success && tokenResponse.data?.access_token) {
                 const zoomResponse = await axios.get(

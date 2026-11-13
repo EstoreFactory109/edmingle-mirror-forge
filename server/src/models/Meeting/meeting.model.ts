@@ -28,9 +28,10 @@ const zoomMeetingSchema: Schema<IZoomMeeting> = new Schema({
         type: String,
         required: true,
     },
+    // Google Meet has no meeting password, so this is optional.
     meeting_password:{
         type: String,
-        required: true,
+        required: false,
     },
     meeting_url:{
         type: String,

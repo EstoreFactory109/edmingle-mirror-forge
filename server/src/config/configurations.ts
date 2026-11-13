@@ -14,6 +14,32 @@ export const env = {
     api_key: process.env.CLOUDINARY_API_KEY,
     api_secret: process.env.API_SECRET,
     zoomBaseUri: process.env.ZOOM_BASE_URI,
+    // Live-class meeting provider: "zoom" (default, current behaviour) or "meet".
+    // Flip to "meet" only once the Google Meet env vars below are set; flip back
+    // to "zoom" to roll back. Already-created links keep working either way.
+    meetingProvider: (process.env.MEETING_PROVIDER || "zoom").toLowerCase(),
+    // Google Meet. Two auth modes; the OAuth one wins when its refresh token is set.
+    //
+    // (a) OAuth refresh token (recommended when only ONE Workspace account hosts):
+    //     the host account (googleMeetHostEmail) approves access once via
+    //     scripts/get-meet-refresh-token.ts. Every space is owned by that account and
+    //     every recording lands in its Drive. Use an "Internal" consent screen so the
+    //     refresh token does not expire after 7 days (see the Gmail note below).
+    googleMeetOauthClientId: process.env.GOOGLE_MEET_OAUTH_CLIENT_ID,
+    googleMeetOauthClientSecret: process.env.GOOGLE_MEET_OAUTH_CLIENT_SECRET,
+    googleMeetOauthRefreshToken: process.env.GOOGLE_MEET_OAUTH_REFRESH_TOKEN,
+    // The Workspace account that owns every Meet space. In OAuth mode it is the
+    // account that gave consent. Overrides the per-class host emails (the
+    // pregnancy101.in addresses are not Workspace users, so they cannot own spaces).
+    googleMeetHostEmail: process.env.GOOGLE_MEET_HOST_EMAIL,
+    // (b) Service account with domain-wide delegation, impersonating Workspace users.
+    //     Needs a super-admin on the Workspace domain.
+    googleMeetServiceAccountEmail: process.env.GOOGLE_MEET_SERVICE_ACCOUNT_EMAIL,
+    // PEM private key; literal "\n" sequences in the env value are expanded.
+    googleMeetServiceAccountKey: process.env.GOOGLE_MEET_SERVICE_ACCOUNT_KEY,
+    // OPEN = anyone with the link joins (matches Zoom's no-login join);
+    // TRUSTED = Workspace members + invited; RESTRICTED = invited only.
+    googleMeetAccessType: (process.env.GOOGLE_MEET_ACCESS_TYPE || "OPEN").toUpperCase(),
     googleClientID: process.env.GOOGLE_CLIENT_ID,
     googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
     razorpayKeyId: process.env.RAZORPAY_KEY_ID,

@@ -36,7 +36,7 @@ double-sends if a second worker is ever started by mistake.
      `MSG91_WA_QA_FORM_TEMPLATE`.
    - `MSG91_WA_WEBINAR_TEMPLATE` and `MSG91_WA_WEBINAR_BUTTON_BASE_URL` — the
      webinar-only reminder template and its button base (see "Webinar reminders"
-     below). Live/Zoom classes keep using `MSG91_WA_REMINDER_TEMPLATE`.
+     below). Live (Zoom or Google Meet) classes keep using `MSG91_WA_REMINDER_TEMPLATE`.
    - `CLIENT_BASE_URI=https://app.pregnancy101.in` — used by renewal reminder
      links. Do not set this to `localhost`; the worker now falls back to the
      production app URL if a localhost value is accidentally present.
@@ -58,6 +58,48 @@ double-sends if a second worker is ever started by mistake.
    - `pnpm whatsapp:logs` shows recent successful sends.
    - Watch one real class window: a `class_remainder` send should appear ~30 and
      ~15 min before start time.
+
+## Live-class meetings: Zoom or Google Meet (`MEETING_PROVIDER`)
+
+New meetings are created by whichever provider `MEETING_PROVIDER` names (`zoom`,
+the default, or `meet`). Recordings are fetched by the provider that CREATED the
+meeting, detected from its id (Meet ids start with `spaces/`), so flipping the
+switch never strands a recording. Roll back by setting `MEETING_PROVIDER=zoom`.
+
+Google Meet has two auth modes. The OAuth one is used when its refresh token is set:
+
+- **OAuth refresh token (use this when one Workspace account hosts everything).**
+  `support@estorefactory.com` approves access once with
+  `server/src/scripts/get-meet-refresh-token.ts`; every space is then owned by
+  that account and every recording lands in its Drive. Env:
+  `GOOGLE_MEET_OAUTH_CLIENT_ID`, `GOOGLE_MEET_OAUTH_CLIENT_SECRET`,
+  `GOOGLE_MEET_OAUTH_REFRESH_TOKEN`, `GOOGLE_MEET_HOST_EMAIL`. In Google Cloud use
+  an **Internal** consent screen (otherwise the refresh token dies after 7 days,
+  as the Gmail integration found) and a **Desktop app** OAuth client.
+- **Service account with domain-wide delegation** — needs a super-admin and can
+  only impersonate users inside that Workspace domain. Env:
+  `GOOGLE_MEET_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_MEET_SERVICE_ACCOUNT_KEY`.
+
+`GOOGLE_MEET_HOST_EMAIL` overrides the per-class host email. The
+`@pregnancy101.in` hosts are not Workspace users and cannot own a Meet space, so
+with Meet every class is hosted by the one configured account.
+
+- `GOOGLE_MEET_ACCESS_TYPE` — `OPEN` (default; anyone with the link joins, like
+  Zoom), `TRUSTED` or `RESTRICTED`.
+- Scopes: `meetings.space.created`, `meetings.space.readonly`, `drive`.
+- Recording needs a Workspace edition that includes Meet recording (Business
+  Standard or higher). Without it links still work, recordings do not.
+
+Differences students and trainers will see: Meet has no host link and no
+meeting password, so `zoom_start_url` and `zoom_join_url` both hold the same Meet
+URL and the password fields stay empty (the password UI is already conditional).
+Trainers get host controls only if they are the space owner or a co-host.
+
+Cutover: deploy after the 11 PM link cleanup on a day without live classes, set
+the Meet env vars, then run the demo-room seed (dry run first):
+`pnpm exec cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/seed-permanent-meet-room.ts`
+(add `--apply` to write; it writes to the DB `server/.env` points at). Then set
+`MEETING_PROVIDER=meet` and restart.
 
 ## Webinar reminders: a separate template with a "Join Now" button
 

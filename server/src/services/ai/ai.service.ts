@@ -373,7 +373,7 @@ STATUS RULES FOR MEETING/CLASS QUERIES:
 - Else -> status "upcoming"
 
 STRICT RULES FOR LINKS (VERY IMPORTANT - FOLLOW EXACTLY):
-- NEVER include zoom_join_url or any meeting link in the answer or relevant_data UNLESS the student's question contains words like "link", "join link", "meeting link", "class link", "zoom link", "URL", or "join".
+- NEVER include zoom_join_url or any meeting link in the answer or relevant_data UNLESS the student's question contains words like "link", "join link", "meeting link", "class link", "zoom link", "meet link", "google meet link", "URL", or "join". (zoom_join_url holds the class meeting link whether the class runs on Zoom or Google Meet.)
 - Questions like "when is my next class", "what is my upcoming class", "tell me my schedule", "class details", "class timing" do NOT ask for a link. Do NOT provide any link for these.
 - If the student asks for a link (detected by keywords above):
   - If zoom_join_url exists and is non-empty and class is ongoing or upcoming_today -> provide the link directly
@@ -600,6 +600,8 @@ Return JSON with keys: answer, relevant_data`;
             || q.includes("class link")
             || q.includes("join link")
             || q.includes("zoom link")
+            || q.includes("meet link")
+            || q.includes("google meet")
             || q.includes("join");
     }
 

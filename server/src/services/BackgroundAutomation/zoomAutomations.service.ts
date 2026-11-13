@@ -2,7 +2,7 @@ import 'dotenv/config';
 import cron from 'node-cron';
 import Batch from '@/models/Courses/batches.model';
 import BatchSchedule from '@/models/Courses/batch_schedules';
-import ZoomService from '@/services/zoom/zoom.service';
+import MeetingProvider from '@/services/meeting/meeting.provider';
 import ZoomRepository from '@/repository/zoom/zoom.repository';
 import BatchRepository from '@/repository/batch/batch.repository';
 import logger from '@/utils/logger';
@@ -354,27 +354,17 @@ export class ZoomAutomationService {
             const emailForMeeting = schedule.emailforTheMeeting;
             logger.info(`Using schedule's assigned email ${emailForMeeting} for batch ${batch._id} at ${schedule.start_time}-${schedule.end_time}`);
 
-            // Get access token
-            const tokenResponse = await ZoomService.getAccessToken();
-            if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
-                logger.error(`Failed to get Zoom access token for batch ${batch._id}`);
-                return;
-            }
+            logger.info(`Meeting details for batch ${batch._id}: Start=${meetingStartTime.toISOString()}, Duration=${duration}min, Email=${emailForMeeting}, provider=${MeetingProvider.provider}`);
 
-            logger.info(`Got Zoom access token for batch ${batch._id}`);
-
-            logger.info(`Meeting details for batch ${batch._id}: Start=${meetingStartTime.toISOString()}, Duration=${duration}min, Email=${emailForMeeting}`);
-
-            // Create the meeting
-            const meetingResponse = await ZoomService.createZoomMeeting(
-                tokenResponse.data.access_token,
-                meetingStartTime.toISOString(),
-                duration,
-                `${batch.title} - ${today.toDateString()}`,
-                batch._id,
+            // Create the meeting (Zoom or Google Meet, per MEETING_PROVIDER)
+            const meetingResponse = await MeetingProvider.createBatchMeeting({
+                startIso: meetingStartTime.toISOString(),
+                durationMin: duration,
+                title: `${batch.title} - ${today.toDateString()}`,
+                batchId: batch._id,
                 courseId,
-                emailForMeeting
-            );
+                hostEmail: emailForMeeting
+            });
 
             if (meetingResponse?.success) {
                 logger.info(`Successfully created Zoom meeting for batch ${batch._id} using email ${emailForMeeting}`);
@@ -399,21 +389,8 @@ export class ZoomAutomationService {
                 return;
             }
 
-            // Get access token
-            const tokenResponse = await ZoomService.getAccessToken();
-            if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
-                logger.error('Failed to get Zoom access token for recording fetch');
-                return;
-            }
-
-            logger.info(`Got Zoom access token, fetching recording for meeting ${batch.zoom_meeting_id}`);
-
-            // Fetch the recording
-            const recordingResponse = await ZoomService.getZoomMeetingRecordingLink(
-                batch.zoom_meeting_id,
-                tokenResponse.data.access_token,
-                batch._id.toString()
-            );
+            // Fetch the recording (provider is detected from the meeting id)
+            const recordingResponse = await MeetingProvider.fetchBatchRecording(batch);
 
             if (recordingResponse?.success) {
                 logger.info(`Successfully fetched and stored recording for batch ${batch._id}`);

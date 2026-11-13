@@ -131,7 +131,7 @@ and anonymised.</p>
 <ul>
 <li><strong>Razorpay</strong> &mdash; payments and UPI Autopay mandates</li>
 <li><strong>MSG91</strong> &mdash; delivering our WhatsApp messages</li>
-<li><strong>Zoom</strong> &mdash; hosting the live classes</li>
+<li><strong>Google Meet</strong> (and Zoom, for classes scheduled before our move to Google Meet) &mdash; hosting the live classes</li>
 <li><strong>Google</strong> &mdash; sign-in, and the internal mailbox feature above</li>
 <li><strong>Cloudinary</strong> &mdash; storing course images and video</li>
 <li><strong>Microsoft Clarity</strong> &mdash; anonymised usage analytics</li>
@@ -224,7 +224,7 @@ to break, probe or overload the platform. We may suspend an account that does.</
 
 <h2>Availability</h2>
 <p>We aim to keep the platform and classes running reliably, but we do not guarantee uninterrupted service.
-Live classes depend on third parties such as Zoom and on your own internet connection. If we cancel a
+Live classes depend on third parties such as Google Meet and Zoom and on your own internet connection. If we cancel a
 session outright, we will reschedule it or make it available as a recording.</p>
 
 <h2>Changes to these terms</h2>

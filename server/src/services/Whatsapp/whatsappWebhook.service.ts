@@ -846,7 +846,7 @@ function buildLiveClassAnswer(_firstName: string | null, courses: CourseWithAuto
         const courseList = liveCourses.map(c => `"${c.courseTitle}"`).join(', ');
         lines.push(`For your live ${liveCourses.length === 1 ? 'course' : 'courses'} (${courseList}), there are two ways to join each session:`);
         lines.push(``);
-        lines.push(`1. From the student portal — log in at https://app.pregnancy101.in/student/dashboard. When a class is starting (or already ongoing), a "Join" button appears next to it. Tap it to enter the Zoom session directly.`);
+        lines.push(`1. From the student portal — log in at https://app.pregnancy101.in/student/dashboard. When a class is starting (or already ongoing), a "Join" button appears next to it. Tap it to enter the live session directly.`);
         lines.push(``);
         lines.push(`2. From the WhatsApp reminder — about 15 minutes before each class, I'll send you a reminder message here with a one-tap meeting link. Just tap that link.`);
         lines.push(``);

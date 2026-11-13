@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import cron from 'node-cron';
 import ExtraClass from '@/models/Courses/extraClass.model';
-import ZoomService from '@/services/zoom/zoom.service';
+import MeetingProvider from '@/services/meeting/meeting.provider';
 import ExtraClassRepository from '@/repository/extraClass/extraClass.repository';
 import logger from '@/utils/logger';
 import automationSettings from '@/config/automation.settings';
@@ -328,26 +328,17 @@ export class ExtraClassZoomAutomationService {
             const emailForMeeting = extraClass.emailForTheMeeting;
             logger.info(`Using email ${emailForMeeting} for extra class ${extraClass._id} at ${extraClass.start_time}-${extraClass.end_time}`);
 
-            // Get access token
-            const tokenResponse = await ZoomService.getAccessToken();
-            if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
-                logger.error(`Failed to get Zoom access token for extra class ${extraClass._id}`);
-                return null;
-            }
+            logger.info(`Meeting details for extra class ${extraClass._id}: Start=${meetingStartTime.toISOString()}, Duration=${duration}min, Email=${emailForMeeting}, provider=${MeetingProvider.provider}`);
 
-            logger.info(`Got Zoom access token for extra class ${extraClass._id}`);
-            logger.info(`Meeting details for extra class ${extraClass._id}: Start=${meetingStartTime.toISOString()}, Duration=${duration}min, Email=${emailForMeeting}`);
-
-            // Create the meeting (using a dummy batch_id and course_id since extra class doesn't have these)
-            // We use the extra class's own _id as reference
-            const meetingResponse = await ZoomService.createZoomMeetingForExtraClass(
-                tokenResponse.data.access_token,
-                meetingStartTime.toISOString(),
-                duration,
-                meetingTitle,
-                extraClass._id,
-                emailForMeeting
-            );
+            // Create the meeting (Zoom or Google Meet, per MEETING_PROVIDER).
+            // The extra class's own _id is the reference; it has no batch/course.
+            const meetingResponse = await MeetingProvider.createExtraClassMeeting({
+                startIso: meetingStartTime.toISOString(),
+                durationMin: duration,
+                title: meetingTitle,
+                extraClassId: extraClass._id,
+                hostEmail: emailForMeeting
+            });
 
             if (meetingResponse?.success && meetingResponse.data) {
                 logger.info(`Successfully created Zoom meeting for extra class ${extraClass._id} using email ${emailForMeeting}`);
@@ -493,21 +484,8 @@ export class ExtraClassZoomAutomationService {
                 return;
             }
 
-            // Get access token
-            const tokenResponse = await ZoomService.getAccessToken();
-            if (!tokenResponse?.success || !tokenResponse.data?.access_token) {
-                logger.error('Failed to get Zoom access token for recording fetch');
-                return;
-            }
-
-            logger.info(`Got Zoom access token, fetching recording for meeting ${extraClass.zoom_meeting_id}`);
-
-            // Fetch the recording using the extra class repository
-            const recordingResponse = await ZoomService.getZoomMeetingRecordingLinkForExtraClass(
-                extraClass.zoom_meeting_id,
-                tokenResponse.data.access_token,
-                extraClass._id.toString()
-            );
+            // Fetch the recording (provider is detected from the meeting id)
+            const recordingResponse = await MeetingProvider.fetchExtraClassRecording(extraClass);
 
             if (recordingResponse?.success) {
                 logger.info(`Successfully fetched and stored recording for extra class ${extraClass._id}`);
