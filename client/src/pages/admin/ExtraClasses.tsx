@@ -318,13 +318,15 @@ const ExtraClassesPage = () => {
   });
 
   // Fetch all extra classes
-  const fetchExtraClasses = useCallback(async () => {
+  // `silent` = background refresh: no loading flash and no error toast, so the list can
+  // poll for links the server generates ~30 min before class without disturbing the admin.
+  const fetchExtraClasses = useCallback(async (silent: boolean = false) => {
     if (!user?.accessToken) {
       console.warn("No access token available for fetching extra classes");
       return;
     }
-    
-    setLoading(true);
+
+    if (!silent) setLoading(true);
     try {
       const response = await fetch(`${API_BASE_URL}${API_ENDPOINTS.extraClass.getAll}`, {
         method: 'GET',
@@ -347,9 +349,9 @@ const ExtraClassesPage = () => {
       setExtraClasses(extraClassesArray);
     } catch (error) {
       console.error("Error fetching extra classes:", error);
-      toast.error("Failed to load extra classes");
+      if (!silent) toast.error("Failed to load extra classes");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [user?.accessToken]);
 
@@ -360,6 +362,14 @@ const ExtraClassesPage = () => {
   const openMeeting = useCallback(async (extraClass: ExtraClass, kind: 'start' | 'join') => {
     const targetId = extraClass.active_occurrence_id || extraClass._id || extraClass.id;
     if (!targetId || !user?.accessToken) return;
+    // Open the tab NOW, inside the tap, and point it at the meeting once the server
+    // answers. Mobile browsers (iPhone Safari especially) block a window.open that only
+    // happens after an await, so opening it later would silently do nothing on a phone.
+    const popup = window.open('', '_blank');
+    const goTo = (url: string) => {
+      if (popup && !popup.closed) popup.location.href = url;
+      else window.location.href = url; // popup was blocked anyway: navigate this tab
+    };
     const toastId = toast.loading(kind === 'start' ? 'Starting class…' : 'Opening meeting…');
     try {
       const resp = await fetch(`${API_BASE_URL}${API_ENDPOINTS.extraClass.ensureMeeting}/${targetId}/ensure-meeting`, {
@@ -370,13 +380,15 @@ const ExtraClassesPage = () => {
       const json = await resp.json();
       const url = kind === 'start' ? json?.data?.start_url : json?.data?.join_url;
       if (resp.ok && url) {
-        window.open(url, '_blank');
+        goTo(url);
         toast.dismiss(toastId);
         fetchExtraClasses(); // refresh so the row reflects the now-live meeting
       } else {
+        popup?.close();
         toast.error(json?.message || 'Could not open the meeting. Please try again.', { id: toastId });
       }
     } catch {
+      popup?.close();
       toast.error('Could not open the meeting. Please try again.', { id: toastId });
     }
   }, [user?.accessToken, fetchExtraClasses]);
@@ -386,6 +398,23 @@ const ExtraClassesPage = () => {
     if (user?.accessToken) {
       fetchExtraClasses();
     }
+  }, [user?.accessToken, fetchExtraClasses]);
+
+  // Keep links fresh without a manual reload: the server creates each meeting ~30 min
+  // before class, so an admin who opened this page earlier (e.g. on a phone) would
+  // otherwise keep seeing "Pending". Refresh quietly every minute while the page is
+  // visible, and immediately when the admin comes back to the tab / unlocks the phone.
+  useEffect(() => {
+    if (!user?.accessToken) return;
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') fetchExtraClasses(true);
+    };
+    const timer = window.setInterval(refreshIfVisible, 60 * 1000);
+    document.addEventListener('visibilitychange', refreshIfVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
+    };
   }, [user?.accessToken, fetchExtraClasses]);
 
   // Filter extra classes based on search term
@@ -968,6 +997,36 @@ const ExtraClassesPage = () => {
     return dateObj.toLocaleDateString("en-US", { year: 'numeric', month: 'short', day: 'numeric' });
   };
 
+  // Can the admin start the meeting on demand right now? Only within 30 min of start
+  // (through end) — aligned with when the cron creates the link anyway. A wider window
+  // let a just-created class show Start and mint a meeting far ahead. Outside this
+  // window a class correctly shows "Pending" — no early link. Shared by table and cards.
+  const canStartNowFor = (extraClass: ExtraClass): boolean => {
+    // Admin list only returns parent-less docs, so any permanent row here is a template;
+    // its concrete session is the template's next occurrence.
+    const isTemplate = extraClass.class_type === "permanent";
+    const sessionDate = isTemplate ? extraClass.occurrence_date : extraClass.date;
+    const sessionStart = isTemplate ? extraClass.occurrence_start_time : extraClass.start_time;
+    const sessionEnd = isTemplate ? extraClass.occurrence_end_time : extraClass.end_time;
+    if (!sessionDate || !sessionStart || !sessionEnd) return false;
+    const START_LEAD_MS = 30 * 60 * 1000;
+    const now = new Date();
+    const [sh, sm] = String(sessionStart).split(':').map(Number);
+    const [eh, em] = String(sessionEnd).split(':').map(Number);
+    const start = new Date(sessionDate); start.setHours(sh, sm, 0, 0);
+    const end = new Date(sessionDate); end.setHours(eh, em, 0, 0);
+    return now.getTime() >= start.getTime() - START_LEAD_MS && now.getTime() <= end.getTime();
+  };
+
+  const copyLink = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`${label} copied to clipboard!`);
+    } catch (err) {
+      toast.error('Failed to copy link');
+    }
+  };
+
   // Format time helper
   const formatTime = (time: string | undefined) => {
     if (!time) return "N/A";
@@ -1367,6 +1426,159 @@ const ExtraClassesPage = () => {
             />
           </div>
 
+          {/* Phones: one card per class with the meeting link written out in full, so the
+              link is on screen without scrolling a 7-column table sideways. */}
+          <div className="md:hidden space-y-3">
+            {loading ? (
+              <p className="text-center py-8 text-sm text-gray-500">Loading extra classes...</p>
+            ) : paginatedExtraClasses.length === 0 ? (
+              <p className="text-center py-8 text-sm text-gray-500">
+                No extra classes found.{searchTerm && <span> Try adjusting your search.</span>}
+              </p>
+            ) : (
+              paginatedExtraClasses.map((extraClass, index) => {
+                const trainer = extraClass.trainer_id;
+                const students = Array.isArray(extraClass.student_id) ? extraClass.student_id : [];
+                const isTemplate = extraClass.class_type === "permanent";
+                const startUrl = extraClass.zoom_start_url;
+                const joinUrl = extraClass.zoom_join_url;
+                // Google Meet uses one URL for host and students; show it once.
+                const sameLink = !!startUrl && startUrl === joinUrl;
+                const canStartNow = canStartNowFor(extraClass);
+
+                return (
+                  <div
+                    key={extraClass._id || extraClass.id || `extraclass-card-${index}`}
+                    className="rounded-lg border p-3 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1">
+                        {isTemplate ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <Badge className="bg-purple-100 text-purple-700 hover:bg-purple-100">
+                              <LinkIcon className="h-3 w-3 mr-1" />
+                              Permanent
+                            </Badge>
+                            {extraClass.qa_form_enabled && (
+                              <Badge variant="outline" className="text-purple-600 border-purple-300">Q&amp;A</Badge>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1 text-sm font-medium">
+                            <Calendar className="h-4 w-4 text-gray-500" />
+                            {formatDate(extraClass.date)}
+                          </div>
+                        )}
+                        <div className="flex items-center gap-1 text-sm text-gray-600">
+                          <Clock className="h-3 w-3 text-gray-400 shrink-0" />
+                          {isTemplate ? (
+                            extraClass.occurrence_date
+                              ? <span>Next: {formatDate(extraClass.occurrence_date)} {formatTime(extraClass.occurrence_start_time)}–{formatTime(extraClass.occurrence_end_time)}</span>
+                              : <span>{summarizeRecurrence(extraClass.recurrence)}</span>
+                          ) : (
+                            <span>{formatTime(extraClass.start_time)} - {formatTime(extraClass.end_time)}</span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+                          <span>{trainer ? `${trainer.first_name} ${trainer.last_name}` : 'No trainer'}</span>
+                          <Badge variant="secondary">
+                            <Users className="h-3 w-3 mr-1" />
+                            {students.length} {students.length === 1 ? 'student' : 'students'}
+                          </Badge>
+                        </div>
+                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0 shrink-0">
+                            <MoreVertical className="h-4 w-4" />
+                            <span className="sr-only">Open menu</span>
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => handleEditExtraClass(extraClass)}>
+                            <Pencil className="mr-2 h-4 w-4" />
+                            Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => handleDeleteClick(extraClass)}
+                            className="text-red-600 focus:text-red-600"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+
+                    {joinUrl || startUrl ? (
+                      <div className="space-y-2">
+                        {(sameLink
+                          ? [{ label: 'Meeting link', url: joinUrl!, tone: 'blue' }]
+                          : [
+                              ...(startUrl ? [{ label: 'Start link (host)', url: startUrl, tone: 'blue' }] : []),
+                              ...(joinUrl ? [{ label: 'Join link (students)', url: joinUrl, tone: 'green' }] : []),
+                            ]
+                        ).map(({ label, url, tone }) => (
+                          <div
+                            key={label}
+                            className={tone === 'blue'
+                              ? 'rounded-md border border-blue-200 bg-blue-50 p-2'
+                              : 'rounded-md border border-green-200 bg-green-50 p-2'}
+                          >
+                            <p className="text-xs font-medium text-gray-700 mb-1">{label}</p>
+                            <a
+                              href={url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block text-sm text-blue-700 underline break-all select-all"
+                            >
+                              {url}
+                            </a>
+                            <div className="mt-2 flex gap-2">
+                              <Button size="sm" className="flex-1" onClick={() => window.open(url, '_blank')}>
+                                <ExternalLink className="h-4 w-4 mr-1" />
+                                Open
+                              </Button>
+                              <Button size="sm" variant="outline" className="flex-1" onClick={() => copyLink(url, label)}>
+                                <Copy className="h-4 w-4 mr-1" />
+                                Copy
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : canStartNow ? (
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => openMeeting(extraClass, 'start')}
+                        >
+                          <Play className="h-4 w-4 mr-1" />
+                          Start class
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="flex-1"
+                          onClick={() => openMeeting(extraClass, 'join')}
+                        >
+                          <LinkIcon className="h-4 w-4 mr-1" />
+                          Join
+                        </Button>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-gray-500">
+                        Meeting link appears here about 30 minutes before the class (this page refreshes by itself).
+                      </p>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block">
           <Table>
             <TableHeader>
               <TableRow>
@@ -1395,26 +1607,7 @@ const ExtraClassesPage = () => {
                   // Admin list only returns parent-less docs, so any permanent row here is a template.
                   const isTemplate = extraClass.class_type === "permanent";
 
-                  // The concrete session this row acts on: the template's next occurrence,
-                  // or the temporary class itself. Used to decide if the admin can start now.
-                  const sessionDate = isTemplate ? extraClass.occurrence_date : extraClass.date;
-                  const sessionStart = isTemplate ? extraClass.occurrence_start_time : extraClass.start_time;
-                  const sessionEnd = isTemplate ? extraClass.occurrence_end_time : extraClass.end_time;
-                  // Can the admin start the meeting on demand right now? Only within 30 min of
-                  // start (through end) — aligned with when the cron creates the link anyway.
-                  // A wider window let a just-created class show Start and mint a meeting far
-                  // ahead (whose host ZAK token would also expire before class). Outside this
-                  // window a class correctly shows "Pending" — no early link.
-                  const START_LEAD_MS = 30 * 60 * 1000;
-                  const canStartNow = (() => {
-                    if (!sessionDate || !sessionStart || !sessionEnd) return false;
-                    const now = new Date();
-                    const [sh, sm] = String(sessionStart).split(':').map(Number);
-                    const [eh, em] = String(sessionEnd).split(':').map(Number);
-                    const start = new Date(sessionDate); start.setHours(sh, sm, 0, 0);
-                    const end = new Date(sessionDate); end.setHours(eh, em, 0, 0);
-                    return now.getTime() >= start.getTime() - START_LEAD_MS && now.getTime() <= end.getTime();
-                  })();
+                  const canStartNow = canStartNowFor(extraClass);
 
                   // Debug: Log the URLs to verify they're different
                   console.log('Extra Class URLs:', {
@@ -1602,6 +1795,7 @@ const ExtraClassesPage = () => {
               )}
             </TableBody>
           </Table>
+          </div>
           {filteredExtraClasses.length > 0 && (
             <PaginationControls
               currentPage={currentPage}
