@@ -109,39 +109,43 @@ function batchOptionsFor(funnel: any, session: Session): any[] {
     return ((options ?? []) as any[]).filter((b) => b?.id && b?.label);
 }
 
+/**
+ * The options as WhatsApp shows them, numbers in bold. The copy everywhere is
+ * written for someone who is not technical and may be tired or anxious: short
+ * lines, everyday words, one thing to do, and an example of what to send.
+ */
 function numbered(options: ChoiceOption[]): string {
-    return options.map((o, i) => `${i + 1}. ${o.label}`).join("\n");
+    return options.map((o, i) => `*${i + 1}.* ${o.label}`).join("\n");
 }
 
-function totalSteps(funnel: any): number {
-    return 1 + (showsDueDate(funnel) ? 1 : 0) + quizQuestions(funnel).length;
-}
+const REPLY_WITH_NUMBER = "👉 Just reply with the number";
+
+/** "Priya Sharma" -> "Priya": messages greet her by first name. */
+const firstName = (session: Session) => String(session.name ?? "").trim().split(/\s+/)[0] || "there";
 
 /** The question for the step she is on, exactly as she should see it. */
 function promptFor(session: Session, funnel: any): string {
-    const total = totalSteps(funnel);
     switch (session.step) {
         case "name":
-            return `(1 of ${total}) What's your first name?`;
+            return "What is your name? 😊";
         case "due_date":
-            return `(2 of ${total}) When is your baby due? Reply with the date, like 14/03/2027, or how many weeks pregnant you are, like "22 weeks".`;
+            return "When is your baby due? 🤰\nFor example: *14 March 2027*\n\nNot sure of the date? Just tell me the month, like *5 months*.";
         case "question": {
             const q = quizQuestions(funnel)[session.question_index];
-            const n = 1 + (showsDueDate(funnel) ? 1 : 0) + session.question_index + 1;
             if (q.kind === "slider") {
                 const s = q.slider ?? {};
-                return `(${n} of ${total}) ${q.title}\nReply with a number from ${s.min} to ${s.max}${s.unit_label ? ` (${s.unit_label})` : ""}.`;
+                return `${q.title}\n\n👉 Reply with a number from ${s.min} to ${s.max}`;
             }
-            return `(${n} of ${total}) ${q.title}\n${numbered(q.options)}\n\nReply with the number.`;
+            return `${q.title}\n\n${numbered(q.options)}\n\n${REPLY_WITH_NUMBER}`;
         }
         case "language":
-            return `Which language would you like your classes in?\n${numbered(languageOptions(funnel))}\n\nReply with the number.`;
+            return `Which language do you want your classes in? 🗣️\n\n${numbered(languageOptions(funnel))}\n\n${REPLY_WITH_NUMBER}`;
         case "batch":
-            return `Which batch time suits you? All times are IST, and the class runs at the same time every class day.\n${numbered(batchOptionsFor(funnel, session))}\n\nReply with the number.`;
+            return `What time is best for your class? 🕐\n(Indian time, same time on every class day)\n\n${numbered(batchOptionsFor(funnel, session))}\n\n${REPLY_WITH_NUMBER}`;
         case "confirm":
-            return "Reply YES to get your secure payment link.";
+            return "Reply *YES* to get the payment link 👍";
         case "address":
-            return "Please send your full address for the courier, with your city and 6-digit pincode, in one message.";
+            return "Please send your full address with *pincode*.\nFor example: Flat 12, Shanti Nagar, Pune 411045";
         default:
             return "";
     }
@@ -218,14 +222,14 @@ async function startSession(phone: string, text: string, profile: any | null): P
     const first = inr(funnel.offer?.first_period_amount ?? env.funnelFirstPeriodAmountPaise);
     const days = funnel.offer?.first_period_days ?? env.funnelFirstPeriodDays;
     const intro =
-        `Hi! Welcome to ${org} 🌸\n` +
-        `Start with ${days} days of live classes with Rita ma'am for just ${first}. ` +
-        `Let's build your plan in a few quick questions — reply RESTART any time to start over.`;
+        `Namaste 🙏 Welcome to ${org}!\n\n` +
+        `Join *${days} days of live pregnancy classes* with Rita ma'am for just *${first}*.\n\n` +
+        `Let me ask you a few small questions to make your plan 😊`;
 
     if (knownName) {
         // Her name is already on her account; go straight to the next question.
         session = await advanceAfterName(session, funnel, knownName);
-        await send(phone, `${intro}\n\nHi ${knownName}!\n${promptFor(session, funnel)}`);
+        await send(phone, `${intro}\n\nHi ${knownName}! 👋\n${promptFor(session, funnel)}`);
     } else {
         await send(phone, `${intro}\n\n${promptFor(session, funnel)}`);
     }
@@ -269,7 +273,7 @@ async function finishQuiz(session: Session, funnel: any): Promise<{ session: Ses
         logger.error(`WhatsApp funnel: could not create an account for ${session.phone}`);
         return {
             session,
-            reply: `Sorry, something went wrong saving your details. Please send any message in a few minutes to try again.`
+            reply: "Sorry, something went wrong 🙏 Please send any message in a few minutes and we'll continue."
         };
     }
 
@@ -277,8 +281,7 @@ async function finishQuiz(session: Session, funnel: any): Promise<{ session: Ses
         session = await save(session, { profile_id: profile._id, step: "done" });
         return {
             session,
-            reply: "You already have this program 🎉 Your class links come here on WhatsApp, and you can see everything in the student portal: " +
-                `${env.funnelPublicBaseUrl}/student/dashboard`
+            reply: "You already have this course 🎉 Your class link will come here on WhatsApp before every class."
         };
     }
 
@@ -294,9 +297,9 @@ async function finishQuiz(session: Session, funnel: any): Promise<{ session: Ses
             course_id: languages[0]?.course_id ?? funnel.course_id, language_option_id: languages[0]?.id ?? null,
             misses: 0
         });
-        return toBatchOrPlan(session, funnel, `Thank you, ${session.name}! Your plan is ready.`);
+        return toBatchOrPlan(session, funnel, `Thank you, ${firstName(session)}! 😊 Your plan is almost ready.`);
     }
-    return { session, reply: `Thank you, ${session.name}! Your plan is ready.\n\n${promptFor(session, funnel)}` };
+    return { session, reply: `Thank you, ${firstName(session)}! 😊 Your plan is almost ready.\n\n${promptFor(session, funnel)}` };
 }
 
 async function toBatchOrPlan(session: Session, funnel: any, lead: string): Promise<{ session: Session; reply: string }> {
@@ -325,26 +328,21 @@ async function planSummary(session: Session, funnel: any): Promise<string> {
         ? Boolean(await findPaidTrialWeek(session.profile_id, session.course_id))
         : false;
 
-    const lines = [`Your plan, ${session.name}:`];
-    lines.push(`• ${course?.title ?? "Your course"}${language ? ` (${language.label})` : ""}`);
-    if (batch) lines.push(`• Batch: ${batch.label} IST`);
+    const lines = [`Your plan is ready, ${firstName(session)}! 🎉`, ""];
+    if (language) lines.push(`🗣️ Language: ${language.label}`);
+    else if (course?.title) lines.push(`📚 ${course.title}`);
+    if (batch) lines.push(`🕐 Class time: ${batch.label} (Indian time)`);
+    lines.push("");
+    const mandateMax = inr(offer.mandate_max_amount ?? offer.recurring_amount);
     if (trialPaid) {
-        lines.push("• Your first week is already paid, so nothing is due today");
-        lines.push(`• Your monthly plan of ${inr(offer.recurring_amount)} restarts by UPI Autopay`);
+        lines.push("✅ Your first week is already paid. Nothing to pay today.");
+        lines.push(`📅 Then ${inr(offer.recurring_amount)} per month`);
     } else {
-        lines.push(`• ${inr(offer.first_period_amount ?? env.funnelFirstPeriodAmountPaise)} today for the first ${days} days of live classes`);
-        lines.push(`• Then ${inr(offer.recurring_amount)}/month from ${formatIstDate(start)}, by UPI Autopay`);
+        lines.push(`💰 Today: just *${inr(offer.first_period_amount ?? env.funnelFirstPeriodAmountPaise)}* for ${days} days of live classes`);
+        lines.push(`📅 From ${formatIstDate(start)}: ${inr(offer.recurring_amount)} per month`);
     }
-    lines.push("• Cancel any time from your UPI app. We remind you before every debit.");
-    if (offer.consent_text) {
-        lines.push("", fillCopy(offer.consent_text, {
-            mandate_max: inr(offer.mandate_max_amount ?? offer.recurring_amount),
-            start_date: formatIstDate(start),
-            recurring_amount: inr(offer.recurring_amount),
-            first_period_days: String(days)
-        }));
-    }
-    lines.push("", "Reply YES to get your secure payment link.");
+    lines.push(`(Paid automatically from your UPI, up to ${mandateMax} a month. We remind you before every payment, and you can stop it anytime from your UPI app.)`);
+    lines.push("", "Reply *YES* to get the payment link 👍");
     return lines.join("\n");
 }
 
@@ -380,12 +378,12 @@ async function createPaymentLink(session: Session, funnel: any): Promise<{ sessi
     if (!result?.success) {
         if (result?.data?.code === "ALREADY_SUBSCRIBED") {
             session = await save(session, { step: "done" });
-            return { session, reply: "You already have an active plan for this course 🎉 Your class links come here on WhatsApp." };
+            return { session, reply: "You already have this course 🎉 Your class link will come here on WhatsApp before every class." };
         }
         logger.error(`WhatsApp funnel: payment link for ${session.phone} failed: ${result?.message}`);
         return {
             session,
-            reply: `Sorry, I couldn't create your payment link just now. Reply YES to try again in a minute.`
+            reply: "Sorry, the payment link didn't open just now 🙏 Please reply *YES* again in a minute."
         };
     }
 
@@ -395,7 +393,7 @@ async function createPaymentLink(session: Session, funnel: any): Promise<{ sessi
         logger.error(`WhatsApp funnel: subscription ${result.data.localSubscriptionId} has no payment link`);
         return {
             session,
-            reply: `Sorry, I couldn't create your payment link just now. Reply YES to try again in a minute.`
+            reply: "Sorry, the payment link didn't open just now 🙏 Please reply *YES* again in a minute."
         };
     }
 
@@ -410,9 +408,11 @@ async function createPaymentLink(session: Session, funnel: any): Promise<{ sessi
     return {
         session,
         reply:
-            `Here's your secure Razorpay payment link (valid for ${minutes} minutes):\n${link}\n\n` +
-            (due > 0 ? `Pay ${inr(due)} and approve UPI Autopay in your UPI app. ` : "Approve UPI Autopay in your UPI app. ") +
-            "I'll message you here as soon as it's done."
+            `Here is your payment link 👇\n${link}\n\n` +
+            "*1.* Open the link\n" +
+            (due > 0 ? `*2.* Pay ${inr(due)} with GPay, PhonePe or Paytm\n` : "*2.* Choose GPay, PhonePe or Paytm\n") +
+            '*3.* Say yes when your UPI app asks to allow "Autopay"\n\n' +
+            `The link works for ${minutes} minutes. I'll message you here once it's done 😊`
     };
 }
 
@@ -427,11 +427,11 @@ async function paymentStatusReply(session: Session, funnel: any): Promise<{ sess
     if (sub?.state === "created" && sub.expire_by && new Date(sub.expire_by).getTime() > Date.now()) {
         return {
             session,
-            reply: `Your payment link is still open:\n${session.payment_link}\n\nOnce you approve it in your UPI app, I'll confirm here. Questions? Our team will reply.`
+            reply: `Here is your payment link again 👇\n${session.payment_link}\n\nOnce you pay, I'll message you here 😊\nAny question? Just type it, our team will reply.`
         };
     }
     session = await save(session, { step: "confirm", payment_link: null, misses: 0 });
-    return { session, reply: "That payment link has expired. Reply YES and I'll send you a new one." };
+    return { session, reply: "Your payment link has expired ⏰\nReply *YES* and I'll send you a new one." };
 }
 
 /**
@@ -470,10 +470,12 @@ function paidMessage(session: Session, funnel: any): string {
     const batch = batchOptionsFor(funnel, session).find((b) => b.id === session.batch_option_id);
     const thanks = funnel.content?.thanks ?? {};
     return [
-        `Payment received ✅ Welcome to ${funnel.branding?.org_name || "Pregnancy 101"}, ${session.name}!`,
-        batch ? `Your batch is ${batch.label} IST. Your class joining link will come here on WhatsApp.` : "Your class joining link will come here on WhatsApp.",
+        `Payment done ✅ Welcome to ${funnel.branding?.org_name || "Pregnancy 101"}, ${firstName(session)}! 🎉`,
         "",
-        `${thanks.address_heading || "Where should the book go?"} ${thanks.address_note || ""}`.trim(),
+        ...(batch ? [`🕐 Your class time: ${batch.label}`] : []),
+        "Your class link will come here on WhatsApp before every class.",
+        "",
+        `📦 ${thanks.address_heading || "Where should we send your book?"}`,
         promptFor({ ...session, step: "address" } as Session, funnel)
     ].join("\n");
 }
@@ -507,26 +509,26 @@ async function answerStep(session: Session, funnel: any, text: string, now: Date
         const misses = (session.misses ?? 0) + 1;
         session = await save(session, { misses });
         const medical = isMedicalConcern(clean) ? `${LEAD_MEDICAL_REPLY}\n\n` : "";
-        const help = misses >= 3 ? "\n\n(Reply RESTART to start over, or type your question and our team will help.)" : "";
+        const help = misses >= 3 ? "\n\nNeed help? Just type your question, our team will reply. Or type *START AGAIN* to begin again." : "";
         return { session, reply: `${medical}${hint}\n\n${promptFor(session, funnel)}${help}` };
     };
 
     switch (session.step) {
         case "name": {
             const name = parseName(clean);
-            if (!name) return miss("Please send just your first name.");
+            if (!name) return miss("Please type just your name 🙏");
             session = await advanceAfterName(session, funnel, name);
-            return { session, reply: `Lovely to meet you, ${name}!\n\n${promptFor(session, funnel)}` };
+            return { session, reply: `Nice to meet you, ${name.split(" ")[0]}! 😊\n\n${promptFor(session, funnel)}` };
         }
 
         case "due_date": {
             const due = parseDueDate(clean, now) ?? await interpretDueDate(clean, now);
-            if (!due) return miss("I couldn't read that date.");
+            if (!due) return miss("Sorry, I didn't understand the date 🙏");
             session = await save(session, {
                 answers: { ...session.answers, [weekKey(funnel)]: due.week, due_date: due.due_date },
                 step: "question", question_index: 0, misses: 0
             });
-            return { session, reply: `Got it — that's about week ${due.week}.\n\n${promptFor(session, funnel)}` };
+            return { session, reply: `Thank you! You are about *${due.week} weeks* pregnant 🤰\n\n${promptFor(session, funnel)}` };
         }
 
         case "question": {
@@ -542,7 +544,7 @@ async function answerStep(session: Session, funnel: any, text: string, now: Date
                 const index = matchOption(clean, options) ?? await interpretChoice(q.title, options, clean);
                 if (index !== null) value = options[index].id;
             }
-            if (value === null) return miss("Sorry, I didn't catch that.");
+            if (value === null) return miss("Sorry, I didn't understand 🙏");
 
             const answers = { ...session.answers, [q.id]: value };
             if (session.question_index + 1 < questions.length) {
@@ -556,16 +558,16 @@ async function answerStep(session: Session, funnel: any, text: string, now: Date
         case "language": {
             const options = languageOptions(funnel).map((l) => ({ id: l.id, label: l.label }));
             const index = matchOption(clean, options) ?? await interpretChoice("Which language would you like your classes in?", options, clean);
-            if (index === null) return miss("Please pick a language from the list.");
+            if (index === null) return miss("Sorry, I didn't understand 🙏");
             const chosen = languageOptions(funnel)[index];
             session = await save(session, { language_option_id: chosen.id, course_id: chosen.course_id, misses: 0 });
-            return toBatchOrPlan(session, funnel, `${chosen.label} it is.`);
+            return toBatchOrPlan(session, funnel, `${chosen.label} ✅`);
         }
 
         case "batch": {
             const options = batchOptionsFor(funnel, session).map((b) => ({ id: b.id, label: b.label }));
             const index = matchOption(clean, options) ?? await interpretChoice("Which batch time suits you?", options, clean);
-            if (index === null) return miss("Please pick a time from the list.");
+            if (index === null) return miss("Sorry, I didn't understand 🙏");
             session = await save(session, { batch_option_id: options[index].id, step: "confirm", misses: 0 });
             return { session, reply: await planSummary(session, funnel) };
         }
@@ -574,7 +576,7 @@ async function answerStep(session: Session, funnel: any, text: string, now: Date
             if (YES_PATTERN.test(clean)) return createPaymentLink(session, funnel);
             return {
                 session,
-                reply: "No problem — take your time. Reply YES whenever you're ready for your payment link, or RESTART to change your answers."
+                reply: "No problem 😊 Take your time.\nWhenever you're ready, just reply *YES*.\n\nAny question? Just type it, our team will reply."
             };
         }
 
@@ -584,20 +586,20 @@ async function answerStep(session: Session, funnel: any, text: string, now: Date
         case "address": {
             if (SKIP_PATTERN.test(clean)) {
                 session = await save(session, { step: "done" });
-                return { session, reply: "No problem. Our team will message you for the address. Your class link will come here on WhatsApp 🌸" };
+                return { session, reply: "No problem 😊 Our team will ask you for the address later.\nYour class link will come here on WhatsApp before every class 🌸" };
             }
             const address = parseAddress(clean);
-            if (!address) return miss("I need the full address with the 6-digit pincode (or reply SKIP to send it later).");
+            if (!address) return miss("Please send the full address *with pincode* 🙏 (or type *SKIP* to send it later)");
             const saved: any = await registerRepository.updateFunnelProfile(String(session.profile_id), address);
             if (!saved?.success) {
                 logger.error(`WhatsApp funnel: address for ${session.phone} not saved: ${saved?.message}`);
-                return { session, reply: "Sorry, I couldn't save that just now. Please send it again in a minute." };
+                return { session, reply: "Sorry, something went wrong 🙏 Please send your address again in a minute." };
             }
             session = await save(session, { step: "done" });
             const note = funnel.content?.thanks?.address_note || "";
             return {
                 session,
-                reply: `Thank you, ${session.name}! Address saved. ${note}\n\nYour class joining link will come here on WhatsApp before each class. See you in class 🌸`.replace(/\s+\n/g, "\n")
+                reply: `Thank you, ${firstName(session)}! 🙏 Address saved.${note ? `\n${note}` : ""}\n\nYour class link will come here on WhatsApp before every class. See you in class! 🌸`
             };
         }
 
@@ -655,7 +657,7 @@ export async function handleFunnelMessage(phone: string, text: string, now: Date
         }
 
         if (!clean) {
-            await send(phone, `Please type your answer — I can't read voice notes, photos or files.\n\n${promptFor(session!, funnel)}`);
+            await send(phone, `Please type your answer 🙏 I can't listen to voice notes or see photos.\n\n${promptFor(session!, funnel)}`);
             return true;
         }
 

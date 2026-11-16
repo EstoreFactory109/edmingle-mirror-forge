@@ -1,7 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import crypto from 'crypto';
 import { env } from '@/config/configurations';
-import { handleInboundReply } from '@/services/Msg91/whatsappOptOut';
+import { handleInboundReply, parseInbound } from '@/services/Msg91/whatsappOptOut';
+import Msg91InboundCall from '@/models/AuditLog/msg91InboundCall.model';
 import { routeInboundMessage } from '@/services/WhatsappFunnel/inboundRouter';
 import logger from '@/utils/logger';
 
@@ -30,8 +31,26 @@ const tokenMatches = (given: unknown): boolean => {
  * the WhatsApp funnel (leads) or the student assistant (students) AFTER the
  * 200, since a model call can take seconds and a slow webhook gets redelivered.
  */
+/** Field names of a payload (and of its first item when it is a list) — never the values. */
+const shapeOf = (body: unknown): string[] => {
+    const first = Array.isArray(body) ? body[0] : body;
+    if (!first || typeof first !== 'object') return [];
+    return Object.keys(first).slice(0, 60).map((key) => (Array.isArray(body) ? `[0].${key}` : key));
+};
+
 router.post('/inbound', async (req: Request, res: Response) => {
-    if (!tokenMatches(req.query.token)) {
+    // Every call is noted (names only, kept 7 days), so a webhook that is
+    // misconfigured or sending an unexpected shape can be seen in the database.
+    const tokenOk = tokenMatches(req.query.token);
+    Msg91InboundCall.create({
+        token_ok: tokenOk,
+        content_type: String(req.headers['content-type'] ?? '').slice(0, 100),
+        body_type: Array.isArray(req.body) ? 'array' : typeof req.body,
+        keys: shapeOf(req.body),
+        parsed: tokenOk && parseInbound(req.body) !== null
+    }).catch((error: any) => logger.error(`MSG91 inbound call note failed: ${error?.message ?? error}`));
+
+    if (!tokenOk) {
         return res.status(403).json({ status: 403, message: 'Forbidden', error: [] });
     }
     let inbound: Awaited<ReturnType<typeof handleInboundReply>> = null;

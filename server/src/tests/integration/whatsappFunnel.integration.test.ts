@@ -182,17 +182,18 @@ describe('a new lead buys on WhatsApp', () => {
         expect(await say('Hi')).toBe(true);
         expect(lastText()).toContain("Welcome to Rita's Pregnancy 101");
         expect(lastText()).toContain('₹99');
-        expect(lastText()).toContain("(1 of 4) What's your first name?");
+        expect(lastText()).toContain('What is your name?');
+        expect(lastText()).not.toMatch(/RESTART|\(\d of \d\)/);
 
         await say('Priya Sharma');
         expect(lastText()).toContain('When is your baby due?');
 
         await say('22 weeks');
-        expect(lastText()).toContain('week 22');
-        expect(lastText()).toContain('(3 of 4) Is this your first baby?\n1. First baby\n2. Second or more');
+        expect(lastText()).toContain('*22 weeks* pregnant');
+        expect(lastText()).toContain('Is this your first baby?\n\n*1.* First baby\n*2.* Second or more\n\n👉 Just reply with the number');
 
         await say('1');
-        expect(lastText()).toContain('(4 of 4) Has your doctor restricted exercise?');
+        expect(lastText()).toContain('Has your doctor restricted exercise?');
 
         // Nothing is created until the quiz is finished.
         expect(await db().collection('profiles').countDocuments()).toBe(0);
@@ -210,20 +211,21 @@ describe('a new lead buys on WhatsApp', () => {
             funnel_slug: 'prenatal-onwards-care', week: 22, first_baby: true, exercise_restricted: 'yes', is_new_account: true,
             utm: expect.objectContaining({ source: 'whatsapp', medium: 'chat' }),
         });
-        expect(lastText()).toContain('Which language would you like your classes in?\n1. English\n2. Hindi');
+        expect(lastText()).toContain('Which language do you want your classes in? 🗣️\n\n*1.* English\n*2.* Hindi');
 
         await say('2');
-        expect(lastText()).toContain('Hindi it is.');
-        expect(lastText()).toContain('1. 9:30 AM\n2. 7:30 PM');
+        expect(lastText()).toContain('Hindi ✅');
+        expect(lastText()).toContain('*1.* 9:30 AM\n*2.* 7:30 PM');
 
         await say('7:30 pm');
         const plan = lastText();
-        expect(plan).toContain('P101 Prenatal Onwards Care - Hindi (Hindi)');
-        expect(plan).toContain('Batch: 7:30 PM IST');
-        expect(plan).toContain('₹99 today for the first 7 days');
-        expect(plan).toContain('Then ₹1,000/month');
-        expect(plan).toContain('mandate of up to ₹1,500 a month');
-        expect(plan).toContain('Reply YES');
+        expect(plan).toContain('Language: Hindi');
+        expect(plan).toContain('Class time: 7:30 PM');
+        expect(plan).toContain('Today: just *₹99* for 7 days');
+        expect(plan).toContain('₹1,000 per month');
+        expect(plan).toContain('up to ₹1,500 a month');
+        expect(plan).toContain('Your plan is ready, Priya! 🎉');
+        expect(plan).toContain('Reply *YES*');
         expect(rzp.subsCreate).not.toHaveBeenCalled();
 
         await say('yes');
@@ -232,20 +234,20 @@ describe('a new lead buys on WhatsApp', () => {
         expect(body.addons[0].item.amount).toBe(9900);
         expect(body.notes).toMatchObject({ kind: 'funnel_subscription', course_id: String(courseHi), batch_id: String(batchHiEvening) });
         expect(lastText()).toContain('https://rzp.io/i/link1');
-        expect(lastText()).toContain('valid for 30 minutes');
+        expect(lastText()).toContain('works for 30 minutes');
         expect((await session()).step).toBe('awaiting_payment');
 
         // Before paying, any message gets the open link back.
         await say('done?');
-        expect(lastText()).toContain('still open');
+        expect(lastText()).toContain('payment link again');
 
         // Razorpay approves: the real handler runs, and she is told here.
         const sub = await Subscription.findOne({ razorpay_subscription_id: 'sub_TEST1' });
         await new SubsRepo().handleAuthenticated(sub, { payload: { subscription: { entity: { id: 'sub_TEST1', status: 'authenticated', paid_count: 0 } } } }, 'evt_1');
-        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes('Payment received'))).toBe(true));
+        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes('Payment done'))).toBe(true));
         const paid = lastText();
-        expect(paid).toContain('Payment received ✅');
-        expect(paid).toContain('Your batch is 7:30 PM IST');
+        expect(paid).toContain('Payment done ✅');
+        expect(paid).toContain('Your class time: 7:30 PM');
         expect(paid).toContain('Where should the book go?');
         expect(await db().collection('enrollments').countDocuments({ student_id: profile._id, course_id: courseHi, status: 'active' })).toBe(1);
         expect((await db().collection('batches').findOne({ _id: batchHiEvening }))!.students.map(String)).toContain(String(profile._id));
@@ -272,7 +274,7 @@ describe('a new lead buys on WhatsApp', () => {
         const { notifyWhatsappFunnelPaid } = await import('@/services/WhatsappFunnel/whatsappFunnel.service');
         await db().collection('razorpay_subscriptions').updateOne({ _id: sub._id }, { $set: { state: 'authenticated' } });
         await Promise.all([notifyWhatsappFunnelPaid(String(sub._id)), notifyWhatsappFunnelPaid(String(sub._id)), say('paid')]);
-        expect(sentTexts().filter((t) => t.includes('Payment received'))).toHaveLength(1);
+        expect(sentTexts().filter((t) => t.includes('Payment done'))).toHaveLength(1);
         expect((await session()).step).toBe('address');
     });
 
@@ -280,7 +282,7 @@ describe('a new lead buys on WhatsApp', () => {
         const id = new mongoose.Types.ObjectId();
         await db().collection('profiles').insertOne({ _id: id, first_name: 'Meera', phone: `+${PHONE}`, role: 'student', email: 'm@x.invalid', verified: true });
         await say('Hello');
-        expect(lastText()).toContain('Hi Meera!');
+        expect(lastText()).toContain('Hi Meera! 👋');
         expect(lastText()).toContain('When is your baby due?');
         await say('14/03/2027');
         await say('2');
@@ -323,12 +325,12 @@ describe('who the funnel answers', () => {
     test('"trying to conceive" starts the preconception funnel, which has no due-date question', async () => {
         await say('Hi, we are trying to conceive');
         expect((await session()).funnel_slug).toBe('preconception');
-        expect(lastText()).toContain('(1 of 2)');
+        expect(lastText()).toContain('What is your name?');
         await say('Anjali');
-        expect(lastText()).toContain('(2 of 2) How long have you been trying?');
+        expect(lastText()).toContain('How long have you been trying?');
         await say('2');
         expect(lastText()).not.toContain('language');
-        expect(lastText()).toContain('Which batch time suits you?');
+        expect(lastText()).toContain('What time is best for your class?');
         const profile: any = await db().collection('profiles').findOne({});
         expect(profile.pregnancy_stage).toBeUndefined();
         expect(profile.due_date).toBeUndefined();
@@ -362,7 +364,7 @@ describe('answers it cannot read', () => {
         await say('Priya');
         await say('some time');
         expect((await session()).step).toBe('due_date');
-        expect(lastText()).toContain("I couldn't read that date.");
+        expect(lastText()).toContain("Sorry, I didn't understand the date");
     });
 
     test('asks again, and after three misses offers RESTART and the website', async () => {
@@ -370,11 +372,11 @@ describe('answers it cannot read', () => {
         await say('Priya');
         await say('22 weeks');
         await say('hmm');
-        expect(lastText()).toContain("Sorry, I didn't catch that.");
+        expect(lastText()).toContain("Sorry, I didn't understand");
         expect(lastText()).toContain('Is this your first baby?');
         await say('what?');
         await say('??');
-        expect(lastText()).toContain('Reply RESTART to start over');
+        expect(lastText()).toContain('type *START AGAIN*');
         expect(lastText()).not.toContain('/f/');
         expect((await session()).step).toBe('question');
     });
@@ -392,13 +394,13 @@ describe('answers it cannot read', () => {
         await say('Hi');
         await say('');
         expect(lastText()).toContain('Please type your answer');
-        expect(lastText()).toContain("What's your first name?");
+        expect(lastText()).toContain('What is your name?');
     });
 
     test('RESTART starts over before payment', async () => {
         await say('Hi');
         await say('Priya');
-        await say('RESTART');
+        await say('start again');
         expect((await session()).step).toBe('name');
         expect((await session()).name).toBeNull();
     });
@@ -409,7 +411,7 @@ describe('the payment link', () => {
         await toPlan();
         await say('what is autopay?');
         expect(rzp.subsCreate).not.toHaveBeenCalled();
-        expect(lastText()).toContain('Reply YES whenever');
+        expect(lastText()).toContain('just reply *YES*');
     });
 
     test('an expired link is replaced by a fresh one', async () => {
@@ -417,7 +419,7 @@ describe('the payment link', () => {
         await say('yes');
         await db().collection('razorpay_subscriptions').updateMany({}, { $set: { expire_by: new Date(Date.now() - 10 * 60 * 1000) } });
         await say('link?');
-        expect(lastText()).toContain('That payment link has expired');
+        expect(lastText()).toContain('Your payment link has expired');
         expect((await session()).step).toBe('confirm');
         await say('yes');
         expect(rzp.subsCreate).toHaveBeenCalledTimes(2);
@@ -429,7 +431,7 @@ describe('the payment link', () => {
         await toPlan();
         rzp.subsCreate.mockRejectedValueOnce(new Error('rzp down'));
         await say('yes');
-        expect(lastText()).toContain("couldn't create your payment link");
+        expect(lastText()).toContain("payment link didn't open");
         expect((await session()).step).toBe('confirm');
         await say('yes');
         expect(lastText()).toContain('https://rzp.io/i/link');
@@ -444,7 +446,7 @@ describe('the payment link', () => {
         await say('22 weeks');
         await say('1');
         await say('1');
-        expect(lastText()).toContain('You already have this program');
+        expect(lastText()).toContain('You already have this course');
         expect((await session()).step).toBe('done');
     });
 });
@@ -454,11 +456,11 @@ describe('the MSG91 webhook', () => {
         const res = await request(app).post(`/api/msg91/inbound?token=${TOKEN}`)
             .send({ customerNumber: PHONE, text: 'Hi', messageId: 'wamid.F1' });
         expect(res.status).toBe(200);
-        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes("What's your first name?"))).toBe(true));
+        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes('What is your name?'))).toBe(true));
 
         sendText.mockClear();
         await request(app).post(`/api/msg91/inbound?token=${TOKEN}`).send({ customerNumber: PHONE, text: 'STOP', messageId: 'wamid.F2' });
         await new Promise((r) => setTimeout(r, 50));
-        expect(sentTexts().some((t) => t.includes('first name'))).toBe(false);
+        expect(sentTexts().some((t) => t.includes('What is your name?'))).toBe(false);
     });
 });
