@@ -21,7 +21,7 @@ import { isEnrollmentExpired } from "@/utils/enrollmentExpiration";
 import logger from "@/utils/logger";
 import { interpretChoice, interpretDueDate } from "./interpret";
 import {
-    matchOption, normalizeDigits, parseAddress, parseDueDate, parseName,
+    GREETING_PATTERN, matchOption, normalizeDigits, parseAddress, parseDueDate, parseName,
     RESTART_PATTERN, SKIP_PATTERN, YES_PATTERN, type ChoiceOption
 } from "./parse";
 
@@ -658,6 +658,14 @@ export async function handleFunnelMessage(phone: string, text: string, now: Date
 
         if (!clean) {
             await send(phone, `Please type your answer 🙏 I can't listen to voice notes or see photos.\n\n${promptFor(session!, funnel)}`);
+            return true;
+        }
+
+        // She came back and said hi: carry on where she was, never "didn't understand".
+        // (Not on the name step, where "Hi" is not a name anyway and the re-ask is the same.)
+        if (GREETING_PATTERN.test(clean) && session!.step !== "awaiting_payment") {
+            const prompt = session!.step === "confirm" ? await planSummary(session!, funnel) : promptFor(session!, funnel);
+            await send(phone, `Welcome back! 😊 Let's continue.\n\n${prompt}`);
             return true;
         }
 

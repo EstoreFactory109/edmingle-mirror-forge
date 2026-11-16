@@ -390,6 +390,24 @@ describe('answers it cannot read', () => {
         expect(lastText()).toContain('Is this your first baby?');
     });
 
+    test('saying hi again part-way carries on where she was, without counting as a wrong answer', async () => {
+        await say('Hi');
+        await say('Priya');
+        await say('Hello');
+        expect(lastText()).toContain("Welcome back! 😊 Let's continue.");
+        expect(lastText()).toContain('When is your baby due?');
+        expect(lastText()).not.toContain("didn't understand");
+        expect((await session()).misses).toBe(0);
+        await say('22 weeks');
+        await say('1');
+        await say('1');
+        await say('1');
+        await say('2');
+        await say('namaste 🙏');
+        expect(lastText()).toContain('Your plan is ready, Priya!');
+        expect(rzp.subsCreate).not.toHaveBeenCalled();
+    });
+
     test('voice notes and photos get a typed-answer request', async () => {
         await say('Hi');
         await say('');

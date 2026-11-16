@@ -206,3 +206,6 @@ export function parseAddress(text: string): AddressAnswer | null {
 export const YES_PATTERN = /^(yes|y|yeah|yep|yup|ok|okay|sure|confirm|proceed|continue|pay|haan|han|haa|ha|ho|hoy|ji|हाँ|हां|हा|होय|हो|जी)(?![a-z\u0900-\u097f])/i;
 export const RESTART_PATTERN = /^(restart|start again|start over|reset)\.?$/i;
 export const SKIP_PATTERN = /^(skip|later|baad me|nantar)\.?$/i;
+
+/** A plain greeting ("hi", "hello ji", "namaste") — when she comes back to the chat, not an answer. */
+export const GREETING_PATTERN = /^(hi+|hey+|hello+|helo|hlo|hii+|namaste|namaskar|good (morning|afternoon|evening)|नमस्ते|नमस्कार|हाय|हैलो)( (there|ji|mam|ma'am|sir))?[\s!.🙏😊]*$/iu;

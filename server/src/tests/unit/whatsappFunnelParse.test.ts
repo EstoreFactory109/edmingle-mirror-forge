@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     dueDateFromWeeks, matchOption, parseAddress, parseDueDate, parseName, weekForDueDate,
-    RESTART_PATTERN, YES_PATTERN
+    GREETING_PATTERN, RESTART_PATTERN, YES_PATTERN
 } from '@/services/WhatsappFunnel/parse';
 
 // Wednesday 11 Nov 2026, 8:00 AM IST.
@@ -106,6 +106,8 @@ describe('parseName and replies', () => {
         for (const yes of ['yes', 'Yes please', 'ok', 'haan', 'हाँ', 'होय']) expect(YES_PATTERN.test(yes)).toBe(true);
         for (const no of ['no', 'not now', 'what is autopay']) expect(YES_PATTERN.test(no)).toBe(false);
         expect(RESTART_PATTERN.test('Restart')).toBe(true);
+        for (const hi of ['Hi', 'hii', 'Hello ji', 'Namaste 🙏', 'नमस्ते', 'good morning!']) expect(GREETING_PATTERN.test(hi)).toBe(true);
+        for (const not of ['hi my name is Priya', 'yes', '5 months', 'Hindi']) expect(GREETING_PATTERN.test(not)).toBe(false);
         expect(RESTART_PATTERN.test('restart my plan please')).toBe(false);
     });
 });
