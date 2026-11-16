@@ -164,6 +164,56 @@ export async function sendMsg91WaTemplate(
 }
 
 /**
+ * A free-form (session) WhatsApp text: a reply to a message she sent.
+ *
+ * WhatsApp only allows these within 24 hours of her last message, which a
+ * reply always is; anything we start ourselves must be a template. Logged in
+ * WhatsappLog under the template name "session_text".
+ */
+export async function sendMsg91WaText(phoneNumber: string, text: string) {
+    const template = "session_text";
+    const mobile = normalizeMobile(phoneNumber);
+    if (!env.msg91AuthKey || !env.msg91WaIntegratedNumber) {
+        logger.error("MSG91 WhatsApp not configured — cannot send session text");
+        recordWhatsappLog({ phone: phoneNumber, template, success: false, error: "MSG91 not configured" });
+        return new serviceResponse(false, 500, "MSG91 WhatsApp not configured", null);
+    }
+    if (!mobile || !text.trim()) {
+        recordWhatsappLog({ phone: phoneNumber, template, success: false, error: "Invalid phone or empty text" });
+        return new serviceResponse(false, 400, "Invalid phone number or empty text", null);
+    }
+    try {
+        const response = await axios.post(
+            env.msg91WaSessionUri,
+            {
+                integrated_number: env.msg91WaIntegratedNumber,
+                recipient_number: mobile,
+                content_type: "text",
+                text
+            },
+            {
+                headers: { authkey: env.msg91AuthKey as string, "Content-Type": "application/json", accept: "application/json" },
+                timeout: MSG91_TIMEOUT_MS
+            }
+        );
+        const body = response?.data || {};
+        const ok = response.status === 200 && body.hasError !== true && body.status !== "fail";
+        if (ok) {
+            recordWhatsappLog({ phone: mobile, template, success: true, requestId: body.request_id || null });
+            return new serviceResponse(true, 200, "Session text sent", { phoneNumber: mobile, requestId: body.request_id || null });
+        }
+        logger.error(`MSG91 session text rejected for ${mobile}: ${JSON.stringify(body)}`);
+        recordWhatsappLog({ phone: mobile, template, success: false, error: JSON.stringify(body).slice(0, 500) });
+        return new serviceResponse(false, 500, "MSG91 rejected the session text", null);
+    } catch (error: any) {
+        const errMsg = error?.response ? JSON.stringify(error.response.data) : (error?.message || String(error));
+        logger.error(`MSG91 session text failed for ${mobile}: ${errMsg}`);
+        recordWhatsappLog({ phone: mobile, template, success: false, error: errMsg.slice(0, 500) });
+        return new serviceResponse(false, 500, "Failed to send session text", null);
+    }
+}
+
+/**
  * Convenience wrapper for WhatsApp "Authentication" OTP templates.
  * The OTP is injected into both the body variable and the copy-code button.
  *

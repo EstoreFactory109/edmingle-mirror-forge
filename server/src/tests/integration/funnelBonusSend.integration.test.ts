@@ -64,14 +64,24 @@ const seed = async () => {
     } as any);
 };
 
-/** A funnel subscription authenticated `hoursAgo`, otherwise untouched. */
+/**
+ * Every run happens at 7 PM IST tomorrow. The bonus is B3 — 6 PM on day 2 of
+ * the demo week (day 1 = the day she paid) — so the clock time matters, not
+ * just the hours elapsed.
+ */
+const NOW = (() => {
+    const istDay = Math.floor((Date.now() + 5.5 * 3600e3) / 864e5) + 1;
+    return new Date(istDay * 864e5 - 5.5 * 3600e3 + 19 * 3600e3);
+})();
+
+/** A funnel subscription authenticated `hoursAgo` before NOW, otherwise untouched. */
 const makeSub = (hoursAgo: number, overrides: Record<string, unknown> = {}) =>
     Subscription.create({
         student_id: profileId, user_id: String(profileId), course_id: COURSE_ID, funnel_id: FUNNEL_ID,
         razorpay_subscription_id: `sub_${new mongoose.Types.ObjectId()}`, razorpay_plan_id: 'plan_test',
         upfront_amount_paise: 9900, recurring_amount_paise: 100000, total_count: 5,
         state: 'authenticated',
-        authenticated_at: new Date(Date.now() - HOURS(hoursAgo)),
+        authenticated_at: new Date(NOW.getTime() - HOURS(hoursAgo)),
         ...overrides
     } as any);
 
@@ -82,18 +92,19 @@ beforeEach(async () => {
 });
 
 describe('fires at the right time', () => {
-    test('nothing before 48 hours', async () => {
-        await makeSub(47);
+    test('nothing before 6 PM on day 2', async () => {
+        // Paid half an hour ago, at 6:30 PM: day 2 is tomorrow.
+        await makeSub(0.5);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
 
-    test('sends once 48 hours have passed', async () => {
+    test('sends from 6 PM on day 2', async () => {
         await makeSub(49);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).toHaveBeenCalledTimes(1);
         const [phone, template, options] = sendMock.mock.calls[0] as any[];
@@ -105,11 +116,11 @@ describe('fires at the right time', () => {
     test('never sends twice for the same subscription', async () => {
         await makeSub(49);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).toHaveBeenCalledTimes(1);
 
         sendMock.mockClear();
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).not.toHaveBeenCalled();
     });
 
@@ -118,7 +129,7 @@ describe('fires at the right time', () => {
         // "day 2" bonus a week after she paid.
         await makeSub(24 * 10);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -128,11 +139,11 @@ describe('the defining behaviour: fires regardless of what happened after paymen
     test('still sends after she has cancelled', async () => {
         await makeSub(49, {
             state: 'cancelled',
-            cancelled_at: new Date(Date.now() - HOURS(48)),
-            cancel_requested_at: new Date(Date.now() - HOURS(48))
+            cancelled_at: new Date(NOW.getTime() - HOURS(48)),
+            cancel_requested_at: new Date(NOW.getTime() - HOURS(48))
         });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).toHaveBeenCalledTimes(1);
     });
@@ -140,7 +151,7 @@ describe('the defining behaviour: fires regardless of what happened after paymen
     test('still sends after the mandate halted', async () => {
         await makeSub(49, { state: 'halted' });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).toHaveBeenCalledTimes(1);
     });
@@ -148,7 +159,7 @@ describe('the defining behaviour: fires regardless of what happened after paymen
     test('still sends once she is paying monthly (completed/active cases)', async () => {
         await makeSub(49, { state: 'active', last_charge_at: new Date(), paid_count: 1 });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).toHaveBeenCalledTimes(1);
     });
@@ -158,7 +169,7 @@ describe('the defining behaviour: fires regardless of what happened after paymen
         // per-person content — nothing here depends on quiz answers.
         await makeSub(49);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).toHaveBeenCalledTimes(1);
     });
@@ -168,7 +179,7 @@ describe('scope', () => {
     test('a subscription with no funnel_id is never a candidate', async () => {
         await makeSub(49, { funnel_id: null });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -177,7 +188,7 @@ describe('scope', () => {
         await Profile.updateOne({ _id: profileId }, { $unset: { phone: 1 } });
         await makeSub(49);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -188,14 +199,14 @@ describe('failure handling', () => {
         await makeSub(49);
         sendMock.mockResolvedValueOnce({ success: false, status: 401, message: 'IP not whitelisted', data: {} });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).toHaveBeenCalledTimes(1);
 
         const sub: any = await Subscription.findOne({ student_id: profileId }).lean();
         expect(sub.free_bonus_sent_at).toBeNull();
 
         sendMock.mockResolvedValue(ok());
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).toHaveBeenCalledTimes(2);
     });
 });
@@ -214,10 +225,27 @@ describe('disabled without a template', () => {
 
         try {
             await makeSub(49);
-            await service.checkAndSend();
+            await service.checkAndSend(NOW);
             expect(sendMock).not.toHaveBeenCalled();
         } finally {
             (env as any).msg91WaFunnelBonusTemplate = saved;
         }
+    });
+});
+
+describe('day 2, 6 PM', () => {
+    test('paid late at night: still day 2 of HER week, not 48 hours later', async () => {
+        // Paid at 11 PM the day before yesterday: day 2 was yesterday at 6 PM.
+        await makeSub(44);
+        await service.checkAndSend(NOW);
+        expect(sendMock).toHaveBeenCalledTimes(1);
+    });
+
+    test('missed its evening: still goes on day 3, but not after that', async () => {
+        await makeSub(49);
+        await service.checkAndSend(new Date(NOW.getTime() + 14 * 3600e3)); // 9 AM the next day = day 4
+        expect(sendMock).not.toHaveBeenCalled();
+        await service.checkAndSend(NOW); // 7 PM on day 3
+        expect(sendMock).toHaveBeenCalledTimes(1);
     });
 });

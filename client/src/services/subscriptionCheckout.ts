@@ -1,7 +1,8 @@
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { fetchWithCredentials } from '@/lib/utils';
 import { loadRazorpay } from '@/lib/razorpayLoader';
-import { pushP101DemoPurchase, pushP101GoogleAdsConversion } from '@/lib/googleAds';
+import { pushP101DemoPurchase, pushP101GoogleAdsConversion, setGoogleAdsUserPhone } from '@/lib/googleAds';
+import { trackFunnelDemoPurchase } from '@/lib/metaPixel';
 
 /**
  * UPI Autopay mandate checkout for the marketing funnel.
@@ -54,6 +55,8 @@ export interface SubscriptionStatus {
     manualReview: boolean;
     paymentId: string | null;
     upfrontAmountPaise: number;
+    /** Razorpay `sub_…` id: the ₹99 conversion's event id for Meta and Google. */
+    razorpaySubscriptionId?: string | null;
 }
 
 /** Survives an iOS cold restore after the UPI hand-off. */
@@ -194,11 +197,20 @@ export async function openMandateCheckout(opts: {
             onStateChange('verifying');
             if (response?.razorpay_payment_id) {
                 rememberPendingPaymentId(init.localSubscriptionId, response.razorpay_payment_id);
+            }
+            // A returning trial-payer re-subscribes with nothing upfront: not a
+            // new ₹99 sale, so nothing to report.
+            if (response?.razorpay_payment_id && init.upfrontAmountPaise > 0) {
                 // Razorpay only calls this handler on success. Pushing here as well as
-                // after polling means a visitor who closes the tab still counts; the
-                // shared per-payment-id dedupe stops the second push.
-                pushP101DemoPurchase(init.upfrontAmountPaise / 100, 'INR', response.razorpay_payment_id);
-                pushP101GoogleAdsConversion(init.upfrontAmountPaise / 100, 'INR', response.razorpay_payment_id);
+                // after polling means a visitor who closes the tab still counts. Keyed
+                // on the subscription id — the same id the poll and the server's Meta
+                // event use — so the per-id dedupe stops the second push and Meta
+                // collapses the copies into one.
+                const eventId = init.subscriptionId || response.razorpay_payment_id;
+                setGoogleAdsUserPhone(init.prefill?.contact);
+                pushP101DemoPurchase(init.upfrontAmountPaise / 100, 'INR', eventId);
+                pushP101GoogleAdsConversion(init.upfrontAmountPaise / 100, 'INR', eventId);
+                trackFunnelDemoPurchase(eventId, init.upfrontAmountPaise / 100);
             }
             try {
                 // Advisory: the webhook is authoritative. Swallowed on purpose —

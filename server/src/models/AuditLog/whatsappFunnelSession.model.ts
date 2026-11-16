@@ -1,0 +1,73 @@
+import { Model, model, Schema, Types } from "mongoose";
+
+/**
+ * Where one WhatsApp number is in the funnel: the quiz on WhatsApp, then
+ * language, batch time, plan, payment link, and the address after payment.
+ *
+ * One row per phone. A finished or abandoned session is replaced when the
+ * number starts again, so the row is always "the current attempt".
+ */
+export type WhatsappFunnelStep =
+    | "name"
+    | "due_date"
+    | "question"
+    | "language"
+    | "batch"
+    | "confirm"
+    | "awaiting_payment"
+    | "address"
+    | "done";
+
+export interface IWhatsappFunnelSession {
+    phone: string;
+    funnel_id: Types.ObjectId;
+    funnel_slug: string;
+    step: WhatsappFunnelStep;
+    /** Index into the funnel's quiz questions while step is "question". */
+    question_index: number;
+    name?: string | null;
+    /** Keyed exactly as the website sends them: question id -> option id, plus week / due_date. */
+    answers: Record<string, unknown>;
+    language_option_id?: string | null;
+    course_id?: Types.ObjectId | null;
+    batch_option_id?: string | null;
+    profile_id?: Types.ObjectId | null;
+    lead_id?: Types.ObjectId | null;
+    local_subscription_id?: Types.ObjectId | null;
+    payment_link?: string | null;
+    paid_at?: Date | null;
+    /** Times the current question was answered with something we could not read. */
+    misses: number;
+    updatedAt?: Date;
+    createdAt?: Date;
+}
+
+const whatsappFunnelSessionSchema: Schema<IWhatsappFunnelSession> = new Schema(
+    {
+        phone: { type: String, required: true, unique: true },
+        funnel_id: { type: Schema.Types.ObjectId, ref: "Funnel", required: true },
+        funnel_slug: { type: String, required: true },
+        step: {
+            type: String, required: true,
+            enum: ["name", "due_date", "question", "language", "batch", "confirm", "awaiting_payment", "address", "done"]
+        },
+        question_index: { type: Number, default: 0 },
+        name: { type: String, default: null, maxLength: 120 },
+        answers: { type: Schema.Types.Mixed, default: {} },
+        language_option_id: { type: String, default: null },
+        course_id: { type: Schema.Types.ObjectId, ref: "Course", default: null },
+        batch_option_id: { type: String, default: null },
+        profile_id: { type: Schema.Types.ObjectId, ref: "Profile", default: null, index: true },
+        lead_id: { type: Schema.Types.ObjectId, ref: "FunnelLead", default: null },
+        local_subscription_id: { type: Schema.Types.ObjectId, default: null },
+        payment_link: { type: String, default: null },
+        paid_at: { type: Date, default: null },
+        misses: { type: Number, default: 0 }
+    },
+    { timestamps: true, minimize: false, collection: "whatsapp_funnel_sessions" }
+);
+
+const WhatsappFunnelSession: Model<IWhatsappFunnelSession> =
+    model<IWhatsappFunnelSession>("WhatsappFunnelSession", whatsappFunnelSessionSchema);
+
+export default WhatsappFunnelSession;

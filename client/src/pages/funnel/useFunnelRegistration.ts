@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { fetchWithCredentials } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
+import { readGclid, setGoogleAdsUserPhone } from '@/lib/googleAds';
+import { readMetaCookies, trackFunnelLead } from '@/lib/metaPixel';
 
 /**
  * The funnel's identity round trips.
@@ -77,6 +79,13 @@ export function useFunnelRegistration(funnelSlug: string, funnelId?: string) {
                     answers: payload.answers,
                     utm,
                     referrer: document.referrer || '',
+                    // Matched against the ad click when the server reports
+                    // the sign-up, the ₹99 and the first month to Meta/Google.
+                    attribution: {
+                        gclid: readGclid(),
+                        fbclid: params.get('fbclid') ?? '',
+                        ...readMetaCookies(),
+                    },
                 }),
             });
 
@@ -88,6 +97,11 @@ export function useFunnelRegistration(funnelSlug: string, funnelId?: string) {
             }
 
             const data = body?.data ?? {};
+
+            // A phone was captured either way, so it is a sign-up for the ads;
+            // the lead id is the event id the server's copy uses too.
+            trackFunnelLead(data.leadId);
+            setGoogleAdsUserPhone(`${payload.country_code}${payload.phone}`);
 
             if (data.existingAccount) {
                 return {

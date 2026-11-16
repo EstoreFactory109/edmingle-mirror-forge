@@ -27,6 +27,7 @@ import extraClassRoutes from "@/routes/extraClass/extraClass.routes"
 import aiRoutes from "@/routes/ai/ai.routes"
 import adminAiRoutes from "@/routes/ai/adminAi.routes"
 import whatsappWebhookRoutes from "@/routes/whatsapp/whatsappWebhook.routes"
+import msg91InboundRoutes from "@/routes/msg91/msg91Inbound.routes"
 import whatsappLogRoutes from "@/routes/whatsappLog/whatsappLog.routes"
 import automationControlRoutes from "@/routes/automationControl/automationControl.routes"
 import linkRoutes from "@/routes/link/link.routes"
@@ -109,6 +110,8 @@ app.use("/api/extra-class",extraClassRoutes);
 app.use("/api/ai",aiRoutes);
 app.use("/api/ai",adminAiRoutes);
 app.use("/api/whatsapp",whatsappWebhookRoutes);
+// Replies to our WhatsApps via MSG91 (STOP / START). Token-gated; see the route.
+app.use("/api/msg91",msg91InboundRoutes);
 app.use("/api/whatsapp-logs",whatsappLogRoutes);
 app.use("/api/automation-control",automationControlRoutes);
 // Marketing funnels. The public page itself is served by the SPA at /f/:slug —

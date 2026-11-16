@@ -1,0 +1,464 @@
+import { describe, test, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import express, { type Express } from 'express';
+import request from 'supertest';
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+
+/**
+ * The funnel on WhatsApp end to end against a real Mongo: quiz → account and
+ * lead → language → batch → plan → Razorpay link → paid (through the real
+ * subscription handler) → address.
+ *
+ * Razorpay, MSG91 and the model are all stubbed: no payment link is created,
+ * no WhatsApp is sent, no OpenAI call is made.
+ */
+
+const sendText = vi.hoisted(() => vi.fn());
+const sendTemplate = vi.hoisted(() => vi.fn());
+vi.mock('@/services/Msg91/sendMsg91Otp.service', async () => {
+    const actual = await vi.importActual<typeof import('@/services/Msg91/sendMsg91Otp.service')>(
+        '@/services/Msg91/sendMsg91Otp.service',
+    );
+    return { ...actual, sendMsg91WaText: sendText, sendMsg91WaTemplate: sendTemplate };
+});
+
+const model = vi.hoisted(() => vi.fn());
+vi.mock('@/services/Assistant/openaiChat', () => ({ callChatModel: model }));
+
+const rzp = vi.hoisted(() => ({ plansCreate: vi.fn(), subsCreate: vi.fn() }));
+vi.mock('razorpay', () => ({
+    default: class {
+        plans = { create: rzp.plansCreate };
+        subscriptions = { create: rzp.subsCreate, fetch: vi.fn() };
+        constructor(_config: unknown) {}
+    },
+}));
+
+const PHONE = '919000000002';
+const TOKEN = 'inbound-secret-funnel';
+
+let mongo: MongoMemoryServer;
+let app: Express;
+let handle: typeof import('@/services/WhatsappFunnel/whatsappFunnel.service').handleFunnelMessage;
+let setAutomationEnabled: typeof import('@/services/AutomationControl/automationControl.service').setAutomationEnabled;
+let env: typeof import('@/config/configurations').env;
+let Session: any;
+let Subscription: any;
+let SubsRepo: any;
+
+let courseEn: mongoose.Types.ObjectId;
+let courseHi: mongoose.Types.ObjectId;
+let batchHiEvening: mongoose.Types.ObjectId;
+let funnelId: mongoose.Types.ObjectId;
+
+const ok = () => ({ success: true, status: 200, message: 'sent', data: {} });
+const db = () => mongoose.connection.db!;
+const sentTexts = () => sendText.mock.calls.map((c: any[]) => c[1] as string);
+const lastText = () => sentTexts().slice(-1)[0] ?? '';
+const say = (text: string, phone = PHONE) => handle(phone, text);
+const session = (phone = PHONE) => Session.findOne({ phone }).lean();
+
+const batchOptions = (morning: mongoose.Types.ObjectId, evening: mongoose.Types.ObjectId) => [
+    { id: 'b_0930', label: '9:30 AM', start_time: '09:30', batch_id: morning },
+    { id: 'b_1930', label: '7:30 PM', start_time: '19:30', batch_id: evening },
+];
+
+/** Walks a new lead through the quiz to the plan (Hindi, 7:30 PM). */
+async function toPlan() {
+    await say('Hi');
+    await say('Priya Sharma');
+    await say('22 weeks');
+    await say('1');
+    await say('Yes, some restrictions');
+    await say('2');
+    await say('7:30 pm');
+}
+
+beforeAll(async () => {
+    process.env.MSG91_INBOUND_TOKEN = TOKEN;
+    mongo = await MongoMemoryServer.create();
+    await mongoose.connect(mongo.getUri());
+
+    handle = (await import('@/services/WhatsappFunnel/whatsappFunnel.service')).handleFunnelMessage;
+    setAutomationEnabled = (await import('@/services/AutomationControl/automationControl.service')).setAutomationEnabled;
+    env = (await import('@/config/configurations')).env;
+    // The model is stubbed; a key only lets the fallback reader run.
+    (env as any).openaiApiKey = 'test-key';
+    Session = (await import('@/models/AuditLog/whatsappFunnelSession.model')).default;
+    Subscription = (await import('@/models/Payments/subscription.model')).default;
+    SubsRepo = (await import('@/repository/Payments/subscriptions.repository')).default;
+    await (await import('@/models/AuditLog/whatsappInbound.model')).default.init();
+    await (await import('@/models/Profile/profile.model')).default.init();
+    await Subscription.init();
+
+    const routes = (await import('@/routes/msg91/msg91Inbound.routes')).default;
+    app = express();
+    app.use(express.json());
+    app.use('/api/msg91', routes);
+}, 120000);
+
+afterAll(async () => {
+    await mongoose.disconnect();
+    await mongo?.stop();
+});
+
+beforeEach(async () => {
+    sendText.mockReset().mockResolvedValue(ok());
+    sendTemplate.mockReset().mockResolvedValue(ok());
+    model.mockReset().mockResolvedValue({ role: 'assistant', content: '{"option": null}' });
+    rzp.plansCreate.mockReset().mockResolvedValue({ id: 'plan_test_1' });
+    let n = 0;
+    rzp.subsCreate.mockReset().mockImplementation(async (body: any) => {
+        n += 1;
+        return { id: `sub_TEST${n}`, status: 'created', short_url: `https://rzp.io/i/link${n}`, total_count: body.total_count, remaining_count: body.total_count, notes: body.notes };
+    });
+    for (const c of ['profiles', 'courses', 'enrollments', 'batches', 'funnels', 'funnelleads', 'razorpay_subscriptions',
+        'razorpay_plans', 'whatsapp_inbound', 'whatsapp_funnel_sessions', 'whatsapp_conversations', 'payments']) {
+        await db().collection(c).deleteMany({});
+    }
+    await setAutomationEnabled('whatsapp_funnel', true, 'test');
+    await setAutomationEnabled('whatsapp_assistant', false, 'test');
+    env.whatsappAssistantTestPhones.length = 0;
+
+    courseEn = new mongoose.Types.ObjectId();
+    courseHi = new mongoose.Types.ObjectId();
+    const [enAm, enPm, hiAm] = [0, 1, 2].map(() => new mongoose.Types.ObjectId());
+    batchHiEvening = new mongoose.Types.ObjectId();
+    funnelId = new mongoose.Types.ObjectId();
+
+    await db().collection('courses').insertMany([
+        { _id: courseEn, title: 'P101 Prenatal Onwards Care - English', types: 'webinar' },
+        { _id: courseHi, title: 'P101 Prenatal Onwards Care - Hindi', types: 'webinar' },
+    ]);
+    const start = new Date(Date.now() - 30 * 864e5);
+    const end = new Date(Date.now() + 300 * 864e5);
+    await db().collection('batches').insertMany([
+        { _id: enAm, title: 'EN 9:30', course_id: courseEn, students: [], start_date: start, end_date: end },
+        { _id: enPm, title: 'EN 7:30', course_id: courseEn, students: [], start_date: start, end_date: end },
+        { _id: hiAm, title: 'HI 9:30', course_id: courseHi, students: [], start_date: start, end_date: end },
+        { _id: batchHiEvening, title: 'HI 7:30', course_id: courseHi, students: [], start_date: start, end_date: end },
+    ]);
+    const quiz = {
+        questions: [
+            { id: 'week', kind: 'name_date', title: "Let's start with the basics", options: [], required: true },
+            { id: 'first_baby', kind: 'choice', title: 'Is this your first baby?', required: true,
+                options: [{ id: 'first', label: 'First baby' }, { id: 'second_plus', label: 'Second or more' }] },
+            { id: 'restriction', kind: 'choice', title: 'Has your doctor restricted exercise?', required: true,
+                options: [{ id: 'none', label: 'No restrictions' }, { id: 'some', label: 'Yes, some restrictions' }, { id: 'unsure', label: 'Not sure' }] },
+            { id: 'contact', kind: 'contact', title: "What's your WhatsApp number?", options: [], required: true },
+        ],
+    };
+    const offer = {
+        currency: 'INR', first_period_amount: 9900, first_period_days: 7, first_period_label: 'for 7 days',
+        recurring_amount: 100000, recurring_interval: 'monthly', mandate_max_amount: 150000, total_count: 120,
+        auth_window_minutes: 30, plan_code: 'p101_week1',
+        consent_text: 'I approve a UPI Autopay mandate of up to {{mandate_max}} a month, starting {{start_date}}.',
+    };
+    const thanks = { address_heading: 'Where should the book go?', address_note: 'The printed prenatal guide is couriered within four working days.' };
+    await db().collection('funnels').insertMany([
+        {
+            _id: funnelId, slug: 'prenatal-onwards-care', share_token: 'share-a', status: 'published', template: 'p101_week1_v1', course_id: courseEn,
+            branding: { org_name: "Rita's Pregnancy 101" }, offer,
+            content: { quiz, batch_options: batchOptions(enAm, enPm), thanks },
+            language_options: [
+                { id: 'english', label: 'English', course_id: courseEn, batch_options: batchOptions(enAm, enPm) },
+                { id: 'hindi', label: 'Hindi', course_id: courseHi, batch_options: batchOptions(hiAm, batchHiEvening) },
+            ],
+        },
+        {
+            _id: new mongoose.Types.ObjectId(), slug: 'preconception', share_token: 'share-b', status: 'published', template: 'p101_week1_v1', course_id: courseEn,
+            branding: { org_name: "Rita's Pregnancy 101" }, offer: { ...offer, recurring_amount: 120000 },
+            content: {
+                quiz: { show_due_date: false, questions: [quiz.questions[0], { id: 'trying', kind: 'choice', title: 'How long have you been trying?', required: true, options: [{ id: 'o1', label: 'Just planning' }, { id: 'o2', label: 'Less than 6 months' }] }, quiz.questions[3]] },
+                batch_options: batchOptions(enAm, enPm), thanks,
+            },
+            language_options: [],
+        },
+    ]);
+});
+
+describe('a new lead buys on WhatsApp', () => {
+    test('quiz, account and lead, language, batch, plan, payment link, paid, address', async () => {
+        expect(await say('Hi')).toBe(true);
+        expect(lastText()).toContain("Welcome to Rita's Pregnancy 101");
+        expect(lastText()).toContain('₹99');
+        expect(lastText()).toContain("(1 of 4) What's your first name?");
+
+        await say('Priya Sharma');
+        expect(lastText()).toContain('When is your baby due?');
+
+        await say('22 weeks');
+        expect(lastText()).toContain('week 22');
+        expect(lastText()).toContain('(3 of 4) Is this your first baby?\n1. First baby\n2. Second or more');
+
+        await say('1');
+        expect(lastText()).toContain('(4 of 4) Has your doctor restricted exercise?');
+
+        // Nothing is created until the quiz is finished.
+        expect(await db().collection('profiles').countDocuments()).toBe(0);
+        await say('Yes, some restrictions');
+
+        // The account and the lead, exactly as the website records them.
+        const profile: any = await db().collection('profiles').findOne({});
+        expect(profile).toMatchObject({
+            first_name: 'Priya', last_name: 'Sharma', phone: PHONE, role: 'student', signup_source: 'funnel',
+            verified: false, pregnancy_stage: 'Pregnant', trimester: '2nd', current_pregnancy_week: 22,
+            medical_conditions: 'Doctor has restricted exercise (from intake quiz)',
+        });
+        const lead: any = await db().collection('funnelleads').findOne({});
+        expect(lead).toMatchObject({
+            funnel_slug: 'prenatal-onwards-care', week: 22, first_baby: true, exercise_restricted: 'yes', is_new_account: true,
+            utm: expect.objectContaining({ source: 'whatsapp', medium: 'chat' }),
+        });
+        expect(lastText()).toContain('Which language would you like your classes in?\n1. English\n2. Hindi');
+
+        await say('2');
+        expect(lastText()).toContain('Hindi it is.');
+        expect(lastText()).toContain('1. 9:30 AM\n2. 7:30 PM');
+
+        await say('7:30 pm');
+        const plan = lastText();
+        expect(plan).toContain('P101 Prenatal Onwards Care - Hindi (Hindi)');
+        expect(plan).toContain('Batch: 7:30 PM IST');
+        expect(plan).toContain('₹99 today for the first 7 days');
+        expect(plan).toContain('Then ₹1,000/month');
+        expect(plan).toContain('mandate of up to ₹1,500 a month');
+        expect(plan).toContain('Reply YES');
+        expect(rzp.subsCreate).not.toHaveBeenCalled();
+
+        await say('yes');
+        expect(rzp.subsCreate).toHaveBeenCalledTimes(1);
+        const body = rzp.subsCreate.mock.calls[0][0];
+        expect(body.addons[0].item.amount).toBe(9900);
+        expect(body.notes).toMatchObject({ kind: 'funnel_subscription', course_id: String(courseHi), batch_id: String(batchHiEvening) });
+        expect(lastText()).toContain('https://rzp.io/i/link1');
+        expect(lastText()).toContain('valid for 30 minutes');
+        expect((await session()).step).toBe('awaiting_payment');
+
+        // Before paying, any message gets the open link back.
+        await say('done?');
+        expect(lastText()).toContain('still open');
+
+        // Razorpay approves: the real handler runs, and she is told here.
+        const sub = await Subscription.findOne({ razorpay_subscription_id: 'sub_TEST1' });
+        await new SubsRepo().handleAuthenticated(sub, { payload: { subscription: { entity: { id: 'sub_TEST1', status: 'authenticated', paid_count: 0 } } } }, 'evt_1');
+        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes('Payment received'))).toBe(true));
+        const paid = lastText();
+        expect(paid).toContain('Payment received ✅');
+        expect(paid).toContain('Your batch is 7:30 PM IST');
+        expect(paid).toContain('Where should the book go?');
+        expect(await db().collection('enrollments').countDocuments({ student_id: profile._id, course_id: courseHi, status: 'active' })).toBe(1);
+        expect((await db().collection('batches').findOne({ _id: batchHiEvening }))!.students.map(String)).toContain(String(profile._id));
+        // Buying from this number proves it, as the website's OTP does.
+        expect((await db().collection('profiles').findOne({ _id: profile._id }))!.verified).toBe(true);
+
+        await say('Flat 302, Shanti Nagar, Baner Road, Pune 411045');
+        expect(lastText()).toContain('Address saved');
+        const saved: any = await db().collection('profiles').findOne({ _id: profile._id });
+        expect(saved.address).toBe('Flat 302, Shanti Nagar, Baner Road, Pune');
+        expect(saved.pincode).toBe('411045');
+        expect((await session()).step).toBe('done');
+
+        // Now a student: the funnel lets go, so the assistant can answer.
+        sendText.mockClear();
+        expect(await say('when is my class?')).toBe(false);
+        expect(sendText).not.toHaveBeenCalled();
+    });
+
+    test('the paid notice goes once, however many times approval is reported', async () => {
+        await toPlan();
+        await say('YES');
+        const sub = await Subscription.findOne({});
+        const { notifyWhatsappFunnelPaid } = await import('@/services/WhatsappFunnel/whatsappFunnel.service');
+        await db().collection('razorpay_subscriptions').updateOne({ _id: sub._id }, { $set: { state: 'authenticated' } });
+        await Promise.all([notifyWhatsappFunnelPaid(String(sub._id)), notifyWhatsappFunnelPaid(String(sub._id)), say('paid')]);
+        expect(sentTexts().filter((t) => t.includes('Payment received'))).toHaveLength(1);
+        expect((await session()).step).toBe('address');
+    });
+
+    test('an existing account buys on its own profile, and is greeted by name', async () => {
+        const id = new mongoose.Types.ObjectId();
+        await db().collection('profiles').insertOne({ _id: id, first_name: 'Meera', phone: `+${PHONE}`, role: 'student', email: 'm@x.invalid', verified: true });
+        await say('Hello');
+        expect(lastText()).toContain('Hi Meera!');
+        expect(lastText()).toContain('When is your baby due?');
+        await say('14/03/2027');
+        await say('2');
+        await say('3');
+        expect(await db().collection('profiles').countDocuments()).toBe(1);
+        expect(await db().collection('funnelleads').findOne({})).toMatchObject({ profile_id: id, is_new_account: false });
+        expect((await session()).step).toBe('language');
+    });
+});
+
+describe('who the funnel answers', () => {
+    test('a current student goes to the assistant, not the funnel', async () => {
+        const id = new mongoose.Types.ObjectId();
+        await db().collection('profiles').insertOne({ _id: id, first_name: 'Asha', phone: PHONE, role: 'student', email: 'a@x.invalid' });
+        await db().collection('enrollments').insertOne({ student_id: id, course_id: courseEn, payment_status: 'paid', status: 'active', expire_date: new Date(Date.now() + 10 * 864e5) });
+        expect(await say('Hi')).toBe(false);
+        expect(sendText).not.toHaveBeenCalled();
+    });
+
+    test('a student whose access has ended can buy again', async () => {
+        const id = new mongoose.Types.ObjectId();
+        await db().collection('profiles').insertOne({ _id: id, first_name: 'Asha', phone: PHONE, role: 'student', email: 'a@x.invalid' });
+        await db().collection('enrollments').insertOne({ student_id: id, course_id: courseEn, payment_status: 'paid', status: 'active', expire_date: new Date(Date.now() - 864e5) });
+        expect(await say('Hi')).toBe(true);
+        expect(lastText()).toContain('Hi Asha!');
+    });
+
+    test('switched off: nothing', async () => {
+        await setAutomationEnabled('whatsapp_funnel', false, 'test');
+        expect(await say('Hi')).toBe(false);
+        expect(sendText).not.toHaveBeenCalled();
+    });
+
+    test('while testing, only the test numbers', async () => {
+        env.whatsappAssistantTestPhones.push('9111111111');
+        expect(await say('Hi')).toBe(false);
+        expect(await say('Hi', '919111111111')).toBe(true);
+    });
+
+    test('"trying to conceive" starts the preconception funnel, which has no due-date question', async () => {
+        await say('Hi, we are trying to conceive');
+        expect((await session()).funnel_slug).toBe('preconception');
+        expect(lastText()).toContain('(1 of 2)');
+        await say('Anjali');
+        expect(lastText()).toContain('(2 of 2) How long have you been trying?');
+        await say('2');
+        expect(lastText()).not.toContain('language');
+        expect(lastText()).toContain('Which batch time suits you?');
+        const profile: any = await db().collection('profiles').findOne({});
+        expect(profile.pregnancy_stage).toBeUndefined();
+        expect(profile.due_date).toBeUndefined();
+    });
+
+    test('a funnel named in the message is used', async () => {
+        await say('Hi! I saw preconception on Instagram');
+        expect((await session()).funnel_slug).toBe('preconception');
+    });
+});
+
+describe('answers it cannot read', () => {
+    test('the model reads an answer the parser could not', async () => {
+        await say('Hi');
+        await say('Priya');
+        await say('22 weeks');
+        model.mockResolvedValueOnce({ role: 'assistant', content: '{"option": 2}' });
+        await say('doosra baccha hai');
+        expect(model).toHaveBeenCalledTimes(1);
+        expect((await session()).answers.first_baby).toBe('second_plus');
+    });
+
+    test('the model reads a due date in words, checked like a typed one', async () => {
+        await say('Hi');
+        await say('Priya');
+        model.mockResolvedValueOnce({ role: 'assistant', content: '{"weeks": 20}' });
+        await say('paanchva mahina chal raha hai');
+        expect((await session()).answers.week).toBe(20);
+        model.mockResolvedValueOnce({ role: 'assistant', content: '{"due_date": "2031-01-01"}' });
+        await say('RESTART');
+        await say('Priya');
+        await say('some time');
+        expect((await session()).step).toBe('due_date');
+        expect(lastText()).toContain("I couldn't read that date.");
+    });
+
+    test('asks again, and after three misses offers RESTART and the website', async () => {
+        await say('Hi');
+        await say('Priya');
+        await say('22 weeks');
+        await say('hmm');
+        expect(lastText()).toContain("Sorry, I didn't catch that.");
+        expect(lastText()).toContain('Is this your first baby?');
+        await say('what?');
+        await say('??');
+        expect(lastText()).toContain('Reply RESTART to start over');
+        expect(lastText()).not.toContain('/f/');
+        expect((await session()).step).toBe('question');
+    });
+
+    test('a health worry gets the doctor / 108 message, then the question again', async () => {
+        await say('Hi');
+        await say('Priya');
+        await say('22 weeks');
+        await say('I have bleeding since morning');
+        expect(lastText()).toContain('please contact your doctor right away. In an emergency call 108.');
+        expect(lastText()).toContain('Is this your first baby?');
+    });
+
+    test('voice notes and photos get a typed-answer request', async () => {
+        await say('Hi');
+        await say('');
+        expect(lastText()).toContain('Please type your answer');
+        expect(lastText()).toContain("What's your first name?");
+    });
+
+    test('RESTART starts over before payment', async () => {
+        await say('Hi');
+        await say('Priya');
+        await say('RESTART');
+        expect((await session()).step).toBe('name');
+        expect((await session()).name).toBeNull();
+    });
+});
+
+describe('the payment link', () => {
+    test('not YES: nothing is created', async () => {
+        await toPlan();
+        await say('what is autopay?');
+        expect(rzp.subsCreate).not.toHaveBeenCalled();
+        expect(lastText()).toContain('Reply YES whenever');
+    });
+
+    test('an expired link is replaced by a fresh one', async () => {
+        await toPlan();
+        await say('yes');
+        await db().collection('razorpay_subscriptions').updateMany({}, { $set: { expire_by: new Date(Date.now() - 10 * 60 * 1000) } });
+        await say('link?');
+        expect(lastText()).toContain('That payment link has expired');
+        expect((await session()).step).toBe('confirm');
+        await say('yes');
+        expect(rzp.subsCreate).toHaveBeenCalledTimes(2);
+        expect(lastText()).toContain('https://rzp.io/i/link2');
+        expect(await db().collection('razorpay_subscriptions').countDocuments({ state: 'expired' })).toBe(1);
+    });
+
+    test('Razorpay failing: she is told, and can try again', async () => {
+        await toPlan();
+        rzp.subsCreate.mockRejectedValueOnce(new Error('rzp down'));
+        await say('yes');
+        expect(lastText()).toContain("couldn't create your payment link");
+        expect((await session()).step).toBe('confirm');
+        await say('yes');
+        expect(lastText()).toContain('https://rzp.io/i/link');
+    });
+
+    test('someone who already has the program is not sold it again', async () => {
+        const id = new mongoose.Types.ObjectId();
+        await db().collection('profiles').insertOne({ _id: id, first_name: 'Asha', phone: PHONE, role: 'student', email: 'a@x.invalid' });
+        // Paid but inactive elsewhere does not count; an active enrollment in this funnel's course does.
+        await say('Hi');
+        await db().collection('enrollments').insertOne({ student_id: id, course_id: courseHi, payment_status: 'paid', status: 'active', expire_date: new Date(Date.now() + 10 * 864e5) });
+        await say('22 weeks');
+        await say('1');
+        await say('1');
+        expect(lastText()).toContain('You already have this program');
+        expect((await session()).step).toBe('done');
+    });
+});
+
+describe('the MSG91 webhook', () => {
+    test('a new number is taken into the funnel; STOP is not', async () => {
+        const res = await request(app).post(`/api/msg91/inbound?token=${TOKEN}`)
+            .send({ customerNumber: PHONE, text: 'Hi', messageId: 'wamid.F1' });
+        expect(res.status).toBe(200);
+        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes("What's your first name?"))).toBe(true));
+
+        sendText.mockClear();
+        await request(app).post(`/api/msg91/inbound?token=${TOKEN}`).send({ customerNumber: PHONE, text: 'STOP', messageId: 'wamid.F2' });
+        await new Promise((r) => setTimeout(r, 50));
+        expect(sentTexts().some((t) => t.includes('first name'))).toBe(false);
+    });
+});

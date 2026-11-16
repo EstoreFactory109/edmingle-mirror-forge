@@ -48,6 +48,15 @@ const userSchema:Schema<IUser> = new Schema({
         default:null,
         trim:true
     },
+    /**
+     * She replied STOP to a WhatsApp from us. Blocks promotional follow-ups
+     * (the funnel's offers and check-ins) but never class links, receipts or
+     * OTPs — those are what she is paying for. Cleared by replying START.
+     */
+    whatsapp_marketing_opt_out_at:{
+        type:Date,
+        default:null
+    },
     role:{
         type:String,
         required:true,

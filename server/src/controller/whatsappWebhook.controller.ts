@@ -5,6 +5,7 @@ import {
     processInboundWebhook
 } from '@/services/Whatsapp/whatsappWebhook.service';
 import logger from '@/utils/logger';
+import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 
 // Augment Express Request to carry the raw body the JSON middleware preserves
 // for signature verification. The augmentation is local to this file.
@@ -57,9 +58,14 @@ class WhatsAppWebhookController {
 
         // ACK immediately; do not await the AI/send pipeline.
         res.status(200).json({ received: true });
-        processInboundWebhook(req.body).catch((err) => {
-            logger.error(`processInboundWebhook failed: ${err?.message ?? err}`);
-        });
+        // One bot per number: while the MSG91 assistant or WhatsApp funnel is
+        // on, they answer and this older Meta-direct bot stays quiet, so nobody
+        // gets two replies.
+        Promise.all([isAutomationEnabled('whatsapp_assistant'), isAutomationEnabled('whatsapp_funnel')])
+            .then(([assistantOn, funnelOn]) => (assistantOn || funnelOn ? undefined : processInboundWebhook(req.body)))
+            .catch((err) => {
+                logger.error(`processInboundWebhook failed: ${err?.message ?? err}`);
+            });
         return res;
     });
 }

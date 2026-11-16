@@ -45,6 +45,13 @@ const funnelLeadSchema: Schema<IFunnelLead> = new Schema({
     // endpoint, not enough to be personal data we have to defend.
     ip_hash: { type: String, default: "", maxLength: 64 },
     user_agent: { type: String, default: "", maxLength: 400 },
+    // Ad-click ids and Meta's browser cookies, so the server-side conversions
+    // sent later (₹99, first month) match the click that brought her in.
+    gclid: { type: String, default: "", maxLength: 300 },
+    fbclid: { type: String, default: "", maxLength: 500 },
+    fbp: { type: String, default: "", maxLength: 300 },
+    fbc: { type: String, default: "", maxLength: 600 },
+    capi_signup_sent_at: { type: Date, default: null },
 
     is_new_account: { type: Boolean, required: true, default: true },
     converted_at: { type: Date, default: null },

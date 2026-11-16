@@ -7,10 +7,11 @@ import { sendMsg91WaTemplate } from '@/services/Msg91/sendMsg91Otp.service';
 import logger from '@/utils/logger';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 import { isWithinSendWindow } from '@/services/Funnel/funnelNurture';
+import { atIstClock, endOfIstDay } from '@/services/Funnel/funnelSchedule';
 
 /**
- * The day-2 "thank you, here's a free bonus" WhatsApp: a link to a prenatal
- * FAQ video playlist, sent ~48h after a funnel visitor pays the ₹99 trial.
+ * The day-2 "thank you, here's a free bonus" WhatsApp (Fix Pack B3): a link to
+ * Rita's Q&A video library, sent at 6 PM on day 2 of the ₹99 demo week.
  *
  * Deliberately NOT part of the nurture or cancel-nurture sequences, and not
  * gated on whether the mandate is still alive. Those two sequences exist to
@@ -26,6 +27,14 @@ import { isWithinSendWindow } from '@/services/Funnel/funnelNurture';
  * re-subscribe earns its own day-2 message on its own schedule rather than
  * being silently skipped as "already sent".
  */
+
+/** Day 2 at 6 PM IST, and no later than the end of day 3. */
+export function isBonusDue(authenticatedAt: Date, now: Date): boolean {
+    const dueAt = atIstClock(authenticatedAt, 1, env.funnelBonusAt);
+    return now >= dueAt && now < endOfIstDay(atIstClock(authenticatedAt, 2, "12:00"));
+}
+
+
 export class FunnelBonusAutomationService {
     private static instance: FunnelBonusAutomationService;
     private isRunning = false;
@@ -51,7 +60,7 @@ export class FunnelBonusAutomationService {
 
         this.isRunning = true;
         logger.info(
-            `Funnel bonus automation enabled - every 15 min, +${env.funnelBonusDelayHours}h after payment, ` +
+            `Funnel bonus automation enabled - every 15 min, day 2 at ${env.funnelBonusAt} IST, ` +
             `sent regardless of later cancellation`
         );
     }
@@ -70,7 +79,7 @@ export class FunnelBonusAutomationService {
     }
 
     /** Public so it can be triggered manually for testing. */
-    public async checkAndSend(): Promise<void> {
+    public async checkAndSend(now: Date = new Date()): Promise<void> {
         try {
             if (!(await isAutomationEnabled('funnel_bonus'))) {
                 logger.info('Funnel bonus automation is disabled — skipping this run.');
@@ -85,26 +94,23 @@ export class FunnelBonusAutomationService {
                 return;
             }
 
-            const now = new Date();
             if (!isWithinSendWindow(now)) {
                 return; // Outside civil hours; a later tick will pick these up.
             }
 
-            const dueAt = new Date(now.getTime() - env.funnelBonusDelayHours * 60 * 60 * 1000);
-            // A day of slack past the due instant, same shape as the other
-            // sequences: someone picked up very late (a worker outage, the
-            // feature switched on after the fact) gets left alone rather than
-            // sent a "day 2" bonus a week after she paid.
-            const oldestRelevant = new Date(dueAt.getTime() - 24 * 60 * 60 * 1000);
-
-            const due = await Subscription.find({
+            // B3: day 2 of her demo week (day 1 = the day she paid), 6 PM
+            // IST. A message that missed its evening (quiet hours, an outage)
+            // still goes the next day, but one picked up later than that is
+            // left alone rather than sent a "day 2" bonus days late.
+            const candidates = await Subscription.find({
                 funnel_id: { $ne: null },
-                authenticated_at: { $ne: null, $gte: oldestRelevant, $lte: dueAt },
+                authenticated_at: { $ne: null, $gte: new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000) },
                 free_bonus_sent_at: null
             })
                 .select('student_id authenticated_at')
                 .sort({ authenticated_at: 1 })
                 .lean();
+            const due = (candidates as any[]).filter((sub) => isBonusDue(new Date(sub.authenticated_at), now));
 
             if (due.length === 0) return;
 

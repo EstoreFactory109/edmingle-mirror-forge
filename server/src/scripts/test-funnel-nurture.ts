@@ -32,13 +32,13 @@ async function main() {
         `2=${env.msg91WaFunnelNurture2Template || 'MISSING'}`,
         `3=${env.msg91WaFunnelNurture3Template || 'MISSING'}`);
     console.log('  stage-1 video      : per funnel (demo_video_url), sent as an expiring link');
-    console.log('  stages at          :', `+${env.funnelNurtureStage1Hours}h / +${env.funnelNurtureStage2Hours}h / +${env.funnelNurtureStage3Hours}h`);
+    console.log('  stages at          :', `A1 +${env.funnelNurtureStage1Minutes} min / A2 next day ${env.funnelNurtureStage2At} / A3 day after A2 ${env.funnelNurtureStage3At}`);
     console.log('  discounts          :', `${env.funnelNurtureStage2DiscountPercent}% then ${env.funnelNurtureStage3DiscountPercent}%`);
     console.log('  send window (IST)  :', `${env.funnelNurtureSendFromHourIst}:00-${env.funnelNurtureSendToHourIst}:00`,
         isWithinSendWindow(now) ? '(open now)' : '(CLOSED now — nothing will send)');
     console.log('  link base          :', env.funnelPublicBaseUrl);
 
-    const oldest = new Date(now.getTime() - (env.funnelNurtureStage3Hours + 24) * 60 * 60 * 1000);
+    const oldest = new Date(now.getTime() - 4 * 24 * 60 * 60 * 1000);
     const leads: any[] = await FunnelLead.find({ createdAt: { $gte: oldest }, converted_at: null })
         .sort({ createdAt: 1 })
         .lean();
@@ -58,9 +58,9 @@ async function main() {
         let verdict: string;
         if (!stage && lead.nurture_last_sent_at) {
             const sinceLast = (now.getTime() - new Date(lead.nurture_last_sent_at).getTime()) / 3600000;
-            const wait = (env.funnelNurtureMinGapHours - sinceLast);
+            const wait = (env.funnelSequenceMinGapHours - sinceLast);
             verdict = wait > 0
-                ? `holding — ${wait.toFixed(1)}h left of the ${env.funnelNurtureMinGapHours}h gap since the last message`
+                ? `holding — ${wait.toFixed(1)}h left of the ${env.funnelSequenceMinGapHours}h gap since the last message`
                 : 'nothing due';
         }
         else if (!stage) verdict = 'nothing due';

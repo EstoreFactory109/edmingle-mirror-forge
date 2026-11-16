@@ -4,6 +4,7 @@ import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { AuthTokens } from "@/utils/tokens";
 import { DEFAULT_FUNNEL_COUNTRY_CODE, isValidFunnelPhone } from "./funnelCountryCodes";
+import { trackFunnelSignup } from "@/services/Tracking/funnelConversions";
 
 /**
  * Registration from a marketing funnel.
@@ -67,6 +68,7 @@ class FunnelRegisterService {
             const profileId = String(profile._id);
             // Answers are still recorded against the existing profile, so nothing she typed is lost.
             const lead = await this.repository.recordLead(profileId, input, meta, false);
+            if (lead?.data?._id) void trackFunnelSignup(lead.data._id, { clientIp: meta.clientIp, userAgent: meta.userAgent });
             const context = await this.repository.getExistingAccountContext(profileId, input.funnel_id, input.funnel_slug);
 
             const sameVisit = sessionUserId === profileId
@@ -103,6 +105,7 @@ class FunnelRegisterService {
 
         const profile: any = created.data;
         const lead = await this.repository.recordLead(String(profile._id), input, meta, true);
+        if (lead?.data?._id) void trackFunnelSignup(lead.data._id, { clientIp: meta.clientIp, userAgent: meta.userAgent });
         logger.info(`funnel-register: new passwordless student ${profile._id}`);
         return this.sessionFor(profile, lead?.data?._id ?? null, true, 201);
     };

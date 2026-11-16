@@ -79,3 +79,28 @@ export function captureGclid(): void {
         // Storage can be blocked; the URL parameter still reaches the Google tag.
     }
 }
+
+/** The ad click id captured on landing, for the server to store with the lead. */
+export function readGclid(): string {
+    try {
+        return localStorage.getItem(GCLID_KEY) ?? '';
+    } catch {
+        return '';
+    }
+}
+
+/**
+ * Enhanced Conversions: hands the tag the buyer's phone (E.164) so Google can
+ * match a conversion to the ad click even without a cookie. gtag hashes it
+ * itself before it leaves the browser. Set once per page; every later
+ * conversion on the page uses it.
+ */
+export function setGoogleAdsUserPhone(phone: string | null | undefined): void {
+    const digits = (phone ?? '').replace(/\D/g, '');
+    if (!digits || typeof window.gtag !== 'function') return;
+    try {
+        window.gtag('set', 'user_data', { phone_number: `+${digits}` });
+    } catch {
+        // Tracking must never interrupt checkout.
+    }
+}

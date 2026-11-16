@@ -235,33 +235,15 @@ export const env = {
     // {{1}} name, {{2}} week, {{3}} 20%-off link
     msg91WaFunnelNurture3Template: process.env.MSG91_WA_FUNNEL_NURTURE_3_TEMPLATE,
 
-    // Hours after registration each stage becomes due. Stage 2's copy says
-    // "valid the next 24 hours" and stage 3's says "expires tonight", so the
-    // discount windows below are what actually enforce those promises.
-    funnelNurtureStage1Hours: Number(process.env.FUNNEL_NURTURE_STAGE1_HOURS || 1),
-    funnelNurtureStage2Hours: Number(process.env.FUNNEL_NURTURE_STAGE2_HOURS || 24),
-    funnelNurtureStage3Hours: Number(process.env.FUNNEL_NURTURE_STAGE3_HOURS || 48),
 
-    /**
-     * Minimum hours between two nurture messages to the same person.
-     *
-     * The stage thresholds above are measured from REGISTRATION, which is right
-     * for a sequence that starts on time and wrong for one that does not: a lead
-     * picked up two days late is instantly past every threshold, so stage 2
-     * would land minutes after stage 1. This floor is measured from the last
-     * message actually sent, so the spacing survives a late start.
-     */
-    funnelNurtureMinGapHours: Number(process.env.FUNNEL_NURTURE_MIN_GAP_HOURS || 24),
     funnelNurtureStage2DiscountPercent: Number(process.env.FUNNEL_NURTURE_STAGE2_DISCOUNT_PERCENT || 10),
     funnelNurtureStage3DiscountPercent: Number(process.env.FUNNEL_NURTURE_STAGE3_DISCOUNT_PERCENT || 20),
-    // How long each offer link actually works for, matching the copy.
-    funnelNurtureStage2DiscountHours: Number(process.env.FUNNEL_NURTURE_STAGE2_DISCOUNT_HOURS || 24),
-    funnelNurtureStage3DiscountHours: Number(process.env.FUNNEL_NURTURE_STAGE3_DISCOUNT_HOURS || 24),
 
     // Quiet hours (IST). A pregnant woman who signs up at 11pm should not get a
     // WhatsApp at midnight because a stage came due; it waits for the morning.
     funnelNurtureSendFromHourIst: Number(process.env.FUNNEL_NURTURE_SEND_FROM_HOUR_IST || 9),
-    funnelNurtureSendToHourIst: Number(process.env.FUNNEL_NURTURE_SEND_TO_HOUR_IST || 21),
+    // Until 8 PM, per the Fix Pack's rule for every funnel sequence.
+    funnelNurtureSendToHourIst: Number(process.env.FUNNEL_NURTURE_SEND_TO_HOUR_IST || 20),
 
     // Public origin the funnel is served from, for building the links we send.
     // Falls back to the same host the expiring webinar links already use.
@@ -270,11 +252,7 @@ export const env = {
     // ---- win-back: authorised the mandate, then cancelled before the first
     // recurring debit ---------------------------------------------------------
     //
-    // Reuses the SAME two approved templates as nurture stages 2 and 3 (10% then
-    // 20% off), so nothing new has to clear Meta review. Only the clock differs:
-    // these are measured from the cancellation, not from registration.
-    funnelCancelNurtureStage2Hours: Number(process.env.FUNNEL_CANCEL_NURTURE_STAGE2_HOURS || 24),
-    funnelCancelNurtureStage3Hours: Number(process.env.FUNNEL_CANCEL_NURTURE_STAGE3_HOURS || 48),
+    // Timing and templates: see "Fix Pack sequences" below.
     /**
      * Whether a HALTED mandate counts as a cancellation.
      *
@@ -286,6 +264,87 @@ export const env = {
      * the sequence to explicit cancellations.
      */
     funnelCancelNurtureIncludeHalted: (process.env.FUNNEL_CANCEL_NURTURE_INCLUDE_HALTED || "true").toLowerCase() !== "false",
+
+    // ---- Fix Pack sequences (3 Nov): clock times, not hours ----------------
+    //
+    // A  signed up, did not pay:  A1 +45 min · A2 next day 19:00 (10% off)
+    //                              · A3 the day after A2, 11:00 (20% off)
+    // C  cancelled the AutoPay:   C1 +2 h (10% off) · C2 next day 11:00 (20% off)
+    // Both offers end at midnight IST on the day they are sent ("join by tonight").
+    funnelNurtureStage1Minutes: Number(process.env.FUNNEL_NURTURE_STAGE1_MINUTES || 45),
+    funnelNurtureStage2At: process.env.FUNNEL_NURTURE_STAGE2_AT || "19:00",
+    funnelNurtureStage3At: process.env.FUNNEL_NURTURE_STAGE3_AT || "11:00",
+    funnelCancelNurtureStage1Minutes: Number(process.env.FUNNEL_CANCEL_NURTURE_STAGE1_MINUTES || 120),
+    funnelCancelNurtureStage2At: process.env.FUNNEL_CANCEL_NURTURE_STAGE2_AT || "11:00",
+    /**
+     * Floor between any two follow-ups to one person, across A and C.
+     *
+     * The schedule itself spaces messages correctly when it runs on time; this
+     * only stops a late pick-up (an outage, the feature switched on afterwards)
+     * from firing two stages in consecutive ticks.
+     */
+    funnelSequenceMinGapHours: Number(process.env.FUNNEL_SEQUENCE_MIN_GAP_HOURS || 3),
+
+    // The Fix Pack's own copy, one template per message. Each stage keeps using
+    // its older template above until its new one is set, so nothing goes
+    // silent while Meta reviews these.
+    // A1 {{1}} name, {{2}} plan link
+    msg91WaFunnelA1Template: process.env.MSG91_WA_FUNNEL_A1_TEMPLATE,
+    // A2 / A3 / C1 / C2  {{1}} name, {{2}} discounted monthly price, {{3}} offer link
+    msg91WaFunnelA2Template: process.env.MSG91_WA_FUNNEL_A2_TEMPLATE,
+    msg91WaFunnelA3Template: process.env.MSG91_WA_FUNNEL_A3_TEMPLATE,
+    msg91WaFunnelC1Template: process.env.MSG91_WA_FUNNEL_C1_TEMPLATE,
+    msg91WaFunnelC2Template: process.env.MSG91_WA_FUNNEL_C2_TEMPLATE,
+
+    // B  the ₹99 demo week (see funnelDemoWeekAutomation). Silent per message
+    // until its template is set.
+    // B1 {{1}} name, {{2}} Saturday live time, {{3}} Q&A video library link
+    msg91WaFunnelB1Template: process.env.MSG91_WA_FUNNEL_B1_TEMPLATE,
+    // B4 / B5 {{1}} name, {{2}} live time, {{3}} live-class page link
+    msg91WaFunnelB4Template: process.env.MSG91_WA_FUNNEL_B4_TEMPLATE,
+    msg91WaFunnelB5Template: process.env.MSG91_WA_FUNNEL_B5_TEMPLATE,
+    // B7 {{1}} name
+    msg91WaFunnelB7Template: process.env.MSG91_WA_FUNNEL_B7_TEMPLATE,
+    // B8 {{1}} name, {{2}} plan start date, {{3}} monthly price
+    msg91WaFunnelB8Template: process.env.MSG91_WA_FUNNEL_B8_TEMPLATE,
+    /**
+     * Rita's Saturday live Q&A: the Fix Pack's "simple calendar of which
+     * Saturday is which". The anchor is any Saturday (YYYY-MM-DD) on which the
+     * FIRST time below is used; later Saturdays alternate through the list.
+     * B1, B4 and B5 stay silent until the anchor is set.
+     */
+    funnelLiveQaAnchorSaturday: process.env.FUNNEL_LIVE_QA_ANCHOR_SATURDAY,
+    funnelLiveQaTimes: (process.env.FUNNEL_LIVE_QA_TIMES || "10:00,19:00")
+        .split(",").map((t) => t.trim()).filter(Boolean),
+    // Where B4/B5 send her: the student app's live-class page. The Zoom link
+    // itself is only created 30 minutes before the class and goes out then.
+    funnelLiveClassUrl: process.env.FUNNEL_LIVE_CLASS_URL,
+
+    // MSG91 inbound WhatsApp webhook (STOP handling). When set, the webhook URL
+    // must carry ?token=<this>; MSG91 does not sign its callbacks.
+    msg91InboundToken: process.env.MSG91_INBOUND_TOKEN,
+
+    // ---- WhatsApp assistant (students ask on WhatsApp, answered from their data) ----
+    /** MSG91 endpoint for a free-form (session) reply inside the 24-hour window. */
+    msg91WaSessionUri: process.env.MSG91_WA_SESSION_URI || "https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/",
+    whatsappAssistantModel: process.env.WHATSAPP_ASSISTANT_MODEL || "gpt-4o-mini",
+    /**
+     * The funnel a WhatsApp lead is taken through when her first message does
+     * not name one (a funnel slug in the text, or "trying to conceive" words for
+     * the preconception funnel, pick it instead).
+     */
+    whatsappFunnelDefaultSlug: process.env.WHATSAPP_FUNNEL_DEFAULT_SLUG || "prenatal-onwards-care",
+    /**
+     * While set, ONLY these numbers (comma-separated, any format) get answers,
+     * from both the student assistant and the WhatsApp funnel — the team trying
+     * it before everyone does. Empty = everyone.
+     */
+    whatsappAssistantTestPhones: (process.env.WHATSAPP_ASSISTANT_TEST_PHONES || "")
+        .split(",").map((p) => p.replace(/\D/g, "").slice(-10)).filter((p) => p.length === 10),
+    /** Staff number alerted when a conversation is handed to a human. */
+    whatsappAssistantAlertPhone: process.env.WHATSAPP_ASSISTANT_ALERT_PHONE,
+    /** Approved template for that alert: {{1}} student name, {{2}} reason. Unset = logged only. */
+    msg91WaAssistantAlertTemplate: process.env.MSG91_WA_ASSISTANT_ALERT_TEMPLATE,
 
     /**
      * Minimum days between reactivating and the first debit of the new mandate.
@@ -395,10 +454,9 @@ export const env = {
     // would mean almost nobody ever receives it. It is a goodwill touch tied
     // to having paid, not to staying subscribed.
     msg91WaFunnelBonusTemplate: process.env.MSG91_WA_FUNNEL_BONUS_TEMPLATE,
-    // Hours after authenticated_at, not a calendar day — consistent with how
-    // every other stage in this project is measured ("the day after" = +48h
-    // in the cancel-nurture sequence, not next-midnight).
-    funnelBonusDelayHours: Number(process.env.FUNNEL_BONUS_DELAY_HOURS || 48),
+    // B3 in the Fix Pack: day 2 of the demo week (day 1 = the day she paid)
+    // at this IST time.
+    funnelBonusAt: process.env.FUNNEL_BONUS_AT || "18:00",
     // A single fixed URL, never personalised per recipient, so the template's
     // button can be fully static — no {{1}} base-plus-token the way the
     // expiring links need. Kept in config rather than hardcoded so swapping
@@ -415,7 +473,16 @@ export const env = {
     partnerYogaRoutine1Url: process.env.PARTNER_YOGA_ROUTINE_1_URL
         || "https://event.webinarjam.com/k50r1k/register/209omwugl",
     partnerYogaRoutine2Url: process.env.PARTNER_YOGA_ROUTINE_2_URL
-        || "https://event.webinarjam.com/k50r1k/register/3g085puyx"
+        || "https://event.webinarjam.com/k50r1k/register/3g085puyx",
+
+    // Meta Conversions API: the funnel's sign-up, ₹99 and first-month events,
+    // sent from the server so a UPI hand-off that never returns to the browser
+    // still counts. Silent until the access token is set (Events Manager >
+    // dataset > Settings > Conversions API). The test code routes events to
+    // Events Manager's Test events tab instead of the live dataset.
+    metaPixelId: process.env.META_PIXEL_ID || "1257723954101468",
+    metaCapiAccessToken: process.env.META_CAPI_ACCESS_TOKEN,
+    metaCapiTestEventCode: process.env.META_CAPI_TEST_EVENT_CODE
 }
 
 export const razorpayConfig = {

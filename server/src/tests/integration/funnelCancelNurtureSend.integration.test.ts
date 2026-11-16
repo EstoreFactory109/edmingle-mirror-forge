@@ -33,6 +33,7 @@ const ok = () => ({ success: true, status: 200, message: 'sent', data: {} });
 const HOURS = (n: number) => n * 60 * 60 * 1000;
 
 let profileId: mongoose.Types.ObjectId;
+let env: any;
 
 beforeAll(async () => {
     process.env.MSG91_WA_FUNNEL_NURTURE_2_TEMPLATE = 'funnel_nurture_2';
@@ -51,6 +52,7 @@ beforeAll(async () => {
     Profile = (await import('@/models/Profile/profile.model')).default;
     Subscription = (await import('@/models/Payments/subscription.model')).default;
 
+    env = (await import('@/config/configurations')).env;
     const mod = await import('@/services/BackgroundAutomation/funnelCancelNurtureAutomation.service');
     service = mod.FunnelCancelNurtureAutomationService.getInstance();
 }, 120000);
@@ -83,7 +85,8 @@ const seed = async () => {
         _id: FUNNEL_ID,
         slug: SLUG,
         course_id: COURSE_ID,
-        status: 'published'
+        status: 'published',
+        offer: { recurring_amount: 100000 }
     });
 
     await FunnelLead.create({
@@ -95,7 +98,17 @@ const seed = async () => {
     } as any);
 };
 
-/** A mandate she authorised and then left, `hoursAgo`. */
+/**
+ * Every run happens at noon IST tomorrow: C2 is a clock time ("next day,
+ * 11 AM"), so elapsed hours alone do not say whether it is due; tomorrow so an
+ * offer's midnight expiry is still in the real future.
+ */
+const NOW = (() => {
+    const istDay = Math.floor((Date.now() + 5.5 * 3600e3) / 864e5) + 1;
+    return new Date(istDay * 864e5 - 5.5 * 3600e3 + 12 * 3600e3);
+})();
+
+/** A mandate she authorised and then left, `hoursAgo` before NOW. */
 const makeCancelled = async (hoursAgo: number, overrides: Record<string, unknown> = {}) =>
     Subscription.create({
         student_id: profileId,
@@ -108,9 +121,9 @@ const makeCancelled = async (hoursAgo: number, overrides: Record<string, unknown
         recurring_amount_paise: 100000,
         total_count: 120,
         state: 'cancelled',
-        authenticated_at: new Date(Date.now() - HOURS(hoursAgo + 1)),
-        cancel_requested_at: new Date(Date.now() - HOURS(hoursAgo)),
-        cancelled_at: new Date(Date.now() - HOURS(hoursAgo)),
+        authenticated_at: new Date(NOW.getTime() - HOURS(hoursAgo + 1)),
+        cancel_requested_at: new Date(NOW.getTime() - HOURS(hoursAgo)),
+        cancelled_at: new Date(NOW.getTime() - HOURS(hoursAgo)),
         last_charge_at: null,
         paid_count: 0,
         ...overrides
@@ -123,10 +136,10 @@ beforeEach(async () => {
 });
 
 describe('sends the win-back offers', () => {
-    test('10% off a day after she cancels', async () => {
+    test('10% off 2 hours after she cancels', async () => {
         await makeCancelled(25);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).toHaveBeenCalledTimes(1);
         const [phone, template, options] = sendMock.mock.calls[0] as any[];
@@ -144,7 +157,7 @@ describe('sends the win-back offers', () => {
     test('the offer it stores is the one the link can actually redeem', async () => {
         await makeCancelled(25);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         const [, , options] = sendMock.mock.calls[0] as any[];
         const token = new URL(options.bodyValues[3]).searchParams.get('d');
@@ -162,18 +175,18 @@ describe('sends the win-back offers', () => {
             {
                 $set: {
                     cancel_nurture_sent: ['cancel_stage2'],
-                    cancel_nurture_last_sent_at: new Date(Date.now() - HOURS(25))
+                    cancel_nurture_last_sent_at: new Date(NOW.getTime() - HOURS(25))
                 }
             }
         );
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).toHaveBeenCalledTimes(1);
         expect(sendMock.mock.calls[0][1]).toBe('funnel_nurture_3');
 
         // Nothing further, ever.
         sendMock.mockClear();
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).not.toHaveBeenCalled();
         expect(sub).toBeTruthy();
     });
@@ -182,17 +195,17 @@ describe('sends the win-back offers', () => {
         // How a mandate revoked in the UPI app reaches us.
         await makeCancelled(25, { state: 'halted', cancelled_at: null, cancel_reason: 'inferred_halted' });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).toHaveBeenCalledTimes(1);
     });
 });
 
 describe('refuses — each of these would be a message she should never get', () => {
-    test('says nothing in the first 24 hours', async () => {
-        await makeCancelled(2);
+    test('says nothing in the first 2 hours', async () => {
+        await makeCancelled(1.5);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -201,9 +214,9 @@ describe('refuses — each of these would be a message she should never get', ()
         // The whole feature is scoped to "cancelled before the ₹1000". Someone
         // who paid one and left is a different conversation, and offering her
         // 20% off reads as a refund she is not getting.
-        await makeCancelled(25, { last_charge_at: new Date(Date.now() - HOURS(30)), paid_count: 1 });
+        await makeCancelled(25, { last_charge_at: new Date(NOW.getTime() - HOURS(30)), paid_count: 1 });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -213,7 +226,7 @@ describe('refuses — each of these would be a message she should never get', ()
         // sequence, which would otherwise have to compete with this one.
         await makeCancelled(25, { state: 'expired', authenticated_at: null });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -225,7 +238,7 @@ describe('refuses — each of these would be a message she should never get', ()
         // redeemed even if she wanted it.
         await makeCancelled(25, { state: 'active', cancel_at_cycle_end: true, cancelled_at: null });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -246,7 +259,7 @@ describe('refuses — each of these would be a message she should never get', ()
             authenticated_at: new Date()
         } as any);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -254,11 +267,11 @@ describe('refuses — each of these would be a message she should never get', ()
     test('does not send twice for the same stage', async () => {
         await makeCancelled(25);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).toHaveBeenCalledTimes(1);
 
         sendMock.mockClear();
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).not.toHaveBeenCalled();
     });
 
@@ -266,14 +279,14 @@ describe('refuses — each of these would be a message she should never get', ()
         await makeCancelled(25);
         sendMock.mockResolvedValueOnce({ success: false, status: 401, message: 'IP not whitelisted', data: {} });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).toHaveBeenCalledTimes(1);
 
         const lead: any = await FunnelLead.findOne({ profile_id: profileId }).lean();
         expect(lead.cancel_nurture_sent).toEqual([]);
 
         sendMock.mockResolvedValue(ok());
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).toHaveBeenCalledTimes(2);
     });
 
@@ -281,7 +294,7 @@ describe('refuses — each of these would be a message she should never get', ()
         // Two weeks on, "still thinking it over?" is just strange.
         await makeCancelled(24 * 14);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -290,7 +303,7 @@ describe('refuses — each of these would be a message she should never get', ()
         await FunnelLead.deleteMany({});
         await makeCancelled(25);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -299,7 +312,7 @@ describe('refuses — each of these would be a message she should never get', ()
         await FunnelLead.updateOne({ profile_id: profileId }, { $unset: { week: 1 } });
         await makeCancelled(25);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -316,16 +329,39 @@ describe('the two sequences do not overlap', () => {
         // pass this test without exercising the clause at all.
         await FunnelLead.collection.updateOne(
             { profile_id: profileId } as any,
-            { $set: { createdAt: new Date(Date.now() - HOURS(2)) } }
+            { $set: { createdAt: new Date(NOW.getTime() - HOURS(2)) } }
         );
         await makeCancelled(25);
 
         const nurture = (await import('@/services/BackgroundAutomation/funnelNurtureAutomation.service'))
             .FunnelNurtureAutomationService.getInstance();
-        await nurture.checkAndSend();
+        await nurture.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
         const lead: any = await FunnelLead.findOne({ profile_id: profileId }).lean();
         expect(lead.converted_at).not.toBeNull();
+    });
+});
+
+describe('Fix Pack copy and STOP', () => {
+    test('C1 on its own template: name, the discounted monthly price, the offer link', async () => {
+        env.msg91WaFunnelC1Template = 'funnel_c1';
+        try {
+            await makeCancelled(3);
+            await service.checkAndSend(NOW);
+            const [, template, options] = sendMock.mock.calls[0] as any[];
+            expect(template).toBe('funnel_c1');
+            const lead: any = await FunnelLead.findOne({ profile_id: profileId }).lean();
+            expect(options.bodyValues).toEqual(['Priya', '₹900', `https://app.pregnancy101.in/f/${SLUG}/plan?d=${lead.discount_token}`]);
+        } finally {
+            env.msg91WaFunnelC1Template = undefined;
+        }
+    });
+
+    test('someone who replied STOP gets no win-back', async () => {
+        await Profile.updateOne({ _id: profileId }, { $set: { whatsapp_marketing_opt_out_at: new Date() } });
+        await makeCancelled(3);
+        await service.checkAndSend(NOW);
+        expect(sendMock).not.toHaveBeenCalled();
     });
 });

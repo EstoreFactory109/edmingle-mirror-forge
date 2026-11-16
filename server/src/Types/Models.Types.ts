@@ -9,6 +9,7 @@ export interface IUser extends Document{
     phone:string;
     /** A number awaiting OTP proof before it replaces `phone`. */
     pending_phone?:string|null;
+    whatsapp_marketing_opt_out_at?:Date|null;
     role:string;
     password?:string; // Made optional since it's conditional
     otp?:string;
@@ -889,6 +890,13 @@ export interface IFunnelLead extends Document {
     /** sha256(ip + pepper) — abuse forensics without storing an address. */
     ip_hash?: string;
     user_agent?: string;
+    /** Ad-click ids and Meta cookies, for matching the server-side conversions. */
+    gclid?: string;
+    fbclid?: string;
+    fbp?: string;
+    fbc?: string;
+    /** The sign-up conversion has reached Meta. */
+    capi_signup_sent_at?: Date | null;
     is_new_account: boolean;
     /** Stamped when the first payment clears. */
     converted_at?: Date | null;
@@ -1031,6 +1039,11 @@ export interface IRazorpaySubscription extends Document {
     batch_joined?: boolean;
     /** When today's class link was sent right after the funnel welcome. Set once. */
     today_class_link_sent_at?: Date | null;
+    /** The ₹99 / first-month conversions have reached Meta (see funnelConversions). */
+    conversion_demo_sent_at?: Date | null;
+    conversion_first_month_sent_at?: Date | null;
+    /** Demo-week WhatsApps already sent for this mandate (see funnelDemoWeek). */
+    demo_week_sent?: string[];
     createdAt?: Date;
     updatedAt?: Date;
 }

@@ -7,90 +7,89 @@ import { describe, it, expect, vi } from 'vitest';
  * the point of keeping them out of the cron service.
  */
 
-vi.mock('@/config/configurations', () => ({
-    env: {
-        funnelNurtureStage1Hours: 1,
-        funnelNurtureStage2Hours: 24,
-        funnelNurtureStage3Hours: 48,
-        funnelNurtureMinGapHours: 24,
-        funnelNurtureStage2DiscountPercent: 10,
-        funnelNurtureStage3DiscountPercent: 20,
-        funnelNurtureStage2DiscountHours: 24,
-        funnelNurtureStage3DiscountHours: 24,
-        funnelNurtureSendFromHourIst: 9,
-        funnelNurtureSendToHourIst: 21,
-        funnelPublicBaseUrl: 'https://app.pregnancy101.in',
-        msg91WaFunnelNurture1Template: 'funnel_nurture_1',
-        msg91WaFunnelNurture2Template: 'funnel_nurture_2',
-        msg91WaFunnelNurture3Template: 'funnel_nurture_3'
-    }
+const env = vi.hoisted(() => ({
+    funnelNurtureStage1Minutes: 45,
+    funnelNurtureStage2At: '19:00',
+    funnelNurtureStage3At: '11:00',
+    funnelSequenceMinGapHours: 3,
+    funnelNurtureStage2DiscountPercent: 10,
+    funnelNurtureStage3DiscountPercent: 20,
+    funnelNurtureSendFromHourIst: 9,
+    funnelNurtureSendToHourIst: 20,
+    funnelPublicBaseUrl: 'https://app.pregnancy101.in',
+    msg91WaFunnelNurture1Template: 'funnel_nurture_1',
+    msg91WaFunnelNurture2Template: 'funnel_nurture_2',
+    msg91WaFunnelNurture3Template: 'funnel_nurture_3',
+    msg91WaFunnelA1Template: undefined as string | undefined,
+    msg91WaFunnelA2Template: undefined as string | undefined,
+    msg91WaFunnelA3Template: undefined as string | undefined,
 }));
+vi.mock('@/config/configurations', () => ({ env }));
 
 import {
     bodyValuesForStage,
     concernPhrase,
+    discountedMonthlyLabel,
     dueStage,
     funnelLink,
     isWithinSendWindow,
     nurtureStages,
+    offerExpiresAt,
+    packBodyValues,
     templateForStage
 } from '@/services/Funnel/funnelNurture';
 
-const HOURS = (n: number) => n * 60 * 60 * 1000;
-const registeredAgo = (hours: number) => new Date(Date.now() - HOURS(hours));
+const ist = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
+// Signed up Monday 2 Nov, 10:00 IST.
+const SIGNUP = ist('2026-11-02', '10:00');
 
-describe('stage selection', () => {
-    it('sends nothing before the first stage is due', () => {
-        expect(dueStage(registeredAgo(0.5), [])).toBeNull();
+describe('stage selection (A1 +45 min, A2 next day 7 PM, A3 the day after A2 at 11 AM)', () => {
+    it('sends nothing before 45 minutes', () => {
+        expect(dueStage(SIGNUP, [], ist('2026-11-02', '10:40'))).toBeNull();
     });
 
-    it('sends stage1 once an hour has passed', () => {
-        expect(dueStage(registeredAgo(1.5), [])?.key).toBe('stage1');
+    it('sends A1 at 45 minutes', () => {
+        expect(dueStage(SIGNUP, [], ist('2026-11-02', '10:45'))?.key).toBe('stage1');
     });
 
-    it('sends stage2 the next day', () => {
-        expect(dueStage(registeredAgo(25), ['stage1'])?.key).toBe('stage2');
+    it('holds A2 until 7 PM the next day', () => {
+        const a1 = ist('2026-11-02', '10:45');
+        expect(dueStage(SIGNUP, ['stage1'], ist('2026-11-02', '19:00'), a1)).toBeNull();
+        expect(dueStage(SIGNUP, ['stage1'], ist('2026-11-03', '18:59'), a1)).toBeNull();
+        expect(dueStage(SIGNUP, ['stage1'], ist('2026-11-03', '19:00'), a1)?.key).toBe('stage2');
     });
 
-    it('sends stage3 the day after that', () => {
-        expect(dueStage(registeredAgo(49), ['stage1', 'stage2'])?.key).toBe('stage3');
+    it('sends A3 at 11 AM the day after A2 actually went', () => {
+        const a2 = ist('2026-11-03', '19:00');
+        expect(dueStage(SIGNUP, ['stage1', 'stage2'], ist('2026-11-04', '10:59'), a2)).toBeNull();
+        expect(dueStage(SIGNUP, ['stage1', 'stage2'], ist('2026-11-04', '11:00'), a2)?.key).toBe('stage3');
+    });
+
+    it('times A3 from a late A2, never the same day', () => {
+        // A2 only went out on the 4th (an outage): A3 waits for the 5th.
+        const lateA2 = ist('2026-11-04', '09:30');
+        expect(dueStage(SIGNUP, ['stage1', 'stage2'], ist('2026-11-04', '15:00'), lateA2)).toBeNull();
+        expect(dueStage(SIGNUP, ['stage1', 'stage2'], ist('2026-11-05', '11:00'), lateA2)?.key).toBe('stage3');
+    });
+
+    it('a sign-up late in the evening still gets A2 the next evening', () => {
+        const late = ist('2026-11-02', '23:30');
+        expect(dueStage(late, ['stage1'], ist('2026-11-03', '19:00'), ist('2026-11-03', '09:00'))?.key).toBe('stage2');
     });
 
     it('stops once all three have gone', () => {
-        expect(dueStage(registeredAgo(200), ['stage1', 'stage2', 'stage3'])).toBeNull();
+        expect(dueStage(SIGNUP, ['stage1', 'stage2', 'stage3'], ist('2026-11-09', '12:00'))).toBeNull();
     });
 
     it('never skips ahead, even for a lead picked up late', () => {
-        // Three days old and nothing sent — e.g. the feature was switched on
-        // after she registered. Stage 3 says "last one from us", so it must not
-        // be the first thing she ever receives.
-        expect(dueStage(registeredAgo(72), [])?.key).toBe('stage1');
+        // A3 says "last note from us", so it must not be the first thing she gets.
+        expect(dueStage(SIGNUP, [], ist('2026-11-05', '12:00'))?.key).toBe('stage1');
     });
 
-    it('delivers one stage per run rather than a burst', () => {
-        const overdue = registeredAgo(72);
-        expect(dueStage(overdue, [])?.key).toBe('stage1');
-        expect(dueStage(overdue, ['stage1'])?.key).toBe('stage2');
-        expect(dueStage(overdue, ['stage1', 'stage2'])?.key).toBe('stage3');
-    });
-
-    it('holds the next stage until a full gap has passed since the last message', () => {
-        // The catch-up case: registered 3 days ago, stage1 only just sent. Every
-        // registration-based threshold is already passed, so without the gap
-        // stage2 would land minutes after stage1 and read as a malfunction.
-        const justSent = new Date(Date.now() - HOURS(0.5));
-        expect(dueStage(registeredAgo(72), ['stage1'], new Date(), justSent)).toBeNull();
-    });
-
-    it('releases the next stage once the gap has elapsed', () => {
-        const aDayAgo = new Date(Date.now() - HOURS(25));
-        expect(dueStage(registeredAgo(72), ['stage1'], new Date(), aDayAgo)?.key).toBe('stage2');
-    });
-
-    it('still respects the registration threshold, not just the gap', () => {
-        // Gap satisfied, but she only registered 2h ago — stage2 is not due.
-        const longAgo = new Date(Date.now() - HOURS(30));
-        expect(dueStage(registeredAgo(2), ['stage1'], new Date(), longAgo)).toBeNull();
+    it('a late pick-up is spaced out rather than sent as a burst', () => {
+        const justSent = ist('2026-11-05', '11:00');
+        expect(dueStage(SIGNUP, ['stage1'], ist('2026-11-05', '12:00'), justSent)).toBeNull();
+        expect(dueStage(SIGNUP, ['stage1'], ist('2026-11-05', '14:00'), justSent)?.key).toBe('stage2');
     });
 
     it('carries the right discount on each stage', () => {
@@ -98,6 +97,24 @@ describe('stage selection', () => {
         expect(byKey.stage1.discountPercent).toBe(0);
         expect(byKey.stage2.discountPercent).toBe(10);
         expect(byKey.stage3.discountPercent).toBe(20);
+    });
+});
+
+describe('offers', () => {
+    it('on the older templates, last the 24 hours that copy promises', () => {
+        const sent = ist('2026-11-03', '19:00');
+        expect(offerExpiresAt(sent, 'legacy').getTime()).toBe(sent.getTime() + 24 * 3600e3);
+    });
+
+    it('end at midnight IST on the day they are sent ("join by tonight")', () => {
+        expect(offerExpiresAt(ist('2026-11-03', '19:00')).toISOString()).toBe(ist('2026-11-04', '00:00').toISOString());
+        expect(offerExpiresAt(ist('2026-11-04', '11:00')).toISOString()).toBe(ist('2026-11-05', '00:00').toISOString());
+    });
+
+    it('show the monthly price after the discount', () => {
+        expect(discountedMonthlyLabel(100000, 10)).toBe('₹900');
+        expect(discountedMonthlyLabel(100000, 20)).toBe('₹800');
+        expect(discountedMonthlyLabel(108000, 20)).toBe('₹864');
     });
 });
 
@@ -120,12 +137,13 @@ describe('quiet hours', () => {
 
     it('messages during the day', () => {
         expect(isWithinSendWindow(at(10))).toBe(true);
-        expect(isWithinSendWindow(at(20))).toBe(true);
+        expect(isWithinSendWindow(at(18))).toBe(true);
     });
 
-    it('opens at 9 and closes at 21 IST', () => {
+    it('opens at 9 and closes at 8 PM IST', () => {
         expect(isWithinSendWindow(at(9))).toBe(true);
-        expect(isWithinSendWindow(at(21))).toBe(false);
+        expect(isWithinSendWindow(at(19))).toBe(true);
+        expect(isWithinSendWindow(at(20))).toBe(false);
     });
 });
 
@@ -192,9 +210,29 @@ describe('message body values', () => {
         expect(bodyValuesForStage(stages.stage2 as any, { ...lead, week: 0 }, 'Priya', 'https://l')).toBeNull();
     });
 
-    it('maps each stage to its own template', () => {
-        expect(templateForStage('stage1')).toBe('funnel_nurture_1');
-        expect(templateForStage('stage2')).toBe('funnel_nurture_2');
-        expect(templateForStage('stage3')).toBe('funnel_nurture_3');
+    it('uses the older templates until the Fix Pack ones are approved', () => {
+        expect(templateForStage('stage1')).toEqual({ name: 'funnel_nurture_1', copy: 'legacy' });
+        expect(templateForStage('stage2')).toEqual({ name: 'funnel_nurture_2', copy: 'legacy' });
+        expect(templateForStage('stage3')).toEqual({ name: 'funnel_nurture_3', copy: 'legacy' });
+    });
+
+    it('switches each stage to its Fix Pack template on its own, as each is approved', () => {
+        env.msg91WaFunnelA2Template = 'funnel_a2';
+        try {
+            expect(templateForStage('stage1')).toEqual({ name: 'funnel_nurture_1', copy: 'legacy' });
+            expect(templateForStage('stage2')).toEqual({ name: 'funnel_a2', copy: 'pack' });
+        } finally {
+            env.msg91WaFunnelA2Template = undefined;
+        }
+    });
+
+    it('Fix Pack bodies: A1 is name + plan link; the offers add the discounted monthly price', () => {
+        expect(packBodyValues(stages.stage1 as any, 'Priya', 'https://l/1', 100000)).toEqual(['Priya', 'https://l/1']);
+        expect(packBodyValues(stages.stage2 as any, 'Priya', 'https://l/2', 100000)).toEqual(['Priya', '₹900', 'https://l/2']);
+        expect(packBodyValues(stages.stage3 as any, 'Priya', 'https://l/3', 100000)).toEqual(['Priya', '₹800', 'https://l/3']);
+    });
+
+    it('an offer without a known monthly price is not sent', () => {
+        expect(packBodyValues(stages.stage2 as any, 'Priya', 'https://l/2', null)).toBeNull();
     });
 });

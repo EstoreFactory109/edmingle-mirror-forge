@@ -11,6 +11,7 @@ import SendOTPService from "@/services/Whatsapp/sendOTP.service";
 import FunnelRegisterRepository from "@/repository/Users/funnelRegister.repository";
 import FunnelRegisterService from "@/services/Funnel/funnelRegister.service";
 import { isValidFunnelPhone } from "@/services/Funnel/funnelCountryCodes";
+import { clientIpFrom } from "@/services/Tracking/metaCapi.service";
 
 class StudentController{
     private repository = new StudentRepository();
@@ -265,11 +266,11 @@ class StudentController{
      * session here.
      */
     funnelRegister = asyncHandler(async(req:Request,res:Response):Promise<Response>=>{
-        const {name,phone,country_code,funnel_slug,funnel_id,answers,utm,referrer} = req.body;
+        const {name,phone,country_code,funnel_slug,funnel_id,answers,utm,referrer,attribution} = req.body;
 
         const registerResponse = await this.funnelService.registerFromFunnelService(
-            {name,phone,country_code,funnel_slug,funnel_id,answers,utm,referrer},
-            {ip: req.ip, userAgent: req.get("user-agent") ?? ""},
+            {name,phone,country_code,funnel_slug,funnel_id,answers,utm,referrer,attribution},
+            {ip: req.ip, userAgent: req.get("user-agent") ?? "", clientIp: clientIpFrom(req.headers, req.ip)},
             req.User?.userId ?? null
         );
 

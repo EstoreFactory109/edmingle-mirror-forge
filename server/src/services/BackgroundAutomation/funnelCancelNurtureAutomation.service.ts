@@ -13,25 +13,29 @@ import {
     funnelLink,
     generateDiscountToken,
     isWithinSendWindow,
-    templateForStage
+    legacyTemplateForStage,
+    offerExpiresAt,
+    packBodyValues
 } from '@/services/Funnel/funnelNurture';
-import { asTemplateStage, dueCancelStage } from '@/services/Funnel/funnelCancelNurture';
+import { asTemplateStage, dueCancelStage, packTemplateForCancelStage } from '@/services/Funnel/funnelCancelNurture';
+import { isMarketingOptedOut } from '@/services/Msg91/whatsappOptOut';
+
+/** How far back a cancellation can still be in the sequence (C2 lands by day 2). */
+const SEQUENCE_WINDOW_DAYS = 3;
 
 /** Mandate states that mean a fresh checkout would be REFUSED right now. */
 const LIVE_MANDATE_STATES = ['created', 'authenticated', 'active', 'pending', 'paused'];
 
 /**
- * Win-back follow-ups to someone who authorised the mandate, paid the ₹99, and
- * cancelled before the first ₹1000 recurring debit.
+ * Sequence C: win-back follow-ups to someone who authorised the mandate, paid
+ * the ₹99, and cancelled before the first monthly debit.
  *
- *   +24h  10% off, live for 24 hours
- *   +48h  20% off, live for 24 hours, then we stop
+ *   C1  2 hours after the cancellation   10% off, until midnight
+ *   C2  next day, 11 AM                  20% off, until midnight, then we stop
  *
  * Runs every 15 minutes, one stage per person per run, at most once each ever,
- * and only during the same civil hours as the pre-purchase sequence.
- *
- * Both messages reuse the already-approved nurture templates 2 and 3 — see
- * funnelCancelNurture.ts for why that reuse is deliberate rather than lazy.
+ * only during the same civil hours as the pre-purchase sequence, and never to
+ * someone who replied STOP. See funnelCancelNurture.ts for the templates.
  */
 export class FunnelCancelNurtureAutomationService {
     private static instance: FunnelCancelNurtureAutomationService;
@@ -59,7 +63,7 @@ export class FunnelCancelNurtureAutomationService {
         this.isRunning = true;
         logger.info(
             `Funnel cancel-nurture automation enabled - every 15 min, stages at ` +
-            `+${env.funnelCancelNurtureStage2Hours}h / +${env.funnelCancelNurtureStage3Hours}h after cancellation, ` +
+            `C1 +${env.funnelCancelNurtureStage1Minutes} min after cancellation / C2 next day ${env.funnelCancelNurtureStage2At}, ` +
             `halted ${env.funnelCancelNurtureIncludeHalted ? 'counts' : 'does NOT count'} as cancelled`
         );
     }
@@ -100,14 +104,13 @@ export class FunnelCancelNurtureAutomationService {
     }
 
     /** Public so it can be triggered manually for testing. */
-    public async checkAndSend(): Promise<void> {
+    public async checkAndSend(now: Date = new Date()): Promise<void> {
         try {
             if (!(await isAutomationEnabled('funnel_cancel_nurture'))) {
                 logger.info('Funnel cancel-nurture automation is disabled — skipping this run.');
                 return;
             }
 
-            const now = new Date();
             if (!isWithinSendWindow(now)) {
                 return; // Outside civil hours; a later tick will pick these up.
             }
@@ -115,9 +118,7 @@ export class FunnelCancelNurtureAutomationService {
             // The last stage plus a day of slack. A cancellation older than that
             // is left alone rather than being sent "still thinking it over?"
             // about a decision made weeks ago.
-            const oldestRelevant = new Date(
-                now.getTime() - (env.funnelCancelNurtureStage3Hours + 24) * 60 * 60 * 1000
-            );
+            const oldestRelevant = new Date(now.getTime() - SEQUENCE_WINDOW_DAYS * 24 * 60 * 60 * 1000);
 
             const leftStates = env.funnelCancelNurtureIncludeHalted
                 ? ['cancelled', 'halted']
@@ -145,7 +146,7 @@ export class FunnelCancelNurtureAutomationService {
             // Funnels are few and shared; resolve each one once.
             const funnelIds = [...new Set((cancelled as any[]).map((s) => String(s.funnel_id)).filter((id) => id && id !== 'null'))];
             const funnels = await Funnel.find({ _id: { $in: funnelIds } })
-                .select('slug course_id')
+                .select('slug course_id offer.recurring_amount')
                 .lean();
             const funnelById = new Map((funnels as any[]).map((f) => [String(f._id), f]));
 
@@ -184,7 +185,10 @@ export class FunnelCancelNurtureAutomationService {
                     );
                     if (!stage) continue;
 
-                    const template = templateForStage(asTemplateStage(stage).key);
+                    // C1/C2's own copy once approved; until then the older
+                    // nurture templates 2 and 3, so the sequence never goes silent.
+                    const packTemplate = packTemplateForCancelStage(stage.key);
+                    const template = packTemplate ?? legacyTemplateForStage(asTemplateStage(stage).key);
                     if (!template) continue;
 
                     if (!(await this.canCheckOutAgain(sub.student_id, sub.course_id))) {
@@ -194,8 +198,9 @@ export class FunnelCancelNurtureAutomationService {
                     }
 
                     const profile: any = await Profile.findById(sub.student_id)
-                        .select('first_name phone')
+                        .select('first_name phone whatsapp_marketing_opt_out_at')
                         .lean();
+                    if (isMarketingOptedOut(profile)) continue; // replied STOP
                     const phone = profile?.phone;
                     if (!phone) {
                         logger.warn(`Cancel nurture: profile ${sub.student_id} has no phone — skipping`);
@@ -206,9 +211,11 @@ export class FunnelCancelNurtureAutomationService {
                     const discountToken = generateDiscountToken();
                     const link = funnelLink(funnel.slug, discountToken);
 
-                    const bodyValues = bodyValuesForStage(asTemplateStage(stage), lead, name, link);
+                    const bodyValues = packTemplate
+                        ? packBodyValues(asTemplateStage(stage), name, link, funnel.offer?.recurring_amount)
+                        : bodyValuesForStage(asTemplateStage(stage), lead, name, link);
                     if (!bodyValues) {
-                        logger.warn(`Cancel nurture: lead ${lead._id} cannot fill ${stage.key} (missing week) — skipping`);
+                        logger.warn(`Cancel nurture: lead ${lead._id} cannot fill ${stage.key} (missing week or monthly price) — skipping`);
                         continue;
                     }
 
@@ -222,7 +229,7 @@ export class FunnelCancelNurtureAutomationService {
                             $set: {
                                 discount_token: discountToken,
                                 discount_percent: stage.discountPercent,
-                                discount_expires_at: new Date(now.getTime() + stage.discountHours * 60 * 60 * 1000)
+                                discount_expires_at: offerExpiresAt(now, packTemplate ? 'pack' : 'legacy')
                             }
                         }
                     );
@@ -234,7 +241,7 @@ export class FunnelCancelNurtureAutomationService {
                             { _id: lead._id },
                             {
                                 $addToSet: { cancel_nurture_sent: stage.key },
-                                $set: { cancel_nurture_last_sent_at: new Date() }
+                                $set: { cancel_nurture_last_sent_at: now }
                             }
                         );
                         sentCount++;

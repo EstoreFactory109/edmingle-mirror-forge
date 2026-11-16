@@ -84,7 +84,16 @@ const subscriptionSchema: Schema<IRazorpaySubscription> = new Schema({
     // Membership itself lives on the Batch/SubBatch side.
     batch_id: { type: Schema.Types.ObjectId, ref: "Batch", default: null },
     batch_joined: { type: Boolean, default: false },
-    today_class_link_sent_at: { type: Date, default: null }
+    today_class_link_sent_at: { type: Date, default: null },
+    // Stamped once each conversion has reached Meta. Claimed atomically before
+    // the send, because the ₹99 is seen three ways (webhook, the status poll,
+    // reconciliation) and must be reported once; released if Meta fails, so the
+    // retry sweep picks it up.
+    conversion_demo_sent_at: { type: Date, default: null },
+    conversion_first_month_sent_at: { type: Date, default: null },
+    // Demo-week WhatsApps already sent for THIS mandate ('B1', 'B4', …), so a
+    // re-subscribe gets its own week. Claimed before each send.
+    demo_week_sent: { type: [String], default: [] }
 }, { timestamps: true, collection: "razorpay_subscriptions" });
 
 // The two cron queries.

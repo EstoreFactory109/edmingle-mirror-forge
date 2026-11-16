@@ -20,7 +20,8 @@ import {
     readPendingSubscription,
 } from '@/services/subscriptionCheckout';
 import { formatINR as toINR } from '@/lib/funnelCopy';
-import { pushP101DemoPurchase, pushP101GoogleAdsConversion } from '@/lib/googleAds';
+import { pushP101DemoPurchase, pushP101GoogleAdsConversion, setGoogleAdsUserPhone } from '@/lib/googleAds';
+import { trackFunnelDemoPurchase } from '@/lib/metaPixel';
 import { coldEntry, parseFunnelPath, pathFor, type FunnelLocation } from '@/lib/funnelRoutes';
 
 type Screen = 'quiz' | 'build' | 'plan' | 'thanks' | 'checkout' | 'paying' | 'verify';
@@ -458,25 +459,27 @@ export default function FunnelPage() {
         if (!localId) return null;
         const status = await fetchSubscriptionStatus(localId);
         if (status && (status.state === 'authenticated' || status.state === 'active')) {
-            const transactionId = status.paymentId ?? readPendingPaymentId(localId);
-            if (transactionId) {
-                pushP101DemoPurchase(
-                    status.upfrontAmountPaise / 100,
-                    'INR',
-                    transactionId,
-                );
-                pushP101GoogleAdsConversion(
-                    status.upfrontAmountPaise / 100,
-                    'INR',
-                    transactionId,
-                );
+            // The subscription id is the ₹99's event id everywhere (Razorpay
+            // handler, this poll, the server's Meta event), so the copies
+            // collapse into one. The payment id is only a fallback for a
+            // server that does not return it yet.
+            const transactionId = status.razorpaySubscriptionId
+                ?? status.paymentId ?? readPendingPaymentId(localId);
+            if (transactionId && status.upfrontAmountPaise > 0) {
+                const value = status.upfrontAmountPaise / 100;
+                // After a cold return from the UPI app the sign-up's phone is
+                // gone from this page; the account's phone serves instead.
+                setGoogleAdsUserPhone(accountPhone);
+                pushP101DemoPurchase(value, 'INR', transactionId);
+                pushP101GoogleAdsConversion(value, 'INR', transactionId);
+                trackFunnelDemoPurchase(transactionId, value);
             }
             clearPendingPaymentId(localId);
             clearPendingSubscription();
             rememberPaidThisSession(slug);
         }
         return status;
-    }, [pendingSubscriptionId, slug]);
+    }, [pendingSubscriptionId, slug, accountPhone]);
 
     if (state === 'loading' || !answersSettled) {
         // Painted in the brand's background colour rather than white: on a slow

@@ -8,6 +8,7 @@ import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { env } from "@/config/configurations";
 import { IRazorpaySubscription, SubscriptionState } from "@/Types/Models.Types";
+import { trackDemoPaid, trackFirstMonthPaid } from "@/services/Tracking/funnelConversions";
 
 /**
  * Webhook handlers for recurring billing.
@@ -225,6 +226,10 @@ class SubscriptionsRepository {
             logger.info(`Transaction ledger already had ${paymentId}; continuing`);
         }
 
+        // The first-month conversion, checked here rather than in handleCharged
+        // so a debit backfilled by reconciliation counts too.
+        if (kind !== 'subscription_upfront') void trackFirstMonthPaid(sub._id as any);
+
         return { created: true, amountRupees };
     };
 
@@ -344,6 +349,18 @@ class SubscriptionsRepository {
         })();
 
         await this.joinPickedBatch(sub);
+
+        // The ₹99 conversion for Meta. Reached from the webhook, the status
+        // poll and reconciliation alike; it claims its own stamp, so it is
+        // reported once whichever gets here first.
+        void trackDemoPaid(sub._id as any);
+
+        // A WhatsApp-funnel buyer is told in the chat and asked for her address.
+        // A no-op for website purchases; claims its own step, so it runs once.
+        // Imported lazily: the WhatsApp funnel itself depends on this module.
+        void import("@/services/WhatsappFunnel/whatsappFunnel.service")
+            .then((mod) => mod.notifyWhatsappFunnelPaid(String(sub._id)))
+            .catch((error: any) => logger.error(`WhatsApp funnel paid notice failed: ${error?.message ?? error}`));
 
         logger.info(`Mandate authenticated: sub=${sub.razorpay_subscription_id} enrollment=${enrollment._id}`);
         return { enrollmentId: String(enrollment._id) };

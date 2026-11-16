@@ -560,6 +560,9 @@ class SubscriptionsService {
             failureReason: sub.last_failure_description ?? null,
             paymentId: upfrontPayment?.razorpay_payment_id ?? null,
             upfrontAmountPaise: sub.upfront_amount_paise,
+            // The ₹99 conversion's event id, shared by the browser pixel and
+            // the server so Meta keeps one copy (see funnelConversions).
+            razorpaySubscriptionId: sub.razorpay_subscription_id,
             // The upfront cleared but the enrollment write did not: she has paid
             // and must be told access is being set up, not that it failed.
             manualReview: sub.state === 'authenticated' && !sub.enrollment_id

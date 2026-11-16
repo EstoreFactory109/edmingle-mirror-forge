@@ -9,79 +9,71 @@ import { describe, it, expect, vi } from 'vitest';
  * to make here.
  */
 
-vi.mock('@/config/configurations', () => ({
-    env: {
-        funnelCancelNurtureStage2Hours: 24,
-        funnelCancelNurtureStage3Hours: 48,
-        funnelCancelNurtureIncludeHalted: true,
-        funnelNurtureMinGapHours: 24,
-        funnelNurtureStage2DiscountPercent: 10,
-        funnelNurtureStage3DiscountPercent: 20,
-        funnelNurtureStage2DiscountHours: 24,
-        funnelNurtureStage3DiscountHours: 24,
-        msg91WaFunnelNurture1Template: 'funnel_nurture_1',
-        msg91WaFunnelNurture2Template: 'funnel_nurture_2',
-        msg91WaFunnelNurture3Template: 'funnel_nurture_3',
-        funnelPublicBaseUrl: 'https://app.pregnancy101.in',
-        funnelNurtureSendFromHourIst: 9,
-        funnelNurtureSendToHourIst: 21
-    }
+const env = vi.hoisted(() => ({
+    funnelCancelNurtureStage1Minutes: 120,
+    funnelCancelNurtureStage2At: '11:00',
+    funnelCancelNurtureIncludeHalted: true,
+    funnelSequenceMinGapHours: 3,
+    funnelNurtureStage2DiscountPercent: 10,
+    funnelNurtureStage3DiscountPercent: 20,
+    msg91WaFunnelNurture1Template: 'funnel_nurture_1',
+    msg91WaFunnelNurture2Template: 'funnel_nurture_2',
+    msg91WaFunnelNurture3Template: 'funnel_nurture_3',
+    msg91WaFunnelA2Template: undefined as string | undefined,
+    msg91WaFunnelC1Template: undefined as string | undefined,
+    msg91WaFunnelC2Template: undefined as string | undefined,
+    funnelPublicBaseUrl: 'https://app.pregnancy101.in',
+    funnelNurtureSendFromHourIst: 9,
+    funnelNurtureSendToHourIst: 20
 }));
+vi.mock('@/config/configurations', () => ({ env }));
 
-import { asTemplateStage, cancelStages, dueCancelStage } from '@/services/Funnel/funnelCancelNurture';
-import { bodyValuesForStage, templateForStage } from '@/services/Funnel/funnelNurture';
+import { asTemplateStage, cancelStages, dueCancelStage, packTemplateForCancelStage } from '@/services/Funnel/funnelCancelNurture';
+import { bodyValuesForStage, legacyTemplateForStage } from '@/services/Funnel/funnelNurture';
 
-const HOURS = (n: number) => n * 60 * 60 * 1000;
-const cancelledAgo = (hours: number) => new Date(Date.now() - HOURS(hours));
+const ist = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
+// Cancelled Tuesday 3 Nov, 14:00 IST.
+const CANCELLED = ist('2026-11-03', '14:00');
 
-describe('stage selection', () => {
-    it('sends nothing in the first 24 hours', () => {
-        // She has just cancelled. Messaging her an hour later reads as nagging.
-        expect(dueCancelStage(cancelledAgo(1), [])).toBeNull();
-        expect(dueCancelStage(cancelledAgo(23), [])).toBeNull();
+describe('stage selection (C1 +2 h, C2 next day 11 AM)', () => {
+    it('sends nothing in the first 2 hours', () => {
+        expect(dueCancelStage(CANCELLED, [], ist('2026-11-03', '15:59'))).toBeNull();
     });
 
-    it('sends the 10% offer a day after cancelling', () => {
-        expect(dueCancelStage(cancelledAgo(25), [])?.key).toBe('cancel_stage2');
+    it('sends the 10% offer 2 hours after cancelling', () => {
+        expect(dueCancelStage(CANCELLED, [], ist('2026-11-03', '16:00'))?.key).toBe('cancel_stage2');
     });
 
-    it('sends the 20% offer the day after that', () => {
-        expect(dueCancelStage(cancelledAgo(49), ['cancel_stage2'])?.key).toBe('cancel_stage3');
+    it('sends the 20% offer at 11 AM the day after C1 went', () => {
+        const c1 = ist('2026-11-03', '16:00');
+        expect(dueCancelStage(CANCELLED, ['cancel_stage2'], ist('2026-11-04', '10:59'), c1)).toBeNull();
+        expect(dueCancelStage(CANCELLED, ['cancel_stage2'], ist('2026-11-04', '11:00'), c1)?.key).toBe('cancel_stage3');
+    });
+
+    it('a late-evening cancellation gets C1 next morning and C2 the day after', () => {
+        // Cancelled at 19:30: C1 is due at 21:30, outside the window, so the
+        // cron sends it at 9 AM; C2 then follows the day after, not 2 hours later.
+        const late = ist('2026-11-03', '19:30');
+        const c1 = ist('2026-11-04', '09:00');
+        expect(dueCancelStage(late, ['cancel_stage2'], ist('2026-11-04', '11:00'), c1)).toBeNull();
+        expect(dueCancelStage(late, ['cancel_stage2'], ist('2026-11-05', '11:00'), c1)?.key).toBe('cancel_stage3');
     });
 
     it('stops after both have gone', () => {
-        expect(dueCancelStage(cancelledAgo(200), ['cancel_stage2', 'cancel_stage3'])).toBeNull();
+        expect(dueCancelStage(CANCELLED, ['cancel_stage2', 'cancel_stage3'], ist('2026-11-09', '12:00'))).toBeNull();
     });
 
-    it('never opens with the 20% message, even for a cancellation picked up late', () => {
-        // Four days old and nothing sent — e.g. the feature was switched on
-        // after she cancelled. Stage 3's copy is "last one from us", so it must
-        // not be the first thing she ever receives.
-        expect(dueCancelStage(cancelledAgo(96), [])?.key).toBe('cancel_stage2');
+    it('never opens with the 20% message, even when picked up late', () => {
+        expect(dueCancelStage(CANCELLED, [], ist('2026-11-06', '12:00'))?.key).toBe('cancel_stage2');
     });
 
-    it('delivers one stage per run rather than both at once', () => {
-        const overdue = cancelledAgo(96);
-        expect(dueCancelStage(overdue, [])?.key).toBe('cancel_stage2');
-        expect(dueCancelStage(overdue, ['cancel_stage2'])?.key).toBe('cancel_stage3');
-    });
-
-    it('holds the second stage until a full gap has passed', () => {
-        const justSent = new Date(Date.now() - HOURS(0.5));
-        expect(dueCancelStage(cancelledAgo(96), ['cancel_stage2'], new Date(), justSent)).toBeNull();
-    });
-
-    it('counts a PRE-PURCHASE message towards that gap too', () => {
+    it('counts a PRE-PURCHASE message towards the gap', () => {
         // The automation passes nurture_last_sent_at when no win-back message
-        // has gone yet. She does not experience these as two systems, so a 10%
-        // offer an hour after some other follow-up reads as a malfunction.
-        const anHourAgo = new Date(Date.now() - HOURS(1));
-        expect(dueCancelStage(cancelledAgo(96), [], new Date(), anHourAgo)).toBeNull();
-    });
-
-    it('releases the next stage once the gap has elapsed', () => {
-        const aDayAgo = new Date(Date.now() - HOURS(25));
-        expect(dueCancelStage(cancelledAgo(96), ['cancel_stage2'], new Date(), aDayAgo)?.key).toBe('cancel_stage3');
+        // has gone yet: a 10% offer an hour after some other follow-up reads
+        // as a malfunction.
+        const anHourAgo = ist('2026-11-03', '15:00');
+        expect(dueCancelStage(CANCELLED, [], ist('2026-11-03', '16:00'), anHourAgo)).toBeNull();
+        expect(dueCancelStage(CANCELLED, [], ist('2026-11-03', '18:00'), anHourAgo)?.key).toBe('cancel_stage2');
     });
 
     it('carries 10% then 20%', () => {
@@ -94,10 +86,25 @@ describe('stage selection', () => {
 describe('template reuse', () => {
     const lead = { week: 30, main_concern: 'back_hip_pain', funnel_slug: 'prenatal-onwards-program' };
 
-    it('borrows the two already-approved nurture templates', () => {
+    it('falls back to the older nurture templates until C1/C2 are approved', () => {
         const byKey = Object.fromEntries(cancelStages().map((s) => [s.key, s]));
-        expect(templateForStage(asTemplateStage(byKey.cancel_stage2).key)).toBe('funnel_nurture_2');
-        expect(templateForStage(asTemplateStage(byKey.cancel_stage3).key)).toBe('funnel_nurture_3');
+        expect(packTemplateForCancelStage('cancel_stage2')).toBeUndefined();
+        expect(legacyTemplateForStage(asTemplateStage(byKey.cancel_stage2).key)).toBe('funnel_nurture_2');
+        expect(legacyTemplateForStage(asTemplateStage(byKey.cancel_stage3).key)).toBe('funnel_nurture_3');
+    });
+
+    it('uses C1/C2 once approved, independent of A2 being approved', () => {
+        env.msg91WaFunnelA2Template = 'funnel_a2';
+        env.msg91WaFunnelC1Template = 'funnel_c1';
+        try {
+            expect(packTemplateForCancelStage('cancel_stage2')).toBe('funnel_c1');
+            // C2 not approved: its fallback is still the OLD nurture 3, never A3.
+            expect(packTemplateForCancelStage('cancel_stage3')).toBeUndefined();
+            expect(legacyTemplateForStage('stage3')).toBe('funnel_nurture_3');
+        } finally {
+            env.msg91WaFunnelA2Template = undefined;
+            env.msg91WaFunnelC1Template = undefined;
+        }
     });
 
     it('fills the borrowed templates with the same body values they expect', () => {

@@ -27,12 +27,17 @@ export type AutomationKey =
     | "funnel_cancel_nurture"
     | "funnel_bonus"
     | "partner_yoga_bonus"
-    | "gmail_inbound_leads";
+    | "funnel_demo_week"
+    | "gmail_inbound_leads"
+    | "whatsapp_assistant"
+    | "whatsapp_funnel";
 
 export interface AutomationDef {
     key: AutomationKey;
     label: string;
     description: string;
+    /** State when no setting has been saved yet. Omitted = enabled. */
+    defaultEnabled?: boolean;
 }
 
 /**
@@ -112,6 +117,11 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         description: "One-time WhatsApp sent ~48 hours after someone pays the funnel trial, with a free bonus video playlist. Sent whether or not she has since cancelled — not a sales message."
     },
     {
+        key: "funnel_demo_week",
+        label: "Funnel Demo Week Messages",
+        description: "WhatsApps across the ₹99 demo week: welcome on payment, Friday 6 PM 'Rita is live tomorrow', 1 hour before the Saturday live, a day-5 check-in, and day 6 'your plan starts tomorrow'. The check-in and plan reminder stop if she cancels or replies STOP."
+    },
+    {
         key: "partner_yoga_bonus",
         label: "Sunday Partner Yoga Bonus",
         description: "Every Sunday at each batch's class time, paid students of courses with the Partner Yoga toggle on get Routine 1 or Routine 2 (alternating per student)."
@@ -125,6 +135,18 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         key: "webinar_link_schedules",
         label: "Webinar Link Schedules",
         description: "WhatsApp webinar link sent to a course's enrolled students on each date or weekday configured on a webinar-schedule curriculum section."
+    },
+    {
+        key: "whatsapp_assistant",
+        label: "WhatsApp Student Assistant",
+        description: "Answers students' WhatsApp messages from their own data: next class and link, schedule, recordings, extra classes, plan and payments. Medical questions go to the team. Off until switched on.",
+        defaultEnabled: false
+    },
+    {
+        key: "whatsapp_funnel",
+        label: "WhatsApp Funnel",
+        description: "Takes a new lead who messages the business number through the funnel on WhatsApp: the quiz, language, batch time and plan, then a Razorpay payment link, then her address. Off until switched on.",
+        defaultEnabled: false
     }
 ];
 
@@ -145,7 +167,7 @@ const loadEnabledMap = async (): Promise<Record<string, boolean>> => {
 
     const map: Record<string, boolean> = {};
     // Default everything to enabled, then overlay whatever the DB says.
-    for (const def of AUTOMATION_DEFS) map[def.key] = true;
+    for (const def of AUTOMATION_DEFS) map[def.key] = def.defaultEnabled ?? true;
 
     try {
         const docs = await AutomationSetting.find({}, "key enabled").lean();

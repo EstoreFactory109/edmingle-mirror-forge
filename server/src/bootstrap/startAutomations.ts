@@ -22,6 +22,8 @@ import { ExtraClassOccurrenceGeneratorService } from "@/services/BackgroundAutom
 import { ExtraClassQaReminderAutomationService } from "@/services/BackgroundAutomation/extraClassQaReminderAutomation.service"
 import { WebinarScheduleAutomationService } from "@/services/BackgroundAutomation/webinarScheduleAutomation.service"
 import { WebhookEventRetryAutomationService } from "@/services/BackgroundAutomation/webhookEventRetry.service"
+import { ConversionRetryAutomationService } from "@/services/BackgroundAutomation/conversionRetry.service"
+import { FunnelDemoWeekAutomationService } from "@/services/BackgroundAutomation/funnelDemoWeekAutomation.service"
 import { SubscriptionReconciliationAutomationService } from "@/services/BackgroundAutomation/subscriptionReconciliation.service"
 import { MandatePreDebitReminderAutomationService } from "@/services/BackgroundAutomation/mandatePreDebitReminder.service"
 
@@ -46,6 +48,14 @@ export function startAllAutomations(): void {
         logger.info('Webhook event retry service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize webhook event retry service: ${error}`);
+    }
+
+    // Meta conversions that did not get through the first time
+    try {
+        ConversionRetryAutomationService.getInstance().startAutomation();
+        logger.info('Conversion retry service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize conversion retry service: ${error}`);
     }
 
     try {
@@ -161,7 +171,7 @@ export function startAllAutomations(): void {
         logger.error(`Failed to initialize trial reminder automation service: ${error}`);
     }
 
-    // Funnel follow-ups for quiz finishers who never paid (+1h / +24h / +48h)
+    // Funnel follow-ups for quiz finishers who never paid (A1 +45 min, A2, A3)
     try {
         const funnelNurtureService = FunnelNurtureAutomationService.getInstance();
         funnelNurtureService.startAutomation();
@@ -170,7 +180,7 @@ export function startAllAutomations(): void {
         logger.error(`Failed to initialize funnel nurture automation service: ${error}`);
     }
 
-    // Funnel win-back for mandates cancelled before the first renewal (+24h / +48h)
+    // Funnel win-back for mandates cancelled before the first renewal (C1 +2h, C2)
     try {
         const funnelCancelNurtureService = FunnelCancelNurtureAutomationService.getInstance();
         funnelCancelNurtureService.startAutomation();
@@ -179,13 +189,21 @@ export function startAllAutomations(): void {
         logger.error(`Failed to initialize funnel cancel-nurture automation service: ${error}`);
     }
 
-    // Funnel day-2 free bonus — a thank-you video, sent regardless of later cancellation
+    // Funnel day-2 free bonus (B3, 6 PM) — sent regardless of later cancellation
     try {
         const funnelBonusService = FunnelBonusAutomationService.getInstance();
         funnelBonusService.startAutomation();
         logger.info('Funnel bonus automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize funnel bonus automation service: ${error}`);
+    }
+
+    // Funnel demo week — welcome, Friday, Saturday live, day 5, day 6
+    try {
+        FunnelDemoWeekAutomationService.getInstance().startAutomation();
+        logger.info('Funnel demo-week automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize funnel demo-week automation service: ${error}`);
     }
 
     // Sunday Partner Yoga bonus — alternating routines at each batch's class time

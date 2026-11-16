@@ -64,11 +64,18 @@ export interface FunnelRegisterInput {
     answers?: FunnelRegisterAnswers;
     utm?: Record<string, string>;
     referrer?: string;
+    /** Ad-click ids and Meta's `_fbp`/`_fbc` cookies, read in the browser. */
+    attribution?: { gclid?: string; fbclid?: string; fbp?: string; fbc?: string };
 }
+
+const clip = (value: unknown, max: number): string =>
+    typeof value === "string" ? value.trim().slice(0, max) : "";
 
 export interface RequestMeta {
     ip?: string;
     userAgent?: string;
+    /** The visitor's own address from behind nginx, for conversion matching only. */
+    clientIp?: string | null;
 }
 
 /**
@@ -183,6 +190,44 @@ const ANSWER_TO_PARTNER: Record<string, string> = {
     Maybe: "maybe", maybe: "maybe",
     "He won't": "no", no: "no"
 };
+
+/**
+ * Welcome message after a buyer's WhatsApp number is proven — by the OTP on the
+ * thank-you screen, or by her buying on WhatsApp itself.
+ *
+ * Best-effort and deliberately NOT awaited by callers: the verification itself
+ * has already succeeded and been written, so a WhatsApp outage must not turn a
+ * completed enrolment into an error the customer sees.
+ */
+export function sendFunnelWelcome(profileId: string, phone: string, firstName: string): void {
+    if (env.msg91WaFunnelB1Template) {
+        // The demo-week welcome (B1) already went out at payment, so
+        // only today's class link is left to send here.
+        sendTodayClassLink(profileId, phone).catch((error: any) => {
+            logger.error(`funnel today-class link failed for ${profileId}: ${error?.message ?? error}`);
+        });
+    } else if (env.msg91WaFunnelWelcomeTemplate) {
+        /**
+         * ONE body variable — the first name — because the approved copy
+         * carries the organisation name as fixed text ("Welcome to
+         * Pregnancy 101."), not as a placeholder.
+         *
+         * The count here must equal the number of {{n}} in the approved
+         * template EXACTLY. Send a spare and Meta rejects the message
+         * for a parameter mismatch, while MSG91 still answers 200 and
+         * our audit log still records success — accepted is not
+         * delivered, so this failure mode is completely silent.
+         */
+        sendMsg91WaTemplate(phone, env.msg91WaFunnelWelcomeTemplate, {
+            bodyValues: [firstName || 'there']
+        }).then(async (welcome) => {
+            // A buyer gets today's class link right after the welcome — never before it.
+            if (welcome?.success) await sendTodayClassLink(profileId, phone);
+        }).catch((error: any) => {
+            logger.error(`funnel welcome message failed for ${profileId}: ${error?.message ?? error}`);
+        });
+    }
+}
 
 class FunnelRegisterRepository {
     /**
@@ -313,6 +358,10 @@ class FunnelRegisterRepository {
                 referrer: input.referrer ?? "",
                 ip_hash: hashIp(meta.ip),
                 user_agent: (meta.userAgent ?? "").slice(0, 400),
+                gclid: clip(input.attribution?.gclid, 300),
+                fbclid: clip(input.attribution?.fbclid, 500),
+                fbp: clip(input.attribution?.fbp, 300),
+                fbc: clip(input.attribution?.fbc, 600),
                 is_new_account: isNewAccount
             });
             return new serviceResponse<IFunnelLead>(true, 201, "Lead recorded", lead);
@@ -469,35 +518,7 @@ class FunnelRegisterRepository {
 
             logger.info(`funnel phone verified for ${profile._id}${profile.pending_phone ? ' (number changed)' : ''}`);
 
-            /**
-             * Welcome message, to the number we just proved.
-             *
-             * Best-effort and deliberately NOT awaited into the result: the
-             * verification itself has already succeeded and been written, so a
-             * WhatsApp outage must not turn a completed enrolment into an
-             * error the customer sees.
-             */
-            if (env.msg91WaFunnelWelcomeTemplate) {
-                /**
-                 * ONE body variable — the first name — because the approved copy
-                 * carries the organisation name as fixed text ("Welcome to
-                 * Pregnancy 101."), not as a placeholder.
-                 *
-                 * The count here must equal the number of {{n}} in the approved
-                 * template EXACTLY. Send a spare and Meta rejects the message
-                 * for a parameter mismatch, while MSG91 still answers 200 and
-                 * our audit log still records success — accepted is not
-                 * delivered, so this failure mode is completely silent.
-                 */
-                sendMsg91WaTemplate(nextPhone, env.msg91WaFunnelWelcomeTemplate, {
-                    bodyValues: [updated?.first_name || profile.first_name || 'there']
-                }).then(async (welcome) => {
-                    // A buyer gets today's class link right after the welcome — never before it.
-                    if (welcome?.success) await sendTodayClassLink(String(profile._id), nextPhone);
-                }).catch((error: any) => {
-                    logger.error(`funnel welcome message failed for ${profile._id}: ${error?.message ?? error}`);
-                });
-            }
+            sendFunnelWelcome(String(profile._id), nextPhone, updated?.first_name || profile.first_name || 'there');
             return new serviceResponse<{ phone: string; verified: boolean }>(
                 true, 200, "WhatsApp number verified", { phone: updated?.phone ?? nextPhone, verified: true }
             );

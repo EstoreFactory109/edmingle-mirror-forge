@@ -32,6 +32,7 @@ const DEMO_VIDEO = 'https://event.webinarjam.com/k50r1k/register/demo123';
 const ok = () => ({ success: true, status: 200, message: 'sent', data: {} });
 
 let profileId: mongoose.Types.ObjectId;
+let env: any;
 
 beforeAll(async () => {
     process.env.MSG91_WA_FUNNEL_NURTURE_1_TEMPLATE = 'funnel_nurture_1';
@@ -51,6 +52,7 @@ beforeAll(async () => {
     Profile = (await import('@/models/Profile/profile.model')).default;
     Subscription = (await import('@/models/Payments/subscription.model')).default;
 
+    env = (await import('@/config/configurations')).env;
     const mod = await import('@/services/BackgroundAutomation/funnelNurtureAutomation.service');
     service = mod.FunnelNurtureAutomationService.getInstance();
 }, 120000);
@@ -83,11 +85,23 @@ const seed = async () => {
         slug: SLUG,
         course_id: COURSE_ID,
         status: 'published',
-        demo_video_url: DEMO_VIDEO
+        demo_video_url: DEMO_VIDEO,
+        offer: { recurring_amount: 100000 }
     });
 };
 
-/** A lead that registered `hoursAgo` and has had `sent` already. */
+/**
+ * The moment every run below happens at: noon IST tomorrow. Fixed because the
+ * stages are clock times (A2 at 7 PM the next day), so "25 hours ago" means a
+ * different thing at 9 AM than at 9 PM; tomorrow so an offer's midnight
+ * expiry is still in the real future.
+ */
+const NOW = (() => {
+    const istDay = Math.floor((Date.now() + 5.5 * 3600e3) / 864e5) + 1;
+    return new Date(istDay * 864e5 - 5.5 * 3600e3 + 12 * 3600e3);
+})();
+
+/** A lead that registered `hoursAgo` before NOW and has had `sent` already. */
 const makeLead = async (hoursAgo: number, sent: string[] = []) => {
     const lead = await FunnelLead.create({
         profile_id: profileId,
@@ -100,7 +114,7 @@ const makeLead = async (hoursAgo: number, sent: string[] = []) => {
     // createdAt is immutable under `timestamps`, so backdate via the driver.
     await FunnelLead.collection.updateOne(
         { _id: lead._id } as any,
-        { $set: { createdAt: new Date(Date.now() - hoursAgo * 60 * 60 * 1000) } }
+        { $set: { createdAt: new Date(NOW.getTime() - hoursAgo * 60 * 60 * 1000) } }
     );
     return lead;
 };
@@ -115,7 +129,7 @@ describe('funnel nurture automation', () => {
     test('sends stage1 an hour after registration', async () => {
         await makeLead(1.5);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).toHaveBeenCalledTimes(1);
         const [phone, template, options] = sendMock.mock.calls[0] as any[];
@@ -134,7 +148,7 @@ describe('funnel nurture automation', () => {
         await Funnel.collection.updateOne({ slug: SLUG }, { $set: { demo_video_url: '' } });
         await makeLead(1.5);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
         await Funnel.collection.updateOne({ slug: SLUG }, { $set: { demo_video_url: DEMO_VIDEO } });
@@ -146,7 +160,7 @@ describe('funnel nurture automation', () => {
         // hand it out just as freely.
         await makeLead(1.5);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         const payload = JSON.stringify(sendMock.mock.calls[0]);
         expect(payload).not.toContain(DEMO_VIDEO);
@@ -156,7 +170,7 @@ describe('funnel nurture automation', () => {
     test('does not send before the first stage is due', async () => {
         await makeLead(0.25);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -164,18 +178,18 @@ describe('funnel nurture automation', () => {
     test('records the stage so a second run sends nothing', async () => {
         await makeLead(1.5);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).toHaveBeenCalledTimes(1);
 
         sendMock.mockClear();
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         expect(sendMock).not.toHaveBeenCalled();
     });
 
     test('stage2 carries her concern and a live 10% offer link', async () => {
-        await makeLead(25, ['stage1']);
+        await makeLead(40, ['stage1']);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         const [, template, options] = sendMock.mock.calls[0] as any[];
         expect(template).toBe('funnel_nurture_2');
@@ -191,7 +205,7 @@ describe('funnel nurture automation', () => {
     test('stage3 raises the offer to 20%', async () => {
         await makeLead(49, ['stage1', 'stage2']);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         const [, template] = sendMock.mock.calls[0] as any[];
         expect(template).toBe('funnel_nurture_3');
@@ -202,7 +216,7 @@ describe('funnel nurture automation', () => {
     test('stops completely after the third message', async () => {
         await makeLead(200, ['stage1', 'stage2', 'stage3']);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -210,14 +224,14 @@ describe('funnel nurture automation', () => {
     test('never messages someone who has already paid', async () => {
         // The entire point of the sequence — offering a discount to a paying
         // customer for something she already owns would be a real incident.
-        await makeLead(25, ['stage1']);
+        await makeLead(40, ['stage1']);
         await Subscription.collection.insertOne({
             student_id: profileId,
             course_id: COURSE_ID,
             state: 'active'
         } as any);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
         const lead: any = await FunnelLead.findOne({}).lean();
@@ -228,12 +242,12 @@ describe('funnel nurture automation', () => {
         await makeLead(1.5);
         sendMock.mockResolvedValue({ success: false, status: 500, message: 'nope', data: null });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         const afterFail: any = await FunnelLead.findOne({}).lean();
         expect(afterFail.nurture_sent).toEqual([]);
 
         sendMock.mockResolvedValue(ok());
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         const afterRetry: any = await FunnelLead.findOne({}).lean();
         expect(afterRetry.nurture_sent).toEqual(['stage1']);
     });
@@ -244,7 +258,7 @@ describe('funnel nurture automation', () => {
         // milliseconds elapse between this line and the run below.
         await makeLead(60);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).toHaveBeenCalledTimes(1);
         expect((sendMock.mock.calls[0] as any[])[1]).toBe('funnel_nurture_1');
@@ -254,7 +268,7 @@ describe('funnel nurture automation', () => {
         // Weeks old: "still thinking it over?" about last month is worse silence.
         await makeLead(24 * 30);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -283,7 +297,7 @@ describe('a paying customer is never messaged', () => {
         await makeLead(1.5);
         await payWith({ state: 'authenticated', authenticated_at: new Date() });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -295,10 +309,10 @@ describe('a paying customer is never messaged', () => {
         ['halted', { state: 'halted' }],
         ['completed', { state: 'completed' }]
     ])('no stage2 for a %s mandate', async (_label, fields) => {
-        await makeLead(25, ['stage1']);
+        await makeLead(40, ['stage1']);
         await payWith(fields);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -307,7 +321,7 @@ describe('a paying customer is never messaged', () => {
         await makeLead(49, ['stage1', 'stage2']);
         await payWith({ state: 'active' });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -315,7 +329,7 @@ describe('a paying customer is never messaged', () => {
     test('an enrollment alone is enough, with no subscription row at all', async () => {
         // The mandate webhook and the enrollment write are separate paths;
         // whichever lands first has to stop the sequence.
-        await makeLead(25, ['stage1']);
+        await makeLead(40, ['stage1']);
         const Enrollment = (await import('@/models/EnrollmentAndStudentManagement/enrollments.model')).default;
         await Enrollment.collection.insertOne({
             student_id: profileId,
@@ -323,7 +337,7 @@ describe('a paying customer is never messaged', () => {
             status: 'active'
         } as any);
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
@@ -331,25 +345,83 @@ describe('a paying customer is never messaged', () => {
     test('paid and then CANCELLED is still paid, as far as this sequence is concerned', async () => {
         // She belongs to the win-back sequence now. Without this she would be
         // offered the same two discounts twice, on two different clocks.
-        await makeLead(25, ['stage1']);
+        await makeLead(40, ['stage1']);
         await payWith({ state: 'cancelled', authenticated_at: new Date(), cancelled_at: new Date() });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
 
         expect(sendMock).not.toHaveBeenCalled();
     });
 
     test('she drops out permanently, not just for this run', async () => {
-        await makeLead(25, ['stage1']);
+        await makeLead(40, ['stage1']);
         await payWith({ state: 'active' });
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         const lead: any = await FunnelLead.findOne({}).lean();
         expect(lead.converted_at).not.toBeNull();
 
         // Even with the payment record gone, converted_at keeps her out.
         await Subscription.deleteMany({});
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
+        expect(sendMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('Fix Pack copy and STOP', () => {
+    test('A2 on its own template: name, the discounted monthly price, the offer link', async () => {
+        env.msg91WaFunnelA2Template = 'funnel_a2';
+        try {
+            await makeLead(40, ['stage1']);
+            await service.checkAndSend(NOW);
+
+            const [, template, options] = sendMock.mock.calls[0] as any[];
+            expect(template).toBe('funnel_a2');
+            const lead: any = await FunnelLead.findOne({}).lean();
+            expect(options.bodyValues).toEqual(['Priya', '₹900', `https://app.pregnancy101.in/f/${SLUG}/plan?d=${lead.discount_token}`]);
+        } finally {
+            env.msg91WaFunnelA2Template = undefined;
+        }
+    });
+
+    test('A1 on its own template needs no demo video', async () => {
+        env.msg91WaFunnelA1Template = 'funnel_a1';
+        try {
+            await Funnel.updateOne({ slug: SLUG }, { $unset: { demo_video_url: 1 } });
+            await makeLead(1);
+            await service.checkAndSend(NOW);
+            const [, template, options] = sendMock.mock.calls[0] as any[];
+            expect(template).toBe('funnel_a1');
+            expect(options.bodyValues).toEqual(['Priya', `https://app.pregnancy101.in/f/${SLUG}/plan`]);
+        } finally {
+            env.msg91WaFunnelA1Template = undefined;
+        }
+    });
+
+    test('a Fix Pack offer ends at midnight IST the day it was sent ("by tonight")', async () => {
+        env.msg91WaFunnelA2Template = 'funnel_a2';
+        try {
+            await makeLead(40, ['stage1']);
+            await service.checkAndSend(NOW);
+            const lead: any = await FunnelLead.findOne({}).lean();
+            const istMidnightAfterNow = new Date(Math.ceil((NOW.getTime() + 5.5 * 3600e3) / 864e5) * 864e5 - 5.5 * 3600e3);
+            expect(lead.discount_expires_at.toISOString()).toBe(istMidnightAfterNow.toISOString());
+        } finally {
+            env.msg91WaFunnelA2Template = undefined;
+        }
+    });
+
+    test('an offer on the older template keeps the 24 hours that copy promises', async () => {
+        await makeLead(40, ['stage1']);
+        await service.checkAndSend(NOW);
+        const lead: any = await FunnelLead.findOne({}).lean();
+        expect(lead.discount_expires_at.getTime()).toBe(NOW.getTime() + 24 * 3600e3);
+    });
+
+    test('someone who replied STOP gets nothing', async () => {
+        await Profile.updateOne({ _id: profileId }, { $set: { whatsapp_marketing_opt_out_at: new Date() } });
+        await makeLead(1.5);
+        await service.checkAndSend(NOW);
         expect(sendMock).not.toHaveBeenCalled();
     });
 });

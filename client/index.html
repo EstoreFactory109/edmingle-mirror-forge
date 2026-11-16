@@ -59,8 +59,13 @@
       s.parentNode.insertBefore(t, s)
     }(window, document, 'script',
       'https://connect.facebook.net/en_US/fbevents.js');
-    fbq('init', '1257723954101468');
-    fbq('track', 'PageView');
+    // Not on a developer's machine: local runs were sending hundreds of test
+    // PageViews a week into the live dataset. fbq stays defined, but with no
+    // pixel initialised it sends nothing, so calls elsewhere are harmless.
+    if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+      fbq('init', '1257723954101468');
+      fbq('track', 'PageView');
+    }
   </script>
   <!-- End Meta Pixel Code -->
 

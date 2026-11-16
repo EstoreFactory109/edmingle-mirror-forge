@@ -34,13 +34,13 @@ async function main() {
     console.log('  templates (reused) :',
         `2=${env.msg91WaFunnelNurture2Template || 'MISSING'}`,
         `3=${env.msg91WaFunnelNurture3Template || 'MISSING'}`);
-    console.log('  stages at          :', `+${env.funnelCancelNurtureStage2Hours}h / +${env.funnelCancelNurtureStage3Hours}h after cancelling`);
+    console.log('  stages at          :', `C1 +${env.funnelCancelNurtureStage1Minutes} min after cancelling / C2 next day ${env.funnelCancelNurtureStage2At}`);
     console.log('  discounts          :', `${env.funnelNurtureStage2DiscountPercent}% then ${env.funnelNurtureStage3DiscountPercent}%`);
     console.log('  halted counts?     :', env.funnelCancelNurtureIncludeHalted);
     console.log('  send window (IST)  :', `${env.funnelNurtureSendFromHourIst}:00-${env.funnelNurtureSendToHourIst}:00`,
         isWithinSendWindow(now) ? '(open now)' : '(CLOSED now — nothing will send)');
 
-    const oldest = new Date(now.getTime() - (env.funnelCancelNurtureStage3Hours + 24) * 60 * 60 * 1000);
+    const oldest = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
     const leftStates = env.funnelCancelNurtureIncludeHalted ? ['cancelled', 'halted'] : ['cancelled'];
 
     const subs: any[] = await Subscription.find({

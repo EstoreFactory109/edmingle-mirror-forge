@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { env } from "@/config/configurations";
+import { atIstClock, endOfIstDay } from "./funnelSchedule";
 
 /**
  * Pure helpers for the funnel nurture sequence.
@@ -14,57 +15,43 @@ export type NurtureStageKey = 'stage1' | 'stage2' | 'stage3';
 
 export interface NurtureStage {
     key: NurtureStageKey;
-    /** Hours after registration at which this stage becomes due. */
-    dueAfterHours: number;
-    /** Percent off the first-period amount, or 0 for the no-offer stage. */
+    /** Percent off the monthly plan, or 0 for the no-offer stage. */
     discountPercent: number;
-    /** How long that offer stays live, matching what the copy promises. */
-    discountHours: number;
 }
 
-/** Newest first: the furthest-along stage a lead qualifies for wins. */
+/**
+ * The sequence, oldest first (Fix Pack, 3 Nov):
+ *
+ *   stage1  A1  45 min after sign-up             no offer
+ *   stage2  A2  next day, 19:00                   10% off, ends midnight
+ *   stage3  A3  the day after A2 went, 11:00      20% off, ends midnight
+ */
 export function nurtureStages(): NurtureStage[] {
     return [
-        {
-            key: 'stage3',
-            dueAfterHours: env.funnelNurtureStage3Hours,
-            discountPercent: env.funnelNurtureStage3DiscountPercent,
-            discountHours: env.funnelNurtureStage3DiscountHours
-        },
-        {
-            key: 'stage2',
-            dueAfterHours: env.funnelNurtureStage2Hours,
-            discountPercent: env.funnelNurtureStage2DiscountPercent,
-            discountHours: env.funnelNurtureStage2DiscountHours
-        },
-        {
-            key: 'stage1',
-            dueAfterHours: env.funnelNurtureStage1Hours,
-            discountPercent: 0,
-            discountHours: 0
-        }
+        { key: 'stage1', discountPercent: 0 },
+        { key: 'stage2', discountPercent: env.funnelNurtureStage2DiscountPercent },
+        { key: 'stage3', discountPercent: env.funnelNurtureStage3DiscountPercent }
     ];
+}
+
+/**
+ * When a stage comes due. A3 is timed from when A2 actually went out, so a late
+ * A2 cannot be followed by an A3 the same day.
+ */
+export function stageDueAt(key: NurtureStageKey, registeredAt: Date, lastSentAt?: Date | null): Date {
+    if (key === 'stage1') return new Date(registeredAt.getTime() + env.funnelNurtureStage1Minutes * 60 * 1000);
+    if (key === 'stage2') return atIstClock(registeredAt, 1, env.funnelNurtureStage2At);
+    return atIstClock(lastSentAt ? new Date(lastSentAt) : registeredAt, 1, env.funnelNurtureStage3At);
 }
 
 /**
  * The single stage to send now, or null.
  *
- * Deliberately returns ONE stage per run even when a lead is overdue for
- * several — someone who registered three days ago and is only now being picked
- * up (a worker outage, or the feature being switched on) should receive the
- * sequence over the following days, not three messages in the same minute.
- *
- * Two clocks have to agree before a stage goes out:
- *
- *   1. REGISTRATION — the stage's own threshold (+1h / +24h / +48h). This is
- *      what the copy is written around.
- *   2. THE LAST MESSAGE — at least linkNurtureMinGapHours since whatever we
- *      last sent her. On its own, clock 1 is not enough: a lead picked up two
- *      days late is already past every threshold, so stage 2 would arrive
- *      minutes after stage 1 and read as a malfunction.
- *
- * Stages are also strictly ordered: stage 3's copy says "last one from us", so
- * it must never arrive before the two it refers back to.
+ * Strictly in order — A3's "last note from us" must never arrive before the
+ * two it follows — and one per run, so a lead picked up late (an outage, the
+ * feature switched on afterwards) gets the sequence over the following days
+ * rather than in one burst. funnelSequenceMinGapHours is the floor between two
+ * messages either way.
  */
 export function dueStage(
     registeredAt: Date,
@@ -72,22 +59,33 @@ export function dueStage(
     now: Date = new Date(),
     lastSentAt?: Date | null
 ): NurtureStage | null {
-    const hoursSince = (now.getTime() - registeredAt.getTime()) / (1000 * 60 * 60);
     const sent = new Set(alreadySent || []);
-
-    // Oldest-first, so the earliest unsent stage goes out before later ones.
-    const inOrder = [...nurtureStages()].reverse();
-    for (const stage of inOrder) {
+    for (const stage of nurtureStages()) {
         if (sent.has(stage.key)) continue;
-        if (hoursSince < stage.dueAfterHours) return null; // not due yet, and nothing later can be either
-
-        if (lastSentAt) {
-            const hoursSinceLast = (now.getTime() - new Date(lastSentAt).getTime()) / (1000 * 60 * 60);
-            if (hoursSinceLast < env.funnelNurtureMinGapHours) return null;
+        if (now < stageDueAt(stage.key, registeredAt, lastSentAt)) return null;
+        if (lastSentAt && now.getTime() - new Date(lastSentAt).getTime() < env.funnelSequenceMinGapHours * 60 * 60 * 1000) {
+            return null;
         }
         return stage;
     }
     return null;
+}
+
+/**
+ * When an offer sent now stops working, matching what the message promises:
+ * the Fix Pack copy says "by tonight" (midnight IST); the older templates still
+ * in use until those are approved say "valid the next 24 hours".
+ */
+export function offerExpiresAt(now: Date = new Date(), copy: 'pack' | 'legacy' = 'pack'): Date {
+    return copy === 'pack' ? endOfIstDay(now) : new Date(now.getTime() + LEGACY_OFFER_HOURS * 60 * 60 * 1000);
+}
+
+const LEGACY_OFFER_HOURS = 24;
+
+/** "₹900" — the monthly price after the discount, rounded the way checkout rounds it. */
+export function discountedMonthlyLabel(recurringPaise: number, percent: number): string {
+    const paise = Math.max(0, Math.round(recurringPaise * (100 - percent) / 100));
+    return `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
 /**
@@ -157,15 +155,42 @@ export function funnelLink(slug: string, discountToken?: string | null): string 
     return discountToken ? `${base}?d=${encodeURIComponent(discountToken)}` : base;
 }
 
-/** MSG91 template for a stage, or undefined when it has not been approved yet. */
-export function templateForStage(key: NurtureStageKey): string | undefined {
+/**
+ * The template a stage sends, and which copy it is.
+ *
+ * 'pack' is the Fix Pack's copy (A1–A3), with its own variables. 'legacy' is
+ * the earlier approved template, still used for any stage whose new template
+ * has not been approved yet, so the sequence never goes silent in between.
+ */
+export function templateForStage(key: NurtureStageKey): { name: string; copy: 'pack' | 'legacy' } | null {
+    const pack = key === 'stage1' ? env.msg91WaFunnelA1Template
+        : key === 'stage2' ? env.msg91WaFunnelA2Template
+            : env.msg91WaFunnelA3Template;
+    if (pack) return { name: pack, copy: 'pack' };
+    const legacy = legacyTemplateForStage(key);
+    return legacy ? { name: legacy, copy: 'legacy' } : null;
+}
+
+/** The earlier approved template for a stage (the win-back sequence falls back to these too). */
+export function legacyTemplateForStage(key: NurtureStageKey): string | undefined {
     if (key === 'stage1') return env.msg91WaFunnelNurture1Template;
     if (key === 'stage2') return env.msg91WaFunnelNurture2Template;
     return env.msg91WaFunnelNurture3Template;
 }
 
 /**
- * Body variables for a stage, or null when the stage cannot be sent.
+ * Body variables for the Fix Pack copy:
+ *   A1           [name, plan link]
+ *   offer stages [name, discounted monthly price, offer link]
+ */
+export function packBodyValues(stage: NurtureStage, name: string, link: string, recurringPaise?: number | null): string[] | null {
+    if (stage.discountPercent <= 0) return [name, link];
+    if (!recurringPaise || recurringPaise <= 0) return null;
+    return [name, discountedMonthlyLabel(recurringPaise, stage.discountPercent), link];
+}
+
+/**
+ * Body variables for a LEGACY template, or null when the stage cannot be sent.
  *
  * Returning null rather than substituting a placeholder is deliberate: MSG91
  * rejects empty parameters outright, and a message reading "your week  plan"

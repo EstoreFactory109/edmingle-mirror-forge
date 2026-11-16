@@ -16,19 +16,27 @@ import {
     funnelLink,
     generateDiscountToken,
     isWithinSendWindow,
+    offerExpiresAt,
+    packBodyValues,
     templateForStage
 } from '@/services/Funnel/funnelNurture';
+import { isMarketingOptedOut } from '@/services/Msg91/whatsappOptOut';
+
+/** How far back a lead can still be in the sequence (A3 lands by day 3). */
+const SEQUENCE_WINDOW_DAYS = 4;
 
 /**
- * Follow-ups to someone who finished the funnel quiz but never paid.
+ * Sequence A: follow-ups to someone who finished the funnel quiz but never paid.
  *
- *   +1h   a video message from Rita ma'am and her saved plan — no discount
- *   +24h  10% off, live for 24 hours
- *   +48h  20% off, live for 24 hours, then we stop
+ *   A1  45 min after sign-up     her saved plan — no discount
+ *   A2  next day, 7 PM           10% off the monthly plan, until midnight
+ *   A3  the day after A2, 11 AM  20% off, until midnight, then we stop
  *
  * Runs every 15 minutes. One stage per lead per run, at most once each ever,
  * and only between the configured IST hours — see funnelNurture.ts for why each
  * of those is deliberate rather than incidental.
+ *
+ * Stops when she buys or replies STOP.
  *
  * STOPS THE MOMENT SHE BUYS. Purchase is read from the payment records rather
  * than from FunnelLead.converted_at, which exists on the model but is never
@@ -54,7 +62,7 @@ export class FunnelNurtureAutomationService {
             logger.warn('Funnel nurture automation service is already running');
             return;
         }
-        // Every 15 minutes: fine enough that "+1 hour" lands within the hour,
+        // Every 15 minutes: A1 lands within a quarter-hour of its 45 minutes,
         // and the persisted per-stage dedup makes every tick idempotent.
         this.cronTask = cron.schedule('*/15 * * * *', async () => {
             await this.checkAndSend();
@@ -62,8 +70,8 @@ export class FunnelNurtureAutomationService {
 
         this.isRunning = true;
         logger.info(
-            `Funnel nurture automation enabled - every 15 min, stages at +${env.funnelNurtureStage1Hours}h / ` +
-            `+${env.funnelNurtureStage2Hours}h / +${env.funnelNurtureStage3Hours}h, ` +
+            `Funnel nurture automation enabled - every 15 min, A1 +${env.funnelNurtureStage1Minutes} min / ` +
+            `A2 next day ${env.funnelNurtureStage2At} / A3 day after A2 ${env.funnelNurtureStage3At}, ` +
             `sending ${env.funnelNurtureSendFromHourIst}:00-${env.funnelNurtureSendToHourIst}:00 IST`
         );
     }
@@ -119,14 +127,13 @@ export class FunnelNurtureAutomationService {
     }
 
     /** Public so it can be triggered manually for testing. */
-    public async checkAndSend(): Promise<void> {
+    public async checkAndSend(now: Date = new Date()): Promise<void> {
         try {
             if (!(await isAutomationEnabled('funnel_nurture'))) {
                 logger.info('Funnel nurture automation is disabled — skipping this run.');
                 return;
             }
 
-            const now = new Date();
             if (!isWithinSendWindow(now)) {
                 return; // Outside civil hours; a later tick will pick these up.
             }
@@ -135,9 +142,7 @@ export class FunnelNurtureAutomationService {
             // the last stage plus a day of slack, so a lead that has fallen far
             // behind (feature switched on late, long outage) is left alone
             // rather than sent a "still thinking it over?" about last month.
-            const oldestRelevant = new Date(
-                now.getTime() - (env.funnelNurtureStage3Hours + 24) * 60 * 60 * 1000
-            );
+            const oldestRelevant = new Date(now.getTime() - SEQUENCE_WINDOW_DAYS * 24 * 60 * 60 * 1000);
 
             const leads = await FunnelLead.find({
                 createdAt: { $gte: oldestRelevant },
@@ -151,7 +156,7 @@ export class FunnelNurtureAutomationService {
             // Funnels are few and shared across leads; resolve each once.
             const slugs = [...new Set((leads as any[]).map((l) => l.funnel_slug).filter(Boolean))];
             const funnels = await Funnel.find({ slug: { $in: slugs } })
-                .select('slug course_id status demo_video_url')
+                .select('slug course_id status demo_video_url offer.recurring_amount')
                 .lean();
             const funnelBySlug = new Map((funnels as any[]).map((f) => [f.slug, f]));
 
@@ -162,8 +167,8 @@ export class FunnelNurtureAutomationService {
                     const stage = dueStage(new Date(lead.createdAt), lead.nurture_sent || [], now, lead.nurture_last_sent_at);
                     if (!stage) continue;
 
-                    const template = templateForStage(stage.key);
-                    if (!template) {
+                    const chosen = templateForStage(stage.key);
+                    if (!chosen) {
                         // Approved templates arrive one at a time; skip just this
                         // stage rather than stalling the whole sequence.
                         continue;
@@ -186,8 +191,9 @@ export class FunnelNurtureAutomationService {
                     }
 
                     const profile: any = await Profile.findById(lead.profile_id)
-                        .select('first_name phone')
+                        .select('first_name phone whatsapp_marketing_opt_out_at')
                         .lean();
+                    if (isMarketingOptedOut(profile)) continue; // replied STOP
                     const phone = profile?.phone;
                     if (!phone) {
                         logger.warn(`Funnel nurture: lead ${lead._id} has no phone — skipping`);
@@ -209,7 +215,7 @@ export class FunnelNurtureAutomationService {
                      * — see the field's comment on funnel.model.
                      */
                     let videoLink: string | null = null;
-                    if (stage.key === 'stage1') {
+                    if (stage.key === 'stage1' && chosen.copy === 'legacy') {
                         if (!funnel.demo_video_url) {
                             logger.warn(`Funnel nurture: funnel "${lead.funnel_slug}" has no demo_video_url — stage1 skipped for lead ${lead._id}`);
                             continue;
@@ -224,9 +230,11 @@ export class FunnelNurtureAutomationService {
                         }
                     }
 
-                    const bodyValues = bodyValuesForStage(stage, lead, name, link, videoLink);
+                    const bodyValues = chosen.copy === 'pack'
+                        ? packBodyValues(stage, name, link, funnel.offer?.recurring_amount)
+                        : bodyValuesForStage(stage, lead, name, link, videoLink);
                     if (!bodyValues) {
-                        logger.warn(`Funnel nurture: lead ${lead._id} cannot fill ${stage.key} (missing week) — skipping`);
+                        logger.warn(`Funnel nurture: lead ${lead._id} cannot fill ${stage.key} (missing week or monthly price) — skipping`);
                         continue;
                     }
 
@@ -241,13 +249,13 @@ export class FunnelNurtureAutomationService {
                                 $set: {
                                     discount_token: discountToken,
                                     discount_percent: stage.discountPercent,
-                                    discount_expires_at: new Date(now.getTime() + stage.discountHours * 60 * 60 * 1000)
+                                    discount_expires_at: offerExpiresAt(now, chosen.copy)
                                 }
                             }
                         );
                     }
 
-                    const result = await sendMsg91WaTemplate(phone, template, { bodyValues });
+                    const result = await sendMsg91WaTemplate(phone, chosen.name, { bodyValues });
 
                     if (result.success) {
                         await FunnelLead.updateOne(
@@ -255,7 +263,7 @@ export class FunnelNurtureAutomationService {
                             {
                                 $addToSet: { nurture_sent: stage.key },
                                 // Spacing for the NEXT stage is measured from here.
-                                $set: { nurture_last_sent_at: new Date() }
+                                $set: { nurture_last_sent_at: now }
                             }
                         );
                         sentCount++;
