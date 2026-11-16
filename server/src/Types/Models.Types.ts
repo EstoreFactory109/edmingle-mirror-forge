@@ -816,6 +816,8 @@ export interface IFunnel extends Document {
     status: FunnelStatus;
     /** Admin-facing label; defaults to the course title. */
     name: string;
+    /** Customer-facing name in the WhatsApp program menu; empty = cleaned-up name. */
+    whatsapp_label?: string;
     language_options?: {
         id: string;
         label: string;

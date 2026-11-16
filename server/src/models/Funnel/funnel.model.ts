@@ -405,6 +405,11 @@ const funnelSchema: Schema<IFunnel> = new Schema({
     /** When the row was reduced to a slug-reserving tombstone. */
     purged_at: { type: Date, default: null },
     name: { type: String, required: true, trim: true, maxLength: 200 },
+    /**
+     * How this funnel is named in the WhatsApp "Which program?" menu, written
+     * for the customer ("Pregnancy classes"). Empty = a cleaned-up `name`.
+     */
+    whatsapp_label: { type: String, default: "", trim: true, maxLength: 80 },
     language_options: { type: [LanguageOptionSchema], default: [] },
     created_by: { type: Schema.Types.ObjectId, ref: "Profile" },
     published_at: { type: Date, default: null },

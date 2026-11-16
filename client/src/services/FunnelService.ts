@@ -49,6 +49,7 @@ export interface FunnelSummary {
     offer?: { recurring_amount?: number; first_period_amount?: number };
     /** Webinar link for the exit-intent free demo; '' when none is set. */
     demo_video_url?: string;
+    whatsapp_label?: string;
 }
 
 export interface CourseOption {
@@ -85,6 +86,7 @@ export interface UpdateFunnelInput {
     mandate_max_amount?: number;
     /** '' clears the demo; undefined leaves it untouched. */
     demo_video_url?: string;
+    whatsapp_label?: string;
     /**
      * The "what happens in your first week" routine, written by hand.
      *

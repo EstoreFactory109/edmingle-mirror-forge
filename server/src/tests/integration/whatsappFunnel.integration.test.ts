@@ -48,6 +48,7 @@ let SubsRepo: any;
 
 let courseEn: mongoose.Types.ObjectId;
 let courseHi: mongoose.Types.ObjectId;
+let coursePre: mongoose.Types.ObjectId;
 let batchHiEvening: mongoose.Types.ObjectId;
 let funnelId: mongoose.Types.ObjectId;
 
@@ -66,6 +67,7 @@ const batchOptions = (morning: mongoose.Types.ObjectId, evening: mongoose.Types.
 /** Walks a new lead through the quiz to the plan (Hindi, 7:30 PM). */
 async function toPlan() {
     await say('Hi');
+    await say('1');
     await say('Priya Sharma');
     await say('22 weeks');
     await say('1');
@@ -122,6 +124,7 @@ beforeEach(async () => {
 
     courseEn = new mongoose.Types.ObjectId();
     courseHi = new mongoose.Types.ObjectId();
+    coursePre = new mongoose.Types.ObjectId();
     const [enAm, enPm, hiAm] = [0, 1, 2].map(() => new mongoose.Types.ObjectId());
     batchHiEvening = new mongoose.Types.ObjectId();
     funnelId = new mongoose.Types.ObjectId();
@@ -129,6 +132,7 @@ beforeEach(async () => {
     await db().collection('courses').insertMany([
         { _id: courseEn, title: 'P101 Prenatal Onwards Care - English', types: 'webinar' },
         { _id: courseHi, title: 'P101 Prenatal Onwards Care - Hindi', types: 'webinar' },
+        { _id: coursePre, title: 'P101 Preconception Onwards Care - English', types: 'webinar' },
     ]);
     const start = new Date(Date.now() - 30 * 864e5);
     const end = new Date(Date.now() + 300 * 864e5);
@@ -157,7 +161,7 @@ beforeEach(async () => {
     const thanks = { address_heading: 'Where should the book go?', address_note: 'The printed prenatal guide is couriered within four working days.' };
     await db().collection('funnels').insertMany([
         {
-            _id: funnelId, slug: 'prenatal-onwards-care', share_token: 'share-a', status: 'published', template: 'p101_week1_v1', course_id: courseEn,
+            _id: funnelId, slug: 'prenatal-onwards-care', name: 'P101 Prenatal Onwards Care', share_token: 'share-a', status: 'published', published_at: new Date('2026-10-29'), template: 'p101_week1_v1', course_id: courseEn,
             branding: { org_name: "Rita's Pregnancy 101" }, offer,
             content: { quiz, batch_options: batchOptions(enAm, enPm), thanks },
             language_options: [
@@ -166,13 +170,19 @@ beforeEach(async () => {
             ],
         },
         {
-            _id: new mongoose.Types.ObjectId(), slug: 'preconception', share_token: 'share-b', status: 'published', template: 'p101_week1_v1', course_id: courseEn,
+            _id: new mongoose.Types.ObjectId(), slug: 'preconception', name: 'P101 Preconception Onwards Care - English', share_token: 'share-b', status: 'published', published_at: new Date('2026-09-30'), template: 'p101_week1_v1', course_id: coursePre,
             branding: { org_name: "Rita's Pregnancy 101" }, offer: { ...offer, recurring_amount: 120000 },
             content: {
                 quiz: { show_due_date: false, questions: [quiz.questions[0], { id: 'trying', kind: 'choice', title: 'How long have you been trying?', required: true, options: [{ id: 'o1', label: 'Just planning' }, { id: 'o2', label: 'Less than 6 months' }] }, quiz.questions[3]] },
                 batch_options: batchOptions(enAm, enPm), thanks,
             },
             language_options: [],
+        },
+        {
+            // Offered already by the combined funnel's Hindi choice: never listed in the menu.
+            _id: new mongoose.Types.ObjectId(), slug: 'prenatal-onwards-care-hindi', name: 'P101 Prenatal Onwards Care - Hindi', share_token: 'share-c',
+            status: 'published', published_at: new Date('2026-11-01'), template: 'p101_week1_v1', course_id: courseHi,
+            branding: { org_name: "Rita's Pregnancy 101" }, offer, content: { quiz, batch_options: batchOptions(hiAm, batchHiEvening), thanks }, language_options: [],
         },
     ]);
 });
@@ -181,6 +191,12 @@ describe('a new lead buys on WhatsApp', () => {
     test('quiz, account and lead, language, batch, plan, payment link, paid, address', async () => {
         expect(await say('Hi')).toBe(true);
         expect(lastText()).toContain("Welcome to Rita's Pregnancy 101");
+        expect(lastText()).toContain('Which program are you looking for? 😊\n\n*1.* Prenatal Onwards Care\n*2.* Preconception Onwards Care\n\n👉 Just reply with the number');
+        expect(lastText()).not.toContain('Hindi');
+        expect((await session()).step).toBe('program');
+
+        await say('1');
+        expect(lastText()).toContain('Prenatal Onwards Care ✅');
         expect(lastText()).toContain('₹99');
         expect(lastText()).toContain('What is your name?');
         expect(lastText()).not.toMatch(/RESTART|\(\d of \d\)/);
@@ -282,6 +298,7 @@ describe('a new lead buys on WhatsApp', () => {
         const id = new mongoose.Types.ObjectId();
         await db().collection('profiles').insertOne({ _id: id, first_name: 'Meera', phone: `+${PHONE}`, role: 'student', email: 'm@x.invalid', verified: true });
         await say('Hello');
+        await say('1');
         expect(lastText()).toContain('Hi Meera! 👋');
         expect(lastText()).toContain('When is your baby due?');
         await say('14/03/2027');
@@ -307,6 +324,8 @@ describe('who the funnel answers', () => {
         await db().collection('profiles').insertOne({ _id: id, first_name: 'Asha', phone: PHONE, role: 'student', email: 'a@x.invalid' });
         await db().collection('enrollments').insertOne({ student_id: id, course_id: courseEn, payment_status: 'paid', status: 'active', expire_date: new Date(Date.now() - 864e5) });
         expect(await say('Hi')).toBe(true);
+        expect(lastText()).toContain('Which program are you looking for?');
+        await say('1');
         expect(lastText()).toContain('Hi Asha!');
     });
 
@@ -336,6 +355,50 @@ describe('who the funnel answers', () => {
         expect(profile.due_date).toBeUndefined();
     });
 
+    test('the program can be picked by its number, its words, or what she says about herself', async () => {
+        await say('Hi');
+        await say('preconception');
+        expect((await session()).funnel_slug).toBe('preconception');
+
+        await say('start again');
+        model.mockResolvedValueOnce({ role: 'assistant', content: '{"option": 1}' });
+        await say('I am 5 months pregnant');
+        expect((await session()).funnel_slug).toBe('prenatal-onwards-care');
+
+        await say('start again');
+        await say('hello');
+        expect(lastText()).toContain('Welcome back!');
+        await say('7');
+        expect(lastText()).toContain("Sorry, I didn't understand");
+        expect((await session()).step).toBe('program');
+    });
+
+    test("the admin's WhatsApp menu name is what she sees", async () => {
+        await db().collection('funnels').updateOne({ slug: 'preconception' }, { $set: { whatsapp_label: 'Planning a baby (trying to conceive)' } });
+        await say('Hi');
+        expect(lastText()).toContain('*2.* Planning a baby (trying to conceive)');
+        await say('2');
+        expect(lastText()).toContain('Planning a baby (trying to conceive) ✅');
+        expect((await session()).funnel_slug).toBe('preconception');
+    });
+
+    test('with only one program, there is nothing to choose', async () => {
+        await db().collection('funnels').updateMany({ slug: { $ne: 'prenatal-onwards-care' } }, { $set: { status: 'archived' } });
+        await say('Hi');
+        expect(lastText()).not.toContain('Which program');
+        expect(lastText()).toContain('What is your name?');
+    });
+
+    test('a new published funnel for a new course appears by itself', async () => {
+        const course = new mongoose.Types.ObjectId();
+        await db().collection('funnels').insertOne({
+            _id: new mongoose.Types.ObjectId(), slug: 'postnatal-care', name: 'P101 Postnatal Care', share_token: 'share-d', status: 'published',
+            published_at: new Date('2026-11-10'), template: 'p101_week1_v1', course_id: course, branding: {}, offer: {}, content: {}, language_options: [],
+        });
+        await say('Hi');
+        expect(lastText()).toContain('*1.* Prenatal Onwards Care\n*2.* Postnatal Care\n*3.* Preconception Onwards Care');
+    });
+
     test('a funnel named in the message is used', async () => {
         await say('Hi! I saw preconception on Instagram');
         expect((await session()).funnel_slug).toBe('preconception');
@@ -345,6 +408,7 @@ describe('who the funnel answers', () => {
 describe('answers it cannot read', () => {
     test('the model reads an answer the parser could not', async () => {
         await say('Hi');
+        await say('1');
         await say('Priya');
         await say('22 weeks');
         model.mockResolvedValueOnce({ role: 'assistant', content: '{"option": 2}' });
@@ -355,12 +419,14 @@ describe('answers it cannot read', () => {
 
     test('the model reads a due date in words, checked like a typed one', async () => {
         await say('Hi');
+        await say('1');
         await say('Priya');
         model.mockResolvedValueOnce({ role: 'assistant', content: '{"weeks": 20}' });
         await say('paanchva mahina chal raha hai');
         expect((await session()).answers.week).toBe(20);
         model.mockResolvedValueOnce({ role: 'assistant', content: '{"due_date": "2031-01-01"}' });
         await say('RESTART');
+        await say('1');
         await say('Priya');
         await say('some time');
         expect((await session()).step).toBe('due_date');
@@ -369,6 +435,7 @@ describe('answers it cannot read', () => {
 
     test('asks again, and after three misses offers RESTART and the website', async () => {
         await say('Hi');
+        await say('1');
         await say('Priya');
         await say('22 weeks');
         await say('hmm');
@@ -383,6 +450,7 @@ describe('answers it cannot read', () => {
 
     test('a health worry gets the doctor / 108 message, then the question again', async () => {
         await say('Hi');
+        await say('1');
         await say('Priya');
         await say('22 weeks');
         await say('I have bleeding since morning');
@@ -392,6 +460,7 @@ describe('answers it cannot read', () => {
 
     test('saying hi again part-way carries on where she was, without counting as a wrong answer', async () => {
         await say('Hi');
+        await say('1');
         await say('Priya');
         await say('Hello');
         expect(lastText()).toContain("Welcome back! 😊 Let's continue.");
@@ -410,6 +479,7 @@ describe('answers it cannot read', () => {
 
     test('voice notes and photos get a typed-answer request', async () => {
         await say('Hi');
+        await say('1');
         await say('');
         expect(lastText()).toContain('Please type your answer');
         expect(lastText()).toContain('What is your name?');
@@ -417,9 +487,10 @@ describe('answers it cannot read', () => {
 
     test('RESTART starts over before payment', async () => {
         await say('Hi');
+        await say('1');
         await say('Priya');
         await say('start again');
-        expect((await session()).step).toBe('name');
+        expect((await session()).step).toBe('program');
         expect((await session()).name).toBeNull();
     });
 });
@@ -460,6 +531,7 @@ describe('the payment link', () => {
         await db().collection('profiles').insertOne({ _id: id, first_name: 'Asha', phone: PHONE, role: 'student', email: 'a@x.invalid' });
         // Paid but inactive elsewhere does not count; an active enrollment in this funnel's course does.
         await say('Hi');
+        await say('1');
         await db().collection('enrollments').insertOne({ student_id: id, course_id: courseHi, payment_status: 'paid', status: 'active', expire_date: new Date(Date.now() + 10 * 864e5) });
         await say('22 weeks');
         await say('1');
@@ -474,11 +546,11 @@ describe('the MSG91 webhook', () => {
         const res = await request(app).post(`/api/msg91/inbound?token=${TOKEN}`)
             .send({ customerNumber: PHONE, text: 'Hi', messageId: 'wamid.F1' });
         expect(res.status).toBe(200);
-        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes('What is your name?'))).toBe(true));
+        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes('Which program are you looking for?'))).toBe(true));
 
         sendText.mockClear();
         await request(app).post(`/api/msg91/inbound?token=${TOKEN}`).send({ customerNumber: PHONE, text: 'STOP', messageId: 'wamid.F2' });
         await new Promise((r) => setTimeout(r, 50));
-        expect(sentTexts().some((t) => t.includes('What is your name?'))).toBe(false);
+        expect(sentTexts().some((t) => t.includes('Which program'))).toBe(false);
     });
 });

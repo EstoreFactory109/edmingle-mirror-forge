@@ -178,21 +178,70 @@ async function hasActiveAccess(profileId: unknown, courseIds?: string[]): Promis
     return enrollments.some((e: any) => e.status !== "inactive" && !isEnrollmentExpired(e));
 }
 
-/** A funnel slug she named, "trying to conceive" words, or the default funnel. */
-async function pickFunnel(text: string): Promise<any | null> {
-    const published = await Funnel.find({ status: "published" }).select("slug").lean();
-    const lower = text.toLowerCase();
-    const named = [...published]
-        .sort((a: any, b: any) => b.slug.length - a.slug.length)
-        .find((f: any) => lower.includes(f.slug));
-    const slug = (named as any)?.slug
-        ?? (PRECONCEPTION_WORDS.test(text) && published.some((f: any) => f.slug === "preconception") ? "preconception" : null)
-        ?? env.whatsappFunnelDefaultSlug;
-    return Funnel.findOne({ slug, status: "published" }).lean();
-}
-
 function funnelCourseIds(funnel: any): string[] {
     return [String(funnel.course_id), ...languageOptions(funnel).map((l) => String(l.course_id))];
+}
+
+// ---------------------------------------------------------------------------
+// Which program
+// ---------------------------------------------------------------------------
+
+interface ProgramOption {
+    funnel: any;
+    label: string;
+}
+
+/** The name she sees: the admin's WhatsApp menu name, else the funnel name tidied ("P101 … - English" dropped). */
+function programLabel(funnel: any): string {
+    const custom = String(funnel.whatsapp_label ?? "").trim();
+    if (custom) return custom;
+    const cleaned = String(funnel.name ?? "")
+        .replace(/^P101\s+/i, "")
+        .replace(/\s*[-–]\s*(English|Hindi|Marathi)\s*$/i, "")
+        .trim();
+    return cleaned || funnel.slug;
+}
+
+/**
+ * The programs a lead chooses from: every published funnel, except one whose
+ * courses another published funnel already offers — so the Hindi-only funnel
+ * is not listed beside the combined one that has a Hindi choice, and a new
+ * funnel for a new course appears on its own. The default funnel comes first,
+ * then the newest.
+ */
+function programMenu(published: any[]): ProgramOption[] {
+    const courses = new Map(published.map((f) => [String(f._id), new Set(funnelCourseIds(f))]));
+    const covers = (outer: any, inner: any) => [...courses.get(String(inner._id))!].every((id) => courses.get(String(outer._id))!.has(id));
+    const ordered = [...published].sort((a, b) =>
+        a.slug === env.whatsappFunnelDefaultSlug ? -1
+            : b.slug === env.whatsappFunnelDefaultSlug ? 1
+                : new Date(b.published_at ?? 0).getTime() - new Date(a.published_at ?? 0).getTime());
+    const kept: any[] = [];
+    for (const funnel of ordered) {
+        const size = courses.get(String(funnel._id))!.size;
+        const offeredByBigger = ordered.some((other) =>
+            other !== funnel && courses.get(String(other._id))!.size > size && covers(other, funnel));
+        const offeredAlready = kept.some((other) => covers(other, funnel));
+        if (!offeredByBigger && !offeredAlready) kept.push(funnel);
+    }
+    return kept.map((funnel) => ({ funnel, label: programLabel(funnel) }));
+}
+
+/** A program her message already names — a funnel slug (from an ad's pre-filled text) or "trying to conceive" words. */
+function namedProgram(text: string, published: any[], menu: ProgramOption[]): any | null {
+    const lower = text.toLowerCase();
+    const bySlug = [...published]
+        .sort((a, b) => b.slug.length - a.slug.length)
+        .find((f) => lower.includes(f.slug));
+    if (bySlug) return bySlug;
+    if (PRECONCEPTION_WORDS.test(text)) {
+        return menu.find((o) => /preconception|conceiv/i.test(`${o.funnel.slug} ${o.funnel.name} ${o.label}`))?.funnel ?? null;
+    }
+    return null;
+}
+
+function programPrompt(menu: ProgramOption[]): string {
+    return `Which program are you looking for? 😊\n\n${numbered(menu.map((o) => ({ id: String(o.funnel._id), label: o.label })))}\n\n${REPLY_WITH_NUMBER}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -200,41 +249,81 @@ function funnelCourseIds(funnel: any): string[] {
 // ---------------------------------------------------------------------------
 
 async function startSession(phone: string, text: string, profile: any | null): Promise<boolean> {
-    const funnel: any = await pickFunnel(text);
-    if (!funnel) {
-        logger.error(`WhatsApp funnel: no published funnel to start (default ${env.whatsappFunnelDefaultSlug})`);
+    const published = await Funnel.find({ status: "published" }).lean();
+    const menu = programMenu(published);
+    if (menu.length === 0) {
+        logger.error("WhatsApp funnel: no published funnel to start");
         return false;
     }
-    const knownName = parseName(String(profile?.first_name ?? ""));
     await WhatsappFunnelSession.deleteOne({ phone });
+    const org = menu[0].funnel.branding?.org_name || "Pregnancy 101";
+    const welcome = `Namaste 🙏 Welcome to ${org}!`;
+
+    // Her message already says which program, or there is only one: no need to ask.
+    const direct = namedProgram(text, published, menu) ?? (menu.length === 1 ? menu[0].funnel : null);
     const created = await WhatsappFunnelSession.create({
         phone,
-        funnel_id: funnel._id,
-        funnel_slug: funnel.slug,
-        step: "name",
+        funnel_id: direct?._id ?? null,
+        funnel_slug: direct?.slug ?? null,
+        step: direct ? "name" : "program",
         question_index: 0,
         answers: {},
         profile_id: profile?._id ?? null
     });
-    let session = created.toObject() as Session;
+    const session = created.toObject() as Session;
 
-    const org = funnel.branding?.org_name || "Pregnancy 101";
+    if (direct) {
+        await send(phone, `${welcome}\n\n${await beginFunnel(session, direct, profile)}`);
+        logger.info(`WhatsApp funnel: ${phone} started ${direct.slug}`);
+    } else {
+        await send(phone, `${welcome}\n\n${programPrompt(menu)}`);
+        logger.info(`WhatsApp funnel: ${phone} asked to choose a program (${menu.length})`);
+    }
+    return true;
+}
+
+/** Starts the chosen funnel: its offer in one line, then her name (or straight on if her account has one). */
+async function beginFunnel(session: Session, funnel: any, profile: any | null): Promise<string> {
+    session = await save(session, { funnel_id: funnel._id, funnel_slug: funnel.slug, step: "name", misses: 0 });
     const first = inr(funnel.offer?.first_period_amount ?? env.funnelFirstPeriodAmountPaise);
     const days = funnel.offer?.first_period_days ?? env.funnelFirstPeriodDays;
-    const intro =
-        `Namaste 🙏 Welcome to ${org}!\n\n` +
-        `Join *${days} days of live pregnancy classes* with Rita ma'am for just *${first}*.\n\n` +
-        `Let me ask you a few small questions to make your plan 😊`;
-
+    const offer =
+        `Join *${days} days of live classes* with Rita ma'am for just *${first}*.\n\n` +
+        "Let me ask you a few small questions to make your plan 😊";
+    const knownName = parseName(String(profile?.first_name ?? ""));
     if (knownName) {
         // Her name is already on her account; go straight to the next question.
         session = await advanceAfterName(session, funnel, knownName);
-        await send(phone, `${intro}\n\nHi ${knownName}! 👋\n${promptFor(session, funnel)}`);
-    } else {
-        await send(phone, `${intro}\n\n${promptFor(session, funnel)}`);
+        return `${offer}\n\nHi ${knownName}! 👋\n${promptFor(session, funnel)}`;
     }
-    logger.info(`WhatsApp funnel: ${phone} started ${funnel.slug}`);
-    return true;
+    return `${offer}\n\n${promptFor(session, funnel)}`;
+}
+
+/** Her answer to "Which program are you looking for?". */
+async function answerProgram(session: Session, text: string): Promise<string> {
+    const published = await Funnel.find({ status: "published" }).lean();
+    const menu = programMenu(published);
+    if (menu.length === 0) return "Sorry, something went wrong 🙏 Our team will message you shortly.";
+    if (!text || GREETING_PATTERN.test(text)) return `Welcome back! 😊\n\n${programPrompt(menu)}`;
+
+    const options = menu.map((o) => ({ id: String(o.funnel._id), label: o.label }));
+    const index = matchOption(text, options)
+        ?? (() => {
+            const named = namedProgram(text, published, menu);
+            const at = named ? menu.findIndex((o) => String(o.funnel._id) === String(named._id)) : -1;
+            return at >= 0 ? at : null;
+        })()
+        ?? await interpretChoice("Which program are you looking for?", options, text);
+    if (index === null) {
+        const misses = (session.misses ?? 0) + 1;
+        await save(session, { misses });
+        const medical = isMedicalConcern(text) ? `${LEAD_MEDICAL_REPLY}\n\n` : "";
+        const help = misses >= 3 ? "\n\nNeed help? Just type your question, our team will reply." : "";
+        return `${medical}Sorry, I didn't understand 🙏\n\n${programPrompt(menu)}${help}`;
+    }
+    const chosen = menu[index];
+    logger.info(`WhatsApp funnel: ${session.phone} chose ${chosen.funnel.slug}`);
+    return `${chosen.label} ✅\n\n${await beginFunnel(session, chosen.funnel, await findProfile(session.phone))}`;
 }
 
 async function advanceAfterName(session: Session, funnel: any, name: string): Promise<Session> {
@@ -646,7 +735,12 @@ export async function handleFunnelMessage(phone: string, text: string, now: Date
 
         if (await isOverMessageLimit(phone, now)) return true;
 
-        const funnel: any = await Funnel.findById(session!.funnel_id).lean();
+        if (session!.step === "program" && !RESTART_PATTERN.test(clean)) {
+            await send(phone, await answerProgram(session!, clean));
+            return true;
+        }
+
+        const funnel: any = session!.funnel_id ? await Funnel.findById(session!.funnel_id).lean() : null;
         if (!funnel || RESTART_PATTERN.test(clean)) {
             // Unpaid only: after payment, RESTART would not undo anything.
             if (session!.paid_at) {

@@ -45,7 +45,7 @@ const WARNING_COPY: Record<FunnelWarning, string> = {
     mandate_max_below_recurring: 'The mandate ceiling is below the monthly price — the first recurring debit would be declined.',
 };
 
-const emptyForm = { first_period_amount: '99', recurring_amount: '', slug: '', name: '', mandate_max_amount: '', demo_video_url: '' };
+const emptyForm = { first_period_amount: '99', recurring_amount: '', slug: '', name: '', mandate_max_amount: '', demo_video_url: '', whatsapp_label: '' };
 const emptyQuizSettings: QuizSettings = {
     show_due_date: true,
     welcome_text: 'Welcome to {{org_name}}',
@@ -305,6 +305,7 @@ export default function Funnels() {
             recurring_amount: funnel.offer?.recurring_amount ? String(funnel.offer.recurring_amount / 100) : '',
             mandate_max_amount: '',
             demo_video_url: funnel.demo_video_url ?? '',
+            whatsapp_label: funnel.whatsapp_label ?? '',
         });
 
         // The routine is not on the list projection, so load the funnel itself.
@@ -364,6 +365,8 @@ export default function Funnels() {
                 mandate_max_amount: Number(editForm.mandate_max_amount) || undefined,
                 // Sent even when empty: '' is how an admin removes the demo.
                 demo_video_url: editForm.demo_video_url.trim(),
+                // Sent even when empty: '' falls back to the funnel name.
+                whatsapp_label: editForm.whatsapp_label.trim(),
                 quiz_settings: editQuizSettings,
                 language_options: languageRows?.map((l) => ({ label: l.label.trim(), course_id: l.course_id })),
                 /**
@@ -855,6 +858,14 @@ export default function Funnels() {
                                 value={editForm.demo_video_url}
                                 onChange={(e) => setEditForm((f) => ({ ...f, demo_video_url: e.target.value }))} />
                             <p className="text-xs text-muted-foreground">The webinar link for the free demo class, offered in the exit popup when a visitor leaves without paying. Sent to their WhatsApp as a private link that stops working after 3 days. Leave empty and the popup falls back to “message us”.</p>
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="e-whatsapp-label">WhatsApp menu name</Label>
+                            <Input id="e-whatsapp-label" maxLength={80} placeholder="e.g. Pregnancy classes (I am pregnant)"
+                                value={editForm.whatsapp_label}
+                                onChange={(e) => setEditForm((f) => ({ ...f, whatsapp_label: e.target.value }))} />
+                            <p className="text-xs text-muted-foreground">How this program is shown when someone messages us on WhatsApp and is asked “Which program are you looking for?”. Write it for the customer, in simple words. Leave empty to use the funnel name.</p>
                         </div>
 
                         <QuizSettingsEditor value={editQuizSettings} prefix="e-quiz-settings" onChange={setEditQuizSettings} />

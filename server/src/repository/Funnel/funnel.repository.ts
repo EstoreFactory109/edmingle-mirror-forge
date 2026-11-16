@@ -303,7 +303,7 @@ class FunnelRepository {
         }
 
         const funnels = await Funnel.find(query)
-            .select("_id course_id slug share_token status name view_count start_count checkout_count published_at source_synced_at createdAt updatedAt demo_video_url offer.recurring_amount offer.first_period_amount")
+            .select("_id course_id slug share_token status name whatsapp_label view_count start_count checkout_count published_at source_synced_at createdAt updatedAt demo_video_url offer.recurring_amount offer.first_period_amount")
             .populate({ path: "course_id", select: "_id title" })
             .sort({ createdAt: -1 })
             .lean();
@@ -390,6 +390,8 @@ class FunnelRepository {
             recurring_amount?: number | null;
             mandate_max_amount?: number | null;
                     demo_video_url?: string;
+            /** WhatsApp menu name; '' clears it, undefined leaves it. */
+            whatsapp_label?: string;
             /**
              * The first-week routine, written by hand.
              *
@@ -419,6 +421,7 @@ class FunnelRepository {
         if (typeof patch.mandate_max_amount === 'number') funnel.offer.mandate_max_amount = patch.mandate_max_amount;
         // Explicit undefined check: '' is a deliberate "remove the demo".
         if (patch.demo_video_url !== undefined) funnel.demo_video_url = patch.demo_video_url.trim();
+        if (patch.whatsapp_label !== undefined) funnel.whatsapp_label = patch.whatsapp_label.trim().slice(0, 80);
 
         if (patch.quiz_settings) {
             const quiz = funnel.content.quiz;

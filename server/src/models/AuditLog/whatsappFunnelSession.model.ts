@@ -8,6 +8,7 @@ import { Model, model, Schema, Types } from "mongoose";
  * number starts again, so the row is always "the current attempt".
  */
 export type WhatsappFunnelStep =
+    | "program"
     | "name"
     | "due_date"
     | "question"
@@ -20,8 +21,9 @@ export type WhatsappFunnelStep =
 
 export interface IWhatsappFunnelSession {
     phone: string;
-    funnel_id: Types.ObjectId;
-    funnel_slug: string;
+    /** Null only while she is choosing a program. */
+    funnel_id: Types.ObjectId | null;
+    funnel_slug: string | null;
     step: WhatsappFunnelStep;
     /** Index into the funnel's quiz questions while step is "question". */
     question_index: number;
@@ -45,11 +47,11 @@ export interface IWhatsappFunnelSession {
 const whatsappFunnelSessionSchema: Schema<IWhatsappFunnelSession> = new Schema(
     {
         phone: { type: String, required: true, unique: true },
-        funnel_id: { type: Schema.Types.ObjectId, ref: "Funnel", required: true },
-        funnel_slug: { type: String, required: true },
+        funnel_id: { type: Schema.Types.ObjectId, ref: "Funnel", default: null },
+        funnel_slug: { type: String, default: null },
         step: {
             type: String, required: true,
-            enum: ["name", "due_date", "question", "language", "batch", "confirm", "awaiting_payment", "address", "done"]
+            enum: ["program", "name", "due_date", "question", "language", "batch", "confirm", "awaiting_payment", "address", "done"]
         },
         question_index: { type: Number, default: 0 },
         name: { type: String, default: null, maxLength: 120 },
