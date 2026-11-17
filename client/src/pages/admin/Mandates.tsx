@@ -167,6 +167,7 @@ export default function Mandates() {
                         <SelectTrigger className="w-[200px]"><SelectValue /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value="needs_attention">Needs attention</SelectItem>
+                            <SelectItem value="all">All statuses</SelectItem>
                             <SelectItem value="active">Active</SelectItem>
                             <SelectItem value="authenticated">Authenticated</SelectItem>
                             <SelectItem value="pending">Retrying</SelectItem>
@@ -174,6 +175,8 @@ export default function Mandates() {
                             <SelectItem value="cancelled">Cancelled</SelectItem>
                             <SelectItem value="created">Awaiting approval</SelectItem>
                             <SelectItem value="expired">Expired</SelectItem>
+                            <SelectItem value="paused">Paused</SelectItem>
+                            <SelectItem value="completed">Completed</SelectItem>
                         </SelectContent>
                     </Select>
                     </div>

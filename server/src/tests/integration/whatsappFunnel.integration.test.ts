@@ -647,6 +647,7 @@ describe('the short flow (prenatal)', () => {
         const list = async (channel: string) => ((await new SubsRepo().listForAdmin({ state: 'created', channel })) as any).data.subscriptions.map((x: any) => x.razorpay_subscription_id);
         expect(await list('whatsapp')).toEqual(['sub_TEST1']);
         expect(await list('website')).toEqual(['sub_OLD_WEB']);
+        expect(((await new SubsRepo().listForAdmin({ state: 'all' })) as any).data.subscriptions).toHaveLength(2);
 
         // The retry has nothing to do.
         expect(await sendDueGoAheads(new Date(Date.now() + 10 * 60 * 1000))).toBe(0);

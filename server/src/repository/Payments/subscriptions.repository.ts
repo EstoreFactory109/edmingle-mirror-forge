@@ -577,7 +577,9 @@ class SubscriptionsRepository {
     /** Admin list, filtered to the states that need human attention by default. */
     listForAdmin = async (filters: { state?: string; course_id?: string; channel?: string }) => {
         const query: Record<string, unknown> = {};
-        if (filters.state) query.state = filters.state;
+        // 'all' = every state; no state = the two that need a human.
+        if (filters.state === 'all') { /* no state filter */ }
+        else if (filters.state) query.state = filters.state;
         else query.state = { $in: ['pending', 'halted'] };
         if (filters.course_id) query.course_id = filters.course_id;
         // Rows from before the field existed are website purchases.
