@@ -610,7 +610,7 @@ describe('the short flow (prenatal)', () => {
         });
     });
 
-    test('name, due date, language, plan with videos; link 5 minutes later; paid; batch; address', async () => {
+    test('name, due date, language, plan with videos and the link straight after; paid; batch; address', async () => {
         const { sendDueGoAheads } = await import('@/services/WhatsappFunnel/whatsappFunnel.service');
         await say('Hi');
         await say('1');
@@ -622,32 +622,31 @@ describe('the short flow (prenatal)', () => {
         expect(await db().collection('funnelleads').countDocuments()).toBe(1);
 
         await say('2');
-        const plan = lastText();
+        // Two messages: the plan, then the payment link.
+        const plan = sentTexts().slice(-2)[0];
         expect(plan).toContain('Here is your 7-day plan, Priya!');
         expect(plan).toMatch(/Mon: Prenatal Yoga \(Routine 1\)\nThu: Pregnancy Awareness Session\nSat: Q&A with Rita ma'am/);
-        expect(plan).toContain('https://event.webinarjam.com/hi');
+        expect(plan).toContain('Watch our introduction class:\nhttps://event.webinarjam.com/hi');
         expect(plan).not.toContain('https://event.webinarjam.com/en');
+        expect(plan).not.toMatch(/thursday's topic/i);
         expect(plan).toContain('https://www.youtube.com/watch?v=rita40');
         expect(plan).toContain('up to ₹1,500 a month');
         expect(plan).not.toContain('Class time');
-        expect((await session()).step).toBe('confirm');
-
-        // Anything else: the support number.
-        await say('is yoga safe for me?');
-        expect(lastText()).toContain('+91 90881 01101');
-
-        // Not yet 5 minutes: nothing. Then the link goes by itself, once.
-        const s = await session();
-        expect(await sendDueGoAheads(new Date(new Date(s.offer_sent_at).getTime() + 4 * 60 * 1000))).toBe(0);
-        const later = new Date(new Date(s.offer_sent_at).getTime() + 5 * 60 * 1000 + 1000);
-        expect(await sendDueGoAheads(later)).toBe(1);
-        expect(await sendDueGoAheads(later)).toBe(0);
         expect(lastText()).toContain('Ready to start your 7-day live classes');
         expect(lastText()).toContain('https://rzp.io/i/link1');
         expect(lastText()).not.toContain('*1.*');
+        expect(rzp.subsCreate).toHaveBeenCalledTimes(1);
         expect(rzp.subsCreate.mock.calls[0][0].notes).toMatchObject({ course_id: String(courseHi) });
         expect(rzp.subsCreate.mock.calls[0][0].notes.batch_id ?? '').toBe('');
         expect((await session()).step).toBe('awaiting_payment');
+
+        // The retry has nothing to do.
+        expect(await sendDueGoAheads(new Date(Date.now() + 10 * 60 * 1000))).toBe(0);
+
+        // Anything else: the link again and the support number.
+        await say('is yoga safe for me?');
+        expect(lastText()).toContain('https://rzp.io/i/link1');
+        expect(lastText()).toContain('+91 90881 01101');
 
         // Paid: the batch time is asked now, and today's class link waits for it.
         const sub = await Subscription.findOne({ razorpay_subscription_id: 'sub_TEST1' });
@@ -668,12 +667,18 @@ describe('the short flow (prenatal)', () => {
         expect((await session()).step).toBe('done');
     });
 
-    test('YES before the 5 minutes sends the link at once, and the timer then leaves her alone', async () => {
+    test('a link that fails with the plan is sent 5 minutes later, once', async () => {
         const { sendDueGoAheads } = await import('@/services/WhatsappFunnel/whatsappFunnel.service');
+        rzp.subsCreate.mockRejectedValueOnce(new Error('razorpay down'));
         for (const t of ['Hi', '1', 'Priya', '22 weeks', '1']) await say(t);
-        await say('yes');
-        expect(lastText()).toContain('https://rzp.io/i/link1');
-        expect(await sendDueGoAheads(new Date(Date.now() + 10 * 60 * 1000))).toBe(0);
-        expect(rzp.subsCreate).toHaveBeenCalledTimes(1);
+        expect(lastText()).toContain("didn't open");
+        const s = await session();
+        expect(s.step).toBe('confirm');
+        expect(await sendDueGoAheads(new Date(new Date(s.offer_sent_at).getTime() + 4 * 60 * 1000))).toBe(0);
+        const later = new Date(new Date(s.offer_sent_at).getTime() + 5 * 60 * 1000 + 1000);
+        expect(await sendDueGoAheads(later)).toBe(1);
+        expect(await sendDueGoAheads(later)).toBe(0);
+        expect(lastText()).toContain('https://rzp.io/i/link');
+        expect((await session()).step).toBe('awaiting_payment');
     });
 });

@@ -36,7 +36,7 @@ import {
  * or, for a funnel with the WhatsApp short flow switched on (prenatal):
  *
  *   name → due date → (language) → 7-day plan with the intro videos
- *   → 5 minutes later the payment link (sendDueGoAheads) → paid
+ *   → the payment link right after it → paid
  *   → batch time → address → done
  *
  * Anything it cannot read is answered with the support number to call.
@@ -357,7 +357,7 @@ async function advanceAfterName(session: Session, funnel: any, name: string): Pr
 }
 
 /** After the last quiz answer: create or find her account and record the lead, as the website does. */
-async function finishQuiz(session: Session, funnel: any): Promise<{ session: Session; reply: string }> {
+async function finishQuiz(session: Session, funnel: any, before = ""): Promise<{ session: Session; reply: string }> {
     const answers = session.answers ?? {};
     const { cc, national } = phoneParts(session.phone);
     const input = {
@@ -411,16 +411,20 @@ async function finishQuiz(session: Session, funnel: any): Promise<{ session: Ses
             course_id: languages[0]?.course_id ?? funnel.course_id, language_option_id: languages[0]?.id ?? null,
             misses: 0
         });
-        return toBatchOrPlan(session, funnel, `Thank you, ${firstName(session)}! 😊 Your plan is almost ready.`);
+        return toBatchOrPlan(session, funnel, `${before}Thank you, ${firstName(session)}! 😊 Your plan is almost ready.`);
     }
-    return { session, reply: `Thank you, ${firstName(session)}! 😊 Your plan is almost ready.\n\n${promptFor(session, funnel)}` };
+    return { session, reply: `${before}Thank you, ${firstName(session)}! 😊 Your plan is almost ready.\n\n${promptFor(session, funnel)}` };
 }
 
 async function toBatchOrPlan(session: Session, funnel: any, lead: string): Promise<{ session: Session; reply: string }> {
     if (isShortFlow(funnel)) {
-        // Batch time is asked after payment; the payment link follows by itself (sendDueGoAheads).
+        // The plan, then the payment link straight after it; batch time is asked after payment.
+        // Should the link fail to open, sendDueGoAheads tries again 5 minutes later.
         session = await save(session, { step: "confirm", batch_option_id: null, offer_sent_at: new Date(), go_ahead_sent_at: null, misses: 0 });
-        return { session, reply: `${lead}\n\n${await shortPlan(session, funnel)}` };
+        await send(session.phone, `${lead}\n\n${await shortPlan(session, funnel)}`);
+        const days = funnel.offer?.first_period_days ?? env.funnelFirstPeriodDays;
+        const link = await createPaymentLink(session, funnel);
+        return { session: link.session, reply: `Ready to start your ${days}-day live classes with Rita ma'am? 😊\n\n${link.reply}` };
     }
     if (batchOptionsFor(funnel, session).length > 0) {
         session = await save(session, { step: "batch", misses: 0 });
@@ -481,7 +485,7 @@ async function shortPlan(session: Session, funnel: any): Promise<string> {
         for (const r of rows) lines.push(`${DAY_NAMES[r.day_of_week] ?? ""}: ${r.session_title}`);
     }
     if (videos.length || rita) lines.push("");
-    for (const v of videos) lines.push(`🎥 Watch our introduction class (Thursday's topic):\n${v}`);
+    for (const v of videos) lines.push(`🎥 Watch our introduction class:\n${v}`);
     if (rita) lines.push(`🎥 Meet Rita ma'am (40 seconds):\n${rita}`);
     lines.push(
         "",
@@ -489,7 +493,7 @@ async function shortPlan(session: Session, funnel: any): Promise<string> {
         `📅 From ${formatIstDate(start)}: ${inr(offer.recurring_amount)} per month`,
         `(Paid automatically from your UPI, up to ${mandateMax} a month. We remind you before every payment, and you can stop it anytime from your UPI app.)`,
         "",
-        "You choose your class time after joining. I'll send your joining link here in a few minutes 😊"
+        "You choose your class time after joining 😊"
     );
     return lines.join("\n");
 }
@@ -741,8 +745,7 @@ async function answerStep(session: Session, funnel: any, text: string, now: Date
                 session = await save(session, {
                     answers: { ...session.answers, [weekKey(funnel)]: due.week, due_date: due.due_date }, misses: 0
                 });
-                const done = await finishQuiz(session, funnel);
-                return { session: done.session, reply: `You are about *${due.week} weeks* pregnant 🤰\n\n${done.reply}` };
+                return finishQuiz(session, funnel, `You are about *${due.week} weeks* pregnant 🤰\n\n`);
             }
             session = await save(session, {
                 answers: { ...session.answers, [weekKey(funnel)]: due.week, due_date: due.due_date },
@@ -845,14 +848,14 @@ async function answerStep(session: Session, funnel: any, text: string, now: Date
     }
 }
 
-/** Short flow: how long after the plan the payment link follows by itself. */
+/** Short flow: when the link could not be created with the plan, how long before trying again. */
 export const GO_AHEAD_DELAY_MS = 5 * 60 * 1000;
 /** Free-form WhatsApp is allowed only within 24 hours of her last message; stay well inside it. */
 const GO_AHEAD_MAX_AGE_MS = 23 * 60 * 60 * 1000;
 
 /**
- * Short flow: 5 minutes after the plan, the "ready to join?" message with the
- * payment link, to everyone who has not asked for it already. Run every minute
+ * Short flow: the payment link goes with the plan; when it could not be
+ * created then, this sends it 5 minutes later. Run every minute
  * by the WhatsApp funnel automation. Each session is claimed before sending,
  * so two runs (or two servers) never send it twice.
  */

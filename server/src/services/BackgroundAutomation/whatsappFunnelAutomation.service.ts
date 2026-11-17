@@ -3,8 +3,8 @@ import logger from '@/utils/logger';
 import { sendDueGoAheads } from '@/services/WhatsappFunnel/whatsappFunnel.service';
 
 /**
- * WhatsApp funnel, short flow: sends the payment link 5 minutes after the plan
- * (sendDueGoAheads). Every minute, so the wait is 5–6 minutes. Does nothing
+ * WhatsApp funnel, short flow: retries the payment link 5 minutes after the
+ * plan when it could not be created with it (sendDueGoAheads). Does nothing
  * while the "WhatsApp Funnel" switch is off.
  */
 export class WhatsappFunnelAutomationService {
@@ -37,7 +37,7 @@ export class WhatsappFunnelAutomationService {
                 this.busy = false;
             }
         }, { timezone: 'Asia/Kolkata' });
-        logger.info('WhatsApp funnel automation enabled - payment link 5 min after the plan (short flow)');
+        logger.info('WhatsApp funnel automation enabled - payment link retry after the plan (short flow)');
     }
 
     public stopAutomation(): void {
