@@ -172,7 +172,7 @@ class FunnelController {
         const userId = req.User?.userId;
         if (!userId) return res.status(401).json(new asyncError(401, "User not authenticated", []));
 
-        const { name, slug, first_period_amount, first_period_days, recurring_amount, mandate_max_amount, demo_video_url, week_one_rows, quiz_settings, language_options, whatsapp_label } = req.body;
+        const { name, slug, first_period_amount, first_period_days, recurring_amount, mandate_max_amount, demo_video_url, week_one_rows, quiz_settings, language_options, whatsapp_label, whatsapp_short_flow, whatsapp_intro_videos } = req.body;
 
         const toPaise = (rupees: unknown): number | null => {
             if (rupees === undefined || rupees === null || rupees === "") return null;
@@ -191,6 +191,8 @@ class FunnelController {
             // undefined leaves it untouched; an empty string clears it.
             demo_video_url: demo_video_url === undefined ? undefined : String(demo_video_url),
             whatsapp_label: whatsapp_label === undefined ? undefined : String(whatsapp_label),
+            whatsapp_short_flow: typeof whatsapp_short_flow === 'boolean' ? whatsapp_short_flow : undefined,
+            whatsapp_intro_videos: whatsapp_intro_videos === undefined ? undefined : String(whatsapp_intro_videos),
             // An array pins a hand-written routine; null releases it back to
             // being derived from the course. undefined leaves it untouched.
             week_one_rows: week_one_rows === undefined

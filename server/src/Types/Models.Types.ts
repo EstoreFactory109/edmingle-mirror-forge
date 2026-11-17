@@ -818,6 +818,10 @@ export interface IFunnel extends Document {
     name: string;
     /** Customer-facing name in the WhatsApp program menu; empty = cleaned-up name. */
     whatsapp_label?: string;
+    /** WhatsApp short flow: plan and payment link first, batch time after payment. */
+    whatsapp_short_flow?: boolean;
+    /** Intro videos for the WhatsApp plan, one per line: "English: https://…". */
+    whatsapp_intro_videos?: string;
     language_options?: {
         id: string;
         label: string;

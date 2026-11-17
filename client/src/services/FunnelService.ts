@@ -50,6 +50,8 @@ export interface FunnelSummary {
     /** Webinar link for the exit-intent free demo; '' when none is set. */
     demo_video_url?: string;
     whatsapp_label?: string;
+    whatsapp_short_flow?: boolean;
+    whatsapp_intro_videos?: string;
 }
 
 export interface CourseOption {
@@ -87,6 +89,9 @@ export interface UpdateFunnelInput {
     /** '' clears the demo; undefined leaves it untouched. */
     demo_video_url?: string;
     whatsapp_label?: string;
+    whatsapp_short_flow?: boolean;
+    /** '' clears them; undefined leaves them. */
+    whatsapp_intro_videos?: string;
     /**
      * The "what happens in your first week" routine, written by hand.
      *

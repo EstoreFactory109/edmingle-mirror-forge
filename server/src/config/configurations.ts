@@ -333,6 +333,8 @@ export const env = {
      * not name one (a funnel slug in the text, or "trying to conceive" words for
      * the preconception funnel, pick it instead).
      */
+    /** Options in the WhatsApp funnel as tap-to-answer buttons; "false" sends numbered text only. */
+    whatsappFunnelButtons: process.env.WHATSAPP_FUNNEL_BUTTONS !== "false",
     whatsappFunnelDefaultSlug: process.env.WHATSAPP_FUNNEL_DEFAULT_SLUG || "prenatal-onwards-care",
     /**
      * While set, ONLY these numbers (comma-separated, any format) get answers,

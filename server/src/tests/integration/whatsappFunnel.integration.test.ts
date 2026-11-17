@@ -15,11 +15,12 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 
 const sendText = vi.hoisted(() => vi.fn());
 const sendTemplate = vi.hoisted(() => vi.fn());
+const sendInteractive = vi.hoisted(() => vi.fn());
 vi.mock('@/services/Msg91/sendMsg91Otp.service', async () => {
     const actual = await vi.importActual<typeof import('@/services/Msg91/sendMsg91Otp.service')>(
         '@/services/Msg91/sendMsg91Otp.service',
     );
-    return { ...actual, sendMsg91WaText: sendText, sendMsg91WaTemplate: sendTemplate };
+    return { ...actual, sendMsg91WaText: sendText, sendMsg91WaTemplate: sendTemplate, sendMsg91WaInteractive: sendInteractive };
 });
 
 const model = vi.hoisted(() => vi.fn());
@@ -107,6 +108,8 @@ afterAll(async () => {
 beforeEach(async () => {
     sendText.mockReset().mockResolvedValue(ok());
     sendTemplate.mockReset().mockResolvedValue(ok());
+    // Buttons refused by default, so most tests read the numbered text fallback.
+    sendInteractive.mockReset().mockResolvedValue({ success: false, status: 500, message: 'refused', data: null });
     model.mockReset().mockResolvedValue({ role: 'assistant', content: '{"option": null}' });
     rzp.plansCreate.mockReset().mockResolvedValue({ id: 'plan_test_1' });
     let n = 0;
@@ -191,7 +194,7 @@ describe('a new lead buys on WhatsApp', () => {
     test('quiz, account and lead, language, batch, plan, payment link, paid, address', async () => {
         expect(await say('Hi')).toBe(true);
         expect(lastText()).toContain("Welcome to Rita's Pregnancy 101");
-        expect(lastText()).toContain('Which program are you looking for? 😊\n\n*1.* Prenatal Onwards Care\n*2.* Preconception Onwards Care\n\n👉 Just reply with the number');
+        expect(lastText()).toContain('You can start with 👇\n\n*1.* Prenatal Onwards Care\n*2.* Preconception Onwards Care\n\n👉 Just reply with the number');
         expect(lastText()).not.toContain('Hindi');
         expect((await session()).step).toBe('program');
 
@@ -324,7 +327,7 @@ describe('who the funnel answers', () => {
         await db().collection('profiles').insertOne({ _id: id, first_name: 'Asha', phone: PHONE, role: 'student', email: 'a@x.invalid' });
         await db().collection('enrollments').insertOne({ student_id: id, course_id: courseEn, payment_status: 'paid', status: 'active', expire_date: new Date(Date.now() - 864e5) });
         expect(await say('Hi')).toBe(true);
-        expect(lastText()).toContain('Which program are you looking for?');
+        expect(lastText()).toContain('You can start with');
         await say('1');
         expect(lastText()).toContain('Hi Asha!');
     });
@@ -500,7 +503,7 @@ describe('the payment link', () => {
         await toPlan();
         await say('what is autopay?');
         expect(rzp.subsCreate).not.toHaveBeenCalled();
-        expect(lastText()).toContain('just reply *YES*');
+        expect(lastText()).toContain('reply *YES* for the payment link');
     });
 
     test('an expired link is replaced by a fresh one', async () => {
@@ -546,11 +549,131 @@ describe('the MSG91 webhook', () => {
         const res = await request(app).post(`/api/msg91/inbound?token=${TOKEN}`)
             .send({ customerNumber: PHONE, text: 'Hi', messageId: 'wamid.F1' });
         expect(res.status).toBe(200);
-        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes('Which program are you looking for?'))).toBe(true));
+        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes('You can start with'))).toBe(true));
 
         sendText.mockClear();
         await request(app).post(`/api/msg91/inbound?token=${TOKEN}`).send({ customerNumber: PHONE, text: 'STOP', messageId: 'wamid.F2' });
         await new Promise((r) => setTimeout(r, 50));
         expect(sentTexts().some((t) => t.includes('Which program'))).toBe(false);
+    });
+});
+
+describe('tap-to-answer buttons', () => {
+    test('options go as buttons, a long list as a list, the plan as a YES button; taps answer through the webhook', async () => {
+        sendInteractive.mockResolvedValue(ok());
+        const lastTap = () => sendInteractive.mock.calls.slice(-1)[0][1];
+        const tap = async (id: string, messageId: string, type = 'button_reply') => {
+            const res = await request(app).post(`/api/msg91/inbound?token=${TOKEN}`).send({
+                customerNumber: PHONE, contentType: 'interactive', text: '',
+                interactive: JSON.stringify({ type, [type]: { id, title: 'whatever' } }), uuid: messageId,
+            });
+            expect(res.status).toBe(200);
+        };
+
+        await db().collection('funnels').updateOne({ slug: 'prenatal-onwards-care' }, { $set: { whatsapp_label: 'I am pregnant' } });
+        await db().collection('funnels').updateOne({ slug: 'preconception' }, { $set: { whatsapp_label: 'Planning pregnancy' } });
+        await say('Hi');
+        expect(sendText).not.toHaveBeenCalled();
+        // Both menu names fit WhatsApp's 20-character button limit: two buttons.
+        expect(lastTap()).toMatchObject({ type: 'button', buttons: [{ id: '1', title: 'I am pregnant' }, { id: '2', title: 'Planning pregnancy' }] });
+        expect(lastTap().body).toContain('You can start with');
+        expect(lastTap().body).not.toContain('*1.*');
+
+        await tap('1', 'wamid.T1');
+        await vi.waitFor(async () => expect((await session()).step).toBe('name'));
+        await say('Priya');
+        await say('22 weeks');
+        expect(lastTap()).toMatchObject({ type: 'button', buttons: [{ id: '1', title: 'First baby' }, { id: '2', title: 'Second or more' }] });
+
+        await tap('2', 'wamid.T2');
+        await vi.waitFor(async () => expect((await session()).answers.first_baby).toBe('second_plus'));
+        // Only messages with nothing to tap went as plain text.
+        expect(sentTexts().some((t) => t.includes('*1.*') || t.includes('Reply *YES*'))).toBe(false);
+    });
+});
+
+
+describe('the short flow (prenatal)', () => {
+    beforeEach(async () => {
+        await db().collection('funnels').updateOne({ _id: funnelId }, {
+            $set: {
+                whatsapp_short_flow: true,
+                whatsapp_intro_videos: 'English: https://event.webinarjam.com/en\nHindi: https://event.webinarjam.com/hi',
+                trainer: { name: 'Rita', video_url: 'https://www.youtube.com/watch?v=rita40' },
+                'branding.support_phone': '+91 90881 01101',
+                'content.week_one.rows': [
+                    { day_of_week: 6, session_title: "Q&A with Rita ma'am" },
+                    { day_of_week: 1, session_title: 'Prenatal Yoga (Routine 1)' },
+                    { day_of_week: 4, session_title: 'Pregnancy Awareness Session' },
+                ],
+            },
+        });
+    });
+
+    test('name, due date, language, plan with videos; link 5 minutes later; paid; batch; address', async () => {
+        const { sendDueGoAheads } = await import('@/services/WhatsappFunnel/whatsappFunnel.service');
+        await say('Hi');
+        await say('1');
+        await say('Priya Sharma');
+        await say('22 weeks');
+        // No quiz questions: straight to language.
+        expect(lastText()).toContain('*22 weeks* pregnant');
+        expect(lastText()).toContain('Which language');
+        expect(await db().collection('funnelleads').countDocuments()).toBe(1);
+
+        await say('2');
+        const plan = lastText();
+        expect(plan).toContain('Here is your 7-day plan, Priya!');
+        expect(plan).toMatch(/Mon: Prenatal Yoga \(Routine 1\)\nThu: Pregnancy Awareness Session\nSat: Q&A with Rita ma'am/);
+        expect(plan).toContain('https://event.webinarjam.com/hi');
+        expect(plan).not.toContain('https://event.webinarjam.com/en');
+        expect(plan).toContain('https://www.youtube.com/watch?v=rita40');
+        expect(plan).toContain('up to ₹1,500 a month');
+        expect(plan).not.toContain('Class time');
+        expect((await session()).step).toBe('confirm');
+
+        // Anything else: the support number.
+        await say('is yoga safe for me?');
+        expect(lastText()).toContain('+91 90881 01101');
+
+        // Not yet 5 minutes: nothing. Then the link goes by itself, once.
+        const s = await session();
+        expect(await sendDueGoAheads(new Date(new Date(s.offer_sent_at).getTime() + 4 * 60 * 1000))).toBe(0);
+        const later = new Date(new Date(s.offer_sent_at).getTime() + 5 * 60 * 1000 + 1000);
+        expect(await sendDueGoAheads(later)).toBe(1);
+        expect(await sendDueGoAheads(later)).toBe(0);
+        expect(lastText()).toContain('Ready to start your 7-day live classes');
+        expect(lastText()).toContain('https://rzp.io/i/link1');
+        expect(lastText()).not.toContain('*1.*');
+        expect(rzp.subsCreate.mock.calls[0][0].notes).toMatchObject({ course_id: String(courseHi) });
+        expect(rzp.subsCreate.mock.calls[0][0].notes.batch_id ?? '').toBe('');
+        expect((await session()).step).toBe('awaiting_payment');
+
+        // Paid: the batch time is asked now, and today's class link waits for it.
+        const sub = await Subscription.findOne({ razorpay_subscription_id: 'sub_TEST1' });
+        await new SubsRepo().handleAuthenticated(sub, { payload: { subscription: { entity: { id: 'sub_TEST1', status: 'authenticated', paid_count: 0 } } } }, 'evt_s1');
+        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes('Payment done'))).toBe(true));
+        expect(lastText()).toContain('What time is best for your class?');
+        expect((await session()).step).toBe('batch');
+
+        await say('2');
+        expect(lastText()).toContain('Your class time: *7:30 PM*');
+        expect(lastText()).toContain('Where should the book go?');
+        const profile: any = await db().collection('profiles').findOne({});
+        expect((await db().collection('batches').findOne({ _id: batchHiEvening }))!.students.map(String)).toContain(String(profile._id));
+        expect(await db().collection('razorpay_subscriptions').findOne({ _id: sub._id })).toMatchObject({ batch_id: batchHiEvening, batch_joined: true });
+
+        await say('Flat 302, Shanti Nagar, Baner Road, Pune 411045');
+        expect(lastText()).toContain('Address saved');
+        expect((await session()).step).toBe('done');
+    });
+
+    test('YES before the 5 minutes sends the link at once, and the timer then leaves her alone', async () => {
+        const { sendDueGoAheads } = await import('@/services/WhatsappFunnel/whatsappFunnel.service');
+        for (const t of ['Hi', '1', 'Priya', '22 weeks', '1']) await say(t);
+        await say('yes');
+        expect(lastText()).toContain('https://rzp.io/i/link1');
+        expect(await sendDueGoAheads(new Date(Date.now() + 10 * 60 * 1000))).toBe(0);
+        expect(rzp.subsCreate).toHaveBeenCalledTimes(1);
     });
 });

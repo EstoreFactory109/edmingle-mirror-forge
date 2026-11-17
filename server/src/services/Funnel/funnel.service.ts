@@ -43,6 +43,8 @@ class FunnelService {
             mandate_max_amount?: number | null;
             demo_video_url?: string;
             whatsapp_label?: string;
+            whatsapp_short_flow?: boolean;
+            whatsapp_intro_videos?: string;
             week_one_rows?: IFunnelWeekOneRow[] | null;
             quiz_settings?: QuizSettingsInput;
             language_options?: { label: string; course_id: string }[];

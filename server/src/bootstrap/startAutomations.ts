@@ -12,6 +12,7 @@ import { PostDueEnrollAutomationService } from "@/services/BackgroundAutomation/
 import { TrialReminderAutomationService } from "@/services/BackgroundAutomation/trialReminderAutomation.service"
 import { FunnelNurtureAutomationService } from "@/services/BackgroundAutomation/funnelNurtureAutomation.service"
 import { FunnelCancelNurtureAutomationService } from "@/services/BackgroundAutomation/funnelCancelNurtureAutomation.service"
+import { WhatsappFunnelAutomationService } from "@/services/BackgroundAutomation/whatsappFunnelAutomation.service"
 import { FunnelBonusAutomationService } from "@/services/BackgroundAutomation/funnelBonusAutomation.service"
 import { PartnerYogaAutomationService } from "@/services/BackgroundAutomation/partnerYogaAutomation.service"
 import { GmailWatchRenewalService } from "@/services/BackgroundAutomation/gmailWatchRenewal.service"
@@ -187,6 +188,14 @@ export function startAllAutomations(): void {
         logger.info('Funnel cancel-nurture automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize funnel cancel-nurture automation service: ${error}`);
+    }
+
+    // WhatsApp funnel short flow: payment link 5 minutes after the plan
+    try {
+        WhatsappFunnelAutomationService.getInstance().startAutomation();
+        logger.info('WhatsApp funnel automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize WhatsApp funnel automation service: ${error}`);
     }
 
     // Funnel day-2 free bonus (B3, 6 PM) — sent regardless of later cancellation

@@ -410,6 +410,14 @@ const funnelSchema: Schema<IFunnel> = new Schema({
      * for the customer ("Pregnancy classes"). Empty = a cleaned-up `name`.
      */
     whatsapp_label: { type: String, default: "", trim: true, maxLength: 80 },
+    /**
+     * WhatsApp short flow: name, due date, (language), plan with the intro
+     * videos, the payment link 5 minutes later, and the batch time only after
+     * payment. Off = the full quiz on WhatsApp.
+     */
+    whatsapp_short_flow: { type: Boolean, default: false },
+    /** Intro videos sent with the plan, one per line: "English: https://…". A line with no language is for every language. */
+    whatsapp_intro_videos: { type: String, default: "", trim: true, maxLength: 2000 },
     language_options: { type: [LanguageOptionSchema], default: [] },
     created_by: { type: Schema.Types.ObjectId, ref: "Profile" },
     published_at: { type: Date, default: null },

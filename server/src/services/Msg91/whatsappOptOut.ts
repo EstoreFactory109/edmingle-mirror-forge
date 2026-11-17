@@ -1,6 +1,7 @@
 import Profile from "@/models/Profile/profile.model";
 import WhatsappInbound from "@/models/AuditLog/whatsappInbound.model";
 import { normalizeMobile } from "@/services/Msg91/sendMsg91Otp.service";
+import { tappedReplyId } from "@/services/WhatsappFunnel/buttons";
 import logger from "@/utils/logger";
 
 /**
@@ -54,7 +55,9 @@ export function parseInbound(body: any): { phone: string; text: string; messageI
         payload.customerNumber, payload.customer_number, payload.mobile, payload.from, payload.sender,
         payload.senderNumber, payload.waId, payload.wa_id, cloud?.from
     );
+    // A tapped button or list row: its id ("1", "2", "yes") reads like a typed answer.
     const text = firstString(
+        tappedReplyId(payload.interactive), tappedReplyId(cloud?.interactive),
         payload.text, payload.message, payload.body, payload.messageText,
         content?.text, content?.body, payload.text?.body, cloud?.text?.body,
         payload.button?.text, cloud?.button?.text, payload.interactive?.button_reply?.title

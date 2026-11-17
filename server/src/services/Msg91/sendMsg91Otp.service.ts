@@ -171,26 +171,59 @@ export async function sendMsg91WaTemplate(
  * WhatsappLog under the template name "session_text".
  */
 export async function sendMsg91WaText(phoneNumber: string, text: string) {
-    const template = "session_text";
+    if (!text.trim()) {
+        recordWhatsappLog({ phone: phoneNumber, template: "session_text", success: false, error: "Empty text" });
+        return new serviceResponse(false, 400, "Empty text", null);
+    }
+    return sendSession(phoneNumber, "session_text", { content_type: "text", text });
+}
+
+/** A reply button: id comes back when she taps it; title is at most 20 characters. */
+export interface WaReplyButton { id: string; title: string }
+/** A list row: title at most 24 characters, description at most 72. */
+export interface WaListRow { id: string; title: string; description?: string }
+
+export type WaInteractive =
+    | { type: "button"; body: string; buttons: WaReplyButton[] }
+    | { type: "list"; body: string; buttonText: string; rows: WaListRow[] };
+
+/**
+ * A session message with tap-to-answer reply buttons (up to 3) or a list (up
+ * to 10 rows), in WhatsApp's interactive format. Like session text, only
+ * within 24 hours of her last message.
+ */
+export async function sendMsg91WaInteractive(phoneNumber: string, message: WaInteractive) {
+    const action = message.type === "button"
+        ? { buttons: message.buttons.map((b) => ({ type: "reply", reply: { id: b.id, title: b.title } })) }
+        : {
+            button: message.buttonText,
+            sections: [{
+                title: "Options",
+                rows: message.rows.map((r) => ({ id: r.id, title: r.title, ...(r.description ? { description: r.description } : {}) }))
+            }]
+        };
+    return sendSession(phoneNumber, `session_${message.type}`, {
+        content_type: "interactive",
+        interactive: { type: message.type, body: { text: message.body }, action }
+    });
+}
+
+/** Posts one session (non-template) message to MSG91 and logs the outcome. */
+async function sendSession(phoneNumber: string, template: string, content: Record<string, unknown>) {
     const mobile = normalizeMobile(phoneNumber);
     if (!env.msg91AuthKey || !env.msg91WaIntegratedNumber) {
-        logger.error("MSG91 WhatsApp not configured — cannot send session text");
+        logger.error("MSG91 WhatsApp not configured — cannot send session message");
         recordWhatsappLog({ phone: phoneNumber, template, success: false, error: "MSG91 not configured" });
         return new serviceResponse(false, 500, "MSG91 WhatsApp not configured", null);
     }
-    if (!mobile || !text.trim()) {
-        recordWhatsappLog({ phone: phoneNumber, template, success: false, error: "Invalid phone or empty text" });
-        return new serviceResponse(false, 400, "Invalid phone number or empty text", null);
+    if (!mobile) {
+        recordWhatsappLog({ phone: phoneNumber, template, success: false, error: "Invalid phone" });
+        return new serviceResponse(false, 400, "Invalid phone number", null);
     }
     try {
         const response = await axios.post(
             env.msg91WaSessionUri,
-            {
-                integrated_number: env.msg91WaIntegratedNumber,
-                recipient_number: mobile,
-                content_type: "text",
-                text
-            },
+            { integrated_number: env.msg91WaIntegratedNumber, recipient_number: mobile, ...content },
             {
                 headers: { authkey: env.msg91AuthKey as string, "Content-Type": "application/json", accept: "application/json" },
                 timeout: MSG91_TIMEOUT_MS
@@ -200,16 +233,16 @@ export async function sendMsg91WaText(phoneNumber: string, text: string) {
         const ok = response.status === 200 && body.hasError !== true && body.status !== "fail";
         if (ok) {
             recordWhatsappLog({ phone: mobile, template, success: true, requestId: body.request_id || null });
-            return new serviceResponse(true, 200, "Session text sent", { phoneNumber: mobile, requestId: body.request_id || null });
+            return new serviceResponse(true, 200, "Session message sent", { phoneNumber: mobile, requestId: body.request_id || null });
         }
-        logger.error(`MSG91 session text rejected for ${mobile}: ${JSON.stringify(body)}`);
+        logger.error(`MSG91 ${template} rejected for ${mobile}: ${JSON.stringify(body)}`);
         recordWhatsappLog({ phone: mobile, template, success: false, error: JSON.stringify(body).slice(0, 500) });
-        return new serviceResponse(false, 500, "MSG91 rejected the session text", null);
+        return new serviceResponse(false, 500, "MSG91 rejected the session message", null);
     } catch (error: any) {
         const errMsg = error?.response ? JSON.stringify(error.response.data) : (error?.message || String(error));
-        logger.error(`MSG91 session text failed for ${mobile}: ${errMsg}`);
+        logger.error(`MSG91 ${template} failed for ${mobile}: ${errMsg}`);
         recordWhatsappLog({ phone: mobile, template, success: false, error: errMsg.slice(0, 500) });
-        return new serviceResponse(false, 500, "Failed to send session text", null);
+        return new serviceResponse(false, 500, "Failed to send session message", null);
     }
 }
 

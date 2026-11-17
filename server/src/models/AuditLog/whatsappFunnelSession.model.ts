@@ -38,6 +38,10 @@ export interface IWhatsappFunnelSession {
     local_subscription_id?: Types.ObjectId | null;
     payment_link?: string | null;
     paid_at?: Date | null;
+    /** Short flow: when the plan went out; the payment link follows 5 minutes later. */
+    offer_sent_at?: Date | null;
+    /** Short flow: when the payment link went out (by itself or because she said YES), so it is sent once. */
+    go_ahead_sent_at?: Date | null;
     /** Times the current question was answered with something we could not read. */
     misses: number;
     updatedAt?: Date;
@@ -64,10 +68,13 @@ const whatsappFunnelSessionSchema: Schema<IWhatsappFunnelSession> = new Schema(
         local_subscription_id: { type: Schema.Types.ObjectId, default: null },
         payment_link: { type: String, default: null },
         paid_at: { type: Date, default: null },
+        offer_sent_at: { type: Date, default: null },
+        go_ahead_sent_at: { type: Date, default: null },
         misses: { type: Number, default: 0 }
     },
     { timestamps: true, minimize: false, collection: "whatsapp_funnel_sessions" }
 );
+whatsappFunnelSessionSchema.index({ step: 1, go_ahead_sent_at: 1, offer_sent_at: 1 });
 
 const WhatsappFunnelSession: Model<IWhatsappFunnelSession> =
     model<IWhatsappFunnelSession>("WhatsappFunnelSession", whatsappFunnelSessionSchema);

@@ -45,7 +45,7 @@ const WARNING_COPY: Record<FunnelWarning, string> = {
     mandate_max_below_recurring: 'The mandate ceiling is below the monthly price — the first recurring debit would be declined.',
 };
 
-const emptyForm = { first_period_amount: '99', recurring_amount: '', slug: '', name: '', mandate_max_amount: '', demo_video_url: '', whatsapp_label: '' };
+const emptyForm = { first_period_amount: '99', recurring_amount: '', slug: '', name: '', mandate_max_amount: '', demo_video_url: '', whatsapp_label: '', whatsapp_short_flow: false, whatsapp_intro_videos: '' };
 const emptyQuizSettings: QuizSettings = {
     show_due_date: true,
     welcome_text: 'Welcome to {{org_name}}',
@@ -306,6 +306,8 @@ export default function Funnels() {
             mandate_max_amount: '',
             demo_video_url: funnel.demo_video_url ?? '',
             whatsapp_label: funnel.whatsapp_label ?? '',
+            whatsapp_short_flow: Boolean(funnel.whatsapp_short_flow),
+            whatsapp_intro_videos: funnel.whatsapp_intro_videos ?? '',
         });
 
         // The routine is not on the list projection, so load the funnel itself.
@@ -367,6 +369,8 @@ export default function Funnels() {
                 demo_video_url: editForm.demo_video_url.trim(),
                 // Sent even when empty: '' falls back to the funnel name.
                 whatsapp_label: editForm.whatsapp_label.trim(),
+                whatsapp_short_flow: editForm.whatsapp_short_flow,
+                whatsapp_intro_videos: editForm.whatsapp_intro_videos.trim(),
                 quiz_settings: editQuizSettings,
                 language_options: languageRows?.map((l) => ({ label: l.label.trim(), course_id: l.course_id })),
                 /**
@@ -862,10 +866,25 @@ export default function Funnels() {
 
                         <div className="space-y-2">
                             <Label htmlFor="e-whatsapp-label">WhatsApp menu name</Label>
-                            <Input id="e-whatsapp-label" maxLength={80} placeholder="e.g. Pregnancy classes (I am pregnant)"
+                            <Input id="e-whatsapp-label" maxLength={80} placeholder="e.g. I am pregnant"
                                 value={editForm.whatsapp_label}
                                 onChange={(e) => setEditForm((f) => ({ ...f, whatsapp_label: e.target.value }))} />
-                            <p className="text-xs text-muted-foreground">How this program is shown when someone messages us on WhatsApp and is asked “Which program are you looking for?”. Write it for the customer, in simple words. Leave empty to use the funnel name.</p>
+                            <p className="text-xs text-muted-foreground">How this program is shown when someone messages us on WhatsApp and is asked “You can start with”, e.g. “I am pregnant” or “Planning pregnancy”. Keep it under 20 characters so it shows as a button. Leave empty to use the funnel name.</p>
+                        </div>
+
+                        <div className="space-y-2 rounded-md border p-3">
+                            <label className="flex items-center gap-2 text-sm font-medium">
+                                <input type="checkbox" checked={editForm.whatsapp_short_flow}
+                                    onChange={(e) => setEditForm((f) => ({ ...f, whatsapp_short_flow: e.target.checked }))} />
+                                WhatsApp short flow
+                            </label>
+                            <p className="text-xs text-muted-foreground">On WhatsApp, ask only name and due date (and language), send the 7-day plan with the intro videos below, send the payment link 5 minutes later, and ask the batch time after payment. Off: WhatsApp asks the full quiz, like the website.</p>
+                            <Label htmlFor="e-whatsapp-videos">Intro videos sent with the plan</Label>
+                            <Textarea id="e-whatsapp-videos" rows={3} maxLength={2000}
+                                placeholder={'English: https://...\nHindi: https://...\nMarathi: https://...'}
+                                value={editForm.whatsapp_intro_videos}
+                                onChange={(e) => setEditForm((f) => ({ ...f, whatsapp_intro_videos: e.target.value }))} />
+                            <p className="text-xs text-muted-foreground">One per line, starting with the class language as it is named under Class languages. She gets the one for the language she picks. A line with just a link goes to every language.</p>
                         </div>
 
                         <QuizSettingsEditor value={editQuizSettings} prefix="e-quiz-settings" onChange={setEditQuizSettings} />

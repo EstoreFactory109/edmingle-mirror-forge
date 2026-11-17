@@ -303,7 +303,7 @@ class FunnelRepository {
         }
 
         const funnels = await Funnel.find(query)
-            .select("_id course_id slug share_token status name whatsapp_label view_count start_count checkout_count published_at source_synced_at createdAt updatedAt demo_video_url offer.recurring_amount offer.first_period_amount")
+            .select("_id course_id slug share_token status name whatsapp_label whatsapp_short_flow whatsapp_intro_videos view_count start_count checkout_count published_at source_synced_at createdAt updatedAt demo_video_url offer.recurring_amount offer.first_period_amount")
             .populate({ path: "course_id", select: "_id title" })
             .sort({ createdAt: -1 })
             .lean();
@@ -392,6 +392,9 @@ class FunnelRepository {
                     demo_video_url?: string;
             /** WhatsApp menu name; '' clears it, undefined leaves it. */
             whatsapp_label?: string;
+            whatsapp_short_flow?: boolean;
+            /** '' clears it, undefined leaves it. */
+            whatsapp_intro_videos?: string;
             /**
              * The first-week routine, written by hand.
              *
@@ -422,6 +425,8 @@ class FunnelRepository {
         // Explicit undefined check: '' is a deliberate "remove the demo".
         if (patch.demo_video_url !== undefined) funnel.demo_video_url = patch.demo_video_url.trim();
         if (patch.whatsapp_label !== undefined) funnel.whatsapp_label = patch.whatsapp_label.trim().slice(0, 80);
+        if (typeof patch.whatsapp_short_flow === 'boolean') funnel.whatsapp_short_flow = patch.whatsapp_short_flow;
+        if (patch.whatsapp_intro_videos !== undefined) funnel.whatsapp_intro_videos = patch.whatsapp_intro_videos.trim().slice(0, 2000);
 
         if (patch.quiz_settings) {
             const quiz = funnel.content.quiz;
