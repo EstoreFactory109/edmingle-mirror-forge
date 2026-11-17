@@ -18,6 +18,8 @@ const subscriptionSchema: Schema<IRazorpaySubscription> = new Schema({
     course_id: { type: Schema.Types.ObjectId, ref: "Course", required: true, index: true },
     enrollment_id: { type: Schema.Types.ObjectId, ref: "Enrollment", default: null, index: true },
     funnel_id: { type: Schema.Types.ObjectId, ref: "Funnel", default: null, index: true },
+    /** Where she bought: the website funnel or the WhatsApp funnel. Missing on old rows = website. */
+    channel: { type: String, enum: ['website', 'whatsapp'], default: 'website', index: true },
     offer_key: { type: String, default: null },
 
     razorpay_subscription_id: { type: String, required: true, unique: true },

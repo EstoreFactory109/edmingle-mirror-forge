@@ -971,6 +971,8 @@ export interface IRazorpaySubscription extends Document {
     /** String to mirror PaymentTransaction.user_id, which is also a string. */
     user_id: string;
     course_id: ObjectId;
+    /** Where she bought: the website funnel or the WhatsApp funnel. */
+    channel?: 'website' | 'whatsapp';
     enrollment_id?: ObjectId | null;
     funnel_id?: ObjectId | null;
     offer_key?: string | null;

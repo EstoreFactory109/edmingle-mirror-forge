@@ -42,6 +42,8 @@ export interface CreateSubscriptionInput {
     funnel_id?: string;
     offer_key?: string;
     batch_option_id?: string;
+    /** Where the purchase is made; the website unless said otherwise. */
+    channel?: 'website' | 'whatsapp';
     answers?: Record<string, unknown>;
     /**
      * Nurture offer id from the follow-up link (?d=...). An IDENTIFIER ONLY —
@@ -361,6 +363,7 @@ class SubscriptionsService {
                 user_id: String(profile._id),
                 course_id: offer.course._id,
                 funnel_id: offer.funnel?._id ?? null,
+                channel: input.channel === 'whatsapp' ? 'whatsapp' : 'website',
                 offer_key: input.offer_key ?? offer.planCode,
                 razorpay_subscription_id: placeholder,
                 razorpay_plan_id: planId,
@@ -415,7 +418,10 @@ class SubscriptionsService {
                     funnel_id: String(offer.funnel?._id ?? ''),
                     offer_key: String(input.offer_key ?? offer.planCode),
                     local_subscription_id: String(local._id),
-                    batch_id: String(offer.batchId ?? '')
+                    batch_id: String(offer.batchId ?? ''),
+                    // Shown on the Razorpay dashboard: website or WhatsApp purchase.
+                    channel: input.channel === 'whatsapp' ? 'whatsapp' : 'website'
+
                 }
             } as any);
         } catch (error: any) {

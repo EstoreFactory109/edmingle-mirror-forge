@@ -107,11 +107,12 @@ class SubscriptionsController {
         return res.status(result.status).json(new asyncResponse(result.status, result.message, result.data));
     });
 
-    /** GET /api/payments/admin/subscriptions?state=&course_id= */
+    /** GET /api/payments/admin/subscriptions?state=&course_id=&channel=website|whatsapp */
     listForAdmin = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const result = await this.repository.listForAdmin({
             state: req.query.state ? String(req.query.state) : undefined,
-            course_id: req.query.course_id ? String(req.query.course_id) : undefined
+            course_id: req.query.course_id ? String(req.query.course_id) : undefined,
+            channel: req.query.channel ? String(req.query.channel) : undefined
         });
         return res.status(result.status).json(new asyncResponse(result.status, result.message, result.data));
     });

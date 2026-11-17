@@ -640,6 +640,14 @@ describe('the short flow (prenatal)', () => {
         expect(rzp.subsCreate.mock.calls[0][0].notes.batch_id ?? '').toBe('');
         expect((await session()).step).toBe('awaiting_payment');
 
+        // Marked as a WhatsApp purchase, here and on Razorpay.
+        expect(rzp.subsCreate.mock.calls[0][0].notes.channel).toBe('whatsapp');
+        expect((await Subscription.findOne({}).lean()).channel).toBe('whatsapp');
+        await db().collection('razorpay_subscriptions').insertOne({ ...(await Subscription.findOne({}).lean()), _id: new mongoose.Types.ObjectId(), razorpay_subscription_id: 'sub_OLD_WEB', channel: undefined, state: 'created', student_id: new mongoose.Types.ObjectId() });
+        const list = async (channel: string) => ((await new SubsRepo().listForAdmin({ state: 'created', channel })) as any).data.subscriptions.map((x: any) => x.razorpay_subscription_id);
+        expect(await list('whatsapp')).toEqual(['sub_TEST1']);
+        expect(await list('website')).toEqual(['sub_OLD_WEB']);
+
         // The retry has nothing to do.
         expect(await sendDueGoAheads(new Date(Date.now() + 10 * 60 * 1000))).toBe(0);
 

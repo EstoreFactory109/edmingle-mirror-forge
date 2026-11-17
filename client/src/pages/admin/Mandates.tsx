@@ -37,6 +37,8 @@ interface MandateRow {
     upi_vpa_masked: string | null;
     drift_detected_at: string | null;
     razorpay_subscription_id: string;
+    /** Missing on rows from before it was recorded: those are website purchases. */
+    channel?: 'website' | 'whatsapp';
     createdAt: string;
     student_id?: { _id: string; first_name?: string; last_name?: string; phone?: string } | string;
     course_id?: { _id: string; title?: string } | string;
@@ -61,12 +63,16 @@ export default function Mandates() {
     const [rows, setRows] = useState<MandateRow[]>([]);
     const [health, setHealth] = useState<{ needsAttention: number; drifted: number; deadEvents: number } | null>(null);
     const [stateFilter, setStateFilter] = useState('needs_attention');
+    const [sourceFilter, setSourceFilter] = useState('all');
     const [loading, setLoading] = useState(true);
 
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const qs = stateFilter === 'needs_attention' ? '' : `?state=${encodeURIComponent(stateFilter)}`;
+            const params = new URLSearchParams();
+            if (stateFilter !== 'needs_attention') params.set('state', stateFilter);
+            if (sourceFilter !== 'all') params.set('channel', sourceFilter);
+            const qs = params.toString() ? `?${params}` : '';
             const [listRes, healthRes] = await Promise.all([
                 fetchWithCredentials(`${API_BASE_URL}${API_ENDPOINTS.subscriptions.adminList}${qs}`),
                 fetchWithCredentials(`${API_BASE_URL}${API_ENDPOINTS.subscriptions.adminHealth}`),
@@ -79,7 +85,7 @@ export default function Mandates() {
         } finally {
             setLoading(false);
         }
-    }, [stateFilter]);
+    }, [stateFilter, sourceFilter]);
 
     useEffect(() => { void load(); }, [load]);
 
@@ -148,6 +154,15 @@ export default function Mandates() {
             <Card>
                 <CardHeader className="flex flex-row items-center justify-between gap-4">
                     <CardTitle>Mandates</CardTitle>
+                    <div className="flex flex-wrap gap-2">
+                    <Select value={sourceFilter} onValueChange={setSourceFilter}>
+                        <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All sources</SelectItem>
+                            <SelectItem value="website">Website</SelectItem>
+                            <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                        </SelectContent>
+                    </Select>
                     <Select value={stateFilter} onValueChange={setStateFilter}>
                         <SelectTrigger className="w-[200px]"><SelectValue /></SelectTrigger>
                         <SelectContent>
@@ -161,6 +176,7 @@ export default function Mandates() {
                             <SelectItem value="expired">Expired</SelectItem>
                         </SelectContent>
                     </Select>
+                    </div>
                 </CardHeader>
                 <CardContent>
                     {loading ? (
@@ -174,6 +190,7 @@ export default function Mandates() {
                                     <TableRow>
                                         <TableHead>Student</TableHead>
                                         <TableHead>Course</TableHead>
+                                        <TableHead>Source</TableHead>
                                         <TableHead>State</TableHead>
                                         <TableHead className="text-right">Monthly</TableHead>
                                         <TableHead>Next debit</TableHead>
@@ -189,6 +206,11 @@ export default function Mandates() {
                                                 <div className="text-xs text-muted-foreground">{studentPhone(row)}</div>
                                             </TableCell>
                                             <TableCell className="text-sm">{courseName(row)}</TableCell>
+                                            <TableCell>
+                                                <Badge variant={row.channel === 'whatsapp' ? 'default' : 'outline'}>
+                                                    {row.channel === 'whatsapp' ? 'WhatsApp' : 'Website'}
+                                                </Badge>
+                                            </TableCell>
                                             <TableCell>
                                                 <Badge variant={STATE_TONE[row.state] ?? 'secondary'}>{row.state}</Badge>
                                                 {row.drift_detected_at && (

@@ -575,11 +575,14 @@ class SubscriptionsRepository {
     };
 
     /** Admin list, filtered to the states that need human attention by default. */
-    listForAdmin = async (filters: { state?: string; course_id?: string }) => {
+    listForAdmin = async (filters: { state?: string; course_id?: string; channel?: string }) => {
         const query: Record<string, unknown> = {};
         if (filters.state) query.state = filters.state;
         else query.state = { $in: ['pending', 'halted'] };
         if (filters.course_id) query.course_id = filters.course_id;
+        // Rows from before the field existed are website purchases.
+        if (filters.channel === 'whatsapp') query.channel = 'whatsapp';
+        else if (filters.channel === 'website') query.channel = { $ne: 'whatsapp' };
 
         const subs = await RazorpaySubscription.find(query)
             .populate({ path: "student_id", select: "_id first_name last_name phone email" })

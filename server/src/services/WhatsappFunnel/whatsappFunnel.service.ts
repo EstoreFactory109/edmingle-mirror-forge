@@ -550,7 +550,8 @@ async function createPaymentLink(session: Session, funnel: any): Promise<{ sessi
         funnel_slug: funnel.slug,
         funnel_id: String(funnel._id),
         batch_option_id: session.batch_option_id ?? undefined,
-        answers: session.answers as Record<string, unknown>
+        answers: session.answers as Record<string, unknown>,
+        channel: "whatsapp" as const
     };
     let result: any = await subscriptions().createFunnelSubscription(String(session.profile_id), input);
     if (!result?.success && result?.data?.code === "ALREADY_SUBSCRIBED" && await retireExpiredLink(session.profile_id, session.course_id)) {
