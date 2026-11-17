@@ -194,7 +194,7 @@ describe('a new lead buys on WhatsApp', () => {
     test('quiz, account and lead, language, batch, plan, payment link, paid, address', async () => {
         expect(await say('Hi')).toBe(true);
         expect(lastText()).toContain("Welcome to Rita's Pregnancy 101");
-        expect(lastText()).toContain('You can start with 👇\n\n*1.* Prenatal Onwards Care\n*2.* Preconception Onwards Care\n\n👉 Just reply with the number');
+        expect(lastText()).toContain('Please help us understand where you are 👇\n\n*1.* Prenatal Onwards Care\n*2.* Preconception Onwards Care\n\n👉 Just reply with the number');
         expect(lastText()).not.toContain('Hindi');
         expect((await session()).step).toBe('program');
 
@@ -327,7 +327,7 @@ describe('who the funnel answers', () => {
         await db().collection('profiles').insertOne({ _id: id, first_name: 'Asha', phone: PHONE, role: 'student', email: 'a@x.invalid' });
         await db().collection('enrollments').insertOne({ student_id: id, course_id: courseEn, payment_status: 'paid', status: 'active', expire_date: new Date(Date.now() - 864e5) });
         expect(await say('Hi')).toBe(true);
-        expect(lastText()).toContain('You can start with');
+        expect(lastText()).toContain('Please help us understand where you are');
         await say('1');
         expect(lastText()).toContain('Hi Asha!');
     });
@@ -549,7 +549,7 @@ describe('the MSG91 webhook', () => {
         const res = await request(app).post(`/api/msg91/inbound?token=${TOKEN}`)
             .send({ customerNumber: PHONE, text: 'Hi', messageId: 'wamid.F1' });
         expect(res.status).toBe(200);
-        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes('You can start with'))).toBe(true));
+        await vi.waitFor(() => expect(sentTexts().some((t) => t.includes('Please help us understand where you are'))).toBe(true));
 
         sendText.mockClear();
         await request(app).post(`/api/msg91/inbound?token=${TOKEN}`).send({ customerNumber: PHONE, text: 'STOP', messageId: 'wamid.F2' });
@@ -576,7 +576,7 @@ describe('tap-to-answer buttons', () => {
         expect(sendText).not.toHaveBeenCalled();
         // Both menu names fit WhatsApp's 20-character button limit: two buttons.
         expect(lastTap()).toMatchObject({ type: 'button', buttons: [{ id: '1', title: 'I am pregnant' }, { id: '2', title: 'Planning pregnancy' }] });
-        expect(lastTap().body).toContain('You can start with');
+        expect(lastTap().body).toContain('Please help us understand where you are');
         expect(lastTap().body).not.toContain('*1.*');
 
         await tap('1', 'wamid.T1');
@@ -613,7 +613,10 @@ describe('the short flow (prenatal)', () => {
     test('name, due date, language, plan with videos and the link straight after; paid; batch; address', async () => {
         const { sendDueGoAheads } = await import('@/services/WhatsappFunnel/whatsappFunnel.service');
         await say('Hi');
+        expect(lastText()).toContain("Namaste 🙏 Welcome to Rita's Pregnancy 101!\n\nThank you for choosing a healthy pregnancy 🌸\n\nPlease help us understand where you are 👇");
         await say('1');
+        // No program echo and no offer line: congratulations, then her name.
+        expect(lastText()).toBe('Congratulations on your pregnancy! 🎉\n\nWhat is your name? 😊');
         await say('Priya Sharma');
         await say('22 weeks');
         // No quiz questions: straight to language.
@@ -626,10 +629,12 @@ describe('the short flow (prenatal)', () => {
         const plan = sentTexts().slice(-2)[0];
         expect(plan).toContain('Here is your 7-day plan, Priya!');
         expect(plan).toMatch(/Mon: Prenatal Yoga \(Routine 1\)\nThu: Pregnancy Awareness Session\nSat: Q&A with Rita ma'am/);
-        expect(plan).toContain('Watch our introduction class:\nhttps://event.webinarjam.com/hi');
-        expect(plan).not.toContain('https://event.webinarjam.com/en');
-        expect(plan).not.toMatch(/thursday's topic/i);
-        expect(plan).toContain('https://www.youtube.com/watch?v=rita40');
+        expect(plan).toContain("Sat: Q&A with Rita ma'am\nSun: Partner Yoga");
+        // The introduction class is kept for the unpaid follow-up, not the plan.
+        expect(plan).not.toContain('webinarjam');
+        expect(plan).toContain("Rita ma'am sent you a special message:\nhttps://www.youtube.com/watch?v=rita40");
+        expect(plan).toContain('Just *₹99* for 7 days of guided classes');
+        expect(plan).toContain('You can choose your batch timings after joining');
         expect(plan).toContain('up to ₹1,500 a month');
         expect(plan).not.toContain('Class time');
         expect(lastText()).toContain('Ready to start your 7-day live classes');
@@ -674,6 +679,42 @@ describe('the short flow (prenatal)', () => {
         await say('Flat 302, Shanti Nagar, Baner Road, Pune 411045');
         expect(lastText()).toContain('Address saved');
         expect((await session()).step).toBe('done');
+    });
+
+    test('not paid 30 minutes after the link: the introduction class in her language, once', async () => {
+        const { sendDueIntroFollowUps } = await import('@/services/WhatsappFunnel/whatsappFunnel.service');
+        for (const t of ['Hi', '1', 'Priya', '22 weeks', '2']) await say(t);
+        const s = await session();
+        expect(s.step).toBe('awaiting_payment');
+        const at = (min: number) => new Date(new Date(s.go_ahead_sent_at).getTime() + min * 60 * 1000);
+
+        expect(await sendDueIntroFollowUps(at(29))).toBe(0);
+        // Link still open: it comes again under the video.
+        await db().collection('razorpay_subscriptions').updateOne({}, { $set: { expire_by: at(120) } });
+        expect(await sendDueIntroFollowUps(at(31))).toBe(1);
+        expect(lastText()).toContain('Watch our introduction class:\nhttps://event.webinarjam.com/hi');
+        expect(lastText()).toContain('https://rzp.io/i/link1');
+        expect(await sendDueIntroFollowUps(at(60))).toBe(0);
+        expect((await session()).step).toBe('awaiting_payment');
+    });
+
+    test('the introduction follow-up offers a fresh link when hers ran out, and skips anyone who paid', async () => {
+        const { sendDueIntroFollowUps } = await import('@/services/WhatsappFunnel/whatsappFunnel.service');
+        for (const t of ['Hi', '1', 'Priya', '22 weeks', '1']) await say(t);
+        const s = await session();
+        const later = new Date(new Date(s.go_ahead_sent_at).getTime() + 31 * 60 * 1000);
+        await db().collection('razorpay_subscriptions').updateOne({}, { $set: { expire_by: new Date(Date.now() - 10 * 60 * 1000) } });
+        expect(await sendDueIntroFollowUps(later)).toBe(1);
+        expect(lastText()).toContain('https://event.webinarjam.com/en');
+        expect(lastText()).toContain("Reply *YES* and I'll send you a fresh payment link");
+        expect((await session()).step).toBe('confirm');
+        await say('yes');
+        expect(lastText()).toContain('https://rzp.io/i/link2');
+
+        // Someone who has paid is left alone.
+        await db().collection('whatsapp_funnel_sessions').updateOne({}, { $set: { intro_followup_sent_at: null, step: 'awaiting_payment' } });
+        await db().collection('razorpay_subscriptions').updateOne({ razorpay_subscription_id: 'sub_TEST2' }, { $set: { state: 'authenticated' } });
+        expect(await sendDueIntroFollowUps(new Date(Date.now() + 60 * 60 * 1000))).toBe(0);
     });
 
     test('a link that fails with the plan is sent 5 minutes later, once', async () => {

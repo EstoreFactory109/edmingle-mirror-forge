@@ -1,10 +1,12 @@
 import cron from 'node-cron';
 import logger from '@/utils/logger';
-import { sendDueGoAheads } from '@/services/WhatsappFunnel/whatsappFunnel.service';
+import { sendDueGoAheads, sendDueIntroFollowUps } from '@/services/WhatsappFunnel/whatsappFunnel.service';
 
 /**
  * WhatsApp funnel, short flow: retries the payment link 5 minutes after the
- * plan when it could not be created with it (sendDueGoAheads). Does nothing
+ * plan when it could not be created with it (sendDueGoAheads), and sends the
+ * introduction class 30 minutes after the link to anyone who has not paid
+ * (sendDueIntroFollowUps). Does nothing
  * while the "WhatsApp Funnel" switch is off.
  */
 export class WhatsappFunnelAutomationService {
@@ -31,6 +33,7 @@ export class WhatsappFunnelAutomationService {
             this.busy = true;
             try {
                 await sendDueGoAheads();
+                await sendDueIntroFollowUps();
             } catch (error: any) {
                 logger.error(`WhatsApp funnel automation failed: ${error?.message ?? error}`);
             } finally {

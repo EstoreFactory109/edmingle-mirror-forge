@@ -35,7 +35,7 @@ import {
  *
  * or, for a funnel with the WhatsApp short flow switched on (prenatal):
  *
- *   name → due date → (language) → 7-day plan with the intro videos
+ *   name → due date → (language) → 7-day plan with Rita's message
  *   → the payment link right after it → paid
  *   → batch time → address → done
  *
@@ -267,7 +267,7 @@ function namedProgram(text: string, published: any[], menu: ProgramOption[]): an
 }
 
 function programPrompt(menu: ProgramOption[]): string {
-    return `You can start with 👇\n\n${numbered(menu.map((o) => ({ id: String(o.funnel._id), label: o.label })))}\n\n${REPLY_WITH_NUMBER}`;
+    return `Thank you for choosing a healthy pregnancy 🌸\n\nPlease help us understand where you are 👇\n\n${numbered(menu.map((o) => ({ id: String(o.funnel._id), label: o.label })))}\n\n${REPLY_WITH_NUMBER}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -313,9 +313,11 @@ async function beginFunnel(session: Session, funnel: any, profile: any | null): 
     session = await save(session, { funnel_id: funnel._id, funnel_slug: funnel.slug, step: "name", misses: 0 });
     const first = inr(funnel.offer?.first_period_amount ?? env.funnelFirstPeriodAmountPaise);
     const days = funnel.offer?.first_period_days ?? env.funnelFirstPeriodDays;
-    const offer =
-        `Join *${days} days of live classes* with Rita ma'am for just *${first}*.\n\n` +
-        "Let me ask you a few small questions to make your plan 😊";
+    // Short flow (prenatal): straight to her name, no offer line yet — the plan carries the price.
+    const offer = isShortFlow(funnel)
+        ? "Congratulations on your pregnancy! 🎉"
+        : `Join *${days} days of live classes* with Rita ma'am for just *${first}*.\n\n` +
+          "Let me ask you a few small questions to make your plan 😊";
     const knownName = parseName(String(profile?.first_name ?? ""));
     if (knownName) {
         // Her name is already on her account; go straight to the next question.
@@ -348,7 +350,8 @@ async function answerProgram(session: Session, text: string): Promise<string> {
     }
     const chosen = menu[index];
     logger.info(`WhatsApp funnel: ${session.phone} chose ${chosen.funnel.slug}`);
-    return `${chosen.label} ✅\n\n${await beginFunnel(session, chosen.funnel, await findProfile(session.phone))}`;
+    const echo = isShortFlow(chosen.funnel) ? "" : `${chosen.label} ✅\n\n`;
+    return `${echo}${await beginFunnel(session, chosen.funnel, await findProfile(session.phone))}`;
 }
 
 async function advanceAfterName(session: Session, funnel: any, name: string): Promise<Session> {
@@ -463,7 +466,7 @@ export function introVideosFor(spec: string, languageLabel: string | null): stri
 }
 
 /**
- * The short flow's plan: her first week day by day, the intro videos, and the
+ * The short flow's plan: her first week day by day, Rita's message, and the
  * price with the Autopay terms — everything she agrees to before the link.
  */
 async function shortPlan(session: Session, funnel: any): Promise<string> {
@@ -473,7 +476,6 @@ async function shortPlan(session: Session, funnel: any): Promise<string> {
     const rows = ((funnel.content?.week_one?.rows ?? []) as any[])
         .filter((r) => r?.session_title)
         .sort((a, b) => ((a.day_of_week + 6) % 7) - ((b.day_of_week + 6) % 7));
-    const videos = introVideosFor(funnel.whatsapp_intro_videos, language?.label ?? null);
     const rita = String(funnel.trainer?.video_url ?? "").trim();
     const start = new Date(Date.now() + days * DAY_MS);
     const mandateMax = inr(offer.mandate_max_amount ?? offer.recurring_amount);
@@ -483,17 +485,18 @@ async function shortPlan(session: Session, funnel: any): Promise<string> {
     if (rows.length) {
         lines.push("", "📅 *Your first week of live classes*");
         for (const r of rows) lines.push(`${DAY_NAMES[r.day_of_week] ?? ""}: ${r.session_title}`);
+        // Partner yoga (B6) is a bonus sent on its own, so it is not in the website's week; listed here for her.
+        if (!rows.some((r) => r.day_of_week === 0)) lines.push("Sun: Partner Yoga");
     }
-    if (videos.length || rita) lines.push("");
-    for (const v of videos) lines.push(`🎥 Watch our introduction class:\n${v}`);
-    if (rita) lines.push(`🎥 Meet Rita ma'am (40 seconds):\n${rita}`);
+    // The introduction class link is kept for the follow-up to anyone who has not paid.
+    if (rita) lines.push("", `🎥 Rita ma'am sent you a special message:\n${rita}`);
     lines.push(
         "",
-        `💰 Just *${inr(offer.first_period_amount ?? env.funnelFirstPeriodAmountPaise)}* for ${days} days of live classes`,
+        `💰 Just *${inr(offer.first_period_amount ?? env.funnelFirstPeriodAmountPaise)}* for ${days} days of guided classes`,
         `📅 From ${formatIstDate(start)}: ${inr(offer.recurring_amount)} per month`,
         `(Paid automatically from your UPI, up to ${mandateMax} a month. We remind you before every payment, and you can stop it anytime from your UPI app.)`,
         "",
-        "You choose your class time after joining 😊"
+        "You can choose your batch timings after joining 😊"
     );
     return lines.join("\n");
 }
@@ -886,6 +889,62 @@ export async function sendDueGoAheads(now: Date = new Date()): Promise<number> {
             logger.info(`WhatsApp funnel: payment link sent to ${claimed.phone} after the plan`);
         } catch (error: any) {
             logger.error(`WhatsApp funnel: follow-up for ${row.phone} failed: ${error?.message ?? error}`);
+        }
+    }
+    return sent;
+}
+
+/** Short flow: how long after the payment link an unpaid lead gets the introduction class. */
+export const INTRO_FOLLOW_UP_MS = 30 * 60 * 1000;
+
+/**
+ * Short flow: 30 minutes after the payment link, if she has not paid, the
+ * introduction class in her language — then her link, or a YES button for a
+ * fresh one when it has run out. Once per session. A free-form chat message,
+ * so only within 24 hours of her last message (the plan answered it).
+ */
+export async function sendDueIntroFollowUps(now: Date = new Date()): Promise<number> {
+    if (!(await isAutomationEnabled("whatsapp_funnel"))) return 0;
+    const due = await WhatsappFunnelSession.find({
+        step: "awaiting_payment",
+        paid_at: null,
+        intro_followup_sent_at: null,
+        go_ahead_sent_at: { $ne: null, $lte: new Date(now.getTime() - INTRO_FOLLOW_UP_MS) },
+        offer_sent_at: { $ne: null, $gte: new Date(now.getTime() - GO_AHEAD_MAX_AGE_MS) }
+    }).limit(50).lean();
+
+    let sent = 0;
+    for (const row of due) {
+        try {
+            const claimed = await WhatsappFunnelSession.findOneAndUpdate(
+                { _id: row._id, step: "awaiting_payment", intro_followup_sent_at: null },
+                { $set: { intro_followup_sent_at: now } },
+                { new: true }
+            ).lean() as Session | null;
+            if (!claimed) continue;
+            const funnel: any = await Funnel.findById(claimed.funnel_id).lean();
+            if (!funnel || !isShortFlow(funnel)) continue;
+            const language = languageOptions(funnel).find((l) => l.id === claimed.language_option_id);
+            const video = introVideosFor(funnel.whatsapp_intro_videos, language?.label ?? null)[0];
+            if (!video) continue;
+
+            const sub: any = claimed.local_subscription_id
+                ? await RazorpaySubscription.findById(claimed.local_subscription_id).select("state expire_by").lean()
+                : null;
+            if (sub && ["authenticated", "active"].includes(sub.state)) continue; // paid; the paid notice handles her
+            const linkOpen = sub?.state === "created" && sub.expire_by && new Date(sub.expire_by).getTime() > now.getTime() + 5 * 60 * 1000;
+            let next: string;
+            if (linkOpen && claimed.payment_link) {
+                next = `Whenever you're ready, here is your payment link 👇\n${claimed.payment_link}`;
+            } else {
+                await save(claimed, { step: "confirm", payment_link: null, misses: 0 });
+                next = "Ready to join? Reply *YES* and I'll send you a fresh payment link 👍";
+            }
+            await send(claimed.phone, `Hi ${firstName(claimed)}! 😊 See how Rita ma'am's classes work 👇\n\n🎥 Watch our introduction class:\n${video}\n\n${next}`);
+            sent += 1;
+            logger.info(`WhatsApp funnel: introduction class sent to ${claimed.phone} (not paid after 30 minutes)`);
+        } catch (error: any) {
+            logger.error(`WhatsApp funnel: introduction follow-up for ${row.phone} failed: ${error?.message ?? error}`);
         }
     }
     return sent;
