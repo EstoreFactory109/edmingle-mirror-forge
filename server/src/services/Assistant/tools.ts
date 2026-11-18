@@ -47,7 +47,7 @@ export const TOOL_DEFINITIONS = [
         type: "function",
         function: {
             name: "get_next_classes",
-            description: "Her next classes this week (day, time, course) and the join link for the very next one.",
+            description: "Her next classes this week (day, time, course). The join link is included ONLY when our automatic class-link message to her failed or did not go; otherwise it says when the link is sent and it must not be shared.",
             parameters: { type: "object", properties: {}, additionalProperties: false }
         }
     },
@@ -123,7 +123,7 @@ export const TOOL_DEFINITIONS = [
         type: "function",
         function: {
             name: "check_class_problem",
-            description: "Call FIRST for any problem with her classes: she did not get the class link, the link expired or does not open, she cannot join or watch a class or recording. Returns her course access, whether our class-link messages to her were sent or failed, the link rules, and what to do next.",
+            description: "Call when she says she did NOT GET her class link, cannot find it, or it has expired, or she is not getting class messages. Not for a class or video that will not play (that is a playback problem). Returns her course access, whether our class-link messages to her were delivered or failed, and what to do next.",
             parameters: { type: "object", properties: {}, additionalProperties: false }
         }
     },
@@ -177,9 +177,11 @@ const NO_ACCESS = {
     note: "She has no active course right now (it may have ended; check_class_problem says which and when). Do not give any class links. She can rejoin right here by replying *Hi*, or renew from the student portal."
 };
 
-async function nextClasses(ctx: ToolContext, access: ActiveAccess) {
-    if (access.batches.length === 0) return NO_ACCESS;
-    const sessions: { at: Date; batch: (typeof access.batches)[number]; schedule: any }[] = [];
+type ClassSession = { at: Date; batch: ActiveAccess["batches"][number]; schedule: any };
+
+/** Her classes from now on (a running one included), soonest first, over the next week. */
+function upcomingSessions(ctx: ToolContext, access: ActiveAccess): ClassSession[] {
+    const sessions: ClassSession[] = [];
     for (const batch of access.batches) {
         for (const schedule of batch.schedules) {
             if (parseClock(schedule.start_time) === null) continue;
@@ -192,12 +194,17 @@ async function nextClasses(ctx: ToolContext, access: ActiveAccess) {
             }
         }
     }
-    sessions.sort((a, b) => a.at.getTime() - b.at.getTime());
-    const upcoming = sessions.slice(0, 3);
+    return sessions.sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
+async function nextClasses(ctx: ToolContext, access: ActiveAccess) {
+    if (access.batches.length === 0) return NO_ACCESS;
+    const upcoming = upcomingSessions(ctx, access).slice(0, 3);
     if (upcoming.length === 0) return { has_access: true, classes: [], note: "No class in the next 7 days." };
 
     const first = upcoming[0];
-    const link = await personalLink(ctx.phone, joinLinkFor(first.batch, first.schedule));
+    const gate = await joinLinkGate(ctx, first.at);
+    const link = gate.share ? await personalLink(ctx.phone, joinLinkFor(first.batch, first.schedule)) : null;
     return {
         has_access: true,
         classes: upcoming.map((s, i) => ({
@@ -205,8 +212,9 @@ async function nextClasses(ctx: ToolContext, access: ActiveAccess) {
             course: s.batch.courseTitle,
             batch: s.batch.title,
             in_progress: s.at <= ctx.now,
-            ...(i === 0 ? { join_link: link ?? "not available yet — it is sent on WhatsApp 30 minutes before class" } : {})
-        }))
+            ...(i === 0 && link ? { join_link: link } : {})
+        })),
+        link_note: gate.note
     };
 }
 
@@ -256,14 +264,19 @@ async function extraClasses(ctx: ToolContext, access: ActiveAccess) {
         .filter((x) => x.end > ctx.now)
         .slice(0, 3);
     const out = [];
+    const gate = upcoming.length ? await joinLinkGate(ctx, upcoming[0].at) : null;
     for (const [i, x] of upcoming.entries()) {
+        const link = i === 0 && gate?.share ? await personalLink(ctx.phone, x.r.zoom_join_url || null) : null;
         out.push({
             when: formatIstMoment(x.at),
-            ...(i === 0 ? { join_link: (await personalLink(ctx.phone, x.r.zoom_join_url || null)) ?? "sent on WhatsApp before the class" } : {}),
-            ...(i === 0 && x.r.zoom_meeting_password ? { password: x.r.zoom_meeting_password } : {})
+            ...(link ? { join_link: link } : {}),
+            ...(link && x.r.zoom_meeting_password ? { password: x.r.zoom_meeting_password } : {})
         });
     }
-    return { has_access: true, extra_classes: out, note: out.length === 0 ? "No extra class scheduled for her." : undefined };
+    return {
+        has_access: true, extra_classes: out,
+        note: out.length === 0 ? "No extra class scheduled for her." : gate?.note
+    };
 }
 
 /** Razorpay's mandate states, in words she would use. */
@@ -332,6 +345,59 @@ function classLinkTemplates(): Set<string> {
 }
 
 const DIAGNOSE_DAYS = 3;
+const MINUTE = 60 * 1000;
+/** The first class-link message for a class goes 30 minutes before it (the cron runs every 5 minutes). */
+const FIRST_LINK_BEFORE_MS = 30 * MINUTE;
+/** Messages from this long before a class belong to it. */
+const CLASS_WINDOW_BEFORE_MS = 40 * MINUTE;
+/** By this long before the start, a missing message means the reminders did not go. */
+const LINK_OVERDUE_BEFORE_MS = 20 * MINUTE;
+
+/** Our class-link messages to her since `since`, newest first. */
+async function classLinkSends(ctx: ToolContext, since: Date): Promise<any[]> {
+    const last10 = ctx.phone.replace(/\D/g, "").slice(-10);
+    if (last10.length !== 10) return [];
+    const templates = classLinkTemplates();
+    const sends: any[] = await WhatsappLog.find({ phone: { $regex: `${last10}$` }, createdAt: { $gte: since } })
+        .select("template success error createdAt").sort({ createdAt: -1 }).limit(50).lean();
+    return sends.filter((m) => m.template && templates.has(m.template));
+}
+
+type LinkStatus = "not_due" | "sending" | "delivered" | "failed" | "missing";
+
+/**
+ * Where the class-link message for one class stands, and whether the
+ * assistant may share the link: only when that message failed, or the class
+ * is close and nothing reached her. Messages for earlier classes don't count.
+ */
+async function joinLinkGate(ctx: ToolContext, classStart: Date): Promise<{ share: boolean; status: LinkStatus; note: string }> {
+    const when = formatIstMoment(classStart);
+    const firstDue = new Date(classStart.getTime() - FIRST_LINK_BEFORE_MS);
+    if (ctx.now < firstDue) {
+        return {
+            share: false, status: "not_due",
+            note: `Do NOT share a link: the link for her class at ${when} has not been sent yet because it is not due. ` +
+                `It comes here on WhatsApp at about ${formatIstMoment(firstDue)} (30 minutes before) and again 15 minutes before. Tell her that; nothing is wrong.`
+        };
+    }
+    const sends = await classLinkSends(ctx, new Date(classStart.getTime() - CLASS_WINDOW_BEFORE_MS));
+    const delivered = sends.find((m) => m.success);
+    const failed = sends.find((m) => !m.success);
+    if (failed && (!delivered || new Date(failed.createdAt) > new Date(delivered.createdAt))) {
+        return { share: true, status: "failed", note: `Our class-link message for the ${when} class failed at ${formatIstMoment(new Date(failed.createdAt))}, so the link is given here.` };
+    }
+    if (delivered) {
+        return {
+            share: false, status: "delivered",
+            note: `Do NOT share the link: the class-link message for the ${when} class was delivered to her on WhatsApp at ${formatIstMoment(new Date(delivered.createdAt))}. ` +
+                `If she says she did not get it, tell her it was sent in this chat then, and ask her to contact support on ${env.funnelSupportPhone} (call or WhatsApp).`
+        };
+    }
+    if (classStart.getTime() - ctx.now.getTime() <= LINK_OVERDUE_BEFORE_MS) {
+        return { share: true, status: "missing", note: `No class-link message reached her for the ${when} class, so the link is given here.` };
+    }
+    return { share: false, status: "sending", note: `Do NOT share a link: the link for the ${when} class is being sent right now (30 minutes before). Ask her to check this chat in a few minutes.` };
+}
 
 /**
  * Why her class links might not be reaching her, worked out from her account
@@ -371,39 +437,49 @@ async function classProblem(ctx: ToolContext, access: ActiveAccess) {
         findings.push(`Her monthly UPI payment ${sub.state === "halted" ? "has stopped after failing" : "failed and is being retried"}${sub.last_failure_description ? ` (${sub.last_failure_description})` : ""}. Her classes may stop; ask her to check the Autopay in her UPI app, or hand over.`);
     }
 
-    const last10 = ctx.phone.replace(/\D/g, "").slice(-10);
-    const templates = classLinkTemplates();
-    const since = new Date(ctx.now.getTime() - DIAGNOSE_DAYS * 864e5);
-    const sends: any[] = last10.length === 10
-        ? await WhatsappLog.find({ phone: { $regex: `${last10}$` }, createdAt: { $gte: since } })
-            .select("template success error createdAt").sort({ createdAt: -1 }).limit(30).lean()
-        : [];
-    const classSends = sends.filter((m) => m.template && templates.has(m.template)).slice(0, 6);
-    const failed = classSends.filter((m) => !m.success);
+    const classSends = (await classLinkSends(ctx, new Date(ctx.now.getTime() - DIAGNOSE_DAYS * 864e5))).slice(0, 6);
+    let nextClass: { when: string; link_status: LinkStatus } | null = null;
     if (access.batches.length > 0) {
-        if (failed.length > 0) {
-            findings.push(`Our class-link message to her FAILED at ${formatIstMoment(new Date(failed[0].createdAt))}. Give her the link now with get_next_classes, and hand over so the team checks why WhatsApp messages are not reaching her.`);
-        } else if (classSends.length > 0) {
-            findings.push(`Class-link messages were sent to her successfully (last at ${formatIstMoment(new Date(classSends[0].createdAt))}). Ask her to look in this WhatsApp chat, and give her a fresh link with get_next_classes.`);
+        const next = upcomingSessions(ctx, access)[0];
+        if (next) {
+            const gate = await joinLinkGate(ctx, next.at);
+            nextClass = { when: formatIstMoment(next.at), link_status: gate.status };
+            const label = next.at <= ctx.now ? `Her class that started at ${nextClass.when}` : `Her next class is at ${nextClass.when}`;
+            if (gate.status === "not_due") {
+                findings.push(`${label}. ${gate.note} If she is asking about this class, answer only that.`);
+            } else if (gate.share) {
+                findings.push(`${label}. ${gate.note} Give her the link with get_next_classes (it will include it), and hand over so the team checks why our WhatsApp messages are not reaching her.`);
+            } else {
+                findings.push(`${label}. ${gate.note}`);
+            }
+
+            // An earlier class (e.g. "yesterday I didn't get the link"): its own messages.
+            const earlier = classSends.find((m) => new Date(m.createdAt) < new Date(next.at.getTime() - CLASS_WINDOW_BEFORE_MS));
+            if (earlier) {
+                findings.push(earlier.success
+                    ? `Only if she means an EARLIER class: the last class-link message before this one was delivered at ${formatIstMoment(new Date(earlier.createdAt))}. Tell her it was sent then; if she did not get it, ask her to contact support on ${env.funnelSupportPhone}.`
+                    : `Only if she means an EARLIER class: the class-link message at ${formatIstMoment(new Date(earlier.createdAt))} FAILED. Apologise, give her the support number ${env.funnelSupportPhone}, and hand over so the team checks.`);
+            }
         } else {
-            findings.push(`No class-link message went to her in the last ${DIAGNOSE_DAYS} days. Give her the link with get_next_classes; if she missed a class because of this, hand over so the team checks.`);
+            findings.push("She has no class in the next 7 days, so no class link is due.");
         }
     }
 
     return {
         courses,
+        next_class: nextClass,
         findings,
         class_link_messages: classSends.map((m) => ({
             sent_at: formatIstMoment(new Date(m.createdAt)),
             delivered_to_whatsapp: !!m.success
         })),
         how_links_work: [
-            "Her class link is sent on WhatsApp 30 minutes and 15 minutes before every class.",
-            isLinkExpiryConfigured()
-                ? `Each link is personal and stops working ${env.linkTtlHours} hours after it is sent, so an old link shows "link expired". get_next_classes gives her a fresh link for the next class.`
-                : "get_next_classes gives her the link for the next class.",
+            "Her class link is sent automatically on WhatsApp 30 minutes and 15 minutes before every class. The assistant shares a link only if that message failed.",
+            ...(isLinkExpiryConfigured()
+                ? [`Each link is personal and stops working ${env.linkTtlHours} hours after it is sent, so an old link shows "link expired": she should use the newest class message, which is sent before every class.`]
+                : []),
             "Missed classes: get_recordings gives the recording link, its password and until when it can be watched.",
-            "A link that does not open: open it in Chrome (or Safari on iPhone) instead of inside WhatsApp, check the internet connection, and try again a few minutes before the class starts."
+            "A link that does not open or a class that will not play: open it in Chrome (or Safari on iPhone) instead of inside WhatsApp, check the internet connection, enter the password if asked, refresh the page, and join a few minutes before the start time."
         ]
     };
 }

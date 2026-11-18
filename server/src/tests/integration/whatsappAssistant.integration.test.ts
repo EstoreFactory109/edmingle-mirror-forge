@@ -113,11 +113,16 @@ beforeEach(async () => {
 });
 
 describe('answers from her own data', () => {
-    test('next class: the right time and a personal expiring link, never the raw one', async () => {
-        toolThenAnswer('get_next_classes', {}, (r) => `Your next class is ${r.classes[0].when}. Join: ${r.classes[0].join_link}`);
+    test('next class: the right time, and no link — it comes by itself before class', async () => {
+        await db().collection('whatsapplogs').deleteMany({});
+        let seen: any = null;
+        toolThenAnswer('get_next_classes', {}, (r) => { seen = r; return `Your next class is ${r.classes[0].when}.`; });
         await handle(PHONE, 'when is my next class?', NOW);
 
-        expect(sentTexts()).toEqual(['Your next class is Wed 11 Nov, 9:30 AM. Join: https://app.pregnancy101.in/r/tok123']);
+        expect(sentTexts()).toEqual(['Your next class is Wed 11 Nov, 9:30 AM.']);
+        expect(seen.classes[0].join_link).toBeUndefined();
+        expect(JSON.stringify(seen)).not.toContain('http');
+        expect(seen.link_note).toContain('Do NOT share a link');
         // The model was told who she is and today's date, and offered the tools.
         const [messages, tools] = model.mock.calls[0];
         expect(messages[0].content).toContain('Priya');
@@ -126,6 +131,36 @@ describe('answers from her own data', () => {
         const convo = await Conversation.findOne({ phone: PHONE }).lean();
         expect(convo.turns.map((t: any) => t.role)).toEqual(['user', 'assistant']);
         expect(convo.turns[1].tools).toEqual(['get_next_classes']);
+    });
+
+    test('the link is given only when our class-link message failed: a personal expiring link, never the raw one', async () => {
+        env.msg91WaReminderTemplate = 'class_reminder';
+        await db().collection('whatsapplogs').deleteMany({});
+        await db().collection('whatsapplogs').insertOne({ phone: PHONE, template: 'class_reminder', success: false, error: 'failed', createdAt: ist('2026-11-11', '09:00') });
+        toolThenAnswer('get_next_classes', {}, (r) => `Your next class is ${r.classes[0].when}. Join: ${r.classes[0].join_link}`);
+        await handle(PHONE, 'link pls', ist('2026-11-11', '09:05'));
+        expect(sentTexts()).toEqual(['Your next class is Wed 11 Nov, 9:30 AM. Join: https://app.pregnancy101.in/r/tok123']);
+    });
+
+    test('delivered, then asked again: no link, the support number instead', async () => {
+        env.msg91WaReminderTemplate = 'class_reminder';
+        await db().collection('whatsapplogs').deleteMany({});
+        await db().collection('whatsapplogs').insertOne({ phone: PHONE, template: 'class_reminder', success: true, createdAt: ist('2026-11-11', '09:00') });
+        let seen: any = null;
+        toolThenAnswer('get_next_classes', {}, (r) => { seen = r; return 'ok'; });
+        await handle(PHONE, 'send the link', ist('2026-11-11', '09:20'));
+        expect(seen.classes[0].join_link).toBeUndefined();
+        expect(seen.link_note).toContain('delivered to her on WhatsApp at Wed 11 Nov, 9 AM');
+        expect(seen.link_note).toContain(env.funnelSupportPhone);
+    });
+
+    test('class about to start and no link message reached her: the link is given', async () => {
+        env.msg91WaReminderTemplate = 'class_reminder';
+        await db().collection('whatsapplogs').deleteMany({});
+        let seen: any = null;
+        toolThenAnswer('get_next_classes', {}, (r) => { seen = r; return 'ok'; });
+        await handle(PHONE, 'class link?', ist('2026-11-11', '09:25'));
+        expect(seen.classes[0].join_link).toBe('https://app.pregnancy101.in/r/tok123');
     });
 
     test('an expired student is told nothing that could carry a link', async () => {
@@ -319,23 +354,53 @@ describe('problems with her classes', () => {
         env.msg91WaReminderTemplate = 'class_reminder';
     });
 
-    test('link not received: our reminder was delivered — look in this chat, fresh link', async () => {
+    test("asked before today's link is due: not sent yet, comes at 9 AM; yesterday's is only for an earlier class", async () => {
         await logSend('class_reminder', true, ist('2026-11-10', '09:00'));
-        await logSend('some_marketing', false, ist('2026-11-10', '12:00'));
         diagnose();
-        await handle(PHONE, "I didn't get my class link", NOW);
+        // 8:00 AM, class at 9:30 AM: the link goes at 9:00.
+        await handle(PHONE, "I didn't get today's class link", NOW);
+        expect(seen.next_class).toEqual({ when: 'Wed 11 Nov, 9:30 AM', link_status: 'not_due' });
+        const findings = seen.findings.join(' ');
+        expect(findings).toContain('has not been sent yet because it is not due');
+        expect(findings).toContain('at about Wed 11 Nov, 9 AM (30 minutes before)');
+        expect(findings).toContain('Only if she means an EARLIER class: the last class-link message before this one was delivered at Tue 10 Nov, 9 AM');
+        expect(sentTexts()[0]).not.toContain('/r/');
+    });
+
+    test("today's link was delivered but she says she didn't get it: no link, contact support", async () => {
+        await logSend('class_reminder', true, ist('2026-11-11', '09:00'));
+        await logSend('some_marketing', false, ist('2026-11-11', '09:02'));
+        diagnose();
+        await handle(PHONE, "I didn't get my class link", ist('2026-11-11', '09:10'));
         expect(seen.courses).toEqual([{ course: 'Prenatal Onwards', status: 'active until 1 December' }]);
-        expect(seen.class_link_messages).toEqual([{ sent_at: 'Tue 10 Nov, 9 AM', delivered_to_whatsapp: true }]);
-        expect(seen.findings.join(' ')).toContain('sent to her successfully');
+        expect(seen.class_link_messages).toEqual([{ sent_at: 'Wed 11 Nov, 9 AM', delivered_to_whatsapp: true }]);
+        expect(seen.next_class.link_status).toBe('delivered');
+        expect(seen.findings.join(' ')).toContain('was delivered to her on WhatsApp at Wed 11 Nov, 9 AM');
+        expect(seen.findings.join(' ')).toContain(env.funnelSupportPhone);
         expect(seen.how_links_work.join(' ')).toContain('stops working 72 hours after it is sent');
+        expect(sentTexts()[0]).not.toContain('/r/');
     });
 
     test('our reminder failed: give the link and hand over', async () => {
-        await logSend('class_reminder', false, ist('2026-11-10', '09:00'));
+        await logSend('class_reminder', false, ist('2026-11-11', '09:00'));
         diagnose();
-        await handle(PHONE, 'link nahi aaya', NOW);
-        expect(seen.findings.join(' ')).toContain('FAILED at Tue 10 Nov, 9 AM');
+        await handle(PHONE, 'link nahi aaya', ist('2026-11-11', '09:05'));
+        expect(seen.next_class.link_status).toBe('failed');
+        expect(seen.findings.join(' ')).toContain('failed at Wed 11 Nov, 9 AM');
         expect(seen.findings.join(' ')).toContain('hand over');
+    });
+
+    test('class about to start and no message went: the link is due, so it is given', async () => {
+        diagnose();
+        await handle(PHONE, 'class link nahi aaya', ist('2026-11-11', '09:15'));
+        expect(seen.next_class.link_status).toBe('missing');
+    });
+
+    test('the link is being sent right now (between 30 and 20 minutes before): check the chat in a few minutes', async () => {
+        diagnose();
+        await handle(PHONE, 'link?', ist('2026-11-11', '09:02'));
+        expect(seen.next_class.link_status).toBe('sending');
+        expect(seen.findings.join(' ')).toContain('check this chat in a few minutes');
     });
 
     test('course ended: says which and when, and no link', async () => {
@@ -358,7 +423,8 @@ describe('problems with her classes', () => {
         model.mockResolvedValueOnce({ role: 'assistant', content: 'ok' });
         await handle(PHONE, 'class video is not playing', NOW);
         const [messages, tools, , modelName] = model.mock.calls[0];
-        expect(messages[0].content).toContain('check_class_problem first');
+        expect(messages[0].content).toContain('NEVER send a class join link unless a tool result includes one');
+        expect(messages[0].content).toContain('PLAYBACK problem, not a missing link');
         expect(messages[0].content).toContain(env.funnelSupportPhone);
         expect(tools.map((t: any) => t.function.name)).toContain('check_class_problem');
         expect(modelName).toBe(env.whatsappStudentAssistantModel);
