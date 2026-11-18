@@ -8,7 +8,7 @@ import "@/models/EnrollmentAndStudentManagement/enrollments.model";
 import Payment from "@/models/Payments/payments.model";
 import Profile from "@/models/Profile/profile.model";
 import RazorpaySubscription from "@/models/Payments/subscription.model";
-import RecordingRepository from "@/repository/Recording/recording.repository";
+import ShortLink from "@/models/ShortLink/shortLink.model";
 import { isLinkExpiryConfigured, mintForRecipients } from "@/services/WebinarLink/webinarLink.service";
 import { atIstClock, formatClock, formatIstDate, istWeekday, parseClock } from "@/services/Funnel/funnelSchedule";
 import { isEnrollmentExpired } from "@/utils/enrollmentExpiration";
@@ -57,18 +57,6 @@ export const TOOL_DEFINITIONS = [
             name: "get_weekly_schedule",
             description: "Which days and at what time her batches have classes every week.",
             parameters: { type: "object", properties: {}, additionalProperties: false }
-        }
-    },
-    {
-        type: "function",
-        function: {
-            name: "get_recordings",
-            description: "Class recordings she can still watch, newest first, with link and password. Pass on_date to get one day's recording.",
-            parameters: {
-                type: "object",
-                properties: { on_date: { type: "string", description: "YYYY-MM-DD in IST, e.g. for 'yesterday's class'" } },
-                additionalProperties: false
-            }
         }
     },
     {
@@ -130,6 +118,14 @@ export const TOOL_DEFINITIONS = [
     {
         type: "function",
         function: {
+            name: "check_join_problem",
+            description: "Call when she cannot watch or join her live class: the class is not starting or not playing after clicking the link, the link does not open, or it shows an error or 'link expired'. Returns whether her class has started yet, the state of her latest personal link, and the steps to give.",
+            parameters: { type: "object", properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: "function",
+        function: {
             name: "handover_to_team",
             description: "Pass the conversation to a person: anything about health, symptoms, medicine or her baby; complaints; refunds; cancelling; or when she asks for a human. Then tell her the team will reply.",
             parameters: {
@@ -152,7 +148,6 @@ export function formatIstMoment(date: Date): string {
     return `${WEEKDAY[istWeekday(date)]} ${dayMonth[0]} ${(dayMonth[1] ?? "").slice(0, 3)}, ${formatClock(hhmm)}`;
 }
 
-const istDateKey = (date: Date): string => new Date(date.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 
 /**
  * A personal link that stops working after its window, the same kind the class
@@ -229,27 +224,6 @@ function weeklySchedule(access: ActiveAccess) {
                 .sort((x, y) => ((x.day_of_week + 6) % 7) - ((y.day_of_week + 6) % 7))
                 .map((s) => `${WEEKDAY[s.day_of_week]} ${formatClock(s.start_time)}`)
         }))
-    };
-}
-
-async function recordings(ctx: ToolContext, access: ActiveAccess, onDate?: string) {
-    if (access.batches.length === 0) return NO_ACCESS;
-    const allowed = new Set(access.batches.map((b) => b._id));
-    const res: any = await new RecordingRepository().getStudentRecordings(ctx.studentId, 1, 200);
-    let list: any[] = (res?.data?.recordings ?? []).filter((r: any) => allowed.has(String(r.batchId)));
-    if (onDate && /^\d{4}-\d{2}-\d{2}$/.test(onDate)) {
-        list = list.filter((r) => r.recordedAt && istDateKey(new Date(r.recordedAt)) === onDate);
-    }
-    return {
-        has_access: true,
-        recordings: list.slice(0, 3).map((r) => ({
-            recorded: r.recordedAt ? formatIstMoment(new Date(r.recordedAt)) : null,
-            course: r.courseName,
-            link: r.recordingLink,
-            password: r.meetingPassword || null,
-            available_until: r.expiresAt ? formatIstMoment(new Date(r.expiresAt)) : null
-        })),
-        note: list.length === 0 ? "No recording found. Recordings are kept for a limited time after class." : undefined
     };
 }
 
@@ -478,9 +452,66 @@ async function classProblem(ctx: ToolContext, access: ActiveAccess) {
             ...(isLinkExpiryConfigured()
                 ? [`Each link is personal and stops working ${env.linkTtlHours} hours after it is sent, so an old link shows "link expired": she should use the newest class message, which is sent before every class.`]
                 : []),
-            "Missed classes: get_recordings gives the recording link, its password and until when it can be watched.",
-            "A link that does not open or a class that will not play: open it in Chrome (or Safari on iPhone) instead of inside WhatsApp, check the internet connection, enter the password if asked, refresh the page, and join a few minutes before the start time."
+            "Classes are live webinars only; there are no recordings.",
+            "A link that does not open or a class that will not start: that is a joining problem, see check_join_problem."
         ]
+    };
+}
+
+/**
+ * Why her live class will not start for her: too early (the webinar opens at
+ * the start time), an old link that has expired, or our class-link message
+ * failing; and the steps for joining a WebinarJam class.
+ */
+async function joinProblem(ctx: ToolContext, access: ActiveAccess) {
+    if (access.batches.length === 0) return NO_ACCESS;
+    const findings: string[] = [];
+    const current = upcomingSessions(ctx, access)[0];
+    if (current) {
+        const when = formatIstMoment(current.at);
+        const minutes = Math.round((current.at.getTime() - ctx.now.getTime()) / MINUTE);
+        if (minutes > 0) {
+            findings.push(`Her next class is at ${when} and has NOT started yet (${minutes >= 60 ? `about ${Math.round(minutes / 60)} hour(s)` : `${minutes} minutes`} to go). ` +
+                "The webinar only begins at the start time; before that the class page shows a waiting screen. That is why it is not starting. Tell her to open the newest class link at the class time.");
+        } else {
+            findings.push(`Her class started at ${when} and is live now.`);
+        }
+        const gate = await joinLinkGate(ctx, current.at);
+        if (gate.share) findings.push(`${gate.note} Give her the link with get_next_classes (it will include it).`);
+    } else {
+        findings.push("She has no class in the next 7 days.");
+    }
+
+    const last10 = ctx.phone.replace(/\D/g, "").slice(-10);
+    const latest: any = last10.length === 10
+        ? await ShortLink.findOne({ phone: { $regex: `${last10}$` } }).sort({ createdAt: -1 })
+            .select("createdAt expires_at click_count last_clicked_at").lean()
+        : null;
+    let latestLink: Record<string, unknown> | null = null;
+    if (latest) {
+        const expired = new Date(latest.expires_at) <= ctx.now;
+        latestLink = {
+            sent_at: formatIstMoment(new Date(latest.createdAt)),
+            works_until: formatIstMoment(new Date(latest.expires_at)),
+            expired,
+            times_opened: latest.click_count ?? 0
+        };
+        if (expired) {
+            findings.push(`Her newest personal link expired at ${formatIstMoment(new Date(latest.expires_at))}, so opening an old link shows "This link has expired". A new link comes in the class message 30 and 15 minutes before her next class.`);
+        }
+    }
+
+    return {
+        findings,
+        latest_personal_link: latestLink,
+        steps_to_give: [
+            "Use the link from the newest class message (sent 30 and 15 minutes before class). Older links stop working.",
+            "Open it in Chrome (or Safari on iPhone): in WhatsApp tap the ⋮ menu and choose \"Open in browser\".",
+            "The link opens the class page: enter your name and email and tap the button to join.",
+            "Before the start time it shows a waiting screen; the class starts at the class time. Keep the page open, or refresh at the start time.",
+            "Check the internet: switch between Wi-Fi and mobile data, and turn the volume up."
+        ],
+        if_still_not_working: `Ask her to call or WhatsApp support on ${env.funnelSupportPhone}.`
     };
 }
 
@@ -526,7 +557,7 @@ export async function runTool(name: string, rawArgs: string | undefined, ctx: To
         switch (name) {
             case "get_next_classes": return { result: await nextClasses(ctx, await getActiveAccess(ctx.studentId, ctx.now)) };
             case "get_weekly_schedule": return { result: weeklySchedule(await getActiveAccess(ctx.studentId, ctx.now)) };
-            case "get_recordings": return { result: await recordings(ctx, await getActiveAccess(ctx.studentId, ctx.now), args?.on_date) };
+            case "check_join_problem": return { result: await joinProblem(ctx, await getActiveAccess(ctx.studentId, ctx.now)) };
             case "get_extra_classes": return { result: await extraClasses(ctx, await getActiveAccess(ctx.studentId, ctx.now)) };
             case "get_subscription": return { result: await subscription(ctx) };
             case "get_payment_history": return { result: await paymentHistory(ctx) };

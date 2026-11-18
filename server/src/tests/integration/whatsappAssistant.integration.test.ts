@@ -179,17 +179,12 @@ describe('answers from her own data', () => {
         expect(sentTexts()[0]).toContain('/student/dashboard');
     });
 
-    test('yesterday\'s recording, from her own active batch only', async () => {
-        await db().collection('batches').insertOne({
-            _id: new mongoose.Types.ObjectId(), title: 'Someone else', course_id: new mongoose.Types.ObjectId(), students: [studentId],
-            start_date: ist('2026-10-01', '00:00'), end_date: ist('2027-10-01', '00:00'),
-            recordings: [{ _id: new mongoose.Types.ObjectId(), recording_url: 'https://rec.example/not-hers', recorded_at: ist('2026-11-10', '18:00'), expires_at: ist('2099-01-01', '00:00') }],
-        });
-        let seen: any = null;
-        toolThenAnswer('get_recordings', { on_date: '2026-11-10' }, (r) => { seen = r; return `Here it is: ${r.recordings[0].link} (password ${r.recordings[0].password})`; });
+    test('no recordings: the tool is not even offered', async () => {
+        model.mockResolvedValueOnce({ role: 'assistant', content: 'Classes are live only.' });
         await handle(PHONE, 'kal ki recording bhejo', NOW);
-        expect(seen.recordings.map((r: any) => r.link)).toEqual(['https://rec.example/tue']);
-        expect(sentTexts()[0]).toBe('Here it is: https://rec.example/tue (password pw1)');
+        const [messages, tools] = model.mock.calls[0];
+        expect(tools.map((t: any) => t.function.name)).not.toContain('get_recordings');
+        expect(messages[0].content).toContain('There are NO recordings');
     });
 
     test('a model failure gets a polite fallback, not silence', async () => {
@@ -424,7 +419,9 @@ describe('problems with her classes', () => {
         await handle(PHONE, 'class video is not playing', NOW);
         const [messages, tools, , modelName] = model.mock.calls[0];
         expect(messages[0].content).toContain('NEVER send a class join link unless a tool result includes one');
-        expect(messages[0].content).toContain('PLAYBACK problem, not a missing link');
+        expect(messages[0].content).toContain('never ask whether it is live or recorded');
+        expect(messages[0].content).toContain('never ask the same question twice');
+        expect(tools.map((t: any) => t.function.name)).toContain('check_join_problem');
         expect(messages[0].content).toContain(env.funnelSupportPhone);
         expect(tools.map((t: any) => t.function.name)).toContain('check_class_problem');
         expect(modelName).toBe(env.whatsappStudentAssistantModel);
@@ -457,5 +454,57 @@ describe('problems with her classes', () => {
         model.mockRejectedValueOnce(new Error('timeout'));
         await handle(PHONE, 'class not opening', NOW);
         expect(sentTexts()[0]).toContain(`Please call or WhatsApp our team on *${env.funnelSupportPhone}*`);
+    });
+});
+
+describe('she cannot join or watch her live class', () => {
+    let seen: any;
+    const joinCheck = () => {
+        seen = null;
+        toolThenAnswer('check_join_problem', {}, (r) => { seen = r; return 'Here are the steps.'; });
+    };
+    const addLink = (createdAt: Date, expiresAt: Date, clicks = 0) => db().collection('shortlinks').insertOne({
+        token: `t${createdAt.getTime()}`, phone: PHONE, original_url: WEBINAR, click_count: clicks, expires_at: expiresAt, createdAt,
+    });
+
+    beforeEach(async () => {
+        await db().collection('shortlinks').deleteMany({});
+        await db().collection('whatsapplogs').deleteMany({});
+        env.msg91WaReminderTemplate = 'class_reminder';
+    });
+
+    test('too early: the class has not started, so it is not starting — nothing is wrong', async () => {
+        joinCheck();
+        await handle(PHONE, 'my class is not starting after clicking on the link', NOW);
+        expect(seen.findings[0]).toContain('Her next class is at Wed 11 Nov, 9:30 AM and has NOT started yet (about 2 hour(s) to go)');
+        expect(seen.steps_to_give.join(' ')).toContain('enter your name and email');
+        expect(seen.if_still_not_working).toContain(env.funnelSupportPhone);
+        expect(JSON.stringify(seen)).not.toContain('recording');
+        expect(sentTexts()[0]).not.toContain('/r/');
+    });
+
+    test('an old link: her newest link has expired', async () => {
+        await addLink(ist('2026-11-07', '09:00'), ist('2026-11-10', '09:00'), 2);
+        joinCheck();
+        await handle(PHONE, 'link not opening', ist('2026-11-11', '09:40'));
+        expect(seen.findings[0]).toContain('started at Wed 11 Nov, 9:30 AM and is live now');
+        expect(seen.latest_personal_link).toMatchObject({ expired: true, times_opened: 2 });
+        expect(seen.findings.join(' ')).toContain('Her newest personal link expired at Tue 10 Nov, 9 AM');
+    });
+
+    test('a working link she has opened: steps and the support number, no new link', async () => {
+        await addLink(ist('2026-11-11', '09:00'), ist('2026-11-14', '09:00'), 3);
+        await db().collection('whatsapplogs').insertOne({ phone: PHONE, template: 'class_reminder', success: true, createdAt: ist('2026-11-11', '09:00') });
+        joinCheck();
+        await handle(PHONE, 'class is not playing', ist('2026-11-11', '09:40'));
+        expect(seen.latest_personal_link).toMatchObject({ expired: false, times_opened: 3, works_until: 'Sat 14 Nov, 9 AM' });
+        expect(seen.findings.join(' ')).not.toContain('get_next_classes');
+    });
+
+    test('class live and our class-link message failed: she is given the link', async () => {
+        await db().collection('whatsapplogs').insertOne({ phone: PHONE, template: 'class_reminder', success: false, error: 'x', createdAt: ist('2026-11-11', '09:00') });
+        joinCheck();
+        await handle(PHONE, "can't join class", ist('2026-11-11', '09:35'));
+        expect(seen.findings.join(' ')).toContain('Give her the link with get_next_classes');
     });
 });

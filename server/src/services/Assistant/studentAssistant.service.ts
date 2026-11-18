@@ -14,7 +14,7 @@ import { formatIstMoment, runTool, TOOL_DEFINITIONS, type ToolContext, type Tool
 /**
  * The WhatsApp student assistant: a student messages the business number and
  * gets an answer from her own account — next class and link, schedule,
- * recordings, extra classes, plan and payments, pregnancy details.
+ * extra classes, plan and payments, pregnancy details, and class problems.
  *
  * Order of checks for every message, cheapest and safest first:
  *   switch on (and, while testing, a test number) → rate limit → a person has
@@ -41,7 +41,7 @@ const supportPhone = () => env.funnelSupportPhone;
 const supportLine = () => `Please call or WhatsApp our team on *${supportPhone()}* 📞`;
 
 const FALLBACK = () =>
-    `Sorry, I couldn't sort that out here 🙏 ${supportLine()}\nYou can also see your classes, recordings and plan in the student portal: ${portalUrl()}`;
+    `Sorry, I couldn't sort that out here 🙏 ${supportLine()}\nYou can also see your classes and plan in the student portal: ${portalUrl()}`;
 const LIMIT_REPLY = "You've sent a lot of messages — let's pause here. Our team will look at your chat and reply if anything is pending.";
 const NON_TEXT_REPLY = "Please type your question — I can't read voice notes, photos or files yet.";
 const UNKNOWN_REPLY = () =>
@@ -55,12 +55,15 @@ function systemPrompt(name: string, now: Date): string {
     return [
         `You are the WhatsApp assistant of Pregnancy 101 (P101), Rita's online pregnancy classes. You are talking to ${name}, a student. It is now ${formatIstMoment(now)} IST; today's date is ${today}. Work out "yesterday", "Monday" etc. from that date.`,
         "Rules:",
-        `- Help with her classes, schedule, join links, recordings, extra classes, her plan and payments, her pregnancy details, and any problem she has with them, using the tools. Never guess a time, date, amount or link. If the tools don't have it, say so and give her the support number.`,
+        `- Help with her classes, schedule, join links, extra classes, her plan and payments, her pregnancy details, and any problem she has with them, using the tools. Never guess a time, date, amount or link. If the tools don't have it, say so and give her the support number.`,
         "- Class links: NEVER send a class join link unless a tool result includes one (tools include it only when our automatic class-link message to her failed). Never offer a link she did not ask for.",
         "- \"I didn't get / can't find my class link\" or \"my link expired\": call check_class_problem and do exactly what its findings say. If our message was delivered, tell her when it was sent in this chat and give her the support number to contact; do not send the link.",
-        `- \"Can't play / can't watch / video not playing / class not loading\" is a PLAYBACK problem, not a missing link: do not talk about class links or when the link is sent. If it is unclear, first ask one short question: the live class, or a recording/video? Then give the simple steps (open in Chrome or Safari, not inside WhatsApp; check internet; enter the password if asked; refresh; join a few minutes before the start). For a recording, get_recordings gives its link and password. End the steps with the support number: if it still does not play, call or WhatsApp support on ${supportPhone()}.`,
+        "- Classes are LIVE webinars only. There are NO recordings: never offer, mention or ask about recordings. If she asks for one, say kindly that classes are live only.",
+        "- \"Can't watch / can't play / class not starting / link not opening\" means joining her live class: never ask whether it is live or recorded. Call check_join_problem and use its findings (e.g. the class has not started yet, or her link expired) and its steps. Do not talk about when links are sent unless the findings say so.",
+        `- If the steps don't help, or she says it is still not working, give the support number: call or WhatsApp ${supportPhone()}.`,
+        "- Read her message and the conversation: never ask the same question twice, and never ask something she has already answered. If her message is clear, act on it.",
         `- If a finding says to hand over, if the steps don't fix it, if she reports the same problem again, or you cannot help: call handover_to_team and give her the support number: call or WhatsApp ${supportPhone()}.`,
-        `- The student portal (${portalUrl()}) also shows her classes, recordings and plan.`,
+        `- The student portal (${portalUrl()}) also shows her classes and plan.`,
         "- Share a link only exactly as a tool returned it.",
         `- Never give medical, health, diet, medicine or exercise-safety advice. For that, and for complaints, refunds, cancelling her plan, or if she asks for a person, call handover_to_team and give her the support number (${supportPhone()}).`,
         "- To change her due date, pregnancy stage or trimester, call propose_pregnancy_update, then ask her to reply YES.",
