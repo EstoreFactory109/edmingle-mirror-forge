@@ -600,7 +600,7 @@ describe('the short flow (prenatal)', () => {
                 whatsapp_short_flow: true,
                 whatsapp_intro_videos: 'English: https://event.webinarjam.com/en\nHindi: https://event.webinarjam.com/hi',
                 trainer: { name: 'Rita', video_url: 'https://www.youtube.com/watch?v=rita40' },
-                'branding.support_phone': '+91 90881 01101',
+                'branding.support_phone': '+91 84606 03870',
                 'content.week_one.rows': [
                     { day_of_week: 6, session_title: "Q&A with Rita ma'am" },
                     { day_of_week: 1, session_title: 'Prenatal Yoga (Routine 1)' },
@@ -660,7 +660,7 @@ describe('the short flow (prenatal)', () => {
         // Anything else: the link again and the support number.
         await say('is yoga safe for me?');
         expect(lastText()).toContain('https://rzp.io/i/link1');
-        expect(lastText()).toContain('+91 90881 01101');
+        expect(lastText()).toContain('+91 84606 03870');
 
         // Paid: the batch time is asked now, and today's class link waits for it.
         const sub = await Subscription.findOne({ razorpay_subscription_id: 'sub_TEST1' });
@@ -747,7 +747,7 @@ describe('questions answered by the AI', () => {
     beforeEach(async () => {
         await db().collection('funnels').updateOne({ _id: funnelId }, {
             $set: {
-                'branding.support_phone': '+91 90881 01101',
+                'branding.support_phone': '+91 84606 03870',
                 'offer.includes': ['Five sessions, Monday to Friday, in your batch time'],
                 'offer.partner_bonus_text': 'Your husband joins the labour-preparation sessions on the same link.',
                 'content.faq': [{ question: 'What if I miss a class?', answer: 'Every class is recorded for you.' }],
@@ -781,7 +781,7 @@ describe('questions answered by the AI', () => {
         expect(facts).toContain('Then ₹1,000 per month');
         expect(facts).toContain('Q: What if I miss a class?\nA: Every class is recorded for you.');
         expect(facts).toContain('husband joins');
-        expect(facts).toContain('+91 90881 01101');
+        expect(facts).toContain('+91 84606 03870');
         expect(facts).toContain('Kitne din ki class hai?');
         expect(modelName).toBe(env.whatsappFunnelQaModel);
 
@@ -796,7 +796,7 @@ describe('questions answered by the AI', () => {
         await say('Do you have an office in Pune I can visit?');
         expect(lastText()).toContain("I'm not sure about that 🙏");
         expect(lastText()).toContain('When is your baby due?');
-        expect(lastText()).toContain('Need help? Call or WhatsApp us on *+91 90881 01101* 📞');
+        expect(lastText()).toContain('Need help? Call or WhatsApp us on *+91 84606 03870* 📞');
         const s = await session();
         expect(s.misses).toBe(1);
         expect(s.last_question).toContain('office in Pune');
@@ -818,7 +818,7 @@ describe('questions answered by the AI', () => {
         await say('Is it safe to do yoga with back pain?');
         expect(qaCalls()).toHaveLength(0);
         expect(lastText()).toContain('please contact your doctor right away');
-        expect(lastText()).toContain('+91 90881 01101');
+        expect(lastText()).toContain('+91 84606 03870');
         expect(lastText()).not.toContain('should never be sent');
     });
 
@@ -878,7 +878,7 @@ describe('questions answered by the AI', () => {
         await say('Where do I pay?');
         expect(lastText()).not.toContain('evil.example');
         expect(lastText()).toContain("I'm not sure about that 🙏");
-        expect(lastText()).toContain('+91 90881 01101');
+        expect(lastText()).toContain('+91 84606 03870');
     });
 
     test('the model failing gets the support number', async () => {
@@ -886,7 +886,7 @@ describe('questions answered by the AI', () => {
         await toDueDate();
         await say('What time are the classes?');
         expect(lastText()).toContain("I'm not sure about that 🙏");
-        expect(lastText()).toContain('+91 90881 01101');
+        expect(lastText()).toContain('+91 84606 03870');
     });
 
     test('after 10 questions, only the support number', async () => {
@@ -896,7 +896,7 @@ describe('questions answered by the AI', () => {
         await say('What time are the classes?');
         expect(qaCalls()).toHaveLength(0);
         expect(lastText()).toContain("I'm not sure about that 🙏");
-        expect(lastText()).toContain('+91 90881 01101');
+        expect(lastText()).toContain('+91 84606 03870');
     });
 
     test('a question instead of picking a program is answered, then the menu again', async () => {

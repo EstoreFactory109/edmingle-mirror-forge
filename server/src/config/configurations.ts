@@ -185,7 +185,7 @@ export const env = {
     // Absolute URL. Blank = the client falls back to its bundled logo asset.
     funnelLogoUrl: process.env.FUNNEL_LOGO_URL || "",
     funnelCity: process.env.FUNNEL_CITY || "Ahmedabad",
-    funnelSupportPhone: process.env.FUNNEL_SUPPORT_PHONE || "+91 90881 01101",
+    funnelSupportPhone: process.env.FUNNEL_SUPPORT_PHONE || "+91 84606 03870",
     // Digits only, country code included, no '+' — dropped straight into a
     // wa.me/api.whatsapp.com URL.
     funnelWhatsappNumber: (process.env.FUNNEL_WHATSAPP_NUMBER || "919088101101").replace(/\D/g, ""),

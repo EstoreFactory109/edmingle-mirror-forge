@@ -10,7 +10,7 @@ const NOW = new Date('2026-11-11T08:00:00+05:30');
 
 const funnel = {
     name: 'P101 Prenatal Onwards Care',
-    branding: { org_name: "Rita's Pregnancy 101", support_phone: '+91 90881 01101' },
+    branding: { org_name: "Rita's Pregnancy 101", support_phone: '+91 84606 03870' },
     trainer: { name: 'Rita Singha', bio: '15 years teaching.', video_url: 'https://www.youtube.com/watch?v=rita40' },
     offer: {
         first_period_amount: 9900, first_period_days: 7, first_period_refundable: false,
@@ -45,7 +45,7 @@ describe('funnelFacts', () => {
         expect(facts).toContain('Q: Will my ₹99 be refunded?\nA: No, the ₹99 buys the first week.');
         expect(facts).toContain('Teacher: Rita Singha. 15 years teaching.');
         expect(facts).toContain('Her payment link: https://rzp.io/i/abc');
-        expect(facts).toContain('Support phone / WhatsApp: +91 90881 01101');
+        expect(facts).toContain('Support phone / WhatsApp: +91 84606 03870');
         expect(facts).not.toContain('{{');
     });
 });
