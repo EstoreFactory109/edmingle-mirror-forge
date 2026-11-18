@@ -36,8 +36,12 @@ const PENDING_UPDATE_MS = 10 * 60 * 1000;
 const portalUrl = () => `${env.funnelPublicBaseUrl}/student/dashboard`;
 const joinUrl = () => `${env.funnelPublicBaseUrl}/f/${env.gmailLeadDefaultFunnelSlug}`;
 
+const supportPhone = () => env.funnelSupportPhone;
+/** Whenever the assistant cannot help: a person to call, every time. */
+const supportLine = () => `Please call or WhatsApp our team on *${supportPhone()}* 📞`;
+
 const FALLBACK = () =>
-    `Sorry, I couldn't find that right now. You can see your classes, recordings and plan in the student portal: ${portalUrl()}`;
+    `Sorry, I couldn't sort that out here 🙏 ${supportLine()}\nYou can also see your classes, recordings and plan in the student portal: ${portalUrl()}`;
 const LIMIT_REPLY = "You've sent a lot of messages — let's pause here. Our team will look at your chat and reply if anything is pending.";
 const NON_TEXT_REPLY = "Please type your question — I can't read voice notes, photos or files yet.";
 const UNKNOWN_REPLY = () =>
@@ -51,9 +55,12 @@ function systemPrompt(name: string, now: Date): string {
     return [
         `You are the WhatsApp assistant of Pregnancy 101 (P101), Rita's online pregnancy classes. You are talking to ${name}, a student. It is now ${formatIstMoment(now)} IST; today's date is ${today}. Work out "yesterday", "Monday" etc. from that date.`,
         "Rules:",
-        `- Help only with her classes, schedule, join links, recordings, extra classes, her plan and payments, and her pregnancy details, using the tools. Never guess a time, date, amount or link. If the tools don't have it, say so and point her to the student portal: ${portalUrl()}`,
+        `- Help with her classes, schedule, join links, recordings, extra classes, her plan and payments, her pregnancy details, and any problem she has with them, using the tools. Never guess a time, date, amount or link. If the tools don't have it, say so and give her the support number.`,
+        "- PROBLEMS (no class link, link expired or not opening, can't join or watch a class or recording, class not starting): call check_class_problem first and follow its findings. Usually give a fresh link (get_next_classes) or the recording (get_recordings) and the simple steps it suggests.",
+        `- If a finding says to hand over, if the steps don't fix it, if she reports the same problem again, or you cannot help: call handover_to_team and give her the support number: call or WhatsApp ${supportPhone()}.`,
+        `- The student portal (${portalUrl()}) also shows her classes, recordings and plan.`,
         "- Share a link only exactly as a tool returned it.",
-        "- Never give medical, health, diet, medicine or exercise-safety advice. For that, and for complaints, refunds, cancelling her plan, or if she asks for a person, call handover_to_team and tell her the team will reply here.",
+        `- Never give medical, health, diet, medicine or exercise-safety advice. For that, and for complaints, refunds, cancelling her plan, or if she asks for a person, call handover_to_team and give her the support number (${supportPhone()}).`,
         "- To change her due date, pregnancy stage or trimester, call propose_pregnancy_update, then ask her to reply YES.",
         "- Reply in the same language and script she wrote in: English, Hindi, Marathi or Hinglish.",
         "- Be warm and brief: under 600 characters, plain text, no markdown, no tables. Use the times exactly as the tools give them."
@@ -80,9 +87,17 @@ async function reply(phone: string, studentId: string | null, userText: string, 
 }
 
 async function handOver(phone: string, name: string, reason: string, now: Date) {
+    // The bot steps back only when a person has actually been told; otherwise
+    // nobody would answer her, so it keeps helping (she has the support number).
+    const alerting = Boolean(env.whatsappAssistantAlertPhone && env.msg91WaAssistantAlertTemplate);
     await WhatsappConversation.updateOne(
         { phone },
-        { $set: { needs_human_until: new Date(now.getTime() + HANDOVER_SILENCE_MS), handover_reason: reason.slice(0, 500) } }
+        {
+            $set: {
+                handover_reason: reason.slice(0, 500),
+                ...(alerting ? { needs_human_until: new Date(now.getTime() + HANDOVER_SILENCE_MS) } : {})
+            }
+        }
     );
     logger.warn(`Assistant: ${phone} (${name}) handed to the team — ${reason}`);
     if (env.whatsappAssistantAlertPhone && env.msg91WaAssistantAlertTemplate) {
@@ -173,7 +188,7 @@ export async function handleStudentMessage(phone: string, text: string, now: Dat
 
         if (isMedicalConcern(text)) {
             await handOver(phone, name, `Medical: "${text.slice(0, 150)}"`, now);
-            await reply(phone, studentId, text, MEDICAL_REPLY, now, ["medical_gate"]);
+            await reply(phone, studentId, text, `${MEDICAL_REPLY}\n${supportLine()}`, now, ["medical_gate"]);
             return;
         }
 
@@ -197,7 +212,7 @@ export async function handleStudentMessage(phone: string, text: string, now: Dat
                 const remaining = deadline - Date.now();
                 if (remaining <= 0) break;
                 // The last round is offered no tools, so it has to answer.
-                const message = await callChatModel(messages, round < MAX_TOOL_ROUNDS ? TOOL_DEFINITIONS : [], remaining);
+                const message = await callChatModel(messages, round < MAX_TOOL_ROUNDS ? TOOL_DEFINITIONS : [], remaining, env.whatsappStudentAssistantModel);
                 if (!message.tool_calls?.length) {
                     answer = toWhatsAppText(message.content ?? "") || null;
                     break;
@@ -220,9 +235,11 @@ export async function handleStudentMessage(phone: string, text: string, now: Dat
         if (!answer || !isSafeReply(answer, allowedUrls)) {
             if (answer) logger.warn(`Assistant: reply to ${phone} failed the safety check and was replaced: ${answer.slice(0, 300)}`);
             answer = handover
-                ? "I've passed your message to our team — they'll reply to you here soon."
+                ? `I've passed your message to our team 🙏 ${supportLine()}`
                 : FALLBACK();
         }
+        // A handover always carries the number to call.
+        if (handover && !answer.includes(supportPhone())) answer = `${answer}\n\n${supportLine()}`;
         if (answer.length > 1000) answer = `${answer.slice(0, 990).trimEnd()}…`;
 
         if (handover) await handOver(phone, name, handover.reason, now);

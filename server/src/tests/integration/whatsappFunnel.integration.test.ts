@@ -110,7 +110,7 @@ beforeEach(async () => {
     sendTemplate.mockReset().mockResolvedValue(ok());
     // Buttons refused by default, so most tests read the numbered text fallback.
     sendInteractive.mockReset().mockResolvedValue({ success: false, status: 500, message: 'refused', data: null });
-    model.mockReset().mockResolvedValue({ role: 'assistant', content: '{"option": null}' });
+    model.mockReset().mockResolvedValue({ role: 'assistant', content: '{"option": null, "type": "not_a_question"}' });
     rzp.plansCreate.mockReset().mockResolvedValue({ id: 'plan_test_1' });
     let n = 0;
     rzp.subsCreate.mockReset().mockImplementation(async (body: any) => {
@@ -730,5 +730,221 @@ describe('the short flow (prenatal)', () => {
         expect(await sendDueGoAheads(later)).toBe(0);
         expect(lastText()).toContain('https://rzp.io/i/link');
         expect((await session()).step).toBe('awaiting_payment');
+    });
+});
+
+describe('questions answered by the AI', () => {
+    const isQa = (c: any[]) => String(c[0]?.[0]?.content ?? '').includes('WhatsApp helper');
+    const qaCalls = () => model.mock.calls.filter(isQa);
+    /** The question-answering call gets `content`; the answer reader keeps its default. */
+    const qaReplies = (content: string | (() => never)) => model.mockImplementation(async (messages: any[]) => {
+        if (!String(messages[0]?.content ?? '').includes('WhatsApp helper')) return { role: 'assistant', content: '{"option": null}' };
+        if (typeof content === 'function') return content();
+        return { role: 'assistant', content };
+    });
+    const answer = (reply: string) => JSON.stringify({ type: 'answer', reply });
+
+    beforeEach(async () => {
+        await db().collection('funnels').updateOne({ _id: funnelId }, {
+            $set: {
+                'branding.support_phone': '+91 90881 01101',
+                'offer.includes': ['Five sessions, Monday to Friday, in your batch time'],
+                'offer.partner_bonus_text': 'Your husband joins the labour-preparation sessions on the same link.',
+                'content.faq': [{ question: 'What if I miss a class?', answer: 'Every class is recorded for you.' }],
+            },
+        });
+    });
+
+    async function toDueDate() {
+        await say('Hi');
+        await say('1');
+        await say('Priya Sharma');
+    }
+
+    test('a question is answered from the funnel, then the same question again; not a miss', async () => {
+        qaReplies(answer('7 din ki live classes hain, sirf *₹99* mein 😊'));
+        await toDueDate();
+        await say('Kitne din ki class hai?');
+        expect(lastText()).toBe('7 din ki live classes hain, sirf *₹99* mein 😊\n\n' +
+            'When is your baby due? 🤰\nFor example: *14 March 2027*\n\nNot sure of the date? Just tell me the month, like *5 months*.');
+        const s = await session();
+        expect(s.step).toBe('due_date');
+        expect(s.misses).toBe(0);
+        expect(s.qa_count).toBe(1);
+        expect(s.last_question).toBe('Kitne din ki class hai?');
+        expect(s.last_answer).toContain('₹99');
+
+        // The model was given the funnel's facts, and the stronger model.
+        const [messages, , , modelName] = qaCalls()[0];
+        const facts = messages[1].content as string;
+        expect(facts).toContain('₹99 for the first 7 days');
+        expect(facts).toContain('Then ₹1,000 per month');
+        expect(facts).toContain('Q: What if I miss a class?\nA: Every class is recorded for you.');
+        expect(facts).toContain('husband joins');
+        expect(facts).toContain('+91 90881 01101');
+        expect(facts).toContain('Kitne din ki class hai?');
+        expect(modelName).toBe(env.whatsappFunnelQaModel);
+
+        // And the funnel carries on.
+        await say('22 weeks');
+        expect((await session()).step).toBe('question');
+    });
+
+    test('a question it cannot answer gets the support number', async () => {
+        qaReplies('{"type": "unknown"}');
+        await toDueDate();
+        await say('Do you have an office in Pune I can visit?');
+        expect(lastText()).toContain("I'm not sure about that 🙏");
+        expect(lastText()).toContain('When is your baby due?');
+        expect(lastText()).toContain('Need help? Call or WhatsApp us on *+91 90881 01101* 📞');
+        const s = await session();
+        expect(s.misses).toBe(1);
+        expect(s.last_question).toContain('office in Pune');
+        expect(s.last_answer).toBeNull();
+    });
+
+    test('a badly typed answer is still asked again as before', async () => {
+        qaReplies('{"type": "not_a_question"}');
+        await toDueDate();
+        await say('next to next month');
+        expect(lastText()).toContain("Sorry, I didn't understand the date");
+        expect(lastText()).not.toContain("I'm not sure");
+        expect((await session()).last_question).toBeNull();
+    });
+
+    test('health questions never go to the model', async () => {
+        qaReplies(answer('should never be sent'));
+        await toDueDate();
+        await say('Is it safe to do yoga with back pain?');
+        expect(qaCalls()).toHaveLength(0);
+        expect(lastText()).toContain('please contact your doctor right away');
+        expect(lastText()).toContain('+91 90881 01101');
+        expect(lastText()).not.toContain('should never be sent');
+    });
+
+    test('a question on the name step is not taken as her name', async () => {
+        qaReplies(answer('Just ₹99 for 7 days 😊'));
+        await say('Hi');
+        await say('1');
+        await say('How much is it?');
+        expect(lastText()).toBe('Just ₹99 for 7 days 😊\n\nWhat is your name? 😊');
+        const s = await session();
+        expect(s.step).toBe('name');
+        expect(s.name).toBeNull();
+        await say('Priya Sharma');
+        expect((await session()).name).toBe('Priya Sharma');
+        // A name is never sent to the model.
+        expect(qaCalls()).toHaveLength(1);
+    });
+
+    test('normal answers never ask the model a question', async () => {
+        qaReplies(answer('x'));
+        await toPlan();
+        expect((await session()).step).toBe('confirm');
+        expect(qaCalls()).toHaveLength(0);
+    });
+
+    test('on the plan: the answer, then reply YES (a button)', async () => {
+        qaReplies(answer('Autopay pays the monthly fee from your UPI. You can stop it anytime 😊'));
+        await toPlan();
+        await say('what is autopay?');
+        expect(rzp.subsCreate).not.toHaveBeenCalled();
+        expect(lastText()).toBe('Autopay pays the monthly fee from your UPI. You can stop it anytime 😊\n\nReply *YES* to get the payment link 👍');
+        sendInteractive.mockResolvedValue(ok());
+        await say('can my husband join?');
+        const tapped = sendInteractive.mock.calls.slice(-1)[0][1];
+        expect(tapped.buttons).toEqual([{ id: 'yes', title: 'YES 👍' }]);
+    });
+
+    test('waiting for payment: the answer, then her link again', async () => {
+        await db().collection('funnels').updateOne({ _id: funnelId }, { $set: { whatsapp_short_flow: true } });
+        qaReplies(answer('Classes are live on video, and the link comes here before every class 😊'));
+        await say('Hi');
+        await say('1');
+        await say('Priya Sharma');
+        await say('22 weeks');
+        await say('2');
+        expect((await session()).step).toBe('awaiting_payment');
+        await say('how will I join the class?');
+        expect(lastText()).toContain('Classes are live on video');
+        expect(lastText()).toContain('Here is your payment link again 👇\nhttps://rzp.io/i/link1');
+        // Her own link is one the answer may contain.
+        expect(qaCalls()[0][0][1].content).toContain('Her payment link: https://rzp.io/i/link1');
+    });
+
+    test('an answer with a link that is not in the facts is not sent', async () => {
+        qaReplies(answer('Pay here: https://evil.example/pay'));
+        await toDueDate();
+        await say('Where do I pay?');
+        expect(lastText()).not.toContain('evil.example');
+        expect(lastText()).toContain("I'm not sure about that 🙏");
+        expect(lastText()).toContain('+91 90881 01101');
+    });
+
+    test('the model failing gets the support number', async () => {
+        qaReplies(() => { throw new Error('timeout of 12000ms exceeded'); });
+        await toDueDate();
+        await say('What time are the classes?');
+        expect(lastText()).toContain("I'm not sure about that 🙏");
+        expect(lastText()).toContain('+91 90881 01101');
+    });
+
+    test('after 10 questions, only the support number', async () => {
+        qaReplies(answer('An answer'));
+        await toDueDate();
+        await Session.updateOne({ phone: PHONE }, { $set: { qa_count: 10 } });
+        await say('What time are the classes?');
+        expect(qaCalls()).toHaveLength(0);
+        expect(lastText()).toContain("I'm not sure about that 🙏");
+        expect(lastText()).toContain('+91 90881 01101');
+    });
+
+    test('a question instead of picking a program is answered, then the menu again', async () => {
+        qaReplies(answer('Live classes with Rita ma\'am for your pregnancy 🌸'));
+        await say('Hi');
+        await say('What is this program about?');
+        expect(lastText()).toContain("Live classes with Rita ma'am");
+        expect(lastText()).toContain('Please help us understand where you are');
+        expect((await session()).step).toBe('program');
+    });
+
+    test('switched off: exactly as before', async () => {
+        env.whatsappFunnelQa = false;
+        try {
+            qaReplies(answer('An answer'));
+            await toDueDate();
+            await say('What time are the classes?');
+            expect(qaCalls()).toHaveLength(0);
+            expect(lastText()).toContain("Sorry, I didn't understand the date");
+        } finally {
+            env.whatsappFunnelQa = true;
+        }
+    });
+});
+
+describe('a former student', () => {
+    beforeEach(async () => {
+        const id = new mongoose.Types.ObjectId();
+        await db().collection('profiles').insertOne({ _id: id, first_name: 'Asha', phone: PHONE, role: 'student', email: 'a@x.invalid' });
+        await db().collection('enrollments').insertOne({ student_id: id, course_id: courseEn, payment_status: 'paid', status: 'active', expire_date: new Date(Date.now() - 864e5) });
+    });
+
+    test('with a problem goes to the student assistant, which knows her account', async () => {
+        await setAutomationEnabled('whatsapp_assistant', true, 'test');
+        expect(await say("my class link isn't coming")).toBe(false);
+        expect(sendText).not.toHaveBeenCalled();
+        expect(await session()).toBeNull();
+    });
+
+    test('saying Hi, or an ad message naming a program, still lets her rejoin', async () => {
+        await setAutomationEnabled('whatsapp_assistant', true, 'test');
+        expect(await say('Hi')).toBe(true);
+        expect(lastText()).toContain('Please help us understand where you are');
+        await Session.deleteMany({});
+        expect(await say('I want to join prenatal-onwards-care')).toBe(true);
+    });
+
+    test('with the assistant switched off, the funnel answers as before', async () => {
+        expect(await say("my class link isn't coming")).toBe(true);
     });
 });

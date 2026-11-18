@@ -304,3 +304,92 @@ describe('through the MSG91 webhook', () => {
         expect((await db().collection('profiles').findOne({ _id: studentId }))!.whatsapp_marketing_opt_out_at).toBeTruthy();
     });
 });
+
+describe('problems with her classes', () => {
+    let seen: any;
+    const diagnose = () => {
+        seen = null;
+        toolThenAnswer('check_class_problem', {}, (r) => { seen = r; return 'Here is what I found.'; });
+    };
+    const logSend = (template: string, success: boolean, at: Date) =>
+        db().collection('whatsapplogs').insertOne({ phone: PHONE, template, success, error: success ? null : 'failed', createdAt: at });
+
+    beforeEach(async () => {
+        await db().collection('whatsapplogs').deleteMany({});
+        env.msg91WaReminderTemplate = 'class_reminder';
+    });
+
+    test('link not received: our reminder was delivered — look in this chat, fresh link', async () => {
+        await logSend('class_reminder', true, ist('2026-11-10', '09:00'));
+        await logSend('some_marketing', false, ist('2026-11-10', '12:00'));
+        diagnose();
+        await handle(PHONE, "I didn't get my class link", NOW);
+        expect(seen.courses).toEqual([{ course: 'Prenatal Onwards', status: 'active until 1 December' }]);
+        expect(seen.class_link_messages).toEqual([{ sent_at: 'Tue 10 Nov, 9 AM', delivered_to_whatsapp: true }]);
+        expect(seen.findings.join(' ')).toContain('sent to her successfully');
+        expect(seen.how_links_work.join(' ')).toContain('stops working 72 hours after it is sent');
+    });
+
+    test('our reminder failed: give the link and hand over', async () => {
+        await logSend('class_reminder', false, ist('2026-11-10', '09:00'));
+        diagnose();
+        await handle(PHONE, 'link nahi aaya', NOW);
+        expect(seen.findings.join(' ')).toContain('FAILED at Tue 10 Nov, 9 AM');
+        expect(seen.findings.join(' ')).toContain('hand over');
+    });
+
+    test('course ended: says which and when, and no link', async () => {
+        await db().collection('enrollments').updateOne({ _id: enrollmentId }, { $set: { expire_date: ist('2026-11-01', '00:00') } });
+        diagnose();
+        await handle(PHONE, 'my link has expired', NOW);
+        expect(seen.courses).toEqual([{ course: 'Prenatal Onwards', status: 'ended on 1 November' }]);
+        expect(seen.findings.join(' ')).toContain('no active course');
+        expect(JSON.stringify(seen)).not.toContain('webinarjam');
+    });
+
+    test('paid but not in a running batch: hand over so the team adds her', async () => {
+        await db().collection('batches').updateOne({ _id: batchId }, { $set: { students: [] } });
+        diagnose();
+        await handle(PHONE, 'I cannot join the class', NOW);
+        expect(seen.findings.join(' ')).toContain('not in a running batch for "Prenatal Onwards"');
+    });
+
+    test('the model is told how to handle problems, and uses the stronger model', async () => {
+        model.mockResolvedValueOnce({ role: 'assistant', content: 'ok' });
+        await handle(PHONE, 'class video is not playing', NOW);
+        const [messages, tools, , modelName] = model.mock.calls[0];
+        expect(messages[0].content).toContain('check_class_problem first');
+        expect(messages[0].content).toContain(env.funnelSupportPhone);
+        expect(tools.map((t: any) => t.function.name)).toContain('check_class_problem');
+        expect(modelName).toBe(env.whatsappStudentAssistantModel);
+    });
+
+    test('a handover always gives her the support number', async () => {
+        toolThenAnswer('handover_to_team', { reason: 'recording will not play after trying Chrome' }, () => 'I have told our team.');
+        await handle(PHONE, 'still not working', NOW);
+        expect(sentTexts()[0]).toBe(`I have told our team.\n\nPlease call or WhatsApp our team on *${env.funnelSupportPhone}* 📞`);
+    });
+
+    test('with no team alert set up, a handover does not silence her chat', async () => {
+        const [phone, template] = [env.whatsappAssistantAlertPhone, env.msg91WaAssistantAlertTemplate];
+        env.whatsappAssistantAlertPhone = undefined;
+        try {
+            toolThenAnswer('handover_to_team', { reason: 'wants a person' }, () => 'I have told our team.');
+            await handle(PHONE, 'talk to a person', NOW);
+            expect(sendTemplate).not.toHaveBeenCalled();
+            expect((await Conversation.findOne({ phone: PHONE }).lean()).needs_human_until ?? null).toBeNull();
+            model.mockResolvedValueOnce({ role: 'assistant', content: 'Hi again!' });
+            await handle(PHONE, 'hello?', NOW);
+            expect(sentTexts().slice(-1)[0]).toBe('Hi again!');
+        } finally {
+            env.whatsappAssistantAlertPhone = phone;
+            env.msg91WaAssistantAlertTemplate = template;
+        }
+    });
+
+    test('when it cannot help, the support number', async () => {
+        model.mockRejectedValueOnce(new Error('timeout'));
+        await handle(PHONE, 'class not opening', NOW);
+        expect(sentTexts()[0]).toContain(`Please call or WhatsApp our team on *${env.funnelSupportPhone}*`);
+    });
+});

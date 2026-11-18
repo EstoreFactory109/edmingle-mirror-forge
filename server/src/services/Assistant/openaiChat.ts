@@ -15,13 +15,14 @@ export interface ChatMessage {
 export async function callChatModel(
     messages: ChatMessage[],
     tools: readonly unknown[],
-    timeoutMs: number
+    timeoutMs: number,
+    model: string = env.whatsappAssistantModel
 ): Promise<ChatMessage> {
     if (!env.openaiApiKey) throw new Error("OPENAI_API_KEY is not set");
     const response = await axios.post(
         "https://api.openai.com/v1/chat/completions",
         {
-            model: env.whatsappAssistantModel, temperature: 0.2, messages,
+            model, temperature: 0.2, messages,
             // OpenAI rejects an empty tools list, and tool_choice without tools.
             ...(tools.length > 0 ? { tools, tool_choice: "auto" } : {})
         },

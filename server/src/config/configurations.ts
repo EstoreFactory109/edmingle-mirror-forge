@@ -328,6 +328,8 @@ export const env = {
     /** MSG91 endpoint for a free-form (session) reply inside the 24-hour window. */
     msg91WaSessionUri: process.env.MSG91_WA_SESSION_URI || "https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/",
     whatsappAssistantModel: process.env.WHATSAPP_ASSISTANT_MODEL || "gpt-4o-mini",
+    /** The student assistant (classes, links, problems): a stronger model than the one that reads short answers. */
+    whatsappStudentAssistantModel: process.env.WHATSAPP_STUDENT_ASSISTANT_MODEL || "gpt-4.1",
     /**
      * The funnel a WhatsApp lead is taken through when her first message does
      * not name one (a funnel slug in the text, or "trying to conceive" words for
@@ -335,6 +337,10 @@ export const env = {
      */
     /** Options in the WhatsApp funnel as tap-to-answer buttons; "false" sends numbered text only. */
     whatsappFunnelButtons: process.env.WHATSAPP_FUNNEL_BUTTONS !== "false",
+    /** Questions a lead asks mid-funnel answered by the model from the funnel's facts; "false" gives only the support number. */
+    whatsappFunnelQa: process.env.WHATSAPP_FUNNEL_QA !== "false",
+    /** The model for those answers: stronger than the one reading answers, for careful Hindi and Marathi. */
+    whatsappFunnelQaModel: process.env.WHATSAPP_FUNNEL_QA_MODEL || "gpt-4.1",
     whatsappFunnelDefaultSlug: process.env.WHATSAPP_FUNNEL_DEFAULT_SLUG || "prenatal-onwards-care",
     /**
      * While set, ONLY these numbers (comma-separated, any format) get answers,

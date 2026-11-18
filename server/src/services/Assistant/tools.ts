@@ -1,4 +1,7 @@
+import { env } from "@/config/configurations";
+import WhatsappLog from "@/models/AuditLog/whatsappLog.model";
 import ExtraClass from "@/models/Courses/extraClass.model";
+import Enrollment from "@/models/EnrollmentAndStudentManagement/enrollments.model";
 // Populated below (subscription and payment course titles).
 import "@/models/Courses/course.model";
 import "@/models/EnrollmentAndStudentManagement/enrollments.model";
@@ -8,6 +11,7 @@ import RazorpaySubscription from "@/models/Payments/subscription.model";
 import RecordingRepository from "@/repository/Recording/recording.repository";
 import { isLinkExpiryConfigured, mintForRecipients } from "@/services/WebinarLink/webinarLink.service";
 import { atIstClock, formatClock, formatIstDate, istWeekday, parseClock } from "@/services/Funnel/funnelSchedule";
+import { isEnrollmentExpired } from "@/utils/enrollmentExpiration";
 import { getActiveAccess, joinLinkFor, type ActiveAccess } from "./access";
 import logger from "@/utils/logger";
 
@@ -118,6 +122,14 @@ export const TOOL_DEFINITIONS = [
     {
         type: "function",
         function: {
+            name: "check_class_problem",
+            description: "Call FIRST for any problem with her classes: she did not get the class link, the link expired or does not open, she cannot join or watch a class or recording. Returns her course access, whether our class-link messages to her were sent or failed, the link rules, and what to do next.",
+            parameters: { type: "object", properties: {}, additionalProperties: false }
+        }
+    },
+    {
+        type: "function",
+        function: {
             name: "handover_to_team",
             description: "Pass the conversation to a person: anything about health, symptoms, medicine or her baby; complaints; refunds; cancelling; or when she asks for a human. Then tell her the team will reply.",
             parameters: {
@@ -162,7 +174,7 @@ async function personalLink(phone: string, url: string | null): Promise<string |
 
 const NO_ACCESS = {
     has_access: false,
-    note: "She has no active course right now (it may have ended). Do not give any class links; suggest she renews from the student portal."
+    note: "She has no active course right now (it may have ended; check_class_problem says which and when). Do not give any class links. She can rejoin right here by replying *Hi*, or renew from the student portal."
 };
 
 async function nextClasses(ctx: ToolContext, access: ActiveAccess) {
@@ -313,6 +325,89 @@ async function profile(ctx: ToolContext, access: ActiveAccess) {
     };
 }
 
+/** The templates that carry a class link (reminders 30 and 15 minutes before class, webinar and trial-week classes). */
+function classLinkTemplates(): Set<string> {
+    return new Set([env.msg91WaReminderTemplate, env.msg91WaWebinarTemplate, env.msg91WaWebinarMultiTemplate, env.msg91WaTrialTemplate]
+        .filter((t): t is string => Boolean(t)));
+}
+
+const DIAGNOSE_DAYS = 3;
+
+/**
+ * Why her class links might not be reaching her, worked out from her account
+ * and from our own send log, with what the assistant should do about each.
+ */
+async function classProblem(ctx: ToolContext, access: ActiveAccess) {
+    const findings: string[] = [];
+    const enrollments: any[] = await Enrollment.find({ student_id: ctx.studentId })
+        .select("course_id payment_status status expire_date")
+        .populate({ path: "course_id", select: "title" })
+        .lean();
+    const courses = enrollments.filter((e) => e.course_id).map((e) => {
+        const title = e.course_id.title;
+        const ends = e.expire_date ? formatIstDate(new Date(e.expire_date)) : null;
+        let status: string;
+        if (e.payment_status !== "paid") status = "payment not completed";
+        else if (isEnrollmentExpired(e)) status = `ended${ends ? ` on ${ends}` : ""}`;
+        else if (e.status === "inactive") status = "paused (inactive)";
+        else status = `active${ends ? ` until ${ends}` : ""}`;
+        return { course: title, status };
+    });
+
+    if (courses.length === 0) {
+        findings.push("No course is linked to this phone number. She may have joined with another number: hand over to the team.");
+    } else if (access.courses.length === 0) {
+        findings.push("She has no active course (ended, paused or not paid), so no class links are sent. Tell her which course ended and when; she can renew from the student portal. If she says she has paid, hand over.");
+    }
+    for (const course of access.courses) {
+        if (!access.batches.some((b) => b.courseId === course.courseId)) {
+            findings.push(`She is not in a running batch for "${course.title}", so no class links are sent for it. Hand over so the team adds her to a batch.`);
+        }
+    }
+
+    const subs: any[] = await RazorpaySubscription.find({ student_id: ctx.studentId, state: { $in: ["pending", "halted"] } })
+        .select("state last_failure_description").lean();
+    for (const sub of subs) {
+        findings.push(`Her monthly UPI payment ${sub.state === "halted" ? "has stopped after failing" : "failed and is being retried"}${sub.last_failure_description ? ` (${sub.last_failure_description})` : ""}. Her classes may stop; ask her to check the Autopay in her UPI app, or hand over.`);
+    }
+
+    const last10 = ctx.phone.replace(/\D/g, "").slice(-10);
+    const templates = classLinkTemplates();
+    const since = new Date(ctx.now.getTime() - DIAGNOSE_DAYS * 864e5);
+    const sends: any[] = last10.length === 10
+        ? await WhatsappLog.find({ phone: { $regex: `${last10}$` }, createdAt: { $gte: since } })
+            .select("template success error createdAt").sort({ createdAt: -1 }).limit(30).lean()
+        : [];
+    const classSends = sends.filter((m) => m.template && templates.has(m.template)).slice(0, 6);
+    const failed = classSends.filter((m) => !m.success);
+    if (access.batches.length > 0) {
+        if (failed.length > 0) {
+            findings.push(`Our class-link message to her FAILED at ${formatIstMoment(new Date(failed[0].createdAt))}. Give her the link now with get_next_classes, and hand over so the team checks why WhatsApp messages are not reaching her.`);
+        } else if (classSends.length > 0) {
+            findings.push(`Class-link messages were sent to her successfully (last at ${formatIstMoment(new Date(classSends[0].createdAt))}). Ask her to look in this WhatsApp chat, and give her a fresh link with get_next_classes.`);
+        } else {
+            findings.push(`No class-link message went to her in the last ${DIAGNOSE_DAYS} days. Give her the link with get_next_classes; if she missed a class because of this, hand over so the team checks.`);
+        }
+    }
+
+    return {
+        courses,
+        findings,
+        class_link_messages: classSends.map((m) => ({
+            sent_at: formatIstMoment(new Date(m.createdAt)),
+            delivered_to_whatsapp: !!m.success
+        })),
+        how_links_work: [
+            "Her class link is sent on WhatsApp 30 minutes and 15 minutes before every class.",
+            isLinkExpiryConfigured()
+                ? `Each link is personal and stops working ${env.linkTtlHours} hours after it is sent, so an old link shows "link expired". get_next_classes gives her a fresh link for the next class.`
+                : "get_next_classes gives her the link for the next class.",
+            "Missed classes: get_recordings gives the recording link, its password and until when it can be watched.",
+            "A link that does not open: open it in Chrome (or Safari on iPhone) instead of inside WhatsApp, check the internet connection, and try again a few minutes before the class starts."
+        ]
+    };
+}
+
 const STAGES = new Set(["Trying to Conceive", "Pregnant", "After Birth"]);
 const TRIMESTERS = new Set(["1st", "2nd", "3rd"]);
 
@@ -360,6 +455,7 @@ export async function runTool(name: string, rawArgs: string | undefined, ctx: To
             case "get_subscription": return { result: await subscription(ctx) };
             case "get_payment_history": return { result: await paymentHistory(ctx) };
             case "get_profile": return { result: await profile(ctx, await getActiveAccess(ctx.studentId, ctx.now)) };
+            case "check_class_problem": return { result: await classProblem(ctx, await getActiveAccess(ctx.studentId, ctx.now)) };
             case "propose_pregnancy_update": return proposeUpdate(args, ctx.now);
             case "handover_to_team": {
                 const reason = String(args?.reason ?? "asked for a person").slice(0, 300);

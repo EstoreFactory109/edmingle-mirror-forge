@@ -20,6 +20,7 @@ import { trackFunnelSignup } from "@/services/Tracking/funnelConversions";
 import { isEnrollmentExpired } from "@/utils/enrollmentExpiration";
 import logger from "@/utils/logger";
 import { REPLY_WITH_NUMBER, toInteractive } from "./buttons";
+import { answerLeadQuestion, looksLikeQuestion, type LeadAnswer } from "./answerQuestion";
 import { interpretChoice, interpretDueDate } from "./interpret";
 import {
     GREETING_PATTERN, matchOption, normalizeDigits, parseAddress, parseDueDate, parseName,
@@ -149,6 +150,41 @@ const supportPhone = (funnel: any) => String(funnel?.branding?.support_phone || 
 /** The line under anything she wrote that we could not use. */
 const supportLine = (funnel: any) => `Need help? Call or WhatsApp us on *${supportPhone(funnel)}* 📞`;
 
+/** At most this many of her questions go to the model in one session; after that, the support number. */
+export const MAX_QUESTIONS_PER_SESSION = 10;
+/** Opens the reply to a question the model could not answer; the support line follows. */
+const NOT_SURE = "I'm not sure about that 🙏";
+
+const maskPhone = (phone: string) => phone.replace(/\d(?=\d{4})/g, "•");
+
+/**
+ * Her message was not an answer to the step: is it a question we can answer
+ * from the funnel's facts? Medical messages never go to the model (the caller
+ * gives the doctor/108 reply), and the switch off means today's behaviour.
+ */
+async function askAboutIt(session: Session, funnel: any, text: string, stepPrompt: string): Promise<{ session: Session; answer: LeadAnswer }> {
+    if (!env.whatsappFunnelQa || !funnel || !text || isMedicalConcern(text)) return { session, answer: { kind: "not_a_question" } };
+    if ((session.qa_count ?? 0) >= MAX_QUESTIONS_PER_SESSION) {
+        return { session, answer: looksLikeQuestion(text) ? { kind: "unknown" } : { kind: "not_a_question" } };
+    }
+    const language = languageOptions(funnel).find((l) => l.id === session.language_option_id);
+    const batch = batchOptionsFor(funnel, session).find((b) => b.id === session.batch_option_id);
+    const answer = await answerLeadQuestion(text, funnel, {
+        stepPrompt,
+        languageLabel: language?.label ?? null,
+        batchLabel: batch?.label ?? null,
+        paymentLink: session.step === "awaiting_payment" ? session.payment_link ?? null : null,
+        introVideo: introVideosFor(funnel.whatsapp_intro_videos ?? "", language?.label ?? null)[0] ?? null
+    });
+    const patch: Partial<IWhatsappFunnelSession> = { qa_count: (session.qa_count ?? 0) + 1 };
+    if (answer.kind !== "not_a_question") {
+        patch.last_question = text.slice(0, 1000);
+        patch.last_answer = answer.kind === "answer" ? answer.reply.slice(0, 1000) : null;
+        logger.info(`WhatsApp funnel: question from ${maskPhone(session.phone)} on ${session.step}: ${answer.kind === "answer" ? "answered" : "support number"} (${env.whatsappFunnelQaModel})`);
+    }
+    return { session: await save(session, patch), answer };
+}
+
 /** The question for the step she is on, exactly as she should see it. */
 function promptFor(session: Session, funnel: any): string {
     switch (session.step) {
@@ -202,6 +238,15 @@ async function hasActiveAccess(profileId: unknown, courseIds?: string[]): Promis
         ...(courseIds ? { course_id: { $in: courseIds } } : {})
     }).select("status expire_date").lean();
     return enrollments.some((e: any) => e.status !== "inactive" && !isEnrollmentExpired(e));
+}
+
+async function isFormerStudentQuestion(profileId: unknown, text: string): Promise<boolean> {
+    if (!text || GREETING_PATTERN.test(text) || RESTART_PATTERN.test(text)) return false;
+    if (!(await isAutomationEnabled("whatsapp_assistant"))) return false;
+    if (!(await Enrollment.exists({ student_id: profileId, payment_status: "paid" }))) return false;
+    const lower = text.toLowerCase();
+    const slugs = await Funnel.find({ status: "published" }).select("slug").lean();
+    return !slugs.some((f: any) => f.slug && lower.includes(f.slug));
 }
 
 function funnelCourseIds(funnel: any): string[] {
@@ -343,10 +388,14 @@ async function answerProgram(session: Session, text: string): Promise<string> {
         })()
         ?? await interpretChoice("Which program are you looking for?", options, text);
     if (index === null) {
+        const asked = await askAboutIt(session, menu[0].funnel, text, programPrompt(menu));
+        session = asked.session;
+        if (asked.answer.kind === "answer") return `${asked.answer.reply}\n\n${programPrompt(menu)}`;
         const misses = (session.misses ?? 0) + 1;
         await save(session, { misses });
         const medical = isMedicalConcern(text) ? `${LEAD_MEDICAL_REPLY}\n\n` : "";
-        return `${medical}Sorry, I didn't understand 🙏\n\n${programPrompt(menu)}\n\n${supportLine(menu[0].funnel)}`;
+        const lead = asked.answer.kind === "unknown" ? NOT_SURE : "Sorry, I didn't understand 🙏";
+        return `${medical}${lead}\n\n${programPrompt(menu)}\n\n${supportLine(menu[0].funnel)}`;
     }
     const chosen = menu[index];
     logger.info(`WhatsApp funnel: ${session.phone} chose ${chosen.funnel.slug}`);
@@ -725,18 +774,35 @@ export async function notifyWhatsappFunnelPaid(localSubscriptionId: string): Pro
 async function answerStep(session: Session, funnel: any, text: string, now: Date): Promise<{ session: Session; reply: string }> {
     const clean = normalizeDigits(text).trim();
 
-    const miss = async (hint: string) => {
+    /** She gets the step again, with the support number. */
+    const missed = async (hint: string) => {
         const misses = (session.misses ?? 0) + 1;
         session = await save(session, { misses });
         const medical = isMedicalConcern(clean) ? `${LEAD_MEDICAL_REPLY}\n\n` : "";
         const restart = misses >= 3 ? " Or type *START AGAIN* to begin again." : "";
         return { session, reply: `${medical}${hint}\n\n${promptFor(session, funnel)}\n\n${supportLine(funnel)}${restart}` };
     };
+    /** Her message is not an answer: answer it if it is a question we can, then ask the step again. */
+    const answered = (answer: LeadAnswer) =>
+        answer.kind === "answer" ? { session, reply: `${answer.reply}\n\n${promptFor(session, funnel)}` } : null;
+    const miss = async (hint: string) => {
+        const asked = await askAboutIt(session, funnel, clean, promptFor(session, funnel));
+        session = asked.session;
+        return answered(asked.answer) ?? missed(asked.answer.kind === "unknown" ? NOT_SURE : hint);
+    };
 
     switch (session.step) {
         case "name": {
+            // "Kitni fees hai?" must not become her name.
+            if (looksLikeQuestion(clean)) {
+                const asked = await askAboutIt(session, funnel, clean, promptFor(session, funnel));
+                session = asked.session;
+                const reply = answered(asked.answer);
+                if (reply) return reply;
+                if (asked.answer.kind === "unknown" || isMedicalConcern(clean)) return missed(NOT_SURE);
+            }
             const name = parseName(clean);
-            if (!name) return miss("Please type just your name 🙏");
+            if (!name) return missed("Please type just your name 🙏");
             session = await advanceAfterName(session, funnel, name);
             return { session, reply: `Nice to meet you, ${name.split(" ")[0]}! 😊\n\n${promptFor(session, funnel)}` };
         }
@@ -818,14 +884,32 @@ async function answerStep(session: Session, funnel: any, text: string, now: Date
 
         case "confirm": {
             if (YES_PATTERN.test(clean)) return createPaymentLink(session, funnel);
+            const asked = await askAboutIt(session, funnel, clean, promptFor(session, funnel));
+            session = asked.session;
+            const reply = answered(asked.answer);
+            if (reply) return reply;
+            const medical = isMedicalConcern(clean) ? `${LEAD_MEDICAL_REPLY}\n\n` : "";
+            const lead = asked.answer.kind === "unknown" ? `${NOT_SURE}\n` : "";
             return {
                 session,
-                reply: `${supportLine(funnel)}\n\nWhenever you're ready to join, reply *YES* for the payment link 😊`
+                reply: `${medical}${lead}${supportLine(funnel)}\n\nWhenever you're ready to join, reply *YES* for the payment link 😊`
             };
         }
 
-        case "awaiting_payment":
-            return paymentStatusReply(session, funnel);
+        case "awaiting_payment": {
+            const status = await paymentStatusReply(session, funnel);
+            // Paid: the welcome and next step, nothing else.
+            if (status.session.paid_at) return status;
+            session = status.session;
+            const asked = await askAboutIt(session, funnel, clean, status.reply);
+            session = asked.session;
+            if (asked.answer.kind === "answer") return { session, reply: `${asked.answer.reply}\n\n${status.reply}` };
+            const medical = isMedicalConcern(clean) ? LEAD_MEDICAL_REPLY : "";
+            const lead = asked.answer.kind === "unknown" ? NOT_SURE : "";
+            if (!medical && !lead) return status;
+            const support = status.reply.includes(supportPhone(funnel)) ? "" : `\n\n${supportLine(funnel)}`;
+            return { session, reply: `${[medical, lead].filter(Boolean).join("\n\n")}\n\n${status.reply}${support}` };
+        }
 
         case "address": {
             if (SKIP_PATTERN.test(clean)) {
@@ -981,6 +1065,10 @@ export async function handleFunnelMessage(phone: string, text: string, now: Date
             // Current students are the assistant's; everyone else is a lead.
             const profile = await findProfile(phone);
             if (profile && await hasActiveAccess(profile._id)) return false;
+            // A former student with a question or a problem ("my class link isn't
+            // coming") is the assistant's, which knows her account. Hi, START AGAIN
+            // or an ad's message naming a program still opens the funnel to rejoin.
+            if (profile && await isFormerStudentQuestion(profile._id, clean)) return false;
             if (session?.step === "done" && !RESTART_PATTERN.test(clean) && session.paid_at) return false;
             if (await isOverMessageLimit(phone, now)) return true;
             return await startSession(phone, clean, profile);

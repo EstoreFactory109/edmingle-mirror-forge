@@ -44,6 +44,11 @@ export interface IWhatsappFunnelSession {
     go_ahead_sent_at?: Date | null;
     /** Short flow: when the introduction class went to her because she had not paid 30 minutes after the link. */
     intro_followup_sent_at?: Date | null;
+    /** Questions she asked that went to the model (capped per session). */
+    qa_count?: number;
+    /** The last question she asked and what the model answered (null: given the support number), for the team to review. */
+    last_question?: string | null;
+    last_answer?: string | null;
     /** Times the current question was answered with something we could not read. */
     misses: number;
     updatedAt?: Date;
@@ -73,6 +78,9 @@ const whatsappFunnelSessionSchema: Schema<IWhatsappFunnelSession> = new Schema(
         offer_sent_at: { type: Date, default: null },
         go_ahead_sent_at: { type: Date, default: null },
         intro_followup_sent_at: { type: Date, default: null },
+        qa_count: { type: Number, default: 0 },
+        last_question: { type: String, default: null, maxLength: 1000 },
+        last_answer: { type: String, default: null, maxLength: 1000 },
         misses: { type: Number, default: 0 }
     },
     { timestamps: true, minimize: false, collection: "whatsapp_funnel_sessions" }
