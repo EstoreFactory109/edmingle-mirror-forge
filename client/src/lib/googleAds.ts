@@ -1,3 +1,17 @@
+import {
+    captureAttribution,
+    readStoredAttribution,
+    resolveGclid,
+    type LandingAttribution,
+} from '@/lib/landingAttribution';
+
+/*
+ * The ₹99 purchase is reported to Google Ads DIRECTLY from here with gtag
+ * (pushP101GoogleAdsConversion), and also announced on the dataLayer as
+ * `p101_demo_purchase`. Do NOT add a Google Ads or Meta tag in GTM-NT3Q632
+ * triggered by `p101_demo_purchase`: every sale would then count twice.
+ */
+
 const SENT_PURCHASES_KEY = 'p101GoogleAdsPurchaseIds';
 const SENT_CONVERSIONS_KEY = 'p101GoogleAdsConversionIds';
 
@@ -50,9 +64,10 @@ export function pushP101DemoPurchase(value: number, currency: string, transactio
  * isn't configured in the GTM container — so the conversion is reported even
  * if the p101_demo_purchase dataLayer event above has no matching GTM tag.
  */
-export function pushP101GoogleAdsConversion(value: number, currency: string, transactionId: string): void {
-    if (!transactionId || alreadySent(SENT_CONVERSIONS_KEY, transactionId)) return;
-    if (typeof window.gtag !== 'function') return;
+/** @returns true when gtag was called just now (false: no gtag, or already sent in this tab). */
+export function pushP101GoogleAdsConversion(value: number, currency: string, transactionId: string): boolean {
+    if (!transactionId || alreadySent(SENT_CONVERSIONS_KEY, transactionId)) return false;
+    if (typeof window.gtag !== 'function') return false;
 
     window.gtag('event', 'conversion', {
         send_to: 'AW-11500261787/YiKACOmZ_owdEJuj4Osq',
@@ -62,31 +77,50 @@ export function pushP101GoogleAdsConversion(value: number, currency: string, tra
     });
 
     markSent(SENT_CONVERSIONS_KEY, transactionId);
+    return true;
 }
 
-const GCLID_KEY = 'p101Gclid';
-
-/**
- * Remembers the ad click id from the landing URL. Client-side redirects and
- * route changes drop the query string, so without this the gclid is gone by
- * the time the visitor pays.
- */
-export function captureGclid(): void {
+const safeLocalStorage = (): Storage | null => {
     try {
-        const gclid = new URLSearchParams(window.location.search).get('gclid');
-        if (gclid) localStorage.setItem(GCLID_KEY, gclid);
+        return window.localStorage;
     } catch {
-        // Storage can be blocked; the URL parameter still reaches the Google tag.
+        return null;
     }
-}
+};
 
-/** The ad click id captured on landing, for the server to store with the lead. */
-export function readGclid(): string {
+const safeCookie = (): string => {
     try {
-        return localStorage.getItem(GCLID_KEY) ?? '';
+        return document.cookie;
     } catch {
         return '';
     }
+};
+
+/**
+ * Remembers the ad click ids and UTMs from the landing URL. Client-side
+ * redirects and route changes drop the query string, so without this they are
+ * gone by the time the visitor signs up or pays. Called once from main.tsx.
+ */
+export function captureGclid(): void {
+    try {
+        captureAttribution(window.location.search, safeLocalStorage());
+    } catch {
+        // Tracking must never break the page.
+    }
+}
+
+/** Everything captured on landing (click ids + UTMs). */
+export function readLandingAttribution(): LandingAttribution {
+    return readStoredAttribution(safeLocalStorage());
+}
+
+/**
+ * The ad click id for the server to store with the lead: from a landing URL,
+ * else from the `_gcl_aw` cookie the www site's conversion linker shares on
+ * .pregnancy101.in.
+ */
+export function readGclid(): string {
+    return resolveGclid(readLandingAttribution(), safeCookie());
 }
 
 /**

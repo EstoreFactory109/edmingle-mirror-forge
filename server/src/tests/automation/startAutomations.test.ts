@@ -30,6 +30,12 @@ vi.mock('@/utils/logger', () => ({
     default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+// The boot-time Meta token check would otherwise call graph.facebook.com
+// whenever a token happens to be in the environment.
+vi.mock('@/services/Tracking/metaCapi.service', () => ({
+    checkMetaCapiAccess: vi.fn().mockResolvedValue('not_configured'),
+}));
+
 vi.mock('@/services/BackgroundAutomation/zoomAutomations.service', () => ({
     ZoomAutomationService: { getInstance: mocks.zoom.getInstance },
 }));

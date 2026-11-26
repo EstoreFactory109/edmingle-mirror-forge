@@ -93,6 +93,16 @@ const subscriptionSchema: Schema<IRazorpaySubscription> = new Schema({
     // retry sweep picks it up.
     conversion_demo_sent_at: { type: Date, default: null },
     conversion_first_month_sent_at: { type: Date, default: null },
+    // When the BROWSER reported firing the ₹99 Google Ads conversion / Meta
+    // pixel Purchase, and from where ('handler' = Razorpay success callback,
+    // 'poll' = the paying screen's status poll). Set once. Without it there is
+    // no way to tell a tag that never ran from one the ad platform dropped.
+    browser_conversion_at: { type: Date, default: null },
+    browser_conversion_source: { type: String, enum: ['handler', 'poll', null], default: null },
+    browser_conversion_tags: {
+        type: new Schema({ gtag: Boolean, fbq: Boolean }, { _id: false }),
+        default: null
+    },
     // Demo-week WhatsApps already sent for THIS mandate ('B1', 'B4', …), so a
     // re-subscribe gets its own week. Claimed before each send.
     demo_week_sent: { type: [String], default: [] }

@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { fetchWithCredentials } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
-import { readGclid, setGoogleAdsUserPhone } from '@/lib/googleAds';
+import { readGclid, readLandingAttribution, setGoogleAdsUserPhone } from '@/lib/googleAds';
 import { readMetaCookies, trackFunnelLead } from '@/lib/metaPixel';
 
 /**
@@ -53,13 +53,16 @@ export function useFunnelRegistration(funnelSlug: string, funnelId?: string) {
         setSubmitting(true);
         setError(null);
         try {
-            const params = new URLSearchParams(window.location.search);
+            // From the LANDING url, saved by captureGclid in main.tsx, not this
+            // page's: any redirect, login hop or later revisit in between drops
+            // the query string, and with it the ad attribution.
+            const landing = readLandingAttribution();
             const utm = {
-                source: params.get('utm_source') ?? '',
-                medium: params.get('utm_medium') ?? '',
-                campaign: params.get('utm_campaign') ?? '',
-                content: params.get('utm_content') ?? '',
-                term: params.get('utm_term') ?? '',
+                source: landing.utm_source ?? '',
+                medium: landing.utm_medium ?? '',
+                campaign: landing.utm_campaign ?? '',
+                content: landing.utm_content ?? '',
+                term: landing.utm_term ?? '',
             };
 
             const res = await fetch(`${API_BASE_URL}${API_ENDPOINTS.student.funnelRegister}`, {
@@ -83,7 +86,7 @@ export function useFunnelRegistration(funnelSlug: string, funnelId?: string) {
                     // the sign-up, the ₹99 and the first month to Meta/Google.
                     attribution: {
                         gclid: readGclid(),
-                        fbclid: params.get('fbclid') ?? '',
+                        fbclid: landing.fbclid ?? '',
                         ...readMetaCookies(),
                     },
                 }),

@@ -23,6 +23,9 @@ export const META_EVENT_NAMES = {
 
 export type FunnelConversion = keyof typeof META_EVENT_NAMES;
 
+/** content_name on the ₹99 Purchase, browser and server alike. */
+export const DEMO_CONTENT_NAME = "Prenatal Onwards 99 Demo";
+
 export interface FunnelConversionInput {
     kind: FunnelConversion;
     /** Shared with the browser pixel's eventID so Meta keeps one copy. */
@@ -69,6 +72,9 @@ export function buildMetaEvents(input: FunnelConversionInput): Record<string, un
     if (input.fbc) userData.fbc = input.fbc;
 
     const customData: Record<string, unknown> = { currency: input.currency || "INR", value: input.value ?? 0 };
+    // Same label the browser pixel sends, so the two copies look identical in
+    // Events Manager. Deliberately free of any health wording.
+    if (input.kind === "demo_paid") customData.content_name = DEMO_CONTENT_NAME;
     const eventTime = Math.floor((input.eventTime ?? new Date()).getTime() / 1000);
 
     return META_EVENT_NAMES[input.kind].map((eventName) => ({
@@ -113,6 +119,46 @@ export async function sendMetaConversion(input: FunnelConversionInput): Promise<
     } catch (error: any) {
         logger.error(`Meta CAPI ${input.kind} failed (event ${input.eventId}): ${error?.message ?? error}`);
         return false;
+    }
+}
+
+export type MetaCapiAccess = "not_configured" | "ok" | "no_access" | "unreachable";
+
+/**
+ * Startup self-check: is the token set, and can it read the pixel?
+ *
+ * A failed read is only a warning: Events Manager's own Conversions API tokens
+ * are send-only. The loud error is reserved for a test event code left on in
+ * production, which silently sends every event to Test Events. Never throws.
+ */
+export async function checkMetaCapiAccess(): Promise<MetaCapiAccess> {
+    if (!isMetaCapiConfigured()) {
+        logger.warn("Meta CAPI: META_CAPI_ACCESS_TOKEN is not set; server-side Lead/Purchase events are OFF");
+        return "not_configured";
+    }
+    if (env.metaCapiTestEventCode && process.env.NODE_ENV === "production") {
+        logger.error("Meta CAPI: META_CAPI_TEST_EVENT_CODE is set in production; every event goes to Test Events only and is NOT used for ads");
+    }
+    try {
+        const response = await axios.get(`https://graph.facebook.com/${GRAPH_VERSION}/${env.metaPixelId}`, {
+            params: { fields: "id,name", access_token: env.metaCapiAccessToken },
+            timeout: META_CAPI_TIMEOUT_MS,
+            validateStatus: () => true
+        });
+        if (response.status >= 200 && response.status < 300 && response.data?.id) {
+            logger.info(`Meta CAPI: token can reach pixel ${env.metaPixelId}`);
+            return "ok";
+        }
+        // Not an error on its own: a token generated from the dataset's own
+        // Conversions API settings can SEND events but not READ the dataset
+        // (verified 26 Nov 2026: GET gives "Missing Permission", POST /events
+        // is accepted). Only a rejected send proves the token is wrong, and
+        // sendMetaConversion logs those with Meta's reason.
+        logger.warn(`Meta CAPI: token cannot read pixel ${env.metaPixelId} (${response.status} ${JSON.stringify(response.data?.error?.message ?? response.data).slice(0, 200)}). Normal for a send-only Conversions API token; watch for "Meta CAPI ... rejected" lines to see real failures.`);
+        return "no_access";
+    } catch (error: any) {
+        logger.error(`Meta CAPI: access check failed: ${error?.message ?? error}`);
+        return "unreachable";
     }
 }
 

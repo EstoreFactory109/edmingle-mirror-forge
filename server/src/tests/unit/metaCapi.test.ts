@@ -1,6 +1,10 @@
-import { describe, test, expect } from 'vitest';
+import { describe, test, expect, afterEach, vi } from 'vitest';
 import crypto from 'crypto';
-import { buildMetaEvents, clientIpFrom, sha256 } from '@/services/Tracking/metaCapi.service';
+import axios from 'axios';
+import { env } from '@/config/configurations';
+import {
+    buildMetaEvents, checkMetaCapiAccess, clientIpFrom, DEMO_CONTENT_NAME, sha256,
+} from '@/services/Tracking/metaCapi.service';
 
 const hash = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
 
@@ -64,4 +68,55 @@ describe('clientIpFrom', () => {
 
 test('sha256 normalises case and whitespace', () => {
     expect(sha256(' CUST_1 ')).toBe(hash('cust_1'));
+});
+
+describe('content_name on the ₹99', () => {
+    test('demo_paid carries the same content_name the browser pixel sends', () => {
+        for (const event of buildMetaEvents({ kind: 'demo_paid', eventId: 'sub_X', value: 99 }) as any[]) {
+            expect(event.custom_data.content_name).toBe(DEMO_CONTENT_NAME);
+        }
+        expect(DEMO_CONTENT_NAME).toBe('Prenatal Onwards 99 Demo');
+    });
+
+    test('other conversions do not', () => {
+        const [lead] = buildMetaEvents({ kind: 'signup', eventId: 'lead_1' }) as any[];
+        expect(lead.custom_data.content_name).toBeUndefined();
+    });
+});
+
+describe('checkMetaCapiAccess', () => {
+    const original = { token: env.metaCapiAccessToken, code: env.metaCapiTestEventCode };
+
+    afterEach(() => {
+        (env as any).metaCapiAccessToken = original.token;
+        (env as any).metaCapiTestEventCode = original.code;
+        vi.restoreAllMocks();
+    });
+
+    test('no token: reports not_configured without calling Meta', async () => {
+        (env as any).metaCapiAccessToken = undefined;
+        const get = vi.spyOn(axios, 'get');
+        expect(await checkMetaCapiAccess()).toBe('not_configured');
+        expect(get).not.toHaveBeenCalled();
+    });
+
+    test('a token that can read the pixel is ok', async () => {
+        (env as any).metaCapiAccessToken = 'tok';
+        vi.spyOn(axios, 'get').mockResolvedValue({ status: 200, data: { id: '1257723954101468', name: 'P101' } } as any);
+        expect(await checkMetaCapiAccess()).toBe('ok');
+    });
+
+    test('a token that cannot READ the pixel is no_access (a send-only CAPI token looks like this too)', async () => {
+        (env as any).metaCapiAccessToken = 'tok';
+        vi.spyOn(axios, 'get').mockResolvedValue({
+            status: 400, data: { error: { message: '(#100) Missing Permission', code: 100 } },
+        } as any);
+        expect(await checkMetaCapiAccess()).toBe('no_access');
+    });
+
+    test('a network error is unreachable, never thrown', async () => {
+        (env as any).metaCapiAccessToken = 'tok';
+        vi.spyOn(axios, 'get').mockRejectedValue(new Error('ETIMEDOUT'));
+        expect(await checkMetaCapiAccess()).toBe('unreachable');
+    });
 });

@@ -18,10 +18,24 @@ import {
     openMandateCheckout,
     readPendingPaymentId,
     readPendingSubscription,
+    reportDemoPurchase,
 } from '@/services/subscriptionCheckout';
+
+/**
+ * Bumps the funnel's start/checkout counter once per tab. These counters sat at
+ * 0 on every funnel because only 'view' was ever sent.
+ */
+const trackFunnelStepOnce = (slug: string, event: 'start' | 'checkout') => {
+    const key = `p101FunnelEvent:${slug}:${event}`;
+    try {
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, '1');
+    } catch {
+        // Private mode: count anyway; an occasional double is better than none.
+    }
+    FunnelService.trackEvent(slug, event);
+};
 import { formatINR as toINR } from '@/lib/funnelCopy';
-import { pushP101DemoPurchase, pushP101GoogleAdsConversion, setGoogleAdsUserPhone } from '@/lib/googleAds';
-import { trackFunnelDemoPurchase } from '@/lib/metaPixel';
 import { coldEntry, parseFunnelPath, pathFor, type FunnelLocation } from '@/lib/funnelRoutes';
 
 type Screen = 'quiz' | 'build' | 'plan' | 'thanks' | 'checkout' | 'paying' | 'verify';
@@ -341,6 +355,8 @@ export default function FunnelPage() {
     }, []);
 
     const handleScreenChange = useCallback((next: FunnelLocation, mode: 'push' | 'replace') => {
+        // Past the first question = she started the quiz.
+        if (slug && next.screen === 'quiz' && next.step >= 1) trackFunnelStepOnce(slug, 'start');
         const rest = pathFor(next.screen, next.step);
         reportedRest.current = rest;
         navigate(funnelPath(rest), { replace: mode === 'replace' });
@@ -433,6 +449,7 @@ export default function FunnelPage() {
                 discountToken: searchParams.get('d') ?? undefined,
             });
             setPendingSubscriptionId(init.localSubscriptionId);
+            trackFunnelStepOnce(data.slug, 'checkout');
 
             const first = toINR(init.upfrontAmountPaise);
             const monthly = toINR(init.recurringAmountPaise);
@@ -466,13 +483,15 @@ export default function FunnelPage() {
             const transactionId = status.razorpaySubscriptionId
                 ?? status.paymentId ?? readPendingPaymentId(localId);
             if (transactionId && status.upfrontAmountPaise > 0) {
-                const value = status.upfrontAmountPaise / 100;
-                // After a cold return from the UPI app the sign-up's phone is
-                // gone from this page; the account's phone serves instead.
-                setGoogleAdsUserPhone(accountPhone);
-                pushP101DemoPurchase(value, 'INR', transactionId);
-                pushP101GoogleAdsConversion(value, 'INR', transactionId);
-                trackFunnelDemoPurchase(transactionId, value);
+                reportDemoPurchase({
+                    localSubscriptionId: localId,
+                    eventId: transactionId,
+                    valueRupees: status.upfrontAmountPaise / 100,
+                    // After a cold return from the UPI app the sign-up's phone is
+                    // gone from this page; the account's phone serves instead.
+                    phone: accountPhone,
+                    source: 'poll',
+                });
             }
             clearPendingPaymentId(localId);
             clearPendingSubscription();

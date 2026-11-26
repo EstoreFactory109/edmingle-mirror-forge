@@ -30,6 +30,7 @@ router.post('/razorpay/webhook', paymentsController.razorpayWebhook);
 router.post('/razorpay/subscription', authenticate, subscriptionsController.createSubscription);
 router.post('/razorpay/subscription/verify', authenticate, subscriptionsController.verifySubscription);
 router.get('/razorpay/subscription/:localId/status', authenticate, subscriptionsController.getStatus);
+router.post('/razorpay/subscription/:localId/tracked', authenticate, subscriptionsController.markTracked);
 router.get('/subscriptions/mine', authenticate, subscriptionsController.getMine);
 router.post('/subscriptions/:localId/cancel', authenticate, subscriptionsController.cancel);
 

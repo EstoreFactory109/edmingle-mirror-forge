@@ -1,8 +1,7 @@
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { fetchWithCredentials } from '@/lib/utils';
 import { loadRazorpay } from '@/lib/razorpayLoader';
-import { pushP101DemoPurchase, pushP101GoogleAdsConversion, setGoogleAdsUserPhone } from '@/lib/googleAds';
-import { trackFunnelDemoPurchase } from '@/lib/metaPixel';
+import { pushP101DemoPurchase, pushP101GoogleAdsConversion, setGoogleAdsUserPhone } from '@/lib/googleAds';import { trackFunnelDemoPurchase } from '@/lib/metaPixel';
 
 /**
  * UPI Autopay mandate checkout for the marketing funnel.
@@ -123,6 +122,42 @@ export async function createSubscription(input: {
     return body.data as SubscriptionInit;
 }
 
+/**
+ * Reports the ₹99 to Google Ads and Meta from the browser, then tells our
+ * server it did so.
+ *
+ * Called from both the Razorpay success handler and the paying-screen poll;
+ * whichever runs first sends, the other is deduped per tab (and again by
+ * Google's transaction_id / Meta's eventID, both the `sub_…` id, which is also
+ * the server CAPI copy's event id). Only ever called once the ₹99 is
+ * confirmed: never on checkout open, a dismissed sheet, or a failed payment.
+ *
+ * The breadcrumb is the only way to tell "the tag never ran" apart from "the
+ * ad platform dropped it". keepalive so it survives the tab being closed.
+ */
+export function reportDemoPurchase(opts: {
+    localSubscriptionId: string;
+    eventId: string;
+    valueRupees: number;
+    phone?: string | null;
+    source: 'handler' | 'poll';
+}): void {
+    try {
+        setGoogleAdsUserPhone(opts.phone);
+        pushP101DemoPurchase(opts.valueRupees, 'INR', opts.eventId);
+        const gtag = pushP101GoogleAdsConversion(opts.valueRupees, 'INR', opts.eventId);
+        const fbq = trackFunnelDemoPurchase(opts.eventId, opts.valueRupees);
+        if (!gtag && !fbq) return; // already reported in this tab, or no tags on the page
+
+        void fetchWithCredentials(
+            `${API_BASE_URL}${API_ENDPOINTS.subscriptions.tracked.replace(':localId', opts.localSubscriptionId)}`,
+            { method: 'POST', keepalive: true, body: JSON.stringify({ source: opts.source, gtag, fbq }) },
+        ).catch(() => { /* diagnostics only */ });
+    } catch {
+        // Tracking must never interrupt checkout.
+    }
+}
+
 export async function fetchSubscriptionStatus(localId: string): Promise<SubscriptionStatus | null> {
     const res = await fetchWithCredentials(
         `${API_BASE_URL}${API_ENDPOINTS.subscriptions.status.replace(':localId', localId)}`,
@@ -206,11 +241,13 @@ export async function openMandateCheckout(opts: {
                 // on the subscription id — the same id the poll and the server's Meta
                 // event use — so the per-id dedupe stops the second push and Meta
                 // collapses the copies into one.
-                const eventId = init.subscriptionId || response.razorpay_payment_id;
-                setGoogleAdsUserPhone(init.prefill?.contact);
-                pushP101DemoPurchase(init.upfrontAmountPaise / 100, 'INR', eventId);
-                pushP101GoogleAdsConversion(init.upfrontAmountPaise / 100, 'INR', eventId);
-                trackFunnelDemoPurchase(eventId, init.upfrontAmountPaise / 100);
+                reportDemoPurchase({
+                    localSubscriptionId: init.localSubscriptionId,
+                    eventId: init.subscriptionId || response.razorpay_payment_id,
+                    valueRupees: init.upfrontAmountPaise / 100,
+                    phone: init.prefill?.contact,
+                    source: 'handler',
+                });
             }
             try {
                 // Advisory: the webhook is authoritative. Swallowed on purpose —

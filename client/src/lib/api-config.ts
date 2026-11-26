@@ -160,6 +160,8 @@ export const API_ENDPOINTS = {
     verify: '/payments/razorpay/subscription/verify',
     // Poll target for the 'paying' screen; :localId is our Mongo id.
     status: '/payments/razorpay/subscription/:localId/status',
+    // Breadcrumb: the browser fired the ₹99 Google Ads / Meta purchase tags.
+    tracked: '/payments/razorpay/subscription/:localId/tracked',
     mine: '/payments/subscriptions/mine',
     cancel: '/payments/subscriptions/:localId/cancel',
     adminList: '/payments/admin/subscriptions',

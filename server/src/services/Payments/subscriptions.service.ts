@@ -575,6 +575,34 @@ class SubscriptionsService {
         });
     };
 
+    /**
+     * Breadcrumb from the browser: it just fired the ₹99 Google Ads conversion
+     * and/or Meta pixel Purchase for this mandate. Write-once and owner-scoped
+     * in the same query, so a replay or another user's id is a silent no-op.
+     * Never fails the caller: this is diagnostics, not money.
+     */
+    markBrowserTracked = async (
+        localId: string,
+        userId: string,
+        input: { source?: unknown; gtag?: unknown; fbq?: unknown }
+    ) => {
+        const source = input.source === 'handler' || input.source === 'poll' ? input.source : null;
+        if (!source || !mongoose.isValidObjectId(localId)) {
+            return new serviceResponse<null>(true, 204, "ignored", null);
+        }
+        await RazorpaySubscription.updateOne(
+            { _id: localId, student_id: userId, browser_conversion_at: null },
+            {
+                $set: {
+                    browser_conversion_at: new Date(),
+                    browser_conversion_source: source,
+                    browser_conversion_tags: { gtag: input.gtag === true, fbq: input.fbq === true }
+                }
+            }
+        );
+        return new serviceResponse<null>(true, 204, "ok", null);
+    };
+
     /** The student's own mandate, for the "Your plan" card. */
     getMine = async (userId: string) => {
         const subs = await RazorpaySubscription.find({ student_id: userId })

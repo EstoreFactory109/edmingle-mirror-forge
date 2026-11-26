@@ -84,6 +84,24 @@ class SubscriptionsController {
         return res.status(result.status).json(new asyncResponse(result.status, result.message, result.data));
     });
 
+    /**
+     * POST /api/payments/razorpay/subscription/:localId/tracked
+     *
+     * The browser reports that it fired the ₹99 purchase tags. Always 204, so
+     * the client never has to care whether it was recorded.
+     */
+    markTracked = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.User?.userId;
+        if (!userId) return res.status(401).json(new asyncError(401, "User not authenticated", []));
+
+        try {
+            await this.service.markBrowserTracked(req.params.localId, userId, req.body ?? {});
+        } catch (error: any) {
+            logger.error(`markTracked failed for ${req.params.localId}: ${error?.message ?? error}`);
+        }
+        return res.status(204).end();
+    });
+
     /** GET /api/payments/subscriptions/mine */
     getMine = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
         const userId = req.User?.userId;

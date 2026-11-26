@@ -1050,6 +1050,10 @@ export interface IRazorpaySubscription extends Document {
     /** The ₹99 / first-month conversions have reached Meta (see funnelConversions). */
     conversion_demo_sent_at?: Date | null;
     conversion_first_month_sent_at?: Date | null;
+    /** The browser reported firing the ₹99 ad-platform tags (see markBrowserTracked). Set once. */
+    browser_conversion_at?: Date | null;
+    browser_conversion_source?: 'handler' | 'poll' | null;
+    browser_conversion_tags?: { gtag: boolean; fbq: boolean } | null;
     /** Demo-week WhatsApps already sent for this mandate (see funnelDemoWeek). */
     demo_week_sent?: string[];
     createdAt?: Date;

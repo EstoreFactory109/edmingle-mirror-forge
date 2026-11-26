@@ -11,6 +11,8 @@
  * restricts `Purchase`, the ads can still optimise on the twin.
  */
 
+import { readStoredAttribution } from '@/lib/landingAttribution';
+
 type Fbq = (...args: unknown[]) => void;
 
 const SENT_KEY = 'p101MetaEventIds';
@@ -32,25 +34,35 @@ const claim = (eventId: string): boolean => {
     return true;
 };
 
-const send = (standard: string | null, custom: string, eventId: string, data: Record<string, unknown>) => {
+/** @returns true when fbq was called just now. */
+const send = (standard: string | null, custom: string, eventId: string, data: Record<string, unknown>): boolean => {
     const track = fbq();
-    if (!track || !eventId || !claim(`${custom}:${eventId}`)) return;
+    if (!track || !eventId || !claim(`${custom}:${eventId}`)) return false;
     try {
         if (standard) track('track', standard, data, { eventID: eventId });
         track('trackCustom', custom, data, { eventID: eventId });
+        return true;
     } catch {
         // Tracking must never interrupt the funnel.
+        return false;
     }
 };
+
+/** Same label the server's CAPI copy sends (DEMO_CONTENT_NAME on the server). */
+export const DEMO_CONTENT_NAME = 'Prenatal Onwards 99 Demo';
 
 /** Phone captured. `eventId` is the funnel lead id the register call returns. */
 export function trackFunnelLead(eventId: string | null | undefined): void {
     if (eventId) send('Lead', 'p101_signup', eventId, { value: 0, currency: 'INR' });
 }
 
-/** ₹99 paid. `eventId` is the Razorpay `sub_…` id. */
-export function trackFunnelDemoPurchase(eventId: string | null | undefined, value: number, currency = 'INR'): void {
-    if (eventId) send('Purchase', 'p101_step2', eventId, { value, currency });
+/**
+ * ₹99 paid. `eventId` is the Razorpay `sub_…` id.
+ * @returns true when the pixel was called just now.
+ */
+export function trackFunnelDemoPurchase(eventId: string | null | undefined, value: number, currency = 'INR'): boolean {
+    if (!eventId) return false;
+    return send('Purchase', 'p101_step2', eventId, { value, currency, content_name: DEMO_CONTENT_NAME });
 }
 
 /** Meta's browser id cookies, for the server events to match on. */
@@ -67,7 +79,16 @@ export function readMetaCookies(): { fbp: string; fbc: string } {
     if (!fbc) {
         // The pixel only writes _fbc after it loads; an ad click's fbclid is
         // enough to build the same value (fb.1.<ms>.<fbclid>).
-        const fbclid = new URLSearchParams(window.location.search).get('fbclid');
+        // Prefer this URL's, else the one saved on landing (route changes
+        // drop the query string before sign-up).
+        let fbclid = new URLSearchParams(window.location.search).get('fbclid');
+        if (!fbclid) {
+            try {
+                fbclid = readStoredAttribution(window.localStorage).fbclid ?? null;
+            } catch {
+                fbclid = null;
+            }
+        }
         if (fbclid) fbc = `fb.1.${Date.now()}.${fbclid}`;
     }
     return { fbp: cookie('_fbp'), fbc };

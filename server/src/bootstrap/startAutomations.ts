@@ -24,6 +24,7 @@ import { ExtraClassQaReminderAutomationService } from "@/services/BackgroundAuto
 import { WebinarScheduleAutomationService } from "@/services/BackgroundAutomation/webinarScheduleAutomation.service"
 import { WebhookEventRetryAutomationService } from "@/services/BackgroundAutomation/webhookEventRetry.service"
 import { ConversionRetryAutomationService } from "@/services/BackgroundAutomation/conversionRetry.service"
+import { checkMetaCapiAccess } from "@/services/Tracking/metaCapi.service"
 import { FunnelDemoWeekAutomationService } from "@/services/BackgroundAutomation/funnelDemoWeekAutomation.service"
 import { SubscriptionReconciliationAutomationService } from "@/services/BackgroundAutomation/subscriptionReconciliation.service"
 import { MandatePreDebitReminderAutomationService } from "@/services/BackgroundAutomation/mandatePreDebitReminder.service"
@@ -51,7 +52,10 @@ export function startAllAutomations(): void {
         logger.error(`Failed to initialize webhook event retry service: ${error}`);
     }
 
-    // Meta conversions that did not get through the first time
+    // Meta conversions that did not get through the first time. The access
+    // check first, so a token that cannot write to the pixel is a loud boot
+    // log rather than months of silent retries.
+    void checkMetaCapiAccess();
     try {
         ConversionRetryAutomationService.getInstance().startAutomation();
         logger.info('Conversion retry service initialized successfully');
