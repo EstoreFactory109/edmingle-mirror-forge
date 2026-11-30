@@ -25,6 +25,7 @@ import mongoose from 'mongoose';
 import { env } from '@/config/configurations';
 import Funnel from '@/models/Funnel/funnel.model';
 import AdvertisementPage from '@/models/AdvertisementPage/advertisementPage.model';
+import { SEED_OFFER_COPY, SEED_WEEKLY_PRICE_COPY, SEED_WEEKLY_PRICE_FAQ, isSameAmountWeekly } from '@/services/Funnel/funnelSeed';
 
 const AD_OLD_PRICE = /₹99 for the first week/;
 const AD_NEW_PRICE = '₹99 a week';
@@ -97,13 +98,63 @@ async function main() {
             if (caption !== content.book_caption) set['content.book_caption'] = caption;
         }
 
+        // Price wording: "₹99 for your first week" reads as a one-off trial when
+        // ₹99 is really charged every week. Only a line that still holds the
+        // standard seed text (or is already the new text) is replaced; anything
+        // a person has edited by hand is left alone and reported.
+        const notes: string[] = [];
+        if (isSameAmountWeekly('weekly', offer.first_period_amount, amountPaise)) {
+            const w = SEED_WEEKLY_PRICE_COPY;
+            const swap = (key: string, current: unknown, oldText: string, newText: string) => {
+                if (current === newText) return;
+                if (current === oldText) set[key] = newText;
+                else notes.push(`   LEFT ALONE (edited by hand): ${key} = "${String(current)}"`);
+            };
+            const o = SEED_OFFER_COPY;
+            swap('offer.offer_label', offer.offer_label, o.offer_label, w.offer_label);
+            swap('offer.first_period_label', offer.first_period_label, o.first_period_label, w.first_period_label);
+            swap('offer.disclosure', offer.disclosure, o.disclosure, w.disclosure);
+            swap('offer.cta_primary', offer.cta_primary, o.cta_primary, w.cta_primary);
+            swap('offer.cta_sticky_title', offer.cta_sticky_title, o.cta_sticky_title, w.cta_sticky_title);
+            swap('offer.cta_sticky_sub', offer.cta_sticky_sub, o.cta_sticky_sub, w.cta_sticky_sub);
+            swap('offer.footnote', offer.footnote, o.footnote, w.footnote);
+            swap('offer.pay_footnote', offer.pay_footnote, o.pay_footnote, w.pay_footnote);
+            const rows = ((set['offer.order_rows'] as any[]) ?? offer.order_rows ?? []).map((r: any) => ({ ...r }));
+            if (rows[0]) {
+                if (rows[0].label === o.order_rows[0].label) rows[0].label = w.order_row_0_label;
+                else if (rows[0].label !== w.order_row_0_label) notes.push(`   LEFT ALONE (edited by hand): order_rows[0].label = "${rows[0].label}"`);
+            }
+            if (rows[1]) {
+                if (rows[1].label === o.order_rows[1].label && rows[1].sub === o.order_rows[1].sub) {
+                    rows[1].label = w.order_row_1_label;
+                    rows[1].sub = w.order_row_1_sub;
+                } else if (rows[1].label !== w.order_row_1_label) notes.push(`   LEFT ALONE (edited by hand): order_rows[1] = "${rows[1].label}" / "${rows[1].sub}"`);
+            }
+            if (JSON.stringify(rows) !== JSON.stringify(offer.order_rows)) set['offer.order_rows'] = rows;
+            const facts = ((set['offer.mandate_facts'] as string[]) ?? offer.mandate_facts ?? []).slice();
+            if (facts[0] === o.mandate_facts[0]) facts[0] = w.mandate_fact_0;
+            else if (facts[0] !== w.mandate_fact_0) notes.push(`   LEFT ALONE (edited by hand): mandate_facts[0] = "${facts[0]}"`);
+            if (JSON.stringify(facts) !== JSON.stringify(offer.mandate_facts)) set['offer.mandate_facts'] = facts;
+            const faq = ((set['content.faq'] as any[]) ?? content.faq ?? []).map((q: any) => ({ ...q }));
+            if (!faq.some((q: any) => q.id === SEED_WEEKLY_PRICE_FAQ.id)) {
+                faq.push({ ...SEED_WEEKLY_PRICE_FAQ });
+                set['content.faq'] = faq;
+            }
+            const title = f.branding?.page_title;
+            if (typeof title === 'string' && /for your first week/.test(title)) {
+                set['branding.page_title'] = title.replace(/for your first week/, 'a week');
+            }
+        }
+
         console.log(`== ${f.slug} (${f.status})`);
+        notes.forEach((n) => console.log(n));
         console.log(`   price: ₹${(offer.recurring_amount ?? 0) / 100}/${offer.recurring_interval ?? 'monthly'} -> ₹${amountPaise / 100}/week`);
         console.log(`   mandate max: ₹${(offer.mandate_max_amount ?? 0) / 100} -> ₹${amountPaise / 100}`);
         for (const [key, value] of Object.entries(set)) {
             if (key.startsWith('offer.recurring') || key === 'offer.mandate_max_amount') continue;
             console.log(`   copy: ${key} updated`);
             if (typeof value === 'string') console.log(`         "${value}"`);
+            else if (key === 'offer.order_rows' || key === 'offer.mandate_facts') console.log(`         ${JSON.stringify(value)}`);
         }
 
         // Anything still saying "month" was hand-edited or is new wording:

@@ -1772,7 +1772,11 @@ export default function P101FunnelTemplate({
                 <div className="p101-offer-label">Paying today</div>
                 <div className="p101-checkout-price-row">
                   <span className="p101-checkout-price">{formatINR(offer.first_period_amount)}</span>
-                  <span className="p101-offer-price-sub">your first week, guided</span>
+                  <span className="p101-offer-price-sub">
+                    {offer.recurring_interval === 'weekly' && offer.first_period_amount === offer.recurring_amount
+                      ? 'for week 1, then every week'
+                      : 'your first week, guided'}
+                  </span>
                 </div>
               </section>
 

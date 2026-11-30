@@ -459,7 +459,9 @@ export default function FunnelPage() {
 
             await openMandateCheckout({
                 init,
-                description: `${first} first week, then ${recurring}${perPeriod(interval)}`,
+                description: interval === 'weekly'
+                    ? `${first} today for week 1, then ${recurring} every week until cancelled`
+                    : `${first} first week, then ${recurring}${perPeriod(interval)}`,
                 // Matches the funnel's own primary colour so the sheet does not
                 // look like a different product.
                 themeColor: data.theme?.vars?.['--p101-primary'] ?? '#C21B14',

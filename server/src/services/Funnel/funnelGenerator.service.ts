@@ -14,6 +14,9 @@ import {
     SEED_CONCERNS,
     SEED_CONTENT_COPY,
     SEED_FAQ,
+    SEED_WEEKLY_PRICE_FAQ,
+    isSameAmountWeekly,
+    weeklyOfferCopy,
     SEED_MODULES,
     SEED_OFFER_COPY,
     SEED_QUIZ_QUESTIONS,
@@ -524,6 +527,11 @@ export function buildFunnelPayload(input: GenerateInput) {
         if (quizSettings?.question_subtitle !== undefined) firstQuestion.subtitle = quizSettings.question_subtitle.trim();
     }
 
+    // "₹99 today, ₹99 every week" reads as a one-off trial under the standard
+    // "first week" wording, so a same-amount weekly plan gets its own price lines.
+    const weeklySamePrice = isSameAmountWeekly(recurringInterval, firstPeriodAmount, recurring.paise);
+    const offerCopy = weeklySamePrice ? weeklyOfferCopy() : SEED_OFFER_COPY;
+
     return {
         ok: true as const,
         recurringSource: recurring.source,
@@ -536,7 +544,7 @@ export function buildFunnelPayload(input: GenerateInput) {
                 currency: 'INR' as const,
                 first_period_amount: firstPeriodAmount,
                 first_period_days: firstPeriodDays,
-                first_period_label: SEED_OFFER_COPY.first_period_label,
+                first_period_label: offerCopy.first_period_label,
                 first_period_refundable: false,
                 recurring_amount: recurring.paise,
                 recurring_interval: recurringInterval,
@@ -547,19 +555,19 @@ export function buildFunnelPayload(input: GenerateInput) {
                 source_price_id: recurring.priceId,
                 plan_code: `${slugify(courseTitle).slice(0, 40)}_w1`,
                 razorpay_plan_id: null,
-                offer_label: SEED_OFFER_COPY.offer_label,
-                disclosure: SEED_OFFER_COPY.disclosure,
-                includes: [...SEED_OFFER_COPY.includes],
-                order_rows: SEED_OFFER_COPY.order_rows.map((r) => ({ ...r })),
-                mandate_facts: [...SEED_OFFER_COPY.mandate_facts],
-                cta_primary: SEED_OFFER_COPY.cta_primary,
-                cta_sticky_title: SEED_OFFER_COPY.cta_sticky_title,
-                cta_sticky_sub: SEED_OFFER_COPY.cta_sticky_sub,
-                cta_sticky_button: SEED_OFFER_COPY.cta_sticky_button,
-                footnote: SEED_OFFER_COPY.footnote,
-                pay_footnote: SEED_OFFER_COPY.pay_footnote,
-                consent_text: SEED_OFFER_COPY.consent_text,
-                partner_bonus_text: SEED_OFFER_COPY.partner_bonus_text
+                offer_label: offerCopy.offer_label,
+                disclosure: offerCopy.disclosure,
+                includes: [...offerCopy.includes],
+                order_rows: offerCopy.order_rows.map((r) => ({ ...r })),
+                mandate_facts: [...offerCopy.mandate_facts],
+                cta_primary: offerCopy.cta_primary,
+                cta_sticky_title: offerCopy.cta_sticky_title,
+                cta_sticky_sub: offerCopy.cta_sticky_sub,
+                cta_sticky_button: offerCopy.cta_sticky_button,
+                footnote: offerCopy.footnote,
+                pay_footnote: offerCopy.pay_footnote,
+                consent_text: offerCopy.consent_text,
+                partner_bonus_text: offerCopy.partner_bonus_text
             },
             theme: { vars: {} },
             branding: {
@@ -575,7 +583,9 @@ export function buildFunnelPayload(input: GenerateInput) {
                 footer_line: [env.funnelOrgName, env.funnelCity, env.funnelSupportPhone].filter(Boolean).join(' · '),
                 app_url: env.funnelAppUrl,
                 font_family: env.funnelFontFamily,
-                page_title: `${env.funnelOrgName} — {{first_amount}} for your first week`
+                page_title: weeklySamePrice
+                    ? `${env.funnelOrgName} — {{first_amount}} a week`
+                    : `${env.funnelOrgName} — {{first_amount}} for your first week`
             },
             // Rita is the face of every P101 course, not a property of any one
             // of them — the design shows her photo, bio and video
@@ -625,7 +635,7 @@ export function buildFunnelPayload(input: GenerateInput) {
                 band_labels: { ...SEED_CONTENT_COPY.band_labels },
                 testimonials: SEED_TESTIMONIALS.map((t) => ({ ...t })),
                 testimonials_heading: SEED_CONTENT_COPY.testimonials_heading,
-                faq: SEED_FAQ.map((f) => ({ ...f })),
+                faq: [...SEED_FAQ, ...(weeklySamePrice ? [SEED_WEEKLY_PRICE_FAQ] : [])].map((f) => ({ ...f })),
                 faq_heading: SEED_CONTENT_COPY.faq_heading,
                 // Intentionally empty: the original page rendered a labelled
                 // placeholder block, and an empty slot reproduces that as a real

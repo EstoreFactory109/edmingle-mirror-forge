@@ -20,6 +20,7 @@ import { periodWord } from "@/services/Payments/billingInterval";
 import { trackFunnelSignup } from "@/services/Tracking/funnelConversions";
 import { isEnrollmentExpired } from "@/utils/enrollmentExpiration";
 import logger from "@/utils/logger";
+import { isSameAmountWeekly } from "@/services/Funnel/funnelSeed";
 import { REPLY_WITH_NUMBER, toInteractive } from "./buttons";
 import { answerLeadQuestion, looksLikeQuestion, type LeadAnswer } from "./answerQuestion";
 import { interpretChoice, interpretDueDate } from "./interpret";
@@ -573,8 +574,15 @@ async function planSummary(session: Session, funnel: any): Promise<string> {
         lines.push("✅ Your first week is already paid. Nothing to pay today.");
         lines.push(`📅 Then ${inr(offer.recurring_amount)} per ${periodWord(offer.recurring_interval)}`);
     } else {
-        lines.push(`💰 Today: just *${inr(offer.first_period_amount ?? env.funnelFirstPeriodAmountPaise)}* for ${days} days of live classes`);
-        lines.push(`📅 From ${formatIstDate(start)}: ${inr(offer.recurring_amount)} per ${periodWord(offer.recurring_interval)}`);
+        const todayAmount = offer.first_period_amount ?? env.funnelFirstPeriodAmountPaise;
+        if (isSameAmountWeekly(offer.recurring_interval, todayAmount, offer.recurring_amount)) {
+            // ₹99 today and ₹99 every week: say so, so the ₹99 is not read as a one-off trial.
+            lines.push(`💰 Today: *${inr(todayAmount)}* for week 1 of live classes`);
+            lines.push(`📅 Then *${inr(offer.recurring_amount)} every week* from ${formatIstDate(start)}, until you cancel`);
+        } else {
+            lines.push(`💰 Today: just *${inr(todayAmount)}* for ${days} days of live classes`);
+            lines.push(`📅 From ${formatIstDate(start)}: ${inr(offer.recurring_amount)} per ${periodWord(offer.recurring_interval)}`);
+        }
     }
     lines.push(`(Paid automatically from your UPI, up to ${mandateMax} a ${periodWord(offer.recurring_interval)}. We remind you before every payment, and you can stop it anytime from your UPI app.)`);
     lines.push("", "Reply *YES* to get the payment link 👍");

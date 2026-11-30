@@ -260,6 +260,11 @@ export const SEED_FAQ: IFunnelFaq[] = [
 // ---------------------------------------------------------------------------
 // Offer copy
 // ---------------------------------------------------------------------------
+/** A weekly plan whose first charge equals its weekly charge: "₹99 a week", not "₹99 for a trial". */
+export function isSameAmountWeekly(interval: unknown, firstPaise: unknown, recurringPaise: unknown): boolean {
+    return interval === 'weekly' && Number(firstPaise) > 0 && Number(firstPaise) === Number(recurringPaise);
+}
+
 export const SEED_OFFER_COPY = {
     offer_label: 'Your first week',
     first_period_label: 'for {{first_period_days}} days, guided',
@@ -301,6 +306,54 @@ export const SEED_OFFER_COPY = {
     consent_text: 'I approve a UPI Autopay mandate of up to {{mandate_max}} a {{period}}, starting {{start_date}}. I can cancel it any time from my UPI app.',
     partner_bonus_text: 'A partner seat in the labour-preparation sessions is included, so your husband joins on the same link.'
 };
+
+/**
+ * Price wording for a weekly plan where today's charge equals the weekly
+ * charge (₹99 today, ₹99 every week). Only the price lines differ from
+ * SEED_OFFER_COPY: the aim is that nobody reads the ₹99 as a one-off trial.
+ * Everything else (printed guide, includes, consent) is deliberately the same.
+ */
+export const SEED_WEEKLY_PRICE_COPY = {
+    offer_label: 'Week 1 of your weekly plan',
+    first_period_label: 'a week, guided',
+    disclosure: "Today's {{first_amount}} covers week 1. Then {{recurring_amount}} every week from day {{first_debit_day}} until you cancel. Cancel anytime from your UPI app. We remind you before every debit.",
+    cta_primary: 'Start for {{first_amount}} a week',
+    cta_sticky_title: '{{first_amount}} a week',
+    cta_sticky_sub: 'renews every week, cancel anytime',
+    footnote: "UPI Autopay via Razorpay. Today's {{first_amount}} buys week 1 outright and is not refunded. Each later week renews at {{recurring_amount}} until you cancel.",
+    pay_footnote: "You will be taken to Razorpay to approve the mandate in your UPI app. Today's {{first_amount}} buys week 1 outright and is not refunded. Each later week renews at {{recurring_amount}} until you cancel.",
+    order_row_0_label: 'P101 week 1, guided',
+    order_row_1_label: 'Then {{recurring_amount}} every week',
+    order_row_1_sub: 'First debit on {{start_date}}, then every 7 days until you cancel. Includes the printed guide, cancel any time before it',
+    mandate_fact_0: "Today's payment covers week 1. Nothing more is debited for seven days."
+};
+
+export const SEED_WEEKLY_PRICE_FAQ: IFunnelFaq = {
+    id: 'f_price',
+    question: 'Is the {{first_amount}} only a trial?',
+    answer: 'No. {{first_amount}} is charged every week until you cancel. Today\'s payment covers week 1, and the next one is on day {{first_debit_day}}. Cancel anytime from your UPI app.'
+};
+
+/** SEED_OFFER_COPY with the weekly price wording applied. */
+export function weeklyOfferCopy() {
+    const w = SEED_WEEKLY_PRICE_COPY;
+    return {
+        ...SEED_OFFER_COPY,
+        offer_label: w.offer_label,
+        first_period_label: w.first_period_label,
+        disclosure: w.disclosure,
+        cta_primary: w.cta_primary,
+        cta_sticky_title: w.cta_sticky_title,
+        cta_sticky_sub: w.cta_sticky_sub,
+        footnote: w.footnote,
+        pay_footnote: w.pay_footnote,
+        order_rows: SEED_OFFER_COPY.order_rows.map((r, i) =>
+            i === 0 ? { ...r, label: w.order_row_0_label }
+            : i === 1 ? { ...r, label: w.order_row_1_label, sub: w.order_row_1_sub }
+            : { ...r }),
+        mandate_facts: SEED_OFFER_COPY.mandate_facts.map((f, i) => (i === 0 ? w.mandate_fact_0 : f))
+    };
+}
 
 // ---------------------------------------------------------------------------
 // Everything else on the page
