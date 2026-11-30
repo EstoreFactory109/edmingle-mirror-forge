@@ -35,7 +35,7 @@ const trackFunnelStepOnce = (slug: string, event: 'start' | 'checkout') => {
     }
     FunnelService.trackEvent(slug, event);
 };
-import { formatINR as toINR } from '@/lib/funnelCopy';
+import { formatINR as toINR, perPeriod } from '@/lib/funnelCopy';
 import { coldEntry, parseFunnelPath, pathFor, type FunnelLocation } from '@/lib/funnelRoutes';
 
 type Screen = 'quiz' | 'build' | 'plan' | 'thanks' | 'checkout' | 'paying' | 'verify';
@@ -452,11 +452,14 @@ export default function FunnelPage() {
             trackFunnelStepOnce(data.slug, 'checkout');
 
             const first = toINR(init.upfrontAmountPaise);
-            const monthly = toINR(init.recurringAmountPaise);
+            const recurring = toINR(init.recurringAmountPaise);
+            // The server's interval for THIS mandate, falling back to the
+            // page's offer, so the sheet never says "/month" on a weekly plan.
+            const interval = init.recurringInterval ?? data.offer.recurring_interval;
 
             await openMandateCheckout({
                 init,
-                description: `${first} first week, then ${monthly}/month`,
+                description: `${first} first week, then ${recurring}${perPeriod(interval)}`,
                 // Matches the funnel's own primary colour so the sheet does not
                 // look like a different product.
                 themeColor: data.theme?.vars?.['--p101-primary'] ?? '#C21B14',

@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { API_BASE_URL, API_ENDPOINTS } from '@/lib/api-config';
 import { fetchWithCredentials } from '@/lib/utils';
-import { formatINR } from '@/lib/funnelCopy';
+import { formatINR, perPeriod } from '@/lib/funnelCopy';
 
 /**
  * UPI Autopay mandate operations.
@@ -28,6 +28,8 @@ interface MandateRow {
     _id: string;
     state: string;
     recurring_amount_paise: number;
+    /** Missing on mandates from before weekly billing = monthly. */
+    billing_interval?: 'weekly' | 'monthly';
     charge_at: string | null;
     current_end: string | null;
     paid_count: number;
@@ -195,7 +197,7 @@ export default function Mandates() {
                                         <TableHead>Course</TableHead>
                                         <TableHead>Source</TableHead>
                                         <TableHead>State</TableHead>
-                                        <TableHead className="text-right">Monthly</TableHead>
+                                        <TableHead className="text-right">Recurring</TableHead>
                                         <TableHead>Next debit</TableHead>
                                         <TableHead className="text-right">Cycles</TableHead>
                                         <TableHead>Last failure</TableHead>
@@ -221,7 +223,7 @@ export default function Mandates() {
                                                 )}
                                             </TableCell>
                                             <TableCell className="text-right text-sm">
-                                                {formatINR(row.recurring_amount_paise)}
+                                                {formatINR(row.recurring_amount_paise)}{perPeriod(row.billing_interval)}
                                             </TableCell>
                                             <TableCell className="text-sm">{fmtDate(row.charge_at)}</TableCell>
                                             <TableCell className="text-right text-sm">{row.paid_count}</TableCell>

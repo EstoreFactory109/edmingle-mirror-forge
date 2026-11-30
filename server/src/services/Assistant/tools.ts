@@ -14,6 +14,7 @@ import { atIstClock, formatClock, formatIstDate, istWeekday, parseClock } from "
 import { isEnrollmentExpired } from "@/utils/enrollmentExpiration";
 import { getActiveAccess, joinLinkFor, type ActiveAccess } from "./access";
 import logger from "@/utils/logger";
+import { periodAdjective, periodWord } from "@/services/Payments/billingInterval";
 
 /**
  * What the WhatsApp assistant can look up or do, as OpenAI tool definitions
@@ -71,7 +72,7 @@ export const TOOL_DEFINITIONS = [
         type: "function",
         function: {
             name: "get_subscription",
-            description: "Her monthly plan: status, monthly amount, next debit date, whether it is set to cancel.",
+            description: "Her plan (weekly or monthly): status, amount per debit and how often, next debit date, whether it is set to cancel.",
             parameters: { type: "object", properties: {}, additionalProperties: false }
         }
     },
@@ -256,7 +257,7 @@ async function extraClasses(ctx: ToolContext, access: ActiveAccess) {
 /** Razorpay's mandate states, in words she would use. */
 const PLAN_STATUS: Record<string, string> = {
     created: "not started (payment not completed)",
-    authenticated: "active: first monthly payment not taken yet",
+    authenticated: "active: first recurring payment not taken yet",
     active: "active",
     pending: "payment pending: the bank is retrying",
     halted: "stopped: payments failed",
@@ -268,19 +269,20 @@ const PLAN_STATUS: Record<string, string> = {
 
 async function subscription(ctx: ToolContext) {
     const subs: any[] = await RazorpaySubscription.find({ student_id: ctx.studentId })
-        .select("course_id state recurring_amount_paise charge_at current_end cancel_at_cycle_end last_failure_description")
+        .select("course_id state recurring_amount_paise billing_interval charge_at current_end cancel_at_cycle_end last_failure_description")
         .populate({ path: "course_id", select: "title" })
         .sort({ createdAt: -1 }).limit(3).lean();
     return {
         plans: subs.map((s) => ({
             course: s.course_id?.title ?? null,
             status: PLAN_STATUS[s.state] ?? s.state,
-            monthly_amount: s.recurring_amount_paise ? `₹${(s.recurring_amount_paise / 100).toLocaleString("en-IN")}` : null,
+            amount_per_debit: s.recurring_amount_paise ? `₹${(s.recurring_amount_paise / 100).toLocaleString("en-IN")}` : null,
+            debited_every: periodWord(s.billing_interval),
             next_debit_date: s.charge_at && !["cancelled", "completed", "expired"].includes(s.state) ? formatIstDate(new Date(s.charge_at)) : null,
             set_to_cancel: !!s.cancel_at_cycle_end,
             last_payment_problem: s.last_failure_description || null
         })),
-        note: subs.length === 0 ? "No monthly plan on her account." : "To cancel or change the plan she must use the student portal or the team (handover)."
+        note: subs.length === 0 ? "No plan on her account." : "To cancel or change the plan she must use the student portal or the team (handover)."
     };
 }
 
@@ -406,9 +408,9 @@ async function classProblem(ctx: ToolContext, access: ActiveAccess) {
     }
 
     const subs: any[] = await RazorpaySubscription.find({ student_id: ctx.studentId, state: { $in: ["pending", "halted"] } })
-        .select("state last_failure_description").lean();
+        .select("state last_failure_description billing_interval").lean();
     for (const sub of subs) {
-        findings.push(`Her monthly UPI payment ${sub.state === "halted" ? "has stopped after failing" : "failed and is being retried"}${sub.last_failure_description ? ` (${sub.last_failure_description})` : ""}. Her classes may stop; ask her to check the Autopay in her UPI app, or hand over.`);
+        findings.push(`Her ${periodAdjective(sub.billing_interval)} UPI payment ${sub.state === "halted" ? "has stopped after failing" : "failed and is being retried"}${sub.last_failure_description ? ` (${sub.last_failure_description})` : ""}. Her classes may stop; ask her to check the Autopay in her UPI app, or hand over.`);
     }
 
     const classSends = (await classLinkSends(ctx, new Date(ctx.now.getTime() - DIAGNOSE_DAYS * 864e5))).slice(0, 6);

@@ -23,7 +23,7 @@ import FunnelService, {
     type CourseOption, type DeleteAssessment, type FunnelSummary, type FunnelWarning, type QuizSettings, type WeekOneRow,
 } from '@/services/FunnelService';
 import { copyToClipboard } from '@/lib/clipboard';
-import { formatINR } from '@/lib/funnelCopy';
+import { formatINR, perPeriod } from '@/lib/funnelCopy';
 
 /**
  * Manage every marketing funnel across courses: create, edit, archive.
@@ -42,10 +42,10 @@ const WARNING_COPY: Record<FunnelWarning, string> = {
     trainer_missing: 'No trainer is assigned to this course, so the trainer block is hidden.',
     trainer_bio_missing: "The trainer's bio is empty.",
     trainer_photo_missing: "The trainer's photo is missing, so initials are shown instead.",
-    mandate_max_below_recurring: 'The mandate ceiling is below the monthly price — the first recurring debit would be declined.',
+    mandate_max_below_recurring: 'The mandate ceiling is below the recurring price — the first recurring debit would be declined.',
 };
 
-const emptyForm = { first_period_amount: '99', recurring_amount: '', slug: '', name: '', mandate_max_amount: '', demo_video_url: '', whatsapp_label: '', whatsapp_short_flow: false, whatsapp_intro_videos: '' };
+const emptyForm = { first_period_amount: '99', recurring_amount: '', recurring_interval: 'monthly' as 'weekly' | 'monthly', slug: '', name: '', mandate_max_amount: '', demo_video_url: '', whatsapp_label: '', whatsapp_short_flow: false, whatsapp_intro_videos: '' };
 const emptyQuizSettings: QuizSettings = {
     show_due_date: true,
     welcome_text: 'Welcome to {{org_name}}',
@@ -271,6 +271,7 @@ export default function Funnels() {
                 slug: form.slug.trim() || undefined,
                 first_period_amount: Number(form.first_period_amount) || undefined,
                 recurring_amount: Number(form.recurring_amount) || undefined,
+                recurring_interval: form.recurring_interval,
                 mandate_max_amount: Number(form.mandate_max_amount) || undefined,
                 demo_video_url: form.demo_video_url.trim() || undefined,
                 quiz_settings: quizSettings,
@@ -303,6 +304,7 @@ export default function Funnels() {
             slug: funnel.slug,
             first_period_amount: funnel.offer?.first_period_amount ? String(funnel.offer.first_period_amount / 100) : '',
             recurring_amount: funnel.offer?.recurring_amount ? String(funnel.offer.recurring_amount / 100) : '',
+            recurring_interval: funnel.offer?.recurring_interval === 'weekly' ? 'weekly' : 'monthly',
             mandate_max_amount: '',
             demo_video_url: funnel.demo_video_url ?? '',
             whatsapp_label: funnel.whatsapp_label ?? '',
@@ -364,6 +366,7 @@ export default function Funnels() {
                 slug: editForm.slug.trim() || undefined,
                 first_period_amount: Number(editForm.first_period_amount) || undefined,
                 recurring_amount: Number(editForm.recurring_amount) || undefined,
+                recurring_interval: editForm.recurring_interval,
                 mandate_max_amount: Number(editForm.mandate_max_amount) || undefined,
                 // Sent even when empty: '' is how an admin removes the demo.
                 demo_video_url: editForm.demo_video_url.trim(),
@@ -482,7 +485,7 @@ export default function Funnels() {
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
                         A funnel is a public page for one course: a quiz, a personalised plan, and a checkout
-                        that sells the first week and sets up monthly UPI Autopay.
+                        that sells the first week and sets up weekly or monthly UPI Autopay.
                     </p>
                 </div>
                 <Button onClick={openCreate}>
@@ -534,7 +537,7 @@ export default function Funnels() {
                                         <TableHead>Course</TableHead>
                                         <TableHead>Status</TableHead>
                                         <TableHead className="text-right">First</TableHead>
-                                        <TableHead className="text-right">Monthly</TableHead>
+                                        <TableHead className="text-right">Recurring</TableHead>
                                         <TableHead className="text-right">Views</TableHead>
                                         <TableHead className="text-right">Checkouts</TableHead>
                                         <TableHead className="text-right">Actions</TableHead>
@@ -557,7 +560,7 @@ export default function Funnels() {
                                                 {funnel.offer?.first_period_amount != null ? formatINR(funnel.offer.first_period_amount) : '—'}
                                             </TableCell>
                                             <TableCell className="text-right text-sm">
-                                                {funnel.offer?.recurring_amount != null ? formatINR(funnel.offer.recurring_amount) : '—'}
+                                                {funnel.offer?.recurring_amount != null ? `${formatINR(funnel.offer.recurring_amount)}${perPeriod(funnel.offer.recurring_interval)}` : '—'}
                                             </TableCell>
                                             <TableCell className="text-right text-sm">{funnel.view_count}</TableCell>
                                             <TableCell className="text-right text-sm">{funnel.checkout_count}</TableCell>
@@ -694,12 +697,26 @@ export default function Funnels() {
                                         onChange={(e) => setForm((f) => ({ ...f, first_period_amount: e.target.value }))} />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label htmlFor="c-monthly">Monthly (₹)</Label>
+                                    <Label htmlFor="c-monthly">Recurring (₹)</Label>
                                     <Input id="c-monthly" type="number" min={1}
                                         placeholder={picked.has_monthly_price ? '' : 'required'}
                                         value={form.recurring_amount}
                                         onChange={(e) => setForm((f) => ({ ...f, recurring_amount: e.target.value }))} />
                                 </div>
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Debited every</Label>
+                                <Select value={form.recurring_interval}
+                                    onValueChange={(v) => setForm((f) => ({ ...f, recurring_interval: v as 'weekly' | 'monthly' }))}>
+                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="weekly">Week</SelectItem>
+                                        <SelectItem value="monthly">Month</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <p className="text-xs text-muted-foreground">
+                                    Weekly: the recurring amount is debited every 7 days from day 8 until she cancels.
+                                </p>
                             </div>
 
                             <div className="space-y-2">
@@ -846,10 +863,21 @@ export default function Funnels() {
                                     onChange={(e) => setEditForm((f) => ({ ...f, first_period_amount: e.target.value }))} />
                             </div>
                             <div className="space-y-2">
-                                <Label htmlFor="e-monthly">Monthly (₹)</Label>
+                                <Label htmlFor="e-monthly">Recurring (₹)</Label>
                                 <Input id="e-monthly" type="number" min={1} value={editForm.recurring_amount}
                                     onChange={(e) => setEditForm((f) => ({ ...f, recurring_amount: e.target.value }))} />
                             </div>
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Debited every</Label>
+                            <Select value={editForm.recurring_interval}
+                                onValueChange={(v) => setEditForm((f) => ({ ...f, recurring_interval: v as 'weekly' | 'monthly' }))}>
+                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="weekly">Week</SelectItem>
+                                    <SelectItem value="monthly">Month</SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
                         <p className="text-xs text-muted-foreground">
                             A price change affects new customers only. Existing mandates keep billing the amount they

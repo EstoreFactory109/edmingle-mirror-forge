@@ -21,6 +21,7 @@ import {
     templateForStage
 } from '@/services/Funnel/funnelNurture';
 import { isMarketingOptedOut } from '@/services/Msg91/whatsappOptOut';
+import { normalizeBillingInterval } from '@/services/Payments/billingInterval';
 
 /** How far back a lead can still be in the sequence (A3 lands by day 3). */
 const SEQUENCE_WINDOW_DAYS = 4;
@@ -156,7 +157,7 @@ export class FunnelNurtureAutomationService {
             // Funnels are few and shared across leads; resolve each once.
             const slugs = [...new Set((leads as any[]).map((l) => l.funnel_slug).filter(Boolean))];
             const funnels = await Funnel.find({ slug: { $in: slugs } })
-                .select('slug course_id status demo_video_url offer.recurring_amount')
+                .select('slug course_id status demo_video_url offer.recurring_amount offer.recurring_interval')
                 .lean();
             const funnelBySlug = new Map((funnels as any[]).map((f) => [f.slug, f]));
 
@@ -167,16 +168,17 @@ export class FunnelNurtureAutomationService {
                     const stage = dueStage(new Date(lead.createdAt), lead.nurture_sent || [], now, lead.nurture_last_sent_at);
                     if (!stage) continue;
 
-                    const chosen = templateForStage(stage.key);
-                    if (!chosen) {
-                        // Approved templates arrive one at a time; skip just this
-                        // stage rather than stalling the whole sequence.
-                        continue;
-                    }
-
                     const funnel = funnelBySlug.get(lead.funnel_slug);
                     if (!funnel?.course_id) {
                         logger.warn(`Funnel nurture: lead ${lead._id} has no resolvable funnel/course (slug "${lead.funnel_slug}") — skipping`);
+                        continue;
+                    }
+                    const interval = normalizeBillingInterval(funnel.offer?.recurring_interval);
+
+                    const chosen = templateForStage(stage.key, interval);
+                    if (!chosen) {
+                        // Approved templates arrive one at a time; skip just this
+                        // stage rather than stalling the whole sequence.
                         continue;
                     }
 
@@ -231,7 +233,7 @@ export class FunnelNurtureAutomationService {
                     }
 
                     const bodyValues = chosen.copy === 'pack'
-                        ? packBodyValues(stage, name, link, funnel.offer?.recurring_amount)
+                        ? packBodyValues(stage, name, link, funnel.offer?.recurring_amount, interval)
                         : bodyValuesForStage(stage, lead, name, link, videoLink);
                     if (!bodyValues) {
                         logger.warn(`Funnel nurture: lead ${lead._id} cannot fill ${stage.key} (missing week or monthly price) — skipping`);

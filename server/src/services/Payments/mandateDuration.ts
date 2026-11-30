@@ -55,7 +55,16 @@ function wholeMonthsBetween(from: Date, to: Date): number {
 export interface MandateDuration {
     totalCount: number;
     /** Why this number, for the audit log and for the diagnostic. */
-    reason: 'due_date' | 'no_due_date' | 'floored_at_minimum';
+    reason: 'due_date' | 'no_due_date' | 'floored_at_minimum' | 'weekly_fixed';
+}
+
+/**
+ * Weekly mandates ("₹99 every week until cancelled") are a fixed length, not
+ * sized to the pregnancy: Razorpay needs SOME count, and the product decision
+ * is one long cap for everybody. The monthly path above is untouched.
+ */
+export function weeklyMandateDuration(cycles: number, maxCycles = 1200): MandateDuration {
+    return { totalCount: clamp(Math.floor(cycles) || 1, 1, maxCycles), reason: 'weekly_fixed' };
 }
 
 export function mandateDurationFor(input: MandateDurationInput): MandateDuration {

@@ -179,3 +179,22 @@ describe('computeWeekFromDueDate', () => {
         expect(computeWeekFromDueDate('not-a-date')).toBeNull();
     });
 });
+
+describe('weekly vs monthly wording', () => {
+    test('only "weekly" reads as weekly; old funnels with no interval stay monthly', async () => {
+        const { periodVars, perPeriod } = await import('../lib/funnelCopy');
+        expect(periodVars('weekly')).toEqual({ period: 'week', per_period: '/week', period_adj: 'weekly' });
+        expect(periodVars('monthly')).toEqual({ period: 'month', per_period: '/month', period_adj: 'monthly' });
+        expect(periodVars(undefined)).toEqual({ period: 'month', per_period: '/month', period_adj: 'monthly' });
+        expect(perPeriod('daily')).toBe('/month');
+    });
+
+    test('the migrated copy reads correctly for a weekly funnel', async () => {
+        const { periodVars } = await import('../lib/funnelCopy');
+        const vars = { recurring_amount: '₹99', mandate_max: '₹99', first_debit_day: 8, start_date: '7 Dec', ...periodVars('weekly') };
+        expect(interpolate('Then {{recurring_amount}}{{per_period}} from day {{first_debit_day}}.', vars)).toBe('Then ₹99/week from day 8.');
+        expect(interpolate('up to {{mandate_max}} a {{period}}, starting {{start_date}}', vars)).toBe('up to ₹99 a week, starting 7 Dec');
+        expect(interpolate('debited and then every {{period}}.', vars)).toBe('debited and then every week.');
+        expect(interpolate('the {{recurring_amount}} {{period_adj}} plan', vars)).toBe('the ₹99 weekly plan');
+    });
+});

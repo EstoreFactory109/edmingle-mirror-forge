@@ -16,6 +16,7 @@ import { splitDialCode, isValidFunnelPhone } from "@/services/Funnel/funnelCount
 import { sendMsg91WaInteractive, sendMsg91WaText } from "@/services/Msg91/sendMsg91Otp.service";
 import SubscriptionsService from "@/services/Payments/subscriptions.service";
 import { findPaidTrialWeek } from "@/services/Payments/trialWeek";
+import { periodWord } from "@/services/Payments/billingInterval";
 import { trackFunnelSignup } from "@/services/Tracking/funnelConversions";
 import { isEnrollmentExpired } from "@/utils/enrollmentExpiration";
 import logger from "@/utils/logger";
@@ -542,8 +543,8 @@ async function shortPlan(session: Session, funnel: any): Promise<string> {
     lines.push(
         "",
         `💰 Just *${inr(offer.first_period_amount ?? env.funnelFirstPeriodAmountPaise)}* for ${days} days of guided classes`,
-        `📅 From ${formatIstDate(start)}: ${inr(offer.recurring_amount)} per month`,
-        `(Paid automatically from your UPI, up to ${mandateMax} a month. We remind you before every payment, and you can stop it anytime from your UPI app.)`,
+        `📅 From ${formatIstDate(start)}: ${inr(offer.recurring_amount)} per ${periodWord(offer.recurring_interval)}`,
+        `(Paid automatically from your UPI, up to ${mandateMax} a ${periodWord(offer.recurring_interval)}. We remind you before every payment, and you can stop it anytime from your UPI app.)`,
         "",
         "You can choose your batch timings after joining 😊"
     );
@@ -570,12 +571,12 @@ async function planSummary(session: Session, funnel: any): Promise<string> {
     const mandateMax = inr(offer.mandate_max_amount ?? offer.recurring_amount);
     if (trialPaid) {
         lines.push("✅ Your first week is already paid. Nothing to pay today.");
-        lines.push(`📅 Then ${inr(offer.recurring_amount)} per month`);
+        lines.push(`📅 Then ${inr(offer.recurring_amount)} per ${periodWord(offer.recurring_interval)}`);
     } else {
         lines.push(`💰 Today: just *${inr(offer.first_period_amount ?? env.funnelFirstPeriodAmountPaise)}* for ${days} days of live classes`);
-        lines.push(`📅 From ${formatIstDate(start)}: ${inr(offer.recurring_amount)} per month`);
+        lines.push(`📅 From ${formatIstDate(start)}: ${inr(offer.recurring_amount)} per ${periodWord(offer.recurring_interval)}`);
     }
-    lines.push(`(Paid automatically from your UPI, up to ${mandateMax} a month. We remind you before every payment, and you can stop it anytime from your UPI app.)`);
+    lines.push(`(Paid automatically from your UPI, up to ${mandateMax} a ${periodWord(offer.recurring_interval)}. We remind you before every payment, and you can stop it anytime from your UPI app.)`);
     lines.push("", "Reply *YES* to get the payment link 👍");
     return lines.join("\n");
 }

@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import { env } from "@/config/configurations";
 import { atIstClock, endOfIstDay } from "./funnelSchedule";
+import { discountedWholeRupeesPaise } from "./nurtureDiscount";
+import type { BillingInterval } from "@/services/Payments/billingInterval";
 
 /**
  * Pure helpers for the funnel nurture sequence.
@@ -82,11 +84,21 @@ export function offerExpiresAt(now: Date = new Date(), copy: 'pack' | 'legacy' =
 
 const LEGACY_OFFER_HOURS = 24;
 
-/** "₹900" — the monthly price after the discount, rounded the way checkout rounds it. */
-export function discountedMonthlyLabel(recurringPaise: number, percent: number): string {
-    const paise = Math.max(0, Math.round(recurringPaise * (100 - percent) / 100));
+/**
+ * "₹900" / "₹89" — the recurring price after the discount, rounded exactly the
+ * way checkout rounds it (weekly: down to a whole rupee), so the number in the
+ * message is the number she is charged.
+ */
+export function discountedPriceLabel(recurringPaise: number, percent: number, interval: BillingInterval = 'monthly'): string {
+    const paise = interval === 'weekly'
+        ? discountedWholeRupeesPaise(recurringPaise, percent)
+        : Math.max(0, Math.round(recurringPaise * (100 - percent) / 100));
     return `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
+
+/** @deprecated monthly-only name; use discountedPriceLabel. */
+export const discountedMonthlyLabel = (recurringPaise: number, percent: number): string =>
+    discountedPriceLabel(recurringPaise, percent, 'monthly');
 
 /**
  * Whether now is inside the hours we are willing to message someone.
@@ -162,10 +174,16 @@ export function funnelLink(slug: string, discountToken?: string | null): string 
  * the earlier approved template, still used for any stage whose new template
  * has not been approved yet, so the sequence never goes silent in between.
  */
-export function templateForStage(key: NurtureStageKey): { name: string; copy: 'pack' | 'legacy' } | null {
+export function templateForStage(
+    key: NurtureStageKey,
+    interval: BillingInterval = 'monthly'
+): { name: string; copy: 'pack' | 'legacy' } | null {
+    // A2/A3 quote the price "a month". A weekly funnel uses its own weekly
+    // versions, or else the price-free legacy template — never the monthly one.
+    const weekly = interval === 'weekly';
     const pack = key === 'stage1' ? env.msg91WaFunnelA1Template
-        : key === 'stage2' ? env.msg91WaFunnelA2Template
-            : env.msg91WaFunnelA3Template;
+        : key === 'stage2' ? (weekly ? env.msg91WaFunnelA2WeeklyTemplate : env.msg91WaFunnelA2Template)
+            : (weekly ? env.msg91WaFunnelA3WeeklyTemplate : env.msg91WaFunnelA3Template);
     if (pack) return { name: pack, copy: 'pack' };
     const legacy = legacyTemplateForStage(key);
     return legacy ? { name: legacy, copy: 'legacy' } : null;
@@ -181,12 +199,15 @@ export function legacyTemplateForStage(key: NurtureStageKey): string | undefined
 /**
  * Body variables for the Fix Pack copy:
  *   A1           [name, plan link]
- *   offer stages [name, discounted monthly price, offer link]
+ *   offer stages [name, discounted recurring price, offer link]
  */
-export function packBodyValues(stage: NurtureStage, name: string, link: string, recurringPaise?: number | null): string[] | null {
+export function packBodyValues(
+    stage: NurtureStage, name: string, link: string,
+    recurringPaise?: number | null, interval: BillingInterval = 'monthly'
+): string[] | null {
     if (stage.discountPercent <= 0) return [name, link];
     if (!recurringPaise || recurringPaise <= 0) return null;
-    return [name, discountedMonthlyLabel(recurringPaise, stage.discountPercent), link];
+    return [name, discountedPriceLabel(recurringPaise, stage.discountPercent, interval), link];
 }
 
 /**

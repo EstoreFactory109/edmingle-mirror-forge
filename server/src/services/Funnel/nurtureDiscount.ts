@@ -15,6 +15,15 @@ import logger from "@/utils/logger";
  * on every order and is much harder to notice.
  */
 
+/**
+ * `percent` off `listPaise`, rounded DOWN to a whole rupee (in paise).
+ * Shared by checkout and by the follow-up message that quotes the price, so
+ * the ₹89 in the WhatsApp is exactly the ₹89 that is charged.
+ */
+export function discountedWholeRupeesPaise(listPaise: number, percent: number): number {
+    return Math.max(0, Math.floor((listPaise * (100 - percent)) / 100 / 100) * 100);
+}
+
 export interface ResolvedNurtureDiscount {
     percent: number;
     /** Already-rounded amount to charge, in paise. */
@@ -25,12 +34,16 @@ export interface ResolvedNurtureDiscount {
 /**
  * @param token     the `?d=` value from the follow-up link
  * @param buyerId   the authenticated Profile placing the order
- * @param listPaise the undiscounted amount being discounted (the MONTHLY price)
+ * @param listPaise the undiscounted amount being discounted (the recurring price)
+ * @param opts.wholeRupees round the result DOWN to a whole rupee. Used for
+ *        weekly plans, where 10% off ₹99 would otherwise be debited as ₹89.10
+ *        every single week; it becomes ₹89 (and 20% off, ₹79).
  */
 export async function resolveNurtureDiscount(
     token: string | undefined | null,
     buyerId: string | undefined | null,
-    listPaise: number
+    listPaise: number,
+    opts: { wholeRupees?: boolean } = {}
 ): Promise<ResolvedNurtureDiscount | null> {
     const clean = (token || '').trim();
     if (!clean) return null;
@@ -68,9 +81,11 @@ export async function resolveNurtureDiscount(
 
         // Round to whole paise, and never below zero. Math.round rather than
         // floor so a 10% reduction is the number a person would compute.
-        const upfrontPaise = Math.max(0, Math.round(listPaise * (100 - percent) / 100));
+        const discountedPaise = Math.max(0, opts.wholeRupees
+            ? discountedWholeRupeesPaise(listPaise, percent)
+            : Math.round(listPaise * (100 - percent) / 100));
 
-        return { percent, discountedPaise: upfrontPaise, leadId: String(lead._id) };
+        return { percent, discountedPaise, leadId: String(lead._id) };
     } catch (error: any) {
         // A reporting-side failure must not take checkout down with it.
         logger.error(`Nurture discount lookup failed, charging full price: ${error?.message || error}`);

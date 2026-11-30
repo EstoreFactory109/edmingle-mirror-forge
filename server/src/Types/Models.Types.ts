@@ -989,6 +989,8 @@ export interface IRazorpaySubscription extends Document {
     upfront_amount_paise: number;
     /** Snapshot: a later course price edit must not change an existing mandate. */
     recurring_amount_paise: number;
+    /** How often recurring_amount_paise is debited. Missing on older rows = monthly. */
+    billing_interval?: 'weekly' | 'monthly';
     /** What the consent copy told the customer, kept for audit. */
     mandate_max_paise?: number | null;
     currency: string;

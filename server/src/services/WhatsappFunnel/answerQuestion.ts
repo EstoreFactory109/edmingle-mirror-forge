@@ -2,6 +2,7 @@ import { env } from "@/config/configurations";
 import { callChatModel } from "@/services/Assistant/openaiChat";
 import { isMedicalConcern, isSafeReply, toWhatsAppText } from "@/services/Assistant/safety";
 import logger from "@/utils/logger";
+import { perPeriod, periodAdjective, periodWord } from "@/services/Payments/billingInterval";
 
 /**
  * Questions a lead asks in the middle of the WhatsApp funnel ("kitne din ki
@@ -64,7 +65,12 @@ export function funnelFacts(funnel: any, ctx: LeadQuestionContext, now: Date = n
     const vars = {
         first_period_days: String(days), first_amount: firstAmount, recurring_amount: recurring,
         mandate_max_amount: inr(offer.mandate_max_amount ?? offer.recurring_amount),
-        start_date: startDate, first_debit_day: String(days + 1)
+        // The web copy calls it {{mandate_max}}; both names must resolve.
+        mandate_max: inr(offer.mandate_max_amount ?? offer.recurring_amount),
+        start_date: startDate, first_debit_day: String(days + 1),
+        period: periodWord(offer.recurring_interval),
+        per_period: perPeriod(offer.recurring_interval),
+        period_adj: periodAdjective(offer.recurring_interval)
     };
     const support = String(funnel?.branding?.support_phone || env.funnelSupportPhone);
     const content = funnel?.content ?? {};
@@ -79,7 +85,7 @@ export function funnelFacts(funnel: any, ctx: LeadQuestionContext, now: Date = n
     add("Teacher", [funnel?.trainer?.name, funnel?.trainer?.bio].filter(Boolean).join(". "));
     lines.push(
         `Price: ${firstAmount} for the first ${days} days of guided live classes (${offer.first_period_refundable ? "refundable" : "not refundable"}).`,
-        `Then ${recurring} per ${offer.recurring_interval === "weekly" ? "week" : offer.recurring_interval === "daily" ? "day" : "month"}, from ${startDate}, paid automatically by UPI Autopay (limit ${vars.mandate_max_amount}).`
+        `Then ${recurring} per ${periodWord(offer.recurring_interval)}, from ${startDate}, paid automatically by UPI Autopay (limit ${vars.mandate_max_amount}).`
     );
     for (const item of offer.includes ?? []) add("Included", fill(item, vars));
     for (const fact of offer.mandate_facts ?? []) add("Autopay", fill(fact, vars));

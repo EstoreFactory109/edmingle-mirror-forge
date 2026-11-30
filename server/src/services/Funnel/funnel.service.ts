@@ -40,6 +40,7 @@ class FunnelService {
             first_period_amount?: number | null;
             first_period_days?: number | null;
             recurring_amount?: number | null;
+            recurring_interval?: 'weekly' | 'monthly';
             mandate_max_amount?: number | null;
             demo_video_url?: string;
             whatsapp_label?: string;

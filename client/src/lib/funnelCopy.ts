@@ -23,7 +23,35 @@ export interface FunnelCopyVars {
     n?: string | number;
     total?: string | number;
     count?: string | number;
+    /** "week" / "month": how often the recurring amount is debited. */
+    period?: string;
+    /** "/week" / "/month". */
+    per_period?: string;
+    /** "weekly" / "monthly". */
+    period_adj?: string;
 }
+
+/**
+ * How often the plan debits. Anything that is not 'weekly' reads as monthly,
+ * because every funnel created before weekly billing existed is monthly.
+ */
+export type BillingInterval = 'weekly' | 'monthly';
+export const normalizeInterval = (interval: unknown): BillingInterval =>
+    interval === 'weekly' ? 'weekly' : 'monthly';
+/** "week" / "month" */
+export const periodWord = (interval: unknown): string =>
+    normalizeInterval(interval) === 'weekly' ? 'week' : 'month';
+/** "/week" / "/month" */
+export const perPeriod = (interval: unknown): string => `/${periodWord(interval)}`;
+/** "weekly" / "monthly" */
+export const periodAdjective = (interval: unknown): string => normalizeInterval(interval);
+
+/** The three period variables copy may use, for one interval. */
+export const periodVars = (interval: unknown) => ({
+    period: periodWord(interval),
+    per_period: perPeriod(interval),
+    period_adj: periodAdjective(interval),
+});
 
 const TEMPLATE_RE = /\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}/gi;
 

@@ -9,6 +9,7 @@ import serviceResponse from "@/utils/serviceResponse";
 import { env } from "@/config/configurations";
 import { IRazorpaySubscription, SubscriptionState } from "@/Types/Models.Types";
 import { trackDemoPaid, trackFirstMonthPaid } from "@/services/Tracking/funnelConversions";
+import { normalizeBillingInterval } from "@/services/Payments/billingInterval";
 
 /**
  * Webhook handlers for recurring billing.
@@ -137,7 +138,40 @@ class SubscriptionsRepository {
         if (anchor) return { date: addDays(anchor, grace), from: anchorLabel };
         if (sub.current_end) return { date: addDays(sub.current_end, grace), from: 'current_end' };
         if (sub.start_at) return { date: addDays(sub.start_at, grace), from: 'start_at' };
-        return { date: addDays(addMonths(new Date(), 1), grace), from: 'charge_date_plus_month' };
+        // Last resort: one billing period from now. A weekly mandate must not be
+        // handed a month of access it has not paid for.
+        return normalizeBillingInterval(sub.billing_interval) === 'weekly'
+            ? { date: addDays(addDays(new Date(), 7), grace), from: 'charge_date_plus_week' }
+            : { date: addDays(addMonths(new Date(), 1), grace), from: 'charge_date_plus_month' };
+    };
+
+    /**
+     * Moves access forward to the mandate's current cycle end, never back.
+     *
+     * Used by reconciliation when it backfills a charge whose webhook was lost:
+     * recording the Payment alone leaves the enrollment expiring at the OLD
+     * cycle end, and on a weekly plan that locks a paying customer out within
+     * days. Idempotent: running it twice changes nothing.
+     */
+    extendAccessToCycleEnd = async (sub: IRazorpaySubscription): Promise<boolean> => {
+        if (!['active', 'authenticated'].includes(String(sub.state)) || !sub.current_end) return false;
+        const enrollment = sub.enrollment_id
+            ? await Enrollment.findById(sub.enrollment_id)
+            : await Enrollment.findOne({ student_id: sub.student_id, course_id: sub.course_id });
+        if (!enrollment) return false;
+
+        const { date } = this.computeExpireDate(sub, sub.current_end, 'current_end');
+        const current = enrollment.expire_date ? new Date(enrollment.expire_date) : null;
+        if (current && current >= date) return false;
+
+        enrollment.expire_date = date;
+        enrollment.status = 'active';
+        await enrollment.save();
+        logger.info(
+            `Access for ${sub.razorpay_subscription_id} extended to ${date.toISOString()} ` +
+            `(was ${current?.toISOString() ?? 'unset'}) by reconciliation`
+        );
+        return true;
     };
 
     private audit = async (row: Record<string, unknown>) => {
@@ -378,8 +412,8 @@ class SubscriptionsRepository {
         sub.state = 'active';
         sub.last_charge_at = new Date();
         sub.consecutive_failures = 0;
-        // A successful cycle clears the reminder dedupe so next month's
-        // courtesy message can fire.
+        // A successful cycle clears the reminder dedupe so the next cycle's
+        // (next week's or next month's) courtesy message can fire.
         sub.predebit_reminders_sent = [];
 
         const cycleEnd = toDate(entity?.current_end) ?? sub.current_end ?? null;

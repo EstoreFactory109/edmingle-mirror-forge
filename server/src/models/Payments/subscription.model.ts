@@ -30,6 +30,9 @@ const subscriptionSchema: Schema<IRazorpaySubscription> = new Schema({
 
     upfront_amount_paise: { type: Number, required: true, min: 0 },
     recurring_amount_paise: { type: Number, required: true, min: 1 },
+    // How often recurring_amount_paise is debited. Rows created before weekly
+    // billing existed have no value and are monthly (normalizeBillingInterval).
+    billing_interval: { type: String, enum: ['weekly', 'monthly'], default: 'monthly' },
     mandate_max_paise: { type: Number, default: null },
     currency: { type: String, default: "INR", uppercase: true },
     payment_method: { type: String, default: null },

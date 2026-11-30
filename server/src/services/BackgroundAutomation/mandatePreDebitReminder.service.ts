@@ -5,6 +5,7 @@ import { env } from '@/config/configurations';
 import RazorpaySubscription from '@/models/Payments/subscription.model';
 import Profile from '@/models/Profile/profile.model';
 import { sendMsg91WaTemplate } from '@/services/Msg91/sendMsg91Otp.service';
+import { normalizeBillingInterval } from '@/services/Payments/billingInterval';
 
 /**
  * Courtesy WhatsApp the day before a mandate debit.
@@ -38,10 +39,10 @@ export class MandatePreDebitReminderAutomationService {
             return;
         }
 
-        if (!env.msg91WaMandateDebitTemplate) {
+        if (!env.msg91WaMandateDebitTemplate && !env.msg91WaMandateDebitWeeklyTemplate) {
             // Not configured is a normal state, not a failure: the mandate works
             // regardless, and the template needs Meta approval before it exists.
-            logger.warn('MSG91_WA_MANDATE_DEBIT_TEMPLATE not set - pre-debit reminders are disabled');
+            logger.warn('MSG91_WA_MANDATE_DEBIT_TEMPLATE / _WEEKLY_TEMPLATE not set - pre-debit reminders are disabled');
             return;
         }
 
@@ -90,6 +91,14 @@ export class MandatePreDebitReminderAutomationService {
             // pattern: a re-run must not message the same customer twice.
             if (sub.predebit_reminders_sent?.includes(key)) continue;
 
+            // Weekly mandates get the weekly-worded template (a reminder before
+            // EVERY weekly debit); monthly ones keep theirs. A mandate whose
+            // template is not configured is skipped, never sent the other one.
+            const template = normalizeBillingInterval(sub.billing_interval) === 'weekly'
+                ? env.msg91WaMandateDebitWeeklyTemplate
+                : env.msg91WaMandateDebitTemplate;
+            if (!template) continue;
+
             try {
                 const profile = await Profile.findById(sub.student_id).select('first_name phone');
                 if (!profile?.phone) continue;
@@ -97,9 +106,14 @@ export class MandatePreDebitReminderAutomationService {
                 const amount = `₹${Math.round(sub.recurring_amount_paise / 100)}`;
                 const when = (sub.charge_at as Date).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' });
 
-                await sendMsg91WaTemplate(profile.phone, env.msg91WaMandateDebitTemplate as string, {
+                const result: any = await sendMsg91WaTemplate(profile.phone, template, {
                     bodyValues: [profile.first_name || 'there', amount, when]
                 });
+                if (result && result.success === false) {
+                    // Left unmarked so a later run can try again.
+                    logger.error(`Pre-debit reminder not delivered for ${sub.razorpay_subscription_id}: ${result.message ?? 'MSG91 refused'}`);
+                    continue;
+                }
 
                 await RazorpaySubscription.updateOne(
                     { _id: sub._id },

@@ -36,7 +36,7 @@ const WARNING_COPY: Record<FunnelWarning, string> = {
     trainer_bio_missing: "The trainer's bio is empty.",
     trainer_photo_missing: "The trainer's photo is missing, so initials are shown instead.",
     book_photo_missing: 'No photo of the printed guide has been added.',
-    mandate_max_below_recurring: 'The mandate ceiling is below the monthly price — the first recurring debit would be declined.',
+    mandate_max_below_recurring: 'The mandate ceiling is below the recurring price — the first recurring debit would be declined.',
 };
 
 export function FunnelTab({ courseId, courseTitle, isPublished }: FunnelTabProps) {
@@ -45,7 +45,7 @@ export function FunnelTab({ courseId, courseTitle, isPublished }: FunnelTabProps
     const [generating, setGenerating] = useState(false);
     const [dialogOpen, setDialogOpen] = useState(false);
     // Rupees as typed by an admin; the server converts to paise.
-    const [form, setForm] = useState({ first_period_amount: '99', recurring_amount: '', slug: '' });
+    const [form, setForm] = useState({ first_period_amount: '99', recurring_amount: '', recurring_interval: 'monthly' as 'weekly' | 'monthly', slug: '' });
     const [priceRequired, setPriceRequired] = useState(false);
 
     const load = useCallback(async () => {
@@ -66,6 +66,7 @@ export function FunnelTab({ courseId, courseTitle, isPublished }: FunnelTabProps
                     ? {
                         first_period_amount: Number(form.first_period_amount) || undefined,
                         recurring_amount: Number(form.recurring_amount) || undefined,
+                        recurring_interval: form.recurring_interval,
                         slug: form.slug.trim() || undefined,
                     }
                     : {}),
@@ -137,7 +138,7 @@ export function FunnelTab({ courseId, courseTitle, isPublished }: FunnelTabProps
                         </CardTitle>
                         <CardDescription>
                             Creates a public page for this course — a short quiz, a personalised plan, and a
-                            checkout that sells the first week and sets up monthly UPI Autopay. You get a link
+                            checkout that sells the first week and sets up weekly or monthly UPI Autopay. You get a link
                             to put in ads.
                         </CardDescription>
                     </CardHeader>
@@ -231,7 +232,7 @@ export function FunnelTab({ courseId, courseTitle, isPublished }: FunnelTabProps
                         <DialogDescription>
                             {priceRequired
                                 ? 'This course has no single monthly price to bill, so set one here. Nothing is guessed for a page that takes money.'
-                                : 'Amounts in rupees. Leave the monthly price empty to use the course’s own 1-month price.'}
+                                : 'Amounts in rupees. For a monthly plan, leave the recurring price empty to use the course’s own 1-month price.'}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -246,14 +247,26 @@ export function FunnelTab({ courseId, courseTitle, isPublished }: FunnelTabProps
                             <p className="text-xs text-muted-foreground">Charged today. Buys the first week outright.</p>
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="recurring_amount">Monthly price (₹)</Label>
+                            <Label htmlFor="recurring_amount">Recurring price (₹)</Label>
                             <Input
                                 id="recurring_amount" type="number" min={1}
                                 placeholder="from the course price"
                                 value={form.recurring_amount}
                                 onChange={(e) => setForm((f) => ({ ...f, recurring_amount: e.target.value }))}
                             />
-                            <p className="text-xs text-muted-foreground">Debited by UPI Autopay from day 8, monthly.</p>
+                            <p className="text-xs text-muted-foreground">Debited by UPI Autopay from day 8, every {form.recurring_interval === 'weekly' ? 'week' : 'month'}, until she cancels.</p>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="recurring_interval">Debited every</Label>
+                            <select
+                                id="recurring_interval"
+                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                value={form.recurring_interval}
+                                onChange={(e) => setForm((f) => ({ ...f, recurring_interval: e.target.value as 'weekly' | 'monthly' }))}
+                            >
+                                <option value="weekly">Week</option>
+                                <option value="monthly">Month</option>
+                            </select>
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="slug">Link (optional)</Label>

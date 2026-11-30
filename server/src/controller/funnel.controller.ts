@@ -27,7 +27,7 @@ class FunnelController {
         const userId = req.User?.userId;
         const {
             course_id, slug, name, first_period_amount, first_period_days,
-            recurring_amount, mandate_max_amount, demo_video_url, quiz_questions, quiz_settings
+            recurring_amount, recurring_interval, mandate_max_amount, demo_video_url, quiz_questions, quiz_settings
         } = req.body;
 
         if (!userId) {
@@ -76,6 +76,7 @@ class FunnelController {
             firstPeriodAmountPaise: toPaise(first_period_amount),
             firstPeriodDays: first_period_days ? Number(first_period_days) : null,
             recurringAmountPaise: toPaise(recurring_amount),
+            recurringInterval: recurring_interval === 'weekly' ? 'weekly' : recurring_interval === 'monthly' ? 'monthly' : null,
             mandateMaxPaise: toPaise(mandate_max_amount),
             demoVideoUrl: demo_video_url ? String(demo_video_url) : null,
             quizSettings: quiz_settings && typeof quiz_settings === 'object' ? quiz_settings : undefined,
@@ -172,7 +173,7 @@ class FunnelController {
         const userId = req.User?.userId;
         if (!userId) return res.status(401).json(new asyncError(401, "User not authenticated", []));
 
-        const { name, slug, first_period_amount, first_period_days, recurring_amount, mandate_max_amount, demo_video_url, week_one_rows, quiz_settings, language_options, whatsapp_label, whatsapp_short_flow, whatsapp_intro_videos } = req.body;
+        const { name, slug, first_period_amount, first_period_days, recurring_amount, recurring_interval, mandate_max_amount, demo_video_url, week_one_rows, quiz_settings, language_options, whatsapp_label, whatsapp_short_flow, whatsapp_intro_videos } = req.body;
 
         const toPaise = (rupees: unknown): number | null => {
             if (rupees === undefined || rupees === null || rupees === "") return null;
@@ -187,6 +188,10 @@ class FunnelController {
             first_period_amount: toPaise(first_period_amount),
             first_period_days: first_period_days ? Number(first_period_days) : null,
             recurring_amount: toPaise(recurring_amount),
+            // Only affects NEW purchases: each existing mandate keeps its own plan.
+            recurring_interval: recurring_interval === 'weekly' || recurring_interval === 'monthly'
+                ? recurring_interval
+                : undefined,
             mandate_max_amount: toPaise(mandate_max_amount),
             // undefined leaves it untouched; an empty string clears it.
             demo_video_url: demo_video_url === undefined ? undefined : String(demo_video_url),

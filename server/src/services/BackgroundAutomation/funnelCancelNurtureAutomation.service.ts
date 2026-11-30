@@ -19,6 +19,7 @@ import {
 } from '@/services/Funnel/funnelNurture';
 import { asTemplateStage, dueCancelStage, packTemplateForCancelStage } from '@/services/Funnel/funnelCancelNurture';
 import { isMarketingOptedOut } from '@/services/Msg91/whatsappOptOut';
+import { normalizeBillingInterval } from '@/services/Payments/billingInterval';
 
 /** How far back a cancellation can still be in the sequence (C2 lands by day 2). */
 const SEQUENCE_WINDOW_DAYS = 3;
@@ -146,7 +147,7 @@ export class FunnelCancelNurtureAutomationService {
             // Funnels are few and shared; resolve each one once.
             const funnelIds = [...new Set((cancelled as any[]).map((s) => String(s.funnel_id)).filter((id) => id && id !== 'null'))];
             const funnels = await Funnel.find({ _id: { $in: funnelIds } })
-                .select('slug course_id offer.recurring_amount')
+                .select('slug course_id offer.recurring_amount offer.recurring_interval')
                 .lean();
             const funnelById = new Map((funnels as any[]).map((f) => [String(f._id), f]));
 
@@ -187,7 +188,10 @@ export class FunnelCancelNurtureAutomationService {
 
                     // C1/C2's own copy once approved; until then the older
                     // nurture templates 2 and 3, so the sequence never goes silent.
-                    const packTemplate = packTemplateForCancelStage(stage.key);
+                    // The offer link opens the funnel's CURRENT plan, so the
+                    // price and wording follow the funnel, not her old mandate.
+                    const interval = normalizeBillingInterval(funnel.offer?.recurring_interval);
+                    const packTemplate = packTemplateForCancelStage(stage.key, interval);
                     const template = packTemplate ?? legacyTemplateForStage(asTemplateStage(stage).key);
                     if (!template) continue;
 
@@ -212,7 +216,7 @@ export class FunnelCancelNurtureAutomationService {
                     const link = funnelLink(funnel.slug, discountToken);
 
                     const bodyValues = packTemplate
-                        ? packBodyValues(asTemplateStage(stage), name, link, funnel.offer?.recurring_amount)
+                        ? packBodyValues(asTemplateStage(stage), name, link, funnel.offer?.recurring_amount, interval)
                         : bodyValuesForStage(asTemplateStage(stage), lead, name, link);
                     if (!bodyValues) {
                         logger.warn(`Cancel nurture: lead ${lead._id} cannot fill ${stage.key} (missing week or monthly price) — skipping`);

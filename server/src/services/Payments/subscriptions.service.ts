@@ -11,7 +11,8 @@ import Payment from "@/models/Payments/payments.model";
 import Profile from "@/models/Profile/profile.model";
 import { resolveNurtureDiscount } from '@/services/Funnel/nurtureDiscount';
 import { findPaidTrialWeek, reactivationFirstDebitAt } from '@/services/Payments/trialWeek';
-import { mandateDurationFor } from '@/services/Payments/mandateDuration';
+import { mandateDurationFor, weeklyMandateDuration } from '@/services/Payments/mandateDuration';
+import { BillingInterval, normalizeBillingInterval, perPeriod, periodAdjective } from '@/services/Payments/billingInterval';
 import logger from "@/utils/logger";
 import serviceResponse from "@/utils/serviceResponse";
 import { resolveRecurringPaise } from "@/services/Funnel/funnelGenerator.service";
@@ -75,6 +76,8 @@ interface ResolvedOffer {
     listRecurringPaise: number;
     firstPeriodDays: number;
     recurringPaise: number;
+    /** How often recurringPaise is debited. Missing on older funnels = monthly. */
+    recurringInterval: BillingInterval;
     mandateMaxPaise: number;
     totalCount: number;
     authWindowMinutes: number;
@@ -174,21 +177,27 @@ class SubscriptionsService {
             );
         }
 
+        const recurringInterval = normalizeBillingInterval(funnelOffer?.recurring_interval);
+
         /**
-         * The nurture offer discounts the MONTHLY price, not the first-period
+         * The nurture offer discounts the RECURRING price, not the first-period
          * amount — the ₹99 trial week is charged in full either way.
          *
          * Note what that means commercially: recurringPaise becomes the Razorpay
-         * Plan, and the mandate runs for `total_count` cycles (120 by default).
-         * So this is not a one-month introductory price, it is the price she
-         * pays every month for the life of the mandate.
+         * Plan, and the mandate runs for every cycle of it. So this is not an
+         * introductory price, it is the price she pays every week/month for the
+         * life of the mandate. Weekly prices are rounded down to whole rupees
+         * (₹99 → ₹89 / ₹79) so the weekly debit is a clean number.
          */
-        const discount = await resolveNurtureDiscount(input.discount_token, buyerId, recurring.paise);
+        const discount = await resolveNurtureDiscount(
+            input.discount_token, buyerId, recurring.paise,
+            { wholeRupees: recurringInterval === 'weekly' }
+        );
         if (discount) {
             logger.info(
-                `Nurture discount applied to the MONTHLY price: ${discount.percent}% off ` +
-                `${recurring.paise} -> ${discount.discountedPaise} paise/month for up to ` +
-                `${funnelOffer?.total_count ?? 120} cycles (lead ${discount.leadId})`
+                `Nurture discount applied to the ${recurringInterval} price: ${discount.percent}% off ` +
+                `${recurring.paise} -> ${discount.discountedPaise} paise${perPeriod(recurringInterval)} ` +
+                `(lead ${discount.leadId})`
             );
         }
 
@@ -204,6 +213,7 @@ class SubscriptionsService {
                 listRecurringPaise: recurring.paise,
                 firstPeriodDays: funnelOffer?.first_period_days ?? env.funnelFirstPeriodDays,
                 recurringPaise: discount?.discountedPaise ?? recurring.paise,
+                recurringInterval,
                 mandateMaxPaise: funnelOffer?.mandate_max_amount ?? env.funnelMandateMaxPaise,
                 totalCount: funnelOffer?.total_count ?? 120,
                 authWindowMinutes: funnelOffer?.auth_window_minutes ?? 30,
@@ -221,19 +231,23 @@ class SubscriptionsService {
      * Get-or-create a Razorpay Plan for a price point.
      *
      * Plans are immutable, so this is a cache rather than an optimisation: one
-     * per checkout would accumulate thousands of identical plans.
+     * per checkout would accumulate thousands of identical plans. The period is
+     * part of the key, so ₹99 weekly and a hypothetical ₹99 monthly never share.
      */
-    private getOrCreatePlan = async (amountPaise: number, courseTitle: string, courseId: string) => {
-        const key = { amount_paise: amountPaise, currency: "INR", period: "monthly", interval: 1 };
+    private getOrCreatePlan = async (
+        amountPaise: number, interval: BillingInterval, courseTitle: string, courseId: string
+    ) => {
+        const period = normalizeBillingInterval(interval);
+        const key = { amount_paise: amountPaise, currency: "INR", period, interval: 1 };
 
         const cached = await RazorpayPlan.findOne(key);
         if (cached) return cached.razorpay_plan_id;
 
         const plan = await this.razorpay.plans.create({
-            period: "monthly",
+            period,
             interval: 1,
             item: {
-                name: `${courseTitle} — monthly`.slice(0, 120),
+                name: `${courseTitle} — ${periodAdjective(period)}`.slice(0, 120),
                 amount: amountPaise,
                 currency: "INR"
             },
@@ -244,7 +258,7 @@ class SubscriptionsService {
             await RazorpayPlan.create({
                 ...key,
                 razorpay_plan_id: plan.id,
-                item_name: `${courseTitle} — monthly`,
+                item_name: `${courseTitle} — ${periodAdjective(period)}`,
                 course_id: courseId
             });
         } catch (error: any) {
@@ -301,7 +315,9 @@ class SubscriptionsService {
             );
         }
 
-        const planId = await this.getOrCreatePlan(offer.recurringPaise, offer.course.title, String(offer.course._id));
+        const planId = await this.getOrCreatePlan(
+            offer.recurringPaise, offer.recurringInterval, offer.course.title, String(offer.course._id)
+        );
 
         /**
          * When the recurring cycle begins.
@@ -336,18 +352,21 @@ class SubscriptionsService {
          * a returning trial-payer, whose first debit lands on the original
          * schedule rather than a fresh first period.
          */
-        const duration = mandateDurationFor({
-            dueDate: (profile as any).due_date ?? null,
-            startAt,
-            bufferMonths: env.funnelMandateBufferMonths,
-            minCycles: env.funnelMandateMinCycles,
-            // Deliberately NOT offer.totalCount (120): no due date means we
-            // cannot size the mandate, and a decade is the outcome this was
-            // built to avoid. A year is the safe middle.
-            fallbackCycles: env.funnelMandateFallbackCycles
-        });
+        const duration = offer.recurringInterval === 'weekly'
+            // "Every week until cancelled": one long fixed cap for everybody.
+            ? weeklyMandateDuration(env.funnelWeeklyMandateCycles)
+            : mandateDurationFor({
+                dueDate: (profile as any).due_date ?? null,
+                startAt,
+                bufferMonths: env.funnelMandateBufferMonths,
+                minCycles: env.funnelMandateMinCycles,
+                // Deliberately NOT offer.totalCount (120): no due date means we
+                // cannot size the mandate, and a decade is the outcome this was
+                // built to avoid. A year is the safe middle.
+                fallbackCycles: env.funnelMandateFallbackCycles
+            });
         logger.info(
-            `Mandate length for ${userId}: ${duration.totalCount} monthly cycle(s) [${duration.reason}] ` +
+            `Mandate length for ${userId}: ${duration.totalCount} ${offer.recurringInterval} cycle(s) [${duration.reason}] ` +
             `(due ${(profile as any).due_date ? new Date((profile as any).due_date).toISOString().slice(0, 10) : 'unknown'}, ` +
             `first debit ${startAt.toISOString().slice(0, 10)})`
         );
@@ -369,6 +388,7 @@ class SubscriptionsService {
                 razorpay_plan_id: planId,
                 upfront_amount_paise: offer.upfrontPaise,
                 recurring_amount_paise: offer.recurringPaise,
+                billing_interval: offer.recurringInterval,
                 mandate_max_paise: offer.mandateMaxPaise,
                 total_count: duration.totalCount,
                 state: 'created',
@@ -420,7 +440,8 @@ class SubscriptionsService {
                     local_subscription_id: String(local._id),
                     batch_id: String(offer.batchId ?? ''),
                     // Shown on the Razorpay dashboard: website or WhatsApp purchase.
-                    channel: input.channel === 'whatsapp' ? 'whatsapp' : 'website'
+                    channel: input.channel === 'whatsapp' ? 'whatsapp' : 'website',
+                    billing_interval: offer.recurringInterval
 
                 }
             } as any);
@@ -462,6 +483,7 @@ class SubscriptionsService {
         localSubscriptionId: String(sub._id),
         upfrontAmountPaise: sub.upfront_amount_paise,
         recurringAmountPaise: sub.recurring_amount_paise,
+        recurringInterval: normalizeBillingInterval(sub.billing_interval),
         mandateMaxPaise: sub.mandate_max_paise,
         currency: sub.currency ?? "INR",
         firstDebitOn: sub.start_at ? new Date(sub.start_at).toISOString().slice(0, 10) : null,
@@ -562,6 +584,7 @@ class SubscriptionsService {
             enrollmentId: sub.enrollment_id ? String(sub.enrollment_id) : null,
             upfrontCaptured: ['authenticated', 'active', 'pending', 'halted', 'cancelled', 'completed'].includes(sub.state),
             recurringAmountPaise: sub.recurring_amount_paise,
+            recurringInterval: normalizeBillingInterval((sub as any).billing_interval),
             firstDebitOn: sub.start_at ? new Date(sub.start_at).toISOString().slice(0, 10) : null,
             failureReason: sub.last_failure_description ?? null,
             paymentId: upfrontPayment?.razorpay_payment_id ?? null,

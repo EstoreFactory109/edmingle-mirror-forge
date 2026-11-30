@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import './P101Funnel.css';
 import bundledLogo from './assets/p101-logo.png';
 import bundledTrainerPhoto from './assets/rita.avif';
-import { bareBatchTime, computeWeekFromDueDate, dayLabel, firstDebitDate, formatDebitDate, formatINR, interpolate } from '@/lib/funnelCopy';
+import { bareBatchTime, computeWeekFromDueDate, dayLabel, firstDebitDate, formatDebitDate, formatINR, interpolate, periodAdjective, periodVars, periodWord } from '@/lib/funnelCopy';
 import { DEFAULT_COUNTRY_CODE, isValidNationalNumber, splitDialCode } from '@/lib/countryCodes';
 import { canEnterFromHistory, historyMode, pathFor, type FunnelLocation } from '@/lib/funnelRoutes';
 import type { FunnelData, FunnelQuizOption } from '@/types/funnel';
@@ -431,6 +431,7 @@ export default function P101FunnelTemplate({
     batch_time: batchOption?.label ?? '',
     org_name: branding.org_name ?? '',
     support_phone: branding.support_phone ?? '',
+    ...periodVars(offer.recurring_interval),
   }), [offer, startDate, s.name, s.week, content.hero.total_weeks, batchOption?.label, branding.org_name, branding.support_phone]);
 
   const t = (template: string | undefined | null, extra?: Record<string, string | number>) =>
@@ -672,18 +673,18 @@ export default function P101FunnelTemplate({
         value: 'Paid',
       },
       {
-        label: `Then ${formatINR(offer.recurring_amount)} a month`,
+        label: `Then ${formatINR(offer.recurring_amount)} a ${periodWord(offer.recurring_interval)}`,
         sub: `First debit on ${restartDebitDate}, cancel any time before it`,
         value: formatINR(offer.recurring_amount),
       },
       {
         label: 'Due today',
-        sub: 'Nothing — you are only restarting the monthly plan',
+        sub: `Nothing — you are only restarting the ${periodAdjective(offer.recurring_interval)} plan`,
         value: formatINR(0),
       },
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [offer.order_rows, offer.recurring_amount, copyVars, trialAlreadyPaid, restartDebitDate]);
+  }, [offer.order_rows, offer.recurring_amount, offer.recurring_interval, copyVars, trialAlreadyPaid, restartDebitDate]);
 
   const mandateFacts = useMemo(
     () => offer.mandate_facts.map((f) => t(f)),

@@ -7,6 +7,7 @@ import { isAutomationEnabled } from '@/services/AutomationControl/automationCont
 import { isWithinSendWindow } from '@/services/Funnel/funnelNurture';
 import { demoWeekBodyValues, dueDemoWeekSlots, templateForDemoWeek } from '@/services/Funnel/funnelDemoWeek';
 import { isMarketingOptedOut } from '@/services/Msg91/whatsappOptOut';
+import { normalizeBillingInterval } from '@/services/Payments/billingInterval';
 import logger from '@/utils/logger';
 
 /** A demo week is 7 days; one more of slack covers a late Saturday reminder. */
@@ -65,7 +66,7 @@ export class FunnelDemoWeekAutomationService {
                 upfront_amount_paise: { $gt: 0 },
                 authenticated_at: { $ne: null, $gte: new Date(now.getTime() - DEMO_WEEK_WINDOW_DAYS * 24 * 60 * 60 * 1000) }
             })
-                .select('student_id authenticated_at demo_week_sent state cancel_requested_at start_at recurring_amount_paise')
+                .select('student_id authenticated_at demo_week_sent state cancel_requested_at start_at recurring_amount_paise billing_interval')
                 .lean();
             if (subs.length === 0) return;
 
@@ -82,7 +83,7 @@ export class FunnelDemoWeekAutomationService {
 
                     const slots = dueDemoWeekSlots(sub, now, { optedOut: isMarketingOptedOut(profile), inQuietHours });
                     for (const slot of slots) {
-                        const template = templateForDemoWeek(slot.key);
+                        const template = templateForDemoWeek(slot.key, normalizeBillingInterval(sub.billing_interval));
                         if (!template) continue; // not approved yet
                         const bodyValues = demoWeekBodyValues(slot, name, sub);
                         if (!bodyValues) continue;

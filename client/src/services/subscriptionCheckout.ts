@@ -37,6 +37,8 @@ export interface SubscriptionInit {
     localSubscriptionId: string;
     upfrontAmountPaise: number;
     recurringAmountPaise: number;
+    /** How often recurringAmountPaise is debited. Absent from older servers = monthly. */
+    recurringInterval?: 'weekly' | 'monthly';
     mandateMaxPaise: number;
     currency: string;
     firstDebitOn: string | null;
@@ -49,6 +51,7 @@ export interface SubscriptionStatus {
     enrollmentId: string | null;
     upfrontCaptured: boolean;
     recurringAmountPaise: number;
+    recurringInterval?: 'weekly' | 'monthly';
     firstDebitOn: string | null;
     failureReason: string | null;
     manualReview: boolean;

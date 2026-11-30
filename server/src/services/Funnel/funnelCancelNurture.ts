@@ -1,5 +1,6 @@
 import { env } from "@/config/configurations";
 import type { NurtureStage } from "@/services/Funnel/funnelNurture";
+import type { BillingInterval } from "@/services/Payments/billingInterval";
 import { atIstClock } from "./funnelSchedule";
 
 /**
@@ -70,7 +71,13 @@ export function dueCancelStage(
 }
 
 /** The Fix Pack template for a stage, if approved. */
-export function packTemplateForCancelStage(key: CancelStageKey): string | undefined {
+export function packTemplateForCancelStage(key: CancelStageKey, interval: BillingInterval = 'monthly'): string | undefined {
+    // C1/C2 quote the price "a month"; a weekly funnel uses its weekly versions
+    // or, if those are not approved yet, the caller falls back to the
+    // price-free legacy templates.
+    if (interval === 'weekly') {
+        return key === 'cancel_stage2' ? env.msg91WaFunnelC1WeeklyTemplate : env.msg91WaFunnelC2WeeklyTemplate;
+    }
     return key === 'cancel_stage2' ? env.msg91WaFunnelC1Template : env.msg91WaFunnelC2Template;
 }
 

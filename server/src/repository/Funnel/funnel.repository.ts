@@ -303,7 +303,7 @@ class FunnelRepository {
         }
 
         const funnels = await Funnel.find(query)
-            .select("_id course_id slug share_token status name whatsapp_label whatsapp_short_flow whatsapp_intro_videos view_count start_count checkout_count published_at source_synced_at createdAt updatedAt demo_video_url offer.recurring_amount offer.first_period_amount")
+            .select("_id course_id slug share_token status name whatsapp_label whatsapp_short_flow whatsapp_intro_videos view_count start_count checkout_count published_at source_synced_at createdAt updatedAt demo_video_url offer.recurring_amount offer.recurring_interval offer.first_period_amount")
             .populate({ path: "course_id", select: "_id title" })
             .sort({ createdAt: -1 })
             .lean();
@@ -388,6 +388,8 @@ class FunnelRepository {
             first_period_amount?: number | null;
             first_period_days?: number | null;
             recurring_amount?: number | null;
+            /** Only affects NEW purchases: each existing mandate keeps its own plan. */
+            recurring_interval?: 'weekly' | 'monthly';
             mandate_max_amount?: number | null;
                     demo_video_url?: string;
             /** WhatsApp menu name; '' clears it, undefined leaves it. */
@@ -421,6 +423,9 @@ class FunnelRepository {
         if (typeof patch.first_period_amount === 'number') funnel.offer.first_period_amount = patch.first_period_amount;
         if (typeof patch.first_period_days === 'number') funnel.offer.first_period_days = patch.first_period_days;
         if (typeof patch.recurring_amount === 'number') funnel.offer.recurring_amount = patch.recurring_amount;
+        if (patch.recurring_interval === 'weekly' || patch.recurring_interval === 'monthly') {
+            funnel.offer.recurring_interval = patch.recurring_interval;
+        }
         if (typeof patch.mandate_max_amount === 'number') funnel.offer.mandate_max_amount = patch.mandate_max_amount;
         // Explicit undefined check: '' is a deliberate "remove the demo".
         if (patch.demo_video_url !== undefined) funnel.demo_video_url = patch.demo_video_url.trim();
@@ -621,7 +626,10 @@ class FunnelRepository {
         // and already selling at an agreed number.
         const built = buildFunnelPayload({
             course, batches, materials, materialTitles, trainer,
-            overrides: { recurringAmountPaise: funnel.offer?.recurring_amount ?? null }
+            overrides: {
+                recurringAmountPaise: funnel.offer?.recurring_amount ?? null,
+                recurringInterval: funnel.offer?.recurring_interval === 'weekly' ? 'weekly' : 'monthly'
+            }
         });
         if (!built.ok) {
             logger.error(`Funnel resync refused for ${funnel.slug}: ${built.code}`);

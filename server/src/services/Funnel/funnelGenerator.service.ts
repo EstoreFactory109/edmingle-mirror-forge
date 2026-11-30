@@ -24,6 +24,7 @@ import {
     SEED_WEEK_ONE_ROWS
 } from "./funnelSeed";
 import { slugify } from "./funnelSlug";
+import { normalizeBillingInterval } from "@/services/Payments/billingInterval";
 
 /**
  * Pure derivation: Course-shaped input in, Funnel-shaped content out.
@@ -365,6 +366,8 @@ export interface GenerateInput {
     trainer?: { _id?: unknown; first_name?: string; last_name?: string } | null;
     overrides?: {
         recurringAmountPaise?: number | null;
+        /** 'weekly' for "₹99 every week"; anything else is monthly. */
+        recurringInterval?: 'weekly' | 'monthly' | null;
         firstPeriodAmountPaise?: number | null;
         firstPeriodDays?: number | null;
         mandateMaxPaise?: number | null;
@@ -496,8 +499,13 @@ export function buildFunnelPayload(input: GenerateInput) {
 
     const firstPeriodAmount = overrides?.firstPeriodAmountPaise ?? env.funnelFirstPeriodAmountPaise;
     const firstPeriodDays = overrides?.firstPeriodDays ?? env.funnelFirstPeriodDays;
+    const recurringInterval = normalizeBillingInterval(overrides?.recurringInterval);
+    // A weekly ₹99 mandate is shown as "up to ₹99 per week", not the ₹1,500
+    // monthly ceiling: the consent text quotes this number at the customer.
     const mandateMax = overrides?.mandateMaxPaise
-        ?? deriveMandateMaxPaise(recurring.paise, env.funnelMandateMaxPaise);
+        ?? (recurringInterval === 'weekly'
+            ? recurring.paise
+            : deriveMandateMaxPaise(recurring.paise, env.funnelMandateMaxPaise));
 
     const { options: batchOptions, isPlaceholder } = deriveBatchOptions(batches);
     const modalStartTime = batchOptions[0]?.start_time ?? null;
@@ -531,7 +539,7 @@ export function buildFunnelPayload(input: GenerateInput) {
                 first_period_label: SEED_OFFER_COPY.first_period_label,
                 first_period_refundable: false,
                 recurring_amount: recurring.paise,
-                recurring_interval: 'monthly' as const,
+                recurring_interval: recurringInterval,
                 mandate_max_amount: mandateMax,
                 total_count: 120,
                 auth_window_minutes: 30,

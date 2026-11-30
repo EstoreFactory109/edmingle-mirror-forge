@@ -117,6 +117,9 @@ export const env = {
     // corresponding message; mandates keep working either way.
     // T-1 reminder: {{1}} name, {{2}} amount, {{3}} debit date.
     msg91WaMandateDebitTemplate: process.env.MSG91_WA_MANDATE_DEBIT_TEMPLATE,
+    // Pre-debit reminder for WEEKLY mandates (sent before every weekly debit).
+    // Same body values: {{1}} name, {{2}} amount, {{3}} debit date.
+    msg91WaMandateDebitWeeklyTemplate: process.env.MSG91_WA_MANDATE_DEBIT_WEEKLY_TEMPLATE,
     // Sent when a debit fails and Razorpay is retrying — the highest-value
     // message in the set, since it is the one that saves the revenue.
     msg91WaMandateFailedTemplate: process.env.MSG91_WA_MANDATE_FAILED_TEMPLATE,
@@ -295,6 +298,15 @@ export const env = {
     msg91WaFunnelA3Template: process.env.MSG91_WA_FUNNEL_A3_TEMPLATE,
     msg91WaFunnelC1Template: process.env.MSG91_WA_FUNNEL_C1_TEMPLATE,
     msg91WaFunnelC2Template: process.env.MSG91_WA_FUNNEL_C2_TEMPLATE,
+    // Weekly-plan versions of the four offer messages above: same variables,
+    // but {{2}} is the discounted WEEKLY price and the approved wording says
+    // "a week". Funnels on weekly billing never use the monthly-worded ones;
+    // until a weekly one is set they fall back to the price-free legacy
+    // templates (MSG91_WA_FUNNEL_NURTURE_2/3), never to "a month".
+    msg91WaFunnelA2WeeklyTemplate: process.env.MSG91_WA_FUNNEL_A2_WEEKLY_TEMPLATE,
+    msg91WaFunnelA3WeeklyTemplate: process.env.MSG91_WA_FUNNEL_A3_WEEKLY_TEMPLATE,
+    msg91WaFunnelC1WeeklyTemplate: process.env.MSG91_WA_FUNNEL_C1_WEEKLY_TEMPLATE,
+    msg91WaFunnelC2WeeklyTemplate: process.env.MSG91_WA_FUNNEL_C2_WEEKLY_TEMPLATE,
 
     // B  the ₹99 demo week (see funnelDemoWeekAutomation). Silent per message
     // until its template is set.
@@ -307,6 +319,9 @@ export const env = {
     msg91WaFunnelB7Template: process.env.MSG91_WA_FUNNEL_B7_TEMPLATE,
     // B8 {{1}} name, {{2}} plan start date, {{3}} monthly price
     msg91WaFunnelB8Template: process.env.MSG91_WA_FUNNEL_B8_TEMPLATE,
+    // B8 for weekly plans: {{3}} is the WEEKLY price. Weekly mandates skip B8
+    // until this is set rather than being told "a month".
+    msg91WaFunnelB8WeeklyTemplate: process.env.MSG91_WA_FUNNEL_B8_WEEKLY_TEMPLATE,
     /**
      * Rita's Saturday live Q&A: the Fix Pack's "simple calendar of which
      * Saturday is which". The anchor is any Saturday (YYYY-MM-DD) on which the
@@ -451,6 +466,15 @@ export const env = {
      * short enough to be a reasonable thing to show at the UPI approval screen.
      */
     funnelMandateFallbackCycles: Number(process.env.FUNNEL_MANDATE_FALLBACK_CYCLES || 12),
+    /**
+     * Number of debits on a WEEKLY mandate (₹99 every week "until cancelled").
+     *
+     * Razorpay has no open-ended subscription, so "until cancelled" needs a
+     * cap. 104 weekly debits is two years, the same for every buyer and not
+     * tied to her due date. Lower it if Razorpay refuses this count for UPI
+     * Autopay weekly plans.
+     */
+    funnelWeeklyMandateCycles: Number(process.env.FUNNEL_WEEKLY_MANDATE_CYCLES || 104),
 
     // ---- Funnel free bonus: day-2 thank-you video ----------------------------
     // A one-time WhatsApp sent ~48h after she pays the funnel trial (any

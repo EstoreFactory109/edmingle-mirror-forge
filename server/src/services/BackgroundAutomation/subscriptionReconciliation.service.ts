@@ -160,6 +160,12 @@ export class SubscriptionReconciliationAutomationService {
                     repaired++;
                 }
 
+                // A lost charge webhook also means access was never moved to
+                // the new cycle end. Recording the Payment does not fix that, and
+                // on a weekly plan it would lock a paying customer out within
+                // days. Forward-only, so a healthy mandate is left alone.
+                if (await this.repository.extendAccessToCycleEnd(sub)) repaired++;
+
                 // Batch membership is idempotent, so retrying a failed join costs
                 // nothing.
                 if (sub.batch_id && !sub.batch_joined && sub.enrollment_id) {
@@ -184,12 +190,20 @@ export class SubscriptionReconciliationAutomationService {
      */
     private backfillMissingPayments = async (sub: any, _missing: number) => {
         try {
-            const invoices: any = await (this.razorpay as any).invoices.all({
-                subscription_id: sub.razorpay_subscription_id,
-                count: 100
-            });
+            // Paged: a weekly mandate passes 100 invoices in about two years.
+            const items: any[] = [];
+            for (let skip = 0; skip < 2000; skip += 100) {
+                const page: any = await (this.razorpay as any).invoices.all({
+                    subscription_id: sub.razorpay_subscription_id,
+                    count: 100,
+                    skip
+                });
+                const pageItems = page?.items ?? [];
+                items.push(...pageItems);
+                if (pageItems.length < 100) break;
+            }
 
-            for (const invoice of invoices?.items ?? []) {
+            for (const invoice of items) {
                 if (!invoice?.payment_id || invoice.status !== 'paid') continue;
 
                 const already = await Payment.findOne({ razorpay_payment_id: invoice.payment_id }).select('_id');

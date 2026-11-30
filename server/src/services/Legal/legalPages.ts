@@ -194,10 +194,10 @@ sent there. Do not share your account or redistribute class links, recordings or
 are personal to you and may stop working if they are shared.</p>
 
 <h2>Payments and subscriptions</h2>
-<p>Where a course is offered as a first period followed by a monthly plan, the amount due today and the
-monthly amount are both shown on the checkout page before you pay, along with the date of the first monthly
-debit.</p>
-<p>The monthly plan runs on a UPI Autopay mandate you approve in your own UPI app. We send a reminder before
+<p>Where a course is offered as a first period followed by a weekly or monthly plan, the amount due today,
+the recurring amount and how often it is debited are all shown on the checkout page before you pay, along with
+the date of the first recurring debit. The plan continues until you cancel it.</p>
+<p>The plan runs on a UPI Autopay mandate you approve in your own UPI app. We send a reminder before
 each debit as a courtesy; the formal pre-debit notification comes from your bank or UPI provider.</p>
 <p>The first-period amount buys that period outright and is not refunded. It is charged <strong>once per
 course</strong>: if you cancel and later restart, you are not charged for it again.</p>

@@ -1,4 +1,5 @@
 import { env } from "@/config/configurations";
+import type { BillingInterval } from "@/services/Payments/billingInterval";
 import {
     atIstClock,
     endOfIstDay,
@@ -91,13 +92,15 @@ export function demoWeekSchedule(authenticatedAt: Date): DemoWeekSlot[] {
     return slots;
 }
 
-export function templateForDemoWeek(key: DemoWeekKey): string | undefined {
+export function templateForDemoWeek(key: DemoWeekKey, interval: BillingInterval = "monthly"): string | undefined {
     switch (key) {
         case "B1": return env.msg91WaFunnelB1Template;
         case "B4": return env.msg91WaFunnelB4Template;
         case "B5": return env.msg91WaFunnelB5Template;
         case "B7": return env.msg91WaFunnelB7Template;
-        case "B8": return env.msg91WaFunnelB8Template;
+        // B8 quotes the price "a month". A weekly mandate gets the weekly
+        // version or nothing — never the monthly wording.
+        case "B8": return interval === "weekly" ? env.msg91WaFunnelB8WeeklyTemplate : env.msg91WaFunnelB8Template;
     }
 }
 

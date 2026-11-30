@@ -14,8 +14,8 @@ import AdvertisementPageService, {
 const referenceBlocks: AdvertisementBlock[] = [
     { id: 'intro', type: 'text', heading: 'You are in the right place.', body: 'Tell us where you are right now and we will point you to the right next step.' },
     { id: 'choice', type: 'text', eyebrow: 'Start here', heading: 'Choose the path that fits you.' },
-    { id: 'primary', type: 'button', label: 'I am pregnant', description: 'Prenatal yoga, garbhsanskar and labour preparation, week by week.', meta: '₹99 for the first week →', href: '/f/p101', variant: 'card' },
-    { id: 'secondary', type: 'button', label: 'I am trying to conceive', description: 'Preconception 101: cycle, fertility yoga, nutrition and timing.', meta: '₹99 for the first week →', href: '/f/preconception', variant: 'card' },
+    { id: 'primary', type: 'button', label: 'I am pregnant', description: 'Prenatal yoga, garbhsanskar and labour preparation, week by week.', meta: '₹99 a week →', href: '/f/p101', variant: 'card' },
+    { id: 'secondary', type: 'button', label: 'I am trying to conceive', description: 'Preconception 101: cycle, fertility yoga, nutrition and timing.', meta: '₹99 a week →', href: '/f/preconception', variant: 'card' },
     { id: 'proof', type: 'text', body: 'Guided classes, practical support, and a clear plan for the months ahead.' },
 ];
 

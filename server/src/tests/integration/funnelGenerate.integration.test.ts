@@ -152,13 +152,14 @@ describe('POST /api/funnel/generate-funnel', () => {
         expect(offer.order_rows).toHaveLength(3);
         expect(offer.order_rows.map((r: any) => r.label)).toEqual([
             'P101 first week, guided',
-            'Then {{recurring_amount}} a month',
+            // {{period}} is "week" or "month" from the offer's billing interval.
+            'Then {{recurring_amount}} a {{period}}',
             'Due today',
         ]);
         expect(offer.order_rows[1].sub).toContain('includes the printed guide');
 
         const refundFaq = res.body.data.funnel.content.faq.find((f: any) => f.id === 'f_refund');
-        expect(refundFaq.answer).toContain('included only with the {{recurring_amount}} monthly plan');
+        expect(refundFaq.answer).toContain('included only with the {{recurring_amount}} {{period_adj}} plan');
 
         const liveFaq = res.body.data.funnel.content.faq.find((f: any) => f.id === 'f_live');
         expect(liveFaq.answer).toBe("The joining link stays active for 3 days after each session, so you can watch it whenever you're free.");

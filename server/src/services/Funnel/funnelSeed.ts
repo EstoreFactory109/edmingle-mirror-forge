@@ -253,7 +253,7 @@ export const SEED_FAQ: IFunnelFaq[] = [
     {
         id: 'f_refund',
         question: 'Will my {{first_amount}} be refunded?',
-        answer: 'No, the {{first_amount}} buys the one-week guided class outright and is not refunded. The printed guide is included only with the {{recurring_amount}} monthly plan, not the one-week class. That plan can be cancelled before day {{first_debit_day}} and then nothing further is charged.'
+        answer: 'No, the {{first_amount}} buys the one-week guided class outright and is not refunded. The printed guide is included only with the {{recurring_amount}} {{period_adj}} plan, not the one-week class. That plan can be cancelled before day {{first_debit_day}} and then nothing further is charged.'
     }
 ];
 
@@ -268,37 +268,37 @@ export const SEED_OFFER_COPY = {
      * requirement — body size, body colour, never shrunk, greyed out or
      * collapsed — so treat rewording it as a commercial decision, not copy work.
      */
-    disclosure: 'Then {{recurring_amount}}/month from day {{first_debit_day}}. Cancel anytime from your UPI app. We remind you before every debit.',
+    disclosure: 'Then {{recurring_amount}}{{per_period}} from day {{first_debit_day}}. Cancel anytime from your UPI app. We remind you before every debit.',
     includes: [
         'Five sessions, Monday to Friday, in your batch time',
         "Saturday Q&A with Rita ma'am"
     ],
     // The printed guide is NOT part of the {{first_amount}} week — it ships
-    // with the first monthly charge. Keeping it out of `includes` and off its
+    // with the first recurring charge. Keeping it out of `includes` and off its
     // own order row (rather than a separate "Included" line) is what stops the
     // week from silently promising a physical product it does not deliver.
     order_rows: [
         { label: 'P101 first week, guided', sub: '5 sessions, Monday to Friday, plus Saturday Q&A', value: '{{first_amount}}' },
-        { label: 'Then {{recurring_amount}} a month', sub: 'First debit on {{start_date}}, includes the printed guide, cancel any time before it', value: '{{recurring_amount}}' },
+        { label: 'Then {{recurring_amount}} a {{period}}', sub: 'First debit on {{start_date}}, includes the printed guide, cancel any time before it', value: '{{recurring_amount}}' },
         { label: 'Due today', sub: 'One-time, via UPI', value: '{{first_amount}}' }
     ],
     mandate_facts: [
         // "seven" stays a numeral in words on purpose — see the file header.
         'Nothing is debited for seven days.',
-        'On {{start_date}}, {{recurring_amount}} is debited and then monthly.',
+        'On {{start_date}}, {{recurring_amount}} is debited and then every {{period}}.',
         'We send a WhatsApp reminder before every debit.',
         'Cancel in two taps in your UPI app, or send us one message.'
     ],
     cta_primary: 'Start my week for {{first_amount}}',
     cta_sticky_title: '{{first_amount}} for your first week',
-    cta_sticky_sub: 'then {{recurring_amount}}/month, cancel anytime',
+    cta_sticky_sub: 'then {{recurring_amount}}{{per_period}}, cancel anytime',
     cta_sticky_button: 'Start',
     // No mandate limit here on purpose: the ceiling is an account-level
     // Razorpay setting this page cannot guarantee, and consent_text below is
     // where the customer actually agrees to it.
     footnote: 'UPI Autopay via Razorpay. The {{first_amount}} buys the week outright and is not refunded.',
     pay_footnote: 'You will be taken to Razorpay to approve the mandate in your UPI app. The {{first_amount}} buys the week outright and is not refunded.',
-    consent_text: 'I approve a UPI Autopay mandate of up to {{mandate_max}} a month, starting {{start_date}}. I can cancel it any time from my UPI app.',
+    consent_text: 'I approve a UPI Autopay mandate of up to {{mandate_max}} a {{period}}, starting {{start_date}}. I can cancel it any time from my UPI app.',
     partner_bonus_text: 'A partner seat in the labour-preparation sessions is included, so your husband joins on the same link.'
 };
 
@@ -384,7 +384,7 @@ export const SEED_CONTENT_COPY = {
  * unset, since the order rows promise a physical product.
  */
 export const SEED_BOOK_CAPTION =
-    'Included with the {{recurring_amount}} monthly plan, not the {{first_amount}} first week. Couriered to your address once you continue.';
+    'Included with the {{recurring_amount}} {{period_adj}} plan, not the {{first_amount}} first week. Couriered to your address once you continue.';
 
 export const SEED_TRAINER_VIDEO_CAPTION = '40 seconds from Rita ma\'am';
 

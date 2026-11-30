@@ -46,7 +46,7 @@ export interface FunnelSummary {
     source_synced_at: string | null;
     createdAt: string;
     updatedAt: string;
-    offer?: { recurring_amount?: number; first_period_amount?: number };
+    offer?: { recurring_amount?: number; recurring_interval?: 'daily' | 'weekly' | 'monthly'; first_period_amount?: number };
     /** Webinar link for the exit-intent free demo; '' when none is set. */
     demo_video_url?: string;
     whatsapp_label?: string;
@@ -85,6 +85,7 @@ export interface UpdateFunnelInput {
     first_period_amount?: number;
     first_period_days?: number;
     recurring_amount?: number;
+    recurring_interval?: 'weekly' | 'monthly';
     mandate_max_amount?: number;
     /** '' clears the demo; undefined leaves it untouched. */
     demo_video_url?: string;
@@ -136,6 +137,7 @@ export interface GenerateFunnelInput {
     first_period_amount?: number;
     first_period_days?: number;
     recurring_amount?: number;
+    recurring_interval?: 'weekly' | 'monthly';
     mandate_max_amount?: number;
     demo_video_url?: string;
     quiz_settings?: QuizSettings;
