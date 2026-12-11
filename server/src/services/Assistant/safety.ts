@@ -57,6 +57,19 @@ export function toWhatsAppText(reply: string): string {
 }
 
 const DOSAGE_PATTERN = /\b\d+(\.\d+)?\s?(mg|mcg|ml|iu|units?|tablets?|tabs?|capsules?|goli)\b/i;
+const WRONG_CLASS_MODALITY_PATTERNS: RegExp[] = [
+    /\bclasses?\s+(?:are\s+)?live\b/i,
+    /\blive\s+classes?\b/i,
+    /\blive\s+only\b/i,
+    /\blive\s+on\s+video\b/i,
+    /\b(?:there\s+are\s+)?no\s+recordings?\b/i
+];
+
+function misstatesClassModality(reply: string): boolean {
+    if (WRONG_CLASS_MODALITY_PATTERNS.some((pattern) => pattern.test(reply))) return true;
+    // "not live webinars" is the corrected claim; "live webinars" is not.
+    return /\blive\s+webinars?\b/i.test(reply) && !/\bnot\s+live\s+webinars?\b/i.test(reply);
+}
 
 /**
  * Whether an answer may be sent: every link in it must be one a tool returned
@@ -67,5 +80,6 @@ export function isSafeReply(reply: string, allowedUrls: Iterable<string>): boole
     const allowed = new Set([...allowedUrls].map((u) => u.replace(/[.,!?;:]+$/, "")));
     if (extractUrls(reply).some((url) => !allowed.has(url))) return false;
     if (DOSAGE_PATTERN.test(reply)) return false;
+    if (misstatesClassModality(reply)) return false;
     return true;
 }

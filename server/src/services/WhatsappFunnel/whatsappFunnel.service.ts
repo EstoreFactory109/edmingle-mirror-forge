@@ -363,7 +363,7 @@ async function beginFunnel(session: Session, funnel: any, profile: any | null): 
     // Short flow (prenatal): straight to her name, no offer line yet — the plan carries the price.
     const offer = isShortFlow(funnel)
         ? "Congratulations on your pregnancy! 🎉"
-        : `Join *${days} days of live classes* with Rita ma'am for just *${first}*.\n\n` +
+        : `Join *${days} days of pre-recorded classes* with Rita ma'am for just *${first}*.\n\n` +
           "Let me ask you a few small questions to make your plan 😊";
     const knownName = parseName(String(profile?.first_name ?? ""));
     if (knownName) {
@@ -449,7 +449,7 @@ async function finishQuiz(session: Session, funnel: any, before = ""): Promise<{
         session = await save(session, { profile_id: profile._id, step: "done" });
         return {
             session,
-            reply: "You already have this course 🎉 Your class link will come here on WhatsApp before every class."
+            reply: "You already have this course 🎉 Your class video link will come here on WhatsApp before every scheduled class."
         };
     }
 
@@ -478,7 +478,7 @@ async function toBatchOrPlan(session: Session, funnel: any, lead: string): Promi
         await send(session.phone, `${lead}\n\n${await shortPlan(session, funnel)}`);
         const days = funnel.offer?.first_period_days ?? env.funnelFirstPeriodDays;
         const link = await createPaymentLink(session, funnel);
-        return { session: link.session, reply: `Ready to start your ${days}-day live classes with Rita ma'am? 😊\n\n${link.reply}` };
+        return { session: link.session, reply: `Ready to start your ${days}-day pre-recorded classes with Rita ma'am? 😊\n\n${link.reply}` };
     }
     if (batchOptionsFor(funnel, session).length > 0) {
         session = await save(session, { step: "batch", misses: 0 });
@@ -534,7 +534,7 @@ async function shortPlan(session: Session, funnel: any): Promise<string> {
     const lines = [`Here is your ${days}-day plan, ${firstName(session)}! 🌸`];
     if (language) lines.push(`🗣️ Language: ${language.label}`);
     if (rows.length) {
-        lines.push("", "📅 *Your first week of live classes*");
+        lines.push("", "📅 *Your first week of pre-recorded classes*");
         for (const r of rows) lines.push(`${DAY_NAMES[r.day_of_week] ?? ""}: ${r.session_title}`);
         // Partner yoga (B6) is a bonus sent on its own, so it is not in the website's week; listed here for her.
         if (!rows.some((r) => r.day_of_week === 0)) lines.push("Sun: Partner Yoga");
@@ -577,10 +577,10 @@ async function planSummary(session: Session, funnel: any): Promise<string> {
         const todayAmount = offer.first_period_amount ?? env.funnelFirstPeriodAmountPaise;
         if (isSameAmountWeekly(offer.recurring_interval, todayAmount, offer.recurring_amount)) {
             // ₹99 today and ₹99 every week: say so, so the ₹99 is not read as a one-off trial.
-            lines.push(`💰 Today: *${inr(todayAmount)}* for week 1 of live classes`);
+            lines.push(`💰 Today: *${inr(todayAmount)}* for week 1 of pre-recorded classes`);
             lines.push(`📅 Then *${inr(offer.recurring_amount)} every week* from ${formatIstDate(start)}, until you cancel`);
         } else {
-            lines.push(`💰 Today: just *${inr(todayAmount)}* for ${days} days of live classes`);
+            lines.push(`💰 Today: just *${inr(todayAmount)}* for ${days} days of pre-recorded classes`);
             lines.push(`📅 From ${formatIstDate(start)}: ${inr(offer.recurring_amount)} per ${periodWord(offer.recurring_interval)}`);
         }
     }
@@ -622,7 +622,7 @@ async function createPaymentLink(session: Session, funnel: any): Promise<{ sessi
     if (!result?.success) {
         if (result?.data?.code === "ALREADY_SUBSCRIBED") {
             session = await save(session, { step: "done" });
-            return { session, reply: "You already have this course 🎉 Your class link will come here on WhatsApp before every class." };
+            return { session, reply: "You already have this course 🎉 Your class video link will come here on WhatsApp before every scheduled class." };
         }
         logger.error(`WhatsApp funnel: payment link for ${session.phone} failed: ${result?.message}`);
         return {
@@ -751,7 +751,7 @@ function paidMessage(session: Session, funnel: any): string {
         `Payment done ✅ Welcome to ${funnel.branding?.org_name || "Pregnancy 101"}, ${firstName(session)}! 🎉`,
         "",
         ...(batch ? [`🕐 Your class time: ${batch.label}`] : []),
-        "Your class link will come here on WhatsApp before every class.",
+        "Your class video link will come here on WhatsApp before every scheduled class.",
         "",
         `📦 ${thanks.address_heading || "Where should we send your book?"}`,
         promptFor({ ...session, step: "address" } as Session, funnel)
@@ -880,7 +880,7 @@ async function answerStep(session: Session, funnel: any, text: string, now: Date
                     session,
                     reply: [
                         `🕐 Your class time: *${option.label}* ✅`,
-                        "Your class link will come here on WhatsApp before every class.",
+                        "Your class video link will come here on WhatsApp before every scheduled class.",
                         "",
                         `📦 ${thanks.address_heading || "Where should we send your book?"}`,
                         promptFor(session, funnel)
@@ -923,7 +923,7 @@ async function answerStep(session: Session, funnel: any, text: string, now: Date
         case "address": {
             if (SKIP_PATTERN.test(clean)) {
                 session = await save(session, { step: "done" });
-                return { session, reply: "No problem 😊 Our team will ask you for the address later.\nYour class link will come here on WhatsApp before every class 🌸" };
+                return { session, reply: "No problem 😊 Our team will ask you for the address later.\nYour class video link will come here on WhatsApp before every scheduled class 🌸" };
             }
             const address = parseAddress(clean);
             if (!address) return miss("Please send the full address *with pincode* 🙏 (or type *SKIP* to send it later)");
@@ -936,7 +936,7 @@ async function answerStep(session: Session, funnel: any, text: string, now: Date
             const note = funnel.content?.thanks?.address_note || "";
             return {
                 session,
-                reply: `Thank you, ${firstName(session)}! 🙏 Address saved.${note ? `\n${note}` : ""}\n\nYour class link will come here on WhatsApp before every class. See you in class! 🌸`
+                reply: `Thank you, ${firstName(session)}! 🙏 Address saved.${note ? `\n${note}` : ""}\n\nYour class video link will come here on WhatsApp before every scheduled class. See you in class! 🌸`
             };
         }
 
@@ -977,7 +977,7 @@ export async function sendDueGoAheads(now: Date = new Date()): Promise<number> {
             if (!funnel || !isShortFlow(funnel)) continue;
             const days = funnel.offer?.first_period_days ?? env.funnelFirstPeriodDays;
             const { reply } = await createPaymentLink(claimed, funnel);
-            await send(claimed.phone, `Hi ${firstName(claimed)}! 😊 Ready to start your ${days}-day live classes with Rita ma'am?\n\n${reply}`);
+            await send(claimed.phone, `Hi ${firstName(claimed)}! 😊 Ready to start your ${days}-day pre-recorded classes with Rita ma'am?\n\n${reply}`);
             sent += 1;
             logger.info(`WhatsApp funnel: payment link sent to ${claimed.phone} after the plan`);
         } catch (error: any) {

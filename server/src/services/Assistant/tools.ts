@@ -64,7 +64,7 @@ export const TOOL_DEFINITIONS = [
         type: "function",
         function: {
             name: "get_extra_classes",
-            description: "Her upcoming extra / special / Saturday live classes with date, time and join link.",
+            description: "Her upcoming extra / special / Saturday classes with date, time and class link.",
             parameters: { type: "object", properties: {}, additionalProperties: false }
         }
     },
@@ -120,7 +120,7 @@ export const TOOL_DEFINITIONS = [
         type: "function",
         function: {
             name: "check_join_problem",
-            description: "Call when she cannot watch or join her live class: the class is not starting or not playing after clicking the link, the link does not open, or it shows an error or 'link expired'. Returns whether her class has started yet, the state of her latest personal link, and the steps to give.",
+            description: "Call when she cannot watch her scheduled pre-recorded class video: the video is not starting or not playing after clicking the link, the link does not open, or it shows an error or 'link expired'. Returns whether the class video should be available yet, the state of her latest personal link, and the steps to give.",
             parameters: { type: "object", properties: {}, additionalProperties: false }
         }
     },
@@ -450,20 +450,20 @@ async function classProblem(ctx: ToolContext, access: ActiveAccess) {
             delivered_to_whatsapp: !!m.success
         })),
         how_links_work: [
-            "Her class link is sent automatically on WhatsApp 30 minutes and 15 minutes before every class. The assistant shares a link only if that message failed.",
+            "Her class video link is sent automatically on WhatsApp 30 minutes and 15 minutes before every scheduled class. The assistant shares a link only if that message failed.",
             ...(isLinkExpiryConfigured()
-                ? [`Each link is personal and stops working ${env.linkTtlHours} hours after it is sent, so an old link shows "link expired": she should use the newest class message, which is sent before every class.`]
+                ? [`Each link is personal and stops working ${env.linkTtlHours} hours after it is sent, so an old link shows "link expired": she should use the newest class message, which is sent before every scheduled class.`]
                 : []),
-            "Classes are live webinars only; there are no recordings.",
-            "A link that does not open or a class that will not start: that is a joining problem, see check_join_problem."
+            "Classes are pre-recorded videos released on a schedule, not live webinars.",
+            "A link that does not open or a class video that will not play: that is a playback/link problem, see check_join_problem."
         ]
     };
 }
 
 /**
- * Why her live class will not start for her: too early (the webinar opens at
- * the start time), an old link that has expired, or our class-link message
- * failing; and the steps for joining a WebinarJam class.
+ * Why her scheduled class video will not start for her: too early (the video
+ * opens at the scheduled time), an old link that has expired, or our class-link
+ * message failing; and the steps for opening the class page.
  */
 async function joinProblem(ctx: ToolContext, access: ActiveAccess) {
     if (access.batches.length === 0) return NO_ACCESS;
@@ -473,10 +473,10 @@ async function joinProblem(ctx: ToolContext, access: ActiveAccess) {
         const when = formatIstMoment(current.at);
         const minutes = Math.round((current.at.getTime() - ctx.now.getTime()) / MINUTE);
         if (minutes > 0) {
-            findings.push(`Her next class is at ${when} and has NOT started yet (${minutes >= 60 ? `about ${Math.round(minutes / 60)} hour(s)` : `${minutes} minutes`} to go). ` +
-                "The webinar only begins at the start time; before that the class page shows a waiting screen. That is why it is not starting. Tell her to open the newest class link at the class time.");
+            findings.push(`Her next class video is scheduled for ${when} and is not available yet (${minutes >= 60 ? `about ${Math.round(minutes / 60)} hour(s)` : `${minutes} minutes`} to go). ` +
+                "The pre-recorded class opens at the scheduled time; before that the class page can show a waiting screen. Tell her to open the newest class link at the class time.");
         } else {
-            findings.push(`Her class started at ${when} and is live now.`);
+            findings.push(`Her scheduled class video started at ${when} and should be available now.`);
         }
         const gate = await joinLinkGate(ctx, current.at);
         if (gate.share) findings.push(`${gate.note} Give her the link with get_next_classes (it will include it).`);
@@ -499,7 +499,7 @@ async function joinProblem(ctx: ToolContext, access: ActiveAccess) {
             times_opened: latest.click_count ?? 0
         };
         if (expired) {
-            findings.push(`Her newest personal link expired at ${formatIstMoment(new Date(latest.expires_at))}, so opening an old link shows "This link has expired". A new link comes in the class message 30 and 15 minutes before her next class.`);
+            findings.push(`Her newest personal link expired at ${formatIstMoment(new Date(latest.expires_at))}, so opening an old link shows "This link has expired". A new link comes in the class message 30 and 15 minutes before her next scheduled class.`);
         }
     }
 
@@ -507,10 +507,10 @@ async function joinProblem(ctx: ToolContext, access: ActiveAccess) {
         findings,
         latest_personal_link: latestLink,
         steps_to_give: [
-            "Use the link from the newest class message (sent 30 and 15 minutes before class). Older links stop working.",
+            "Use the link from the newest class message (sent 30 and 15 minutes before the scheduled class). Older links stop working.",
             "Open it in Chrome (or Safari on iPhone): in WhatsApp tap the ⋮ menu and choose \"Open in browser\".",
-            "The link opens the class page: enter your name and email and tap the button to join.",
-            "Before the start time it shows a waiting screen; the class starts at the class time. Keep the page open, or refresh at the start time.",
+            "The link opens the class video page: enter your name and email if asked and tap the button to watch.",
+            "Before the scheduled time it may show a waiting screen; the pre-recorded class video opens at the class time. Keep the page open, or refresh at the start time.",
             "Check the internet: switch between Wi-Fi and mobile data, and turn the volume up."
         ],
         if_still_not_working: `Ask her to call or WhatsApp support on ${env.funnelSupportPhone}.`

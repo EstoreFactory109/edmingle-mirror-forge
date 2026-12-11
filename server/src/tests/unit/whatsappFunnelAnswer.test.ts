@@ -34,7 +34,7 @@ const reply = (content: string) => model.mockResolvedValueOnce({ role: 'assistan
 describe('funnelFacts', () => {
     it('holds the offer, Autopay, week, languages, times, FAQ and support number, placeholders filled', () => {
         const facts = funnelFacts(funnel, ctx, NOW);
-        expect(facts).toContain('Price: ₹99 for the first 7 days of guided live classes (not refundable).');
+        expect(facts).toContain('Price: ₹99 for the first 7 days of guided pre-recorded classes (not refundable).');
         expect(facts).toContain('Then ₹1,000 per month, from 18 November, paid automatically by UPI Autopay (limit ₹1,000).');
         expect(facts).toContain('Autopay: On 18 November, ₹1,000 is debited and then monthly.');
         expect(facts).toContain('Payment: The ₹99 buys the week outright and is not refunded.');
@@ -67,9 +67,14 @@ describe('answerLeadQuestion', () => {
     });
 
     it('returns the answer, as WhatsApp text, using the QA model', async () => {
-        reply('{"type":"answer","reply":"**7 days** of live classes for ₹99 😊"}');
-        expect(await answerLeadQuestion('how many days?', funnel, ctx, NOW)).toEqual({ kind: 'answer', reply: '*7 days* of live classes for ₹99 😊' });
+        reply('{"type":"answer","reply":"**7 days** of pre-recorded classes for ₹99 😊"}');
+        expect(await answerLeadQuestion('how many days?', funnel, ctx, NOW)).toEqual({ kind: 'answer', reply: '*7 days* of pre-recorded classes for ₹99 😊' });
         expect(model.mock.calls[0][3]).toBe(env.whatsappFunnelQaModel);
+    });
+
+    it('rejects model answers that wrongly call classes live-only', async () => {
+        reply('{"type":"answer","reply":"Classes are live on video. There are no recordings."}');
+        expect((await answerLeadQuestion('is this recorded?', funnel, ctx, NOW)).kind).toBe('unknown');
     });
 
     it('allows only links from the facts', async () => {

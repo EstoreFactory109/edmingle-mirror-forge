@@ -103,7 +103,7 @@ beforeEach(async () => {
     enrollmentId = new mongoose.Types.ObjectId();
     await db().collection('profiles').insertOne({ _id: studentId, first_name: 'Priya', phone: `+${PHONE}`, role: 'student', email: 'p@x.invalid', pregnancy_stage: 'Pregnant', trimester: '2nd' });
     await db().collection('courses').insertOne({ _id: courseId, title: 'Prenatal Onwards', types: 'webinar' });
-    await db().collection('enrollments').insertOne({ _id: enrollmentId, student_id: studentId, course_id: courseId, payment_status: 'paid', status: 'active', expire_date: ist('2026-12-01', '00:00') });
+    await db().collection('enrollments').insertOne({ _id: enrollmentId, student_id: studentId, course_id: courseId, payment_status: 'paid', status: 'active', expire_date: ist('2027-12-01', '00:00') });
     await db().collection('batches').insertOne({
         _id: batchId, title: 'Morning 9:30', course_id: courseId, students: [studentId],
         start_date: ist('2026-10-01', '00:00'), end_date: ist('2027-10-01', '00:00'),
@@ -179,12 +179,20 @@ describe('answers from her own data', () => {
         expect(sentTexts()[0]).toContain('/student/dashboard');
     });
 
-    test('no recordings: the tool is not even offered', async () => {
-        model.mockResolvedValueOnce({ role: 'assistant', content: 'Classes are live only.' });
+    test('recording questions are answered as scheduled pre-recorded classes', async () => {
+        model.mockResolvedValueOnce({ role: 'assistant', content: 'Classes are pre-recorded videos. Please use the latest class video link sent on WhatsApp.' });
         await handle(PHONE, 'kal ki recording bhejo', NOW);
         const [messages, tools] = model.mock.calls[0];
         expect(tools.map((t: any) => t.function.name)).not.toContain('get_recordings');
-        expect(messages[0].content).toContain('There are NO recordings');
+        expect(messages[0].content).toContain('Classes are pre-recorded videos released on a schedule');
+        expect(sentTexts()[0]).toContain('pre-recorded videos');
+    });
+
+    test('wrong live-only model answers are replaced', async () => {
+        model.mockResolvedValueOnce({ role: 'assistant', content: 'Classes are live only. There are no recordings.' });
+        await handle(PHONE, 'recording hai?', NOW);
+        expect(sentTexts()[0]).not.toContain('live only');
+        expect(sentTexts()[0]).toContain('/student/dashboard');
     });
 
     test('a model failure gets a polite fallback, not silence', async () => {
@@ -420,6 +428,7 @@ describe('problems with her classes', () => {
         const [messages, tools, , modelName] = model.mock.calls[0];
         expect(messages[0].content).toContain('NEVER send a class join link unless a tool result includes one');
         expect(messages[0].content).toContain('never ask whether it is live or recorded');
+        expect(messages[0].content).toContain('Classes are pre-recorded videos released on a schedule');
         expect(messages[0].content).toContain('never ask the same question twice');
         expect(tools.map((t: any) => t.function.name)).toContain('check_join_problem');
         expect(messages[0].content).toContain(env.funnelSupportPhone);
@@ -457,7 +466,7 @@ describe('problems with her classes', () => {
     });
 });
 
-describe('she cannot join or watch her live class', () => {
+describe('she cannot watch her scheduled pre-recorded class', () => {
     let seen: any;
     const joinCheck = () => {
         seen = null;
@@ -476,10 +485,10 @@ describe('she cannot join or watch her live class', () => {
     test('too early: the class has not started, so it is not starting — nothing is wrong', async () => {
         joinCheck();
         await handle(PHONE, 'my class is not starting after clicking on the link', NOW);
-        expect(seen.findings[0]).toContain('Her next class is at Wed 11 Nov, 9:30 AM and has NOT started yet (about 2 hour(s) to go)');
+        expect(seen.findings[0]).toContain('Her next class video is scheduled for Wed 11 Nov, 9:30 AM and is not available yet (about 2 hour(s) to go)');
         expect(seen.steps_to_give.join(' ')).toContain('enter your name and email');
         expect(seen.if_still_not_working).toContain(env.funnelSupportPhone);
-        expect(JSON.stringify(seen)).not.toContain('recording');
+        expect(JSON.stringify(seen)).toContain('pre-recorded class video');
         expect(sentTexts()[0]).not.toContain('/r/');
     });
 
@@ -487,7 +496,7 @@ describe('she cannot join or watch her live class', () => {
         await addLink(ist('2026-11-07', '09:00'), ist('2026-11-10', '09:00'), 2);
         joinCheck();
         await handle(PHONE, 'link not opening', ist('2026-11-11', '09:40'));
-        expect(seen.findings[0]).toContain('started at Wed 11 Nov, 9:30 AM and is live now');
+        expect(seen.findings[0]).toContain('scheduled class video started at Wed 11 Nov, 9:30 AM and should be available now');
         expect(seen.latest_personal_link).toMatchObject({ expired: true, times_opened: 2 });
         expect(seen.findings.join(' ')).toContain('Her newest personal link expired at Tue 10 Nov, 9 AM');
     });

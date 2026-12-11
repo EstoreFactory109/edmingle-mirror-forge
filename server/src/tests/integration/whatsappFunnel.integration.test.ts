@@ -637,7 +637,7 @@ describe('the short flow (prenatal)', () => {
         expect(plan).toContain('You can choose your batch timings after joining');
         expect(plan).toContain('up to ₹1,500 a month');
         expect(plan).not.toContain('Class time');
-        expect(lastText()).toContain('Ready to start your 7-day live classes');
+        expect(lastText()).toContain('Ready to start your 7-day pre-recorded classes');
         expect(lastText()).toContain('https://rzp.io/i/link1');
         expect(lastText()).not.toContain('*1.*');
         expect(rzp.subsCreate).toHaveBeenCalledTimes(1);
@@ -762,10 +762,10 @@ describe('questions answered by the AI', () => {
     }
 
     test('a question is answered from the funnel, then the same question again; not a miss', async () => {
-        qaReplies(answer('7 din ki live classes hain, sirf *₹99* mein 😊'));
+        qaReplies(answer('7 din ki pre-recorded classes hain, sirf *₹99* mein 😊'));
         await toDueDate();
         await say('Kitne din ki class hai?');
-        expect(lastText()).toBe('7 din ki live classes hain, sirf *₹99* mein 😊\n\n' +
+        expect(lastText()).toBe('7 din ki pre-recorded classes hain, sirf *₹99* mein 😊\n\n' +
             'When is your baby due? 🤰\nFor example: *14 March 2027*\n\nNot sure of the date? Just tell me the month, like *5 months*.');
         const s = await session();
         expect(s.step).toBe('due_date');
@@ -858,7 +858,7 @@ describe('questions answered by the AI', () => {
 
     test('waiting for payment: the answer, then her link again', async () => {
         await db().collection('funnels').updateOne({ _id: funnelId }, { $set: { whatsapp_short_flow: true } });
-        qaReplies(answer('Classes are live on video, and the link comes here before every class 😊'));
+        qaReplies(answer('Classes are pre-recorded videos, and the link comes here before every scheduled class 😊'));
         await say('Hi');
         await say('1');
         await say('Priya Sharma');
@@ -866,10 +866,24 @@ describe('questions answered by the AI', () => {
         await say('2');
         expect((await session()).step).toBe('awaiting_payment');
         await say('how will I join the class?');
-        expect(lastText()).toContain('Classes are live on video');
+        expect(lastText()).toContain('Classes are pre-recorded videos');
         expect(lastText()).toContain('Here is your payment link again 👇\nhttps://rzp.io/i/link1');
         // Her own link is one the answer may contain.
         expect(qaCalls()[0][0][1].content).toContain('Her payment link: https://rzp.io/i/link1');
+    });
+
+    test('wrong live-only answer from the model is not sent', async () => {
+        await db().collection('funnels').updateOne({ _id: funnelId }, { $set: { whatsapp_short_flow: true } });
+        qaReplies(answer('Classes are live on video, and there are no recordings.'));
+        await say('Hi');
+        await say('1');
+        await say('Priya Sharma');
+        await say('22 weeks');
+        await say('2');
+        await say('is this recorded?');
+        expect(lastText()).not.toContain('live on video');
+        expect(lastText()).toContain("I'm not sure about that 🙏");
+        expect(lastText()).toContain('+91 84606 03870');
     });
 
     test('an answer with a link that is not in the facts is not sent', async () => {
@@ -900,10 +914,10 @@ describe('questions answered by the AI', () => {
     });
 
     test('a question instead of picking a program is answered, then the menu again', async () => {
-        qaReplies(answer('Live classes with Rita ma\'am for your pregnancy 🌸'));
+        qaReplies(answer('Pre-recorded classes with Rita ma\'am for your pregnancy 🌸'));
         await say('Hi');
         await say('What is this program about?');
-        expect(lastText()).toContain("Live classes with Rita ma'am");
+        expect(lastText()).toContain("Pre-recorded classes with Rita ma'am");
         expect(lastText()).toContain('Please help us understand where you are');
         expect((await session()).step).toBe('program');
     });

@@ -84,7 +84,7 @@ export function funnelFacts(funnel: any, ctx: LeadQuestionContext, now: Date = n
     add("Program", funnel?.whatsapp_label || funnel?.name);
     add("Teacher", [funnel?.trainer?.name, funnel?.trainer?.bio].filter(Boolean).join(". "));
     lines.push(
-        `Price: ${firstAmount} for the first ${days} days of guided live classes (${offer.first_period_refundable ? "refundable" : "not refundable"}).`,
+        `Price: ${firstAmount} for the first ${days} days of guided pre-recorded classes (${offer.first_period_refundable ? "refundable" : "not refundable"}).`,
         `Then ${recurring} per ${periodWord(offer.recurring_interval)}, from ${startDate}, paid automatically by UPI Autopay (limit ${vars.mandate_max_amount}).`
     );
     for (const item of offer.includes ?? []) add("Included", fill(item, vars));
@@ -113,7 +113,7 @@ export function funnelFacts(funnel: any, ctx: LeadQuestionContext, now: Date = n
     if (batchLabels.size && !content.batch_options_are_placeholder) {
         add("Class times (Indian time, same time every class day, chosen after joining)", [...batchLabels].join(", "));
     }
-    add("Classes are on", "live video; the class link comes on WhatsApp before every class");
+    add("Classes are on", "pre-recorded video; the class link comes on WhatsApp before every scheduled class");
 
     const faq = ((content.faq ?? []) as any[]).filter((q) => q?.question && q?.answer);
     if (faq.length) {
