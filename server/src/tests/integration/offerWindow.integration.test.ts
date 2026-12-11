@@ -35,6 +35,7 @@ const FUNNEL_ID = new mongoose.Types.ObjectId();
 const SLUG = 'prenatal-onwards-program';
 const MONTHLY = 100000; // ₹1000/month, the price the discount applies to
 const HOURS = (n: number) => n * 60 * 60 * 1000;
+const NOW = new Date('2026-12-11T12:00:00+05:30');
 const ok = () => ({ success: true, status: 200, message: 'sent', data: {} });
 
 let profileId: mongoose.Types.ObjectId;
@@ -103,8 +104,8 @@ const seed = async () => {
         razorpay_subscription_id: `sub_${new mongoose.Types.ObjectId()}`, razorpay_plan_id: 'plan_test',
         upfront_amount_paise: 9900, recurring_amount_paise: MONTHLY, total_count: 120,
         state: 'cancelled',
-        authenticated_at: new Date(Date.now() - HOURS(26)),
-        cancel_requested_at: new Date(Date.now() - HOURS(25)),
+        authenticated_at: new Date(NOW.getTime() - HOURS(26)),
+        cancel_requested_at: new Date(NOW.getTime() - HOURS(25)),
         last_charge_at: null, paid_count: 0
     } as any);
 };
@@ -117,7 +118,7 @@ beforeEach(async () => {
 
 describe('the 10% offer lives for 24 hours and no longer', () => {
     test('it discounts while it is live', async () => {
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         const token = tokenFromLastSend();
 
         const result = await resolveNurtureDiscount(token, String(profileId), MONTHLY);
@@ -127,7 +128,7 @@ describe('the 10% offer lives for 24 hours and no longer', () => {
     });
 
     test('the SAME link charges full price once the 24 hours are up', async () => {
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         const token = tokenFromLastSend();
 
         await letTheOfferLapse();
@@ -140,7 +141,7 @@ describe('the 10% offer lives for 24 hours and no longer', () => {
 describe('then the 20% offer, for its own 24 hours', () => {
     /** Sends stage 2, lets it lapse, then sends stage 3. Returns both tokens. */
     const advanceToSecondOffer = async () => {
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         const first = tokenFromLastSend();
 
         // A day passes: the first offer lapses and the gap before the next
@@ -148,14 +149,14 @@ describe('then the 20% offer, for its own 24 hours', () => {
         await letTheOfferLapse();
         await FunnelLead.updateOne(
             { profile_id: profileId },
-            { $set: { cancel_nurture_last_sent_at: new Date(Date.now() - HOURS(25)) } }
+            { $set: { cancel_nurture_last_sent_at: new Date(NOW.getTime() - HOURS(25)) } }
         );
         await Subscription.updateOne(
             { student_id: profileId },
-            { $set: { cancel_requested_at: new Date(Date.now() - HOURS(49)) } }
+            { $set: { cancel_requested_at: new Date(NOW.getTime() - HOURS(49)) } }
         );
 
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         return { first, second: tokenFromLastSend() };
     };
 
@@ -187,12 +188,12 @@ describe('then the 20% offer, for its own 24 hours', () => {
 describe('after both windows close, she pays the original price', () => {
     test('every link she holds charges full price', async () => {
         const { first, second } = await (async () => {
-            await service.checkAndSend();
+            await service.checkAndSend(NOW);
             const a = tokenFromLastSend();
             await letTheOfferLapse();
-            await FunnelLead.updateOne({ profile_id: profileId }, { $set: { cancel_nurture_last_sent_at: new Date(Date.now() - HOURS(25)) } });
-            await Subscription.updateOne({ student_id: profileId }, { $set: { cancel_requested_at: new Date(Date.now() - HOURS(49)) } });
-            await service.checkAndSend();
+            await FunnelLead.updateOne({ profile_id: profileId }, { $set: { cancel_nurture_last_sent_at: new Date(NOW.getTime() - HOURS(25)) } });
+            await Subscription.updateOne({ student_id: profileId }, { $set: { cancel_requested_at: new Date(NOW.getTime() - HOURS(49)) } });
+            await service.checkAndSend(NOW);
             const b = tokenFromLastSend();
             await letTheOfferLapse();
             return { first: a, second: b };
@@ -203,17 +204,17 @@ describe('after both windows close, she pays the original price', () => {
     });
 
     test('and nothing further is ever sent', async () => {
-        await service.checkAndSend();
+        await service.checkAndSend(NOW);
         await letTheOfferLapse();
-        await FunnelLead.updateOne({ profile_id: profileId }, { $set: { cancel_nurture_last_sent_at: new Date(Date.now() - HOURS(25)) } });
-        await Subscription.updateOne({ student_id: profileId }, { $set: { cancel_requested_at: new Date(Date.now() - HOURS(49)) } });
-        await service.checkAndSend();
+        await FunnelLead.updateOne({ profile_id: profileId }, { $set: { cancel_nurture_last_sent_at: new Date(NOW.getTime() - HOURS(25)) } });
+        await Subscription.updateOne({ student_id: profileId }, { $set: { cancel_requested_at: new Date(NOW.getTime() - HOURS(49)) } });
+        await service.checkAndSend(NOW);
         expect(sendMock).toHaveBeenCalledTimes(2);
 
         // A third run, with every clock long past, must stay silent.
         sendMock.mockClear();
-        await FunnelLead.updateOne({ profile_id: profileId }, { $set: { cancel_nurture_last_sent_at: new Date(Date.now() - HOURS(50)) } });
-        await service.checkAndSend();
+        await FunnelLead.updateOne({ profile_id: profileId }, { $set: { cancel_nurture_last_sent_at: new Date(NOW.getTime() - HOURS(50)) } });
+        await service.checkAndSend(NOW);
         expect(sendMock).not.toHaveBeenCalled();
     });
 });
