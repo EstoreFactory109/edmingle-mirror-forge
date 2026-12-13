@@ -12,6 +12,8 @@ import { getISTDateNumber, getISTMinutesOfDay, isDayScheduleActive } from '@/uti
 import SendWebinarReminderService, { type WebinarLinkMode } from '@/services/Whatsapp/sendWebinarReminder.service';
 import logger from '@/utils/logger';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
+import Course from '@/models/Courses/course.model';
+import { classStartFrom, formatClassTime, withClassLinkContext } from '@/services/Msg91/sendContext';
 
 /**
  * Webinar links over WhatsApp for `webinar_schedules_for_students` sections.
@@ -53,7 +55,7 @@ import { isAutomationEnabled } from '@/services/AutomationControl/automationCont
 /** IST hour at which a due webinar link goes out. */
 const DEFAULT_SEND_HOUR_IST = 7;
 
-type WebinarRecipient = { studentId: string; phone: string };
+type WebinarRecipient = { studentId: string; phone: string; name: string };
 type BatchTimedRecipientGroup = { batchTitle: string; startTime: string; endTime: string; recipients: WebinarRecipient[] };
 
 /**
@@ -199,6 +201,14 @@ export class WebinarScheduleAutomationService {
 
             // Recipients are per course, and several materials can share one course.
             const recipientCache = new Map<string, WebinarRecipient[]>();
+            const courseTitles = new Map<string, string>();
+            const courseTitle = async (courseId: string): Promise<string> => {
+                if (!courseTitles.has(courseId)) {
+                    const course: any = await Course.findById(courseId).select('title').lean();
+                    courseTitles.set(courseId, course?.title || 'Course');
+                }
+                return courseTitles.get(courseId)!;
+            };
             const batchTimedRecipientCache = new Map<string, BatchTimedRecipientGroup[]>();
 
             for (const material of materials as any[]) {
@@ -236,7 +246,7 @@ export class WebinarScheduleAutomationService {
                             logger.info(`Webinar schedule: no active batch-rostered students for course ${courseId} — nothing to send for material ${material._id}`);
                             continue;
                         }
-                        await this.sendDatewiseMaterialByBatchTime(material, groups, todayIst, now);
+                        await this.sendDatewiseMaterialByBatchTime(material, groups, todayIst, now, await courseTitle(courseId));
                         continue;
                     }
 
@@ -272,11 +282,20 @@ export class WebinarScheduleAutomationService {
                     // Awaited on purpose (unlike the fire-and-forget sends elsewhere):
                     // the per-phone results decide which students get recorded as
                     // sent, so that a partial failure retries only the failures.
-                    const result = await SendWebinarReminderService.sendBulkReminders(
+                    // A weekday webinar has no single class time: every slot that
+                    // day uses this link, so support is told "today, any slot".
+                    const result = await withClassLinkContext({
+                        course: await courseTitle(courseId),
+                        batch: material.title || null,
+                        classTime: `${formatClassTime(now).split(',')[0]} (webinar - any slot today)`,
+                        classStartAt: null,
+                        link: material.webinar_link.trim(),
+                        recipients: pending
+                    }, () => SendWebinarReminderService.sendBulkReminders(
                         phones,
                         material.webinar_link.trim(),
                         mode
-                    );
+                    ));
 
                     const studentIdByPhone = new Map(pending.map((r) => [r.phone, r.studentId]));
                     const sentStudentIds = (Array.isArray(result.data) ? result.data : [])
@@ -318,18 +337,18 @@ export class WebinarScheduleAutomationService {
      * (renewals), and two students can share a phone number — either would
      * otherwise produce duplicate WhatsApp messages.
      */
-    private async getActiveStudents(courseId: string): Promise<Array<{ studentId: string; phone: string }>> {
+    private async getActiveStudents(courseId: string): Promise<WebinarRecipient[]> {
         try {
             const enrollments = await Enrollment.find({
                 course_id: courseId,
                 status: { $ne: 'inactive' },
             })
-                .populate('student_id', 'first_name phone')
+                .populate('student_id', 'first_name last_name phone')
                 .lean();
 
             const seenStudentIds = new Set<string>();
             const seenPhones = new Set<string>();
-            const recipients: Array<{ studentId: string; phone: string }> = [];
+            const recipients: WebinarRecipient[] = [];
 
             for (const enrollment of enrollments as any[]) {
                 if (isEnrollmentExpired(enrollment)) continue;
@@ -342,7 +361,7 @@ export class WebinarScheduleAutomationService {
 
                 seenStudentIds.add(studentId);
                 seenPhones.add(phone);
-                recipients.push({ studentId, phone });
+                recipients.push({ studentId, phone, name: `${student.first_name || ''} ${student.last_name || ''}`.trim() });
             }
 
             return recipients;
@@ -356,7 +375,7 @@ export class WebinarScheduleAutomationService {
         try {
             const batches = await Batch.find({ course_id: courseId })
                 .select('_id title start_date end_date students')
-                .populate('students', 'first_name phone contact_number')
+                .populate('students', 'first_name last_name phone contact_number')
                 .lean();
             if (!batches || batches.length === 0) return [];
 
@@ -407,7 +426,11 @@ export class WebinarScheduleAutomationService {
                     if (!phoneKey || seenStudents.has(studentId) || seenPhones.has(phoneKey)) continue;
                     seenStudents.add(studentId);
                     seenPhones.add(phoneKey);
-                    recipients.push({ studentId, phone: phoneKey });
+                    recipients.push({
+                        studentId,
+                        phone: phoneKey,
+                        name: `${student.first_name || ''} ${student.last_name || ''}`.trim()
+                    });
                 }
 
                 if (recipients.length > 0) {
@@ -427,7 +450,7 @@ export class WebinarScheduleAutomationService {
         }
     }
 
-    private async sendDatewiseMaterialByBatchTime(material: any, groups: BatchTimedRecipientGroup[], todayIst: number, now: Date): Promise<void> {
+    private async sendDatewiseMaterialByBatchTime(material: any, groups: BatchTimedRecipientGroup[], todayIst: number, now: Date, courseTitle = 'Course'): Promise<void> {
         const mode: WebinarLinkMode = material.webinar_link_mode === 'multiple' ? 'multiple' : 'single';
         const alreadySent = material.webinar_sent_date === todayIst
             ? new Set((material.webinar_sent_keys || []).map((key: any) => String(key)))
@@ -441,17 +464,26 @@ export class WebinarScheduleAutomationService {
             if (pending.length === 0) continue;
 
             logger.info(`Webinar schedule: sending "${material.title}" ${offset}-min link to ${pending.length} student(s) in ${group.batchTitle}`);
-            const result = await SendWebinarReminderService.sendBulkReminders(
+            const [hours, minutes] = group.startTime.split(':').map(Number);
+            const classStartAt = classStartFrom(now, hours * 60 + minutes - getISTMinutesOfDay(now));
+            const result = await withClassLinkContext({
+                course: courseTitle,
+                batch: group.batchTitle || null,
+                classTime: formatClassTime(classStartAt),
+                classStartAt,
+                link: material.webinar_link.trim(),
+                recipients: pending
+            }, () => SendWebinarReminderService.sendBulkReminders(
                 pending.map((recipient) => recipient.phone),
                 material.webinar_link.trim(),
                 mode
-            );
+            ));
 
             const studentIdByPhone = new Map(pending.map((recipient) => [recipient.phone, recipient.studentId]));
             const sentKeys = (Array.isArray(result.data) ? result.data : [])
                 .filter((entry: any) => entry?.success)
                 .map((entry: any) => studentIdByPhone.get(entry.phoneNumber))
-                .filter(Boolean)
+                .filter((studentId): studentId is string => Boolean(studentId))
                 .map((studentId: string) => `${todayIst}:${studentId}:${offset}`);
 
             if (sentKeys.length === 0) {

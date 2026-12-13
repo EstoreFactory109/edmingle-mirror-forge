@@ -2,7 +2,8 @@ import { env } from "@/config/configurations";
 import axios from "axios";
 import serviceResponse from "@/utils/serviceResponse";
 import logger from "@/utils/logger";
-import { recordWhatsappLog } from "@/models/AuditLog/whatsappLog.model";
+import { createWhatsappLog, recordWhatsappLog, type IWhatsappLog } from "@/models/AuditLog/whatsappLog.model";
+import { currentClassLinkContext } from "@/services/Msg91/sendContext";
 
 /**
  * MSG91 WhatsApp Business API sender.
@@ -18,7 +19,7 @@ import { recordWhatsappLog } from "@/models/AuditLog/whatsappLog.model";
  */
 const MSG91_TIMEOUT_MS = 10000;
 
-interface Msg91WaTemplateOptions {
+export interface Msg91WaTemplateOptions {
     // Ordered body variable values -> body_1, body_2, ...
     bodyValues?: string[];
     // Value for a single copy-code / URL button -> button_1 (used by Authentication templates).
@@ -69,17 +70,32 @@ export async function sendMsg91WaTemplate(
     templateName: string | undefined,
     options: Msg91WaTemplateOptions = {}
 ) {
+    // A class link carries its context (who, which class, which link) on the
+    // log row, plus the exact payload, so a failure can be retried or handed to
+    // support. Everything else logs exactly as before.
+    const classLink = currentClassLinkContext(phoneNumber);
+    const log = async (entry: IWhatsappLog) => {
+        if (!classLink) return recordWhatsappLog(entry);
+        await createWhatsappLog({
+            ...entry,
+            context: classLink.context,
+            payload: templateName ? { template: templateName, options: { ...options } } : null,
+            attempt: classLink.retry?.attempt ?? 1,
+            retry_of: (classLink.retry?.retryOf as any) ?? null
+        });
+    };
+
     try {
         if (!env.msg91AuthKey || !env.msg91WaIntegratedNumber || !templateName) {
             logger.error("MSG91 WhatsApp not configured (missing MSG91_AUTH_KEY, MSG91_WA_INTEGRATED_NUMBER or template name) — cannot send message");
-            recordWhatsappLog({ phone: phoneNumber, template: templateName, success: false, error: "MSG91 not configured" });
+            await log({ phone: phoneNumber, template: templateName, success: false, error: "MSG91 not configured", failure_code: "not_configured", failure_reason: "MSG91 not configured" });
             return new serviceResponse(false, 500, "MSG91 WhatsApp not configured", null);
         }
 
         const mobile = normalizeMobile(phoneNumber);
         if (!mobile) {
             logger.error("MSG91 WhatsApp send skipped — invalid phone number");
-            recordWhatsappLog({ phone: phoneNumber, template: templateName, success: false, error: "Invalid phone number" });
+            await log({ phone: phoneNumber, template: templateName, success: false, error: "Invalid phone number", failure_code: "invalid_phone", failure_reason: "Invalid phone number" });
             return new serviceResponse(false, 400, "Invalid phone number for MSG91", null);
         }
 
@@ -142,7 +158,7 @@ export async function sendMsg91WaTemplate(
                 `MSG91 WhatsApp "${templateName}" accepted (NOT yet delivered) for ${mobile} ` +
                 `(${shape}, lang: ${env.msg91WaLang}, request_id: ${body.request_id || "n/a"})`
             );
-            recordWhatsappLog({ phone: mobile, template: templateName, success: true, requestId: body.request_id || null });
+            await log({ phone: mobile, template: templateName, success: true, requestId: body.request_id || null });
             return new serviceResponse(true, 200, "Message sent successfully via MSG91 WhatsApp", {
                 phoneNumber: mobile,
                 requestId: body.request_id || null
@@ -150,7 +166,8 @@ export async function sendMsg91WaTemplate(
         }
 
         logger.error(`MSG91 WhatsApp send rejected for ${mobile}: ${JSON.stringify(body)}`);
-        recordWhatsappLog({ phone: mobile, template: templateName, success: false, error: JSON.stringify(body).slice(0, 500) });
+        const rejection = JSON.stringify(body).slice(0, 500);
+        await log({ phone: mobile, template: templateName, success: false, error: rejection, failure_code: "msg91_rejected", failure_reason: rejection });
         return new serviceResponse(false, 500, "Failed to send message via MSG91 WhatsApp", null);
     } catch (error: any) {
         logger.error("Failed to send message via MSG91 WhatsApp: " + (error.message || error));
@@ -158,7 +175,10 @@ export async function sendMsg91WaTemplate(
             logger.error(`MSG91 API error response: ${JSON.stringify(error.response.data)}`);
         }
         const errMsg = error.response ? JSON.stringify(error.response.data) : (error.message || String(error));
-        recordWhatsappLog({ phone: phoneNumber, template: templateName, success: false, error: errMsg.slice(0, 500) });
+        // A timeout or a network/5xx error is worth retrying; a 4xx is not.
+        const httpStatus: number | undefined = error.response?.status;
+        const failureCode = error.response ? `http_${httpStatus ?? "error"}` : "network";
+        await log({ phone: phoneNumber, template: templateName, success: false, error: errMsg.slice(0, 500), failure_code: failureCode, failure_reason: errMsg.slice(0, 500) });
         return new serviceResponse(false, 500, "Failed to send message via MSG91 WhatsApp", null);
     }
 }

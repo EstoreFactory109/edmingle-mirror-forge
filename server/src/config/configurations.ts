@@ -338,6 +338,13 @@ export const env = {
     // MSG91 inbound WhatsApp webhook (STOP handling). When set, the webhook URL
     // must carry ?token=<this>; MSG91 does not sign its callbacks.
     msg91InboundToken: process.env.MSG91_INBOUND_TOKEN,
+    // Support alert when a class link cannot be delivered. A UTILITY template
+    // with 6 body variables: student, her WhatsApp, course, class time, link,
+    // reason. Unset = the alert goes as plain text, which WhatsApp only allows
+    // if the support number messaged us in the last 24 hours.
+    msg91WaClassLinkFailedTemplate: process.env.MSG91_WA_CLASS_LINK_FAILED_TEMPLATE,
+    // The support team's WhatsApp, digits with country code.
+    supportAlertWhatsapp: process.env.SUPPORT_ALERT_WHATSAPP || "918460603870",
 
     // ---- WhatsApp assistant (students ask on WhatsApp, answered from their data) ----
     /** MSG91 endpoint for a free-form (session) reply inside the 24-hour window. */

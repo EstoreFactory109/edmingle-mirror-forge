@@ -9,11 +9,17 @@ import SendReminderService from '@/services/Whatsapp/sendReminder.service';
 import SendWebinarReminderService from '@/services/Whatsapp/sendWebinarReminder.service';
 import logger from '@/utils/logger';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
+import { classStartFrom, formatClassTime, withClassLinkContext, type ClassLinkContextInput } from '@/services/Msg91/sendContext';
 
 type ReminderRecipient = {
     phone: string;
     isPaidTrialWeek: boolean;
+    name: string;
+    studentId: string;
 };
+
+/** What a class-link send is about, so a failure can be retried or passed to support. */
+type ClassDetails = Omit<ClassLinkContextInput, 'link' | 'recipients'>;
 
 /**
  * Sends WhatsApp class reminders 30 minutes and 15 minutes before each
@@ -161,9 +167,17 @@ export class BatchReminderAutomationService {
                     // Webinars use their own template. If a schedule has a trial
                     // link, paid first-week students receive that instead of the
                     // full class-topics link; everyone else stays on the normal link.
+                    const classStartAt = classStartFrom(now, minutesUntil);
+                    const details: ClassDetails = {
+                        course: batch.course_id?.title || 'Course',
+                        batch: batch.title || null,
+                        classTime: formatClassTime(classStartAt),
+                        classStartAt
+                    };
                     const sending = isWebinar
-                        ? this.sendWebinarReminderGroups(recipients, schedule)
-                        : SendReminderService.sendBulkReminders(recipients.map(r => r.phone), reminderLink);
+                        ? this.sendWebinarReminderGroups(recipients, schedule, details)
+                        : withClassLinkContext({ ...details, link: reminderLink, recipients }, () =>
+                            SendReminderService.sendBulkReminders(recipients.map(r => r.phone), reminderLink));
 
                     sending
                         .then(result => {
@@ -235,37 +249,41 @@ export class BatchReminderAutomationService {
             if (phone) {
                 recipients.push({
                     phone: phone.toString(),
-                    isPaidTrialWeek: trialStudentIds.has(student._id.toString())
+                    isPaidTrialWeek: trialStudentIds.has(student._id.toString()),
+                    name: `${student.first_name || ''} ${student.last_name || ''}`.trim(),
+                    studentId: student._id.toString()
                 });
             }
         }
         return recipients;
     }
 
-    private async sendWebinarReminderGroups(recipients: ReminderRecipient[], schedule: any) {
+    private async sendWebinarReminderGroups(recipients: ReminderRecipient[], schedule: any, details: ClassDetails) {
         const trialLink = typeof schedule.trial_webinar_link === 'string' ? schedule.trial_webinar_link.trim() : '';
-        const normal: string[] = [];
-        const trial: string[] = [];
+        const normal: ReminderRecipient[] = [];
+        const trial: ReminderRecipient[] = [];
 
         for (const recipient of recipients) {
-            if (recipient.isPaidTrialWeek && trialLink) trial.push(recipient.phone);
-            else normal.push(recipient.phone);
+            if (recipient.isPaidTrialWeek && trialLink) trial.push(recipient);
+            else normal.push(recipient);
         }
 
         const sends = [];
         if (normal.length > 0) {
-            sends.push(SendWebinarReminderService.sendBulkReminders(
-                normal,
-                schedule.webinar_link,
-                schedule.webinar_link_mode ?? 'single'
-            ));
+            sends.push(withClassLinkContext({ ...details, link: schedule.webinar_link, recipients: normal }, () =>
+                SendWebinarReminderService.sendBulkReminders(
+                    normal.map((r) => r.phone),
+                    schedule.webinar_link,
+                    schedule.webinar_link_mode ?? 'single'
+                )));
         }
         if (trial.length > 0) {
-            sends.push(SendWebinarReminderService.sendBulkReminders(
-                trial,
-                trialLink,
-                schedule.trial_webinar_link_mode ?? 'single'
-            ));
+            sends.push(withClassLinkContext({ ...details, link: trialLink, recipients: trial }, () =>
+                SendWebinarReminderService.sendBulkReminders(
+                    trial.map((r) => r.phone),
+                    trialLink,
+                    schedule.trial_webinar_link_mode ?? 'single'
+                )));
         }
 
         const results = await Promise.all(sends);

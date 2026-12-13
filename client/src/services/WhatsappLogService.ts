@@ -11,11 +11,29 @@ export interface WhatsappLogEntry {
   requestId?: string | null;
   error?: string | null;
   createdAt?: string;
+  /** The real outcome from MSG91's delivery reports; "accepted" until one arrives. */
+  status?: WhatsappLogStatus;
+  status_at?: string | null;
+  failure_code?: string | null;
+  failure_reason?: string | null;
+  /** The failure in plain words. */
+  failureSimple?: string | null;
+  /** Class links only. */
+  context?: { kind: 'class_link'; course?: string; class_time?: string; link?: string } | null;
+  attempt?: number;
+  failure_outcome?: string | null;
+  support_alerted_at?: string | null;
+  manual_retry_at?: string | null;
+  /** A failed class link whose message is stored, not yet retried by hand. */
+  canRetry?: boolean;
 }
+
+export type WhatsappLogStatus = 'accepted' | 'sent' | 'delivered' | 'read' | 'failed';
+export type WhatsappLogFilter = 'all' | 'delivered' | 'pending' | 'failed';
 
 export interface WhatsappLogResponse {
   logs: WhatsappLogEntry[];
-  summary: { total: number; sent: number; failed: number };
+  summary: { total: number; delivered: number; pending: number; failed: number };
   pagination: { page: number; limit: number; totalItems: number; totalPages: number };
 }
 
@@ -38,7 +56,7 @@ class WhatsappLogService {
   static async getLogs(
     page = 1,
     limit = 50,
-    status: 'all' | 'sent' | 'failed' = 'all'
+    status: WhatsappLogFilter = 'all'
   ): Promise<ApiResult<WhatsappLogResponse>> {
     try {
       const params = new URLSearchParams({ page: String(page), limit: String(limit) });
@@ -58,6 +76,25 @@ class WhatsappLogService {
     } catch (error) {
       console.error('Error fetching WhatsApp logs:', error);
       return { success: false, status: 500, message: 'An error occurred while fetching WhatsApp logs' };
+    }
+  }
+
+  /** Re-sends a failed class link now. */
+  static async retry(id: string): Promise<ApiResult<null>> {
+    try {
+      const response = await fetchWithCredentials(
+        `${API_BASE_URL}${API_ENDPOINTS.whatsappLogs.retry(id)}`,
+        { method: 'POST', headers: this.getAuthHeaders() }
+      );
+      const result = await response.json().catch(() => ({}));
+      return {
+        success: response.ok,
+        status: response.status,
+        message: result.message || (response.ok ? 'Sent again' : 'Could not retry'),
+      };
+    } catch (error) {
+      console.error('Error retrying WhatsApp message:', error);
+      return { success: false, status: 500, message: 'An error occurred while retrying the message' };
     }
   }
 }

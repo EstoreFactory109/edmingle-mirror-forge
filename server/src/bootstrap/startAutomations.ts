@@ -22,6 +22,7 @@ import { VideoSelectionReminderAutomationService } from "@/services/BackgroundAu
 import { ExtraClassOccurrenceGeneratorService } from "@/services/BackgroundAutomation/extraClassOccurrenceGenerator.service"
 import { ExtraClassQaReminderAutomationService } from "@/services/BackgroundAutomation/extraClassQaReminderAutomation.service"
 import { WebinarScheduleAutomationService } from "@/services/BackgroundAutomation/webinarScheduleAutomation.service"
+import { ClassLinkFailureAutomationService } from "@/services/BackgroundAutomation/classLinkFailureAutomation.service"
 import { WebhookEventRetryAutomationService } from "@/services/BackgroundAutomation/webhookEventRetry.service"
 import { ConversionRetryAutomationService } from "@/services/BackgroundAutomation/conversionRetry.service"
 import { checkMetaCapiAccess } from "@/services/Tracking/metaCapi.service"
@@ -286,6 +287,14 @@ export function startAllAutomations(): void {
         logger.info('Webinar schedule automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize webinar schedule automation service: ${error}`);
+    }
+
+    // Retries failed class-link WhatsApps and alerts support (every minute)
+    try {
+        ClassLinkFailureAutomationService.getInstance().startAutomation();
+        logger.info('Class-link failure automation initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize class-link failure automation: ${error}`);
     }
 }
 

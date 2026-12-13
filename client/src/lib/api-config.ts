@@ -132,6 +132,7 @@ export const API_ENDPOINTS = {
   },
   whatsappLogs: {
     getAll: '/whatsapp-logs',
+    retry: (id: string) => `/whatsapp-logs/${id}/retry`,
   },
   automationControl: {
     getAll: '/automation-control',

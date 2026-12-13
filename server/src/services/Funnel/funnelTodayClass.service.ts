@@ -6,6 +6,8 @@ import SendWebinarReminderService from "@/services/Whatsapp/sendWebinarReminder.
 import { isAutomationEnabled } from "@/services/AutomationControl/automationControl.service";
 import { getISTDateNumber, getISTDayOfWeek, getISTMinutesOfDay } from "@/utils/istDateUtils";
 import logger from "@/utils/logger";
+import Profile from "@/models/Profile/profile.model";
+import { classStartFrom, formatClassTime, withClassLinkContext } from "@/services/Msg91/sendContext";
 
 /**
  * Today's class link for a new funnel buyer whose class time today has already
@@ -48,7 +50,7 @@ export async function sendTodayClassLink(studentId: string, phone: string, now: 
         ).lean();
         if (!sub) return;
 
-        if (!(await sendForBatch(String(sub.batch_id), phone, now))) {
+        if (!(await sendForBatch(String(sub.batch_id), studentId, phone, now))) {
             // Nothing went out — release the claim so the flag only ever means "sent".
             await RazorpaySubscription.updateOne({ _id: sub._id }, { $set: { today_class_link_sent_at: null } });
         }
@@ -58,10 +60,10 @@ export async function sendTodayClassLink(studentId: string, phone: string, now: 
 }
 
 /** Whether a link was sent. */
-async function sendForBatch(batchId: string, phone: string, now: Date): Promise<boolean> {
+async function sendForBatch(batchId: string, studentId: string, phone: string, now: Date): Promise<boolean> {
     const batch: any = await Batch.findById(batchId)
         .select("title course_id zoom_join_url start_date end_date")
-        .populate({ path: "course_id", select: "types" })
+        .populate({ path: "course_id", select: "types title" })
         .lean();
     if (!batch || !isActiveOn(batch, now)) return false;
 
@@ -85,9 +87,19 @@ async function sendForBatch(batchId: string, phone: string, now: Date): Promise<
     }
 
     logger.info(`Funnel today-class link → ${phone} for "${batch.title}" (${schedule.start_time})`);
-    const result = isWebinar
-        ? await SendWebinarReminderService.sendBulkReminders([phone], link, schedule.webinar_link_mode ?? "single")
-        : await SendReminderService.sendBulkReminders([phone], link);
+    const student: any = await Profile.findById(studentId).select("first_name last_name").lean();
+    // classStartAt stays null on purpose: her class has already started, and a
+    // late retry is still useful since a webinar link works in a later slot.
+    const result = await withClassLinkContext({
+        course: batch.course_id?.title || "Course",
+        batch: batch.title || null,
+        classTime: formatClassTime(classStartFrom(now, h * 60 + m - getISTMinutesOfDay(now))),
+        classStartAt: null,
+        link,
+        recipients: [{ phone, studentId, name: `${student?.first_name || ""} ${student?.last_name || ""}`.trim() }]
+    }, () => isWebinar
+        ? SendWebinarReminderService.sendBulkReminders([phone], link, schedule.webinar_link_mode ?? "single")
+        : SendReminderService.sendBulkReminders([phone], link));
     return result.success;
 }
 

@@ -5,7 +5,24 @@ import { Request, Response } from "express";
 import logger from "@/utils/logger";
 import "@/Types/requests.d";
 import WhatsappLog from "@/models/AuditLog/whatsappLog.model";
+import { env } from "@/config/configurations";
 import Profile from "@/models/Profile/profile.model";
+import { canRetryManually, retryManually, toSimpleReason } from "@/services/Msg91/classLinkFailure";
+
+/**
+ * The real outcome comes from MSG91's delivery reports. A row without a report
+ * yet (or written before reports were wired) is only "accepted" by MSG91.
+ */
+const FAILED = { $or: [{ status: "failed" }, { success: false }] };
+const DELIVERED = { status: { $in: ["delivered", "read"] } };
+const PENDING = { success: true, status: { $in: [null, "accepted", "sent"] } };
+const FILTERS: Record<string, Record<string, any>> = {
+    delivered: DELIVERED,
+    pending: PENDING,
+    failed: FAILED,
+    // Older links to this page: "sent" meant "MSG91 accepted it".
+    sent: { success: true }
+};
 
 // Digits-only last-10 of a phone number, used to match logs against Profile
 // records regardless of formatting (+91, spaces, country code, etc.).
@@ -24,17 +41,16 @@ class WhatsappLogController {
 
         const page = Math.max(1, parseInt(String(req.query.page || "1"), 10) || 1);
         const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || "50"), 10) || 50));
-        const status = String(req.query.status || "").toLowerCase(); // "sent" | "failed" | ""
+        const status = String(req.query.status || "").toLowerCase(); // delivered | pending | failed | ""
+        const filter: Record<string, any> = FILTERS[status] ?? {};
 
-        const filter: Record<string, any> =
-            status === "sent" ? { success: true } : status === "failed" ? { success: false } : {};
-
-        const [logs, filteredCount, total, sent, failed] = await Promise.all([
-            WhatsappLog.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+        const [logs, filteredCount, total, delivered, pending, failed] = await Promise.all([
+            WhatsappLog.find(filter).select({ "payload.options": 0 }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
             WhatsappLog.countDocuments(filter),
             WhatsappLog.countDocuments({}),
-            WhatsappLog.countDocuments({ success: true }),
-            WhatsappLog.countDocuments({ success: false })
+            WhatsappLog.countDocuments(DELIVERED),
+            WhatsappLog.countDocuments(PENDING),
+            WhatsappLog.countDocuments(FAILED)
         ]);
 
         // Resolve the user (name/email) for each phone on this page. Phone formats
@@ -55,15 +71,27 @@ class WhatsappLogController {
             }
         }
 
+        const supportKey = last10(env.supportAlertWhatsapp);
         const enrichedLogs = logs.map((l: any) => {
             const u = phoneToUser.get(last10(l.phone));
-            return { ...l, userName: u?.name || null, userEmail: u?.email || null };
+            const isFailed = l.status === "failed" || l.success === false;
+            const { payload, ...rest } = l;
+            return {
+                ...rest,
+                canRetry: canRetryManually(l),
+                status: isFailed ? "failed" : (l.status || "accepted"),
+                failureSimple: isFailed ? toSimpleReason(l.failure_code, l.failure_reason ?? l.error) : null,
+                // Her profile name first; a class link also carries the name it was sent
+                // with; the support number is ours, not a student's.
+                userName: u?.name || l.context?.student_name || (last10(l.phone) === supportKey ? "Support team" : null),
+                userEmail: u?.email || null
+            };
         });
 
         return res.status(200).json(
             new asyncResponse(200, "WhatsApp logs fetched successfully", {
                 logs: enrichedLogs,
-                summary: { total, sent, failed },
+                summary: { total, delivered, pending, failed, sent: delivered + pending },
                 pagination: {
                     page,
                     limit,
@@ -72,6 +100,22 @@ class WhatsappLogController {
                 }
             })
         );
+    });
+
+    // Admin-only: re-send a failed class link now, from the logs page.
+    retryLog = asyncHandler(async (req: Request, res: Response): Promise<Response> => {
+        if (req.User?.role !== "admin") {
+            return res.status(403).json(new asyncError(403, "Admin access required", []));
+        }
+        const id = String(req.params.id || "");
+        if (!/^[a-f0-9]{24}$/i.test(id)) {
+            return res.status(400).json(new asyncError(400, "Invalid log id", []));
+        }
+        const result = await retryManually(id);
+        logger.info(`Admin ${req.User?.email ?? ""} retried WhatsApp log ${id}: ${result.message}`);
+        return result.ok
+            ? res.status(200).json(new asyncResponse(200, result.message, null))
+            : res.status(409).json(new asyncError(409, result.message, []));
     });
 }
 

@@ -4,6 +4,7 @@ import { env } from '@/config/configurations';
 import { handleInboundReply, parseInbound } from '@/services/Msg91/whatsappOptOut';
 import Msg91InboundCall from '@/models/AuditLog/msg91InboundCall.model';
 import { routeInboundMessage } from '@/services/WhatsappFunnel/inboundRouter';
+import { handleDeliveryReports, looksLikeDeliveryReport } from '@/services/Msg91/deliveryReport';
 import logger from '@/utils/logger';
 
 const router = Router();
@@ -53,6 +54,12 @@ router.post('/inbound', async (req: Request, res: Response) => {
     if (!tokenOk) {
         return res.status(403).json({ status: 403, message: 'Forbidden', error: [] });
     }
+    // MSG91 may be pointed at this one URL for delivery reports too.
+    if (looksLikeDeliveryReport(req.body, parseInbound(req.body)?.text)) {
+        res.status(200).json({ status: 200, message: 'ok' });
+        void handleDeliveryReports(req.body);
+        return res;
+    }
     let inbound: Awaited<ReturnType<typeof handleInboundReply>> = null;
     try {
         inbound = await handleInboundReply(req.body);
@@ -63,6 +70,24 @@ router.post('/inbound', async (req: Request, res: Response) => {
     if (inbound?.action === 'none') {
         void routeInboundMessage(inbound.phone, inbound.text);
     }
+    return res;
+});
+
+/**
+ * POST /api/msg91/report?token=<MSG91_INBOUND_TOKEN>
+ *
+ * MSG91's "On Report Received" webhook (WhatsApp): the real delivery outcome of
+ * each message we sent. Same token gate as /inbound. Answers 200 straight away
+ * and applies the reports after, so a slow database never makes MSG91 resend.
+ */
+router.post('/report', (req: Request, res: Response) => {
+    if (!tokenMatches(req.query.token)) {
+        return res.status(403).json({ status: 403, message: 'Forbidden', error: [] });
+    }
+    res.status(200).json({ status: 200, message: 'ok' });
+    void handleDeliveryReports(req.body).catch((error: any) =>
+        logger.error(`MSG91 delivery report handling failed: ${error?.message ?? error}`)
+    );
     return res;
 });
 

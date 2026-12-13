@@ -23,6 +23,7 @@ export type AutomationKey =
     | "video_selection_reminders"
     | "extra_class_qa_reminders"
     | "webinar_link_schedules"
+    | "class_link_failure_handling"
     | "funnel_nurture"
     | "funnel_cancel_nurture"
     | "funnel_bonus"
@@ -135,6 +136,11 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         key: "webinar_link_schedules",
         label: "Webinar Link Schedules",
         description: "WhatsApp webinar link sent to a course's enrolled students on each date or weekday configured on a webinar-schedule curriculum section."
+    },
+    {
+        key: "class_link_failure_handling",
+        label: "Failed Class Link Handling",
+        description: "When a class link WhatsApp is not delivered: retries it up to 3 times if the problem is temporary, otherwise sends the support team a WhatsApp with the student, course, class time, link and reason so they can send it by hand."
     },
     {
         key: "whatsapp_assistant",

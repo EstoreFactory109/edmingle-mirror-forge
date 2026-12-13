@@ -53,7 +53,12 @@ export class WhatsappLogCleanupService {
 
     private async clearLogs(): Promise<void> {
         try {
-            const result = await WhatsappLog.deleteMany({});
+            // Class links from the last day stay: the failure handler still
+            // reads them to retry, to avoid double alerts, and to see later sends.
+            const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+            const result = await WhatsappLog.deleteMany({
+                $or: [{ 'context.kind': { $ne: 'class_link' } }, { createdAt: { $lt: dayAgo } }]
+            });
             logger.info(`WhatsApp audit log cleanup: deleted ${result.deletedCount} log(s)`);
         } catch (error: any) {
             logger.error(`Error clearing WhatsApp audit log: ${error?.message || error}`);
