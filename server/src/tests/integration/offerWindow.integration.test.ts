@@ -35,7 +35,15 @@ const FUNNEL_ID = new mongoose.Types.ObjectId();
 const SLUG = 'prenatal-onwards-program';
 const MONTHLY = 100000; // ₹1000/month, the price the discount applies to
 const HOURS = (n: number) => n * 60 * 60 * 1000;
-const NOW = new Date('2026-12-11T12:00:00+05:30');
+// Noon IST TODAY, not a fixed date. The stage timing wants midday, but the
+// checkout resolver checks the offer against the real clock, so a fixed date
+// made these tests fail for good once it was a day in the past. Today's noon
+// keeps both true: the offer (valid to the end of today IST, or 24 hours) is
+// still live whenever the suite runs.
+const NOW = (() => {
+    const istToday = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    return new Date(`${istToday}T12:00:00+05:30`);
+})();
 const ok = () => ({ success: true, status: 200, message: 'sent', data: {} });
 
 let profileId: mongoose.Types.ObjectId;
