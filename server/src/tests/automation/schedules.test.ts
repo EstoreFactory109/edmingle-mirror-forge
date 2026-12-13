@@ -106,7 +106,7 @@ const SERVICES: Array<{
         name: 'WhatsappLogCleanupService',
         getInstance: () => WhatsappLogCleanupService.getInstance(),
         startMethod: 'startAutomation',
-        expected: [{ expr: '59 11 * * 0', tz: IST }],
+        expected: [{ expr: '0 3 * * *', tz: IST }],
     },
     {
         name: 'PregnancyRoutineAutomationService',

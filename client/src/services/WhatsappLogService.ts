@@ -24,7 +24,7 @@ export interface WhatsappLogEntry {
   failure_outcome?: string | null;
   support_alerted_at?: string | null;
   manual_retry_at?: string | null;
-  /** A failed class link whose message is stored, not yet retried by hand. */
+  /** A class link (any status) whose message is stored, not yet retried by hand. */
   canRetry?: boolean;
 }
 

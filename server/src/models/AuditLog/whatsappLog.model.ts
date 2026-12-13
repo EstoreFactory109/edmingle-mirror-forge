@@ -3,7 +3,7 @@ import logger from "@/utils/logger";
 
 /**
  * Audit log of every WhatsApp send attempt through MSG91 (OTP, reminders, etc.).
- * Wiped weekly by WhatsappLogCleanupService to keep storage bounded.
+ * Rows older than 30 days are deleted nightly by WhatsappLogCleanupService.
  *
  * NOTE: this lives under models/AuditLog (not models/Logs) on purpose — a bare
  * `logs` pattern in .gitignore matches a `Logs/` folder on case-insensitive

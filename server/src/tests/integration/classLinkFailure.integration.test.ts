@@ -159,10 +159,23 @@ describe('class link delivery failures', () => {
         expect(recipients()).toEqual([STUDENT, STUDENT]); // no automatic retry or alert on top
     });
 
-    test('only a failed class link can be retried by hand', async () => {
+    test('a class link can be re-sent by hand at any status, even after it was delivered', async () => {
         await sendClassLink(null);
         const row: any = await WhatsappLog.findOne().lean();
-        expect(await retryManually(String(row._id))).toMatchObject({ ok: false, message: 'Only a failed class link can be retried' });
+        await handleDeliveryReports({ requestId: row.requestId, status: 'delivered' });
+
+        expect(await retryManually(String(row._id))).toMatchObject({ ok: true });
+        expect(recipients()).toEqual([STUDENT, STUDENT]);
+    });
+
+    test('a message without its content stored (not a class link) cannot be re-sent', async () => {
+        await sendMsg91WaTemplate(STUDENT, 'otp_template', { bodyValues: ['123456'] });
+        let row: any = null;
+        for (let i = 0; i < 50 && !row; i++) {
+            row = await WhatsappLog.findOne().lean();
+            if (!row) await new Promise((r) => setTimeout(r, 20));
+        }
+        expect(await retryManually(String(row._id))).toMatchObject({ ok: false });
         expect(recipients()).toEqual([STUDENT]);
     });
 });

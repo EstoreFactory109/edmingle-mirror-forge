@@ -222,14 +222,17 @@ async function retry(row: LogDoc) {
     );
 }
 
-/** Whether a log row can be re-sent by hand: a failed class link with its message stored. */
-export function canRetryManually(row: Pick<IWhatsappLog, "status" | "success" | "context" | "payload" | "manual_retry_at">): boolean {
-    const failed = row.status === "failed" || row.success === false;
-    return failed && row.context?.kind === "class_link" && Boolean(row.payload?.template) && !row.manual_retry_at;
+/**
+ * Whether a log row can be re-sent by hand: any class link whose message is
+ * stored, whatever its status. "Accepted" or even "Delivered" can still be
+ * worth re-sending (no report yet, or she says she never got it).
+ */
+export function canRetryManually(row: Pick<IWhatsappLog, "context" | "payload" | "manual_retry_at">): boolean {
+    return row.context?.kind === "class_link" && Boolean(row.payload?.template) && !row.manual_retry_at;
 }
 
 /**
- * An admin's "Retry" on the logs page: re-sends the exact message now.
+ * An admin's "Retry" on the logs page: re-sends the exact message now, at any status.
  *
  * Only once per row (a double click cannot send twice), and it takes the row
  * out of the automatic handling so the sweep does not also retry or alert for
@@ -240,7 +243,12 @@ export async function retryManually(logId: string): Promise<{ ok: boolean; messa
     const row = await WhatsappLog.findById(logId).lean<LogDoc>();
     if (!row) return { ok: false, message: "Log not found" };
     if (!canRetryManually(row)) {
-        return { ok: false, message: row.manual_retry_at ? "This message was already retried" : "Only a failed class link can be retried" };
+        return {
+            ok: false,
+            message: row.manual_retry_at
+                ? "This message was already retried"
+                : "Only class links sent after this update can be re-sent (older messages did not save their content)"
+        };
     }
 
     const now = new Date();

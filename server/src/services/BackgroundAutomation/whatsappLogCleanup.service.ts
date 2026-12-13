@@ -3,10 +3,13 @@ import cron from 'node-cron';
 import WhatsappLog from '@/models/AuditLog/whatsappLog.model';
 import logger from '@/utils/logger';
 
+/** How long a WhatsApp log row is kept. */
+export const WHATSAPP_LOG_RETENTION_DAYS = 30;
+
 /**
- * Wipes the WhatsApp audit log every Sunday at 11:59 AM IST to keep storage
- * bounded. The log is an at-a-glance "are messages going out" trail, not a
- * permanent record — so a weekly clear is intentional.
+ * Keeps the WhatsApp audit log to the last 30 days: every night at 3:00 AM IST
+ * it deletes rows older than that. (It used to wipe everything every Sunday,
+ * which made "did she get her class link last Friday?" unanswerable by Monday.)
  */
 export class WhatsappLogCleanupService {
     private static instance: WhatsappLogCleanupService;
@@ -28,14 +31,14 @@ export class WhatsappLogCleanupService {
             return;
         }
 
-        // 'minute hour * * day-of-week' → 11:59 every Sunday (0), in IST.
-        this.cronTask = cron.schedule('59 11 * * 0', async () => {
-            logger.info('Running weekly WhatsApp audit log cleanup...');
+        // 3:00 AM IST every day, outside every class and reminder window.
+        this.cronTask = cron.schedule('0 3 * * *', async () => {
+            logger.info('Running WhatsApp audit log cleanup...');
             await this.clearLogs();
         }, { timezone: 'Asia/Kolkata' });
 
         this.isRunning = true;
-        logger.info('WhatsApp log cleanup enabled - wipes audit log every Sunday at 11:59 AM IST');
+        logger.info(`WhatsApp log cleanup enabled - daily at 3:00 AM IST, keeps the last ${WHATSAPP_LOG_RETENTION_DAYS} days`);
     }
 
     public stopAutomation(): void {
@@ -53,12 +56,10 @@ export class WhatsappLogCleanupService {
 
     private async clearLogs(): Promise<void> {
         try {
-            // Class links from the last day stay: the failure handler still
-            // reads them to retry, to avoid double alerts, and to see later sends.
-            const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-            const result = await WhatsappLog.deleteMany({
-                $or: [{ 'context.kind': { $ne: 'class_link' } }, { createdAt: { $lt: dayAgo } }]
-            });
+            // 30 days is far beyond the day the class-link failure handler
+            // reads back, so nothing it still needs is ever removed.
+            const cutoff = new Date(Date.now() - WHATSAPP_LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+            const result = await WhatsappLog.deleteMany({ createdAt: { $lt: cutoff } });
             logger.info(`WhatsApp audit log cleanup: deleted ${result.deletedCount} log(s)`);
         } catch (error: any) {
             logger.error(`Error clearing WhatsApp audit log: ${error?.message || error}`);

@@ -85,7 +85,11 @@ const WhatsappLogs: React.FC = () => {
 
   const retry = async (log: WhatsappLogEntry) => {
     const who = log.userName || log.phone;
-    if (!window.confirm(`Send this class link to ${who} again now?`)) return;
+    const st = statusOf(log);
+    const warning = st === 'delivered' || st === 'read'
+      ? `WhatsApp says this was already ${st === 'read' ? 'read' : 'delivered'}. Send it to ${who} again anyway?`
+      : `Send this class link to ${who} again now?`;
+    if (!window.confirm(warning)) return;
     setRetryingId(log._id);
     try {
       const res = await WhatsappLogService.retry(log._id);
@@ -115,7 +119,7 @@ const WhatsappLogs: React.FC = () => {
             <MessageSquare className="h-6 w-6" />
             WhatsApp Logs
           </h1>
-          <p className="text-gray-600 mt-1">Audit of every WhatsApp send via MSG91 (cleared weekly, Sunday 11:59 AM)</p>
+          <p className="text-gray-600 mt-1">Every WhatsApp sent via MSG91, kept for the last 30 days</p>
         </div>
         <Button onClick={() => fetchLogs(page, status, true)} disabled={refreshing} variant="outline" className="flex items-center gap-2">
           <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
