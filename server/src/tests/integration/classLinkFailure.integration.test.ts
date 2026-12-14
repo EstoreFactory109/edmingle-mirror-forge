@@ -94,7 +94,7 @@ describe('class link delivery failures', () => {
         expect(alert.name).toBe('class_link_failed_alert');
         expect(Object.values(alert.to_and_components[0].components).map((c: any) => c.value)).toEqual([
             'Asha Rao', '+91 90000 00001', 'Pregnancy 101 - Morning', 'Mon 14 Dec, 7:00 AM', LINK,
-            'this number is not on WhatsApp, or her WhatsApp app is very old'
+            'this number is not on WhatsApp, or her WhatsApp app is too old or not set up fully'
         ]);
         expect((await WhatsappLog.findById(row._id).lean() as any).support_alerted_at).toBeInstanceOf(Date);
     });

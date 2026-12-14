@@ -30,54 +30,102 @@ export const SAME_CLASS_WINDOW_MS = 12 * 60 * 60_000;
 const MAX_ALERT_ATTEMPTS = 3;
 const ALERT_RETRY_MS = 15 * 60_000;
 
-/** Meta codes for "try again later": rate limits and temporary WhatsApp errors. */
-const RETRYABLE_CODES = new Set(["130429", "131048", "131056", "131000", "131016", "131049", "network"]);
+/**
+ * Meta codes for "try again later": rate limits and temporary WhatsApp errors.
+ * Not 131049 (Meta "held it back for healthy engagement"): Meta says to wait at
+ * least 24 hours before resending, so a retry minutes later before class does
+ * nothing and only delays the support alert.
+ */
+const RETRYABLE_CODES = new Set(["130429", "131048", "131056", "131000", "131016", "133004", "network"]);
 
 export function isRetryable(code: string | null | undefined, reason: string | null | undefined): boolean {
     const c = String(code ?? "");
     if (RETRYABLE_CODES.has(c)) return true;
     if (/^http_5\d\d$/.test(c)) return true;
-    return /timeout|timed out|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up|temporar|try again|rate limit|throttl/i
+    return /timeout|timed out|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up|temporar|try again|rate limit|throttl|dropped due to ttl|ttl.*expired/i
         .test(String(reason ?? ""));
 }
 
 /**
  * Why it failed, for the support team: no codes, no jargon. "She" because the
- * students are expecting mothers.
+ * students are expecting mothers. Based on Meta's official WhatsApp error code
+ * list and MSG91's own error/TTL help pages. Each line says what happened and,
+ * where it matters, whether it is something on her side or ours.
  */
+const SIMPLE_BY_CODE: Record<string, string> = {
+    // Her phone / her WhatsApp
+    "131026": "this number is not on WhatsApp, or her WhatsApp app is too old or not set up fully",
+    "131050": "she has turned off promotional messages from businesses on her WhatsApp",
+    "130403": "her number is blocked on our WhatsApp account",
+    "131047": "she has not replied to us in the last 24 hours, so WhatsApp only allows an approved message format",
+    "131021": "the message was sent to our own WhatsApp number by mistake",
+    // Meta decided not to deliver
+    "131049": "WhatsApp chose not to deliver it, to stop her getting too many business messages. Trying again the same day usually does not work",
+    "130472": "WhatsApp held it back as part of its own testing on her number. Nothing is wrong on our side",
+    // Too many messages
+    "130429": "too many messages went out at the same time and WhatsApp asked us to slow down",
+    "131048": "WhatsApp has limited our sending because too many people marked our messages as spam",
+    "131056": "we sent her too many messages in a short time, so WhatsApp held this one back",
+    // Temporary WhatsApp problems
+    "131000": "WhatsApp had a temporary problem on their side",
+    "131016": "WhatsApp had a temporary problem on their side",
+    "133004": "WhatsApp had a temporary problem on their side",
+    // Our message (tech team)
+    "132000": "the details filled into the message did not match the approved message format (the tech team needs to fix it)",
+    "132012": "the details filled into the message did not match the approved message format (the tech team needs to fix it)",
+    "132001": "this message format is not approved on WhatsApp yet, or was deleted (the tech team needs to fix it)",
+    "132005": "the message was too long for its approved format (the tech team needs to fix it)",
+    "132007": "WhatsApp says this message breaks its content rules (the tech team needs to fix it)",
+    "132015": "WhatsApp paused this message format because of low quality (the tech team needs to fix it)",
+    "132016": "WhatsApp switched this message format off permanently because of low quality (the tech team needs to fix it)",
+    "131051": "WhatsApp does not support this kind of message (the tech team needs to fix it)",
+    "131053": "the picture or file in the message could not be uploaded (the tech team needs to fix it)",
+    "131005": "our system sent the message to WhatsApp incorrectly (the tech team needs to fix it)",
+    "131008": "our system sent the message to WhatsApp incorrectly (the tech team needs to fix it)",
+    "131009": "our system sent the message to WhatsApp incorrectly (the tech team needs to fix it)",
+    "135000": "our system sent the message to WhatsApp incorrectly (the tech team needs to fix it)",
+    // Our WhatsApp business account (admin/tech team)
+    "131042": "there is a payment problem with our WhatsApp business account (the admin team needs to fix it)",
+    "131031": "our WhatsApp business account is locked or restricted (the admin team needs to fix it)",
+    "368": "our WhatsApp business account is restricted for breaking a WhatsApp rule (the admin team needs to fix it)",
+    "131057": "our WhatsApp business account is under maintenance by WhatsApp",
+    "130497": "our WhatsApp business account is not allowed to message numbers in her country",
+    "133010": "our WhatsApp sending number is not registered properly (the tech team needs to fix it)",
+    "131063": "WhatsApp blocked this promotional message on our account (the tech team needs to fix it)",
+    "131064": "WhatsApp limited our messages because a message format was in the wrong category (the tech team needs to fix it)",
+    // Codes from our own sender
+    "invalid_phone": "the phone number saved for her is not a valid WhatsApp number",
+    "not_configured": "WhatsApp sending is not set up correctly on our system (the tech team needs to fix it)",
+    "network": "our system could not reach WhatsApp (internet/network problem)",
+};
+
 export function toSimpleReason(code: string | null | undefined, reason: string | null | undefined): string {
     const c = String(code ?? "");
     const r = String(reason ?? "").toLowerCase();
-    if (c === "131026" || /undeliverable|not.*on whatsapp|not a whatsapp|incapable/.test(r)) {
-        return "this number is not on WhatsApp, or her WhatsApp app is very old";
+    if (SIMPLE_BY_CODE[c]) return SIMPLE_BY_CODE[c];
+    if (/^http_5\d\d$/.test(c)) return "WhatsApp had a temporary problem on their side";
+    // MSG91 gives no code for this one: "Message dropped due to TTL for the
+    // template passed". The message reached WhatsApp but not her phone within
+    // the time limit set on that message format, so WhatsApp gave up. Checked
+    // before the "template" wording below, which it would otherwise match.
+    if (/\bttl\b|time.to.live|dropped/.test(r)) {
+        return "her phone did not receive it in time (it was probably switched off or had no internet), so WhatsApp gave up and dropped the message";
     }
-    if (c === "131050" || /stop.*marketing|opted out|blocked/.test(r)) {
-        return "she has stopped or blocked messages from our WhatsApp number";
-    }
-    if (c === "131049" || /ecosystem|healthy/.test(r)) {
-        return "WhatsApp held back the message for now to avoid too many messages to her";
-    }
-    if (["130429", "131048", "131056"].includes(c) || /rate limit|throttl|spam/.test(r)) {
-        return "too many messages went out at the same time and WhatsApp asked us to slow down";
-    }
-    if (c === "131000" || c === "131016" || /^http_5\d\d$/.test(c) || /service unavailable|something went wrong/.test(r)) {
-        return "WhatsApp had a temporary problem on their side";
-    }
-    if (c === "network" || /timeout|timed out|econn|socket/.test(r)) {
-        return "our system could not reach WhatsApp (internet/network problem)";
-    }
-    if (/^132\d{3}$/.test(c) || /template|parameter/.test(r)) {
-        return "our message format has a problem (the tech team needs to fix it)";
-    }
-    if (/balance|credit|insufficient|wallet/.test(r)) {
-        return "our WhatsApp sending balance has run out";
-    }
-    if (c === "invalid_phone" || /invalid.*(number|phone)/.test(r)) {
-        return "the phone number saved for her is not a valid WhatsApp number";
-    }
-    if (c === "not_configured") {
-        return "WhatsApp sending is not set up correctly on our system (the tech team needs to fix it)";
-    }
+    if (/undeliverable|not.*on whatsapp|not a whatsapp|incapable/.test(r)) return SIMPLE_BY_CODE["131026"];
+    if (/stop.*marketing|opted out/.test(r)) return SIMPLE_BY_CODE["131050"];
+    if (/ecosystem|healthy/.test(r)) return SIMPLE_BY_CODE["131049"];
+    if (/rate limit|throttl/.test(r)) return SIMPLE_BY_CODE["130429"];
+    if (/spam/.test(r)) return SIMPLE_BY_CODE["131048"];
+    if (/service unavailable|something went wrong|unknown error/.test(r)) return SIMPLE_BY_CODE["131000"];
+    if (/timeout|timed out|econn|socket/.test(r)) return SIMPLE_BY_CODE["network"];
+    if (/balance|credit|insufficient|wallet/.test(r)) return "our WhatsApp sending balance has run out";
+    if (/invalid.*(number|phone)/.test(r)) return SIMPLE_BY_CODE["invalid_phone"];
+    if (/template.*(not exist|does not exist|not found|not approved)/.test(r)) return SIMPLE_BY_CODE["132001"];
+    if (/template.*(paused)/.test(r)) return SIMPLE_BY_CODE["132015"];
+    if (/template.*(disabled)/.test(r)) return SIMPLE_BY_CODE["132016"];
+    if (/param/.test(r)) return SIMPLE_BY_CODE["132000"];
+    if (/^132\d{3}$/.test(c)) return "something is wrong with this message format (the tech team needs to fix it)";
+    if (/restricted|locked|policy/.test(r)) return SIMPLE_BY_CODE["131031"];
     return "WhatsApp could not deliver the message";
 }
 

@@ -74,18 +74,28 @@ describe('delivery reports', () => {
 
 describe('retryable or not', () => {
     it('retries temporary WhatsApp and network problems only', () => {
-        for (const code of ['130429', '131048', '131056', '131000', '131016', '131049', 'network', 'http_503']) {
+        for (const code of ['130429', '131048', '131056', '131000', '131016', 'network', 'http_503']) {
             expect(isRetryable(code, '')).toBe(true);
         }
-        for (const code of ['131026', '131050', '132001', 'invalid_phone', 'http_400', 'msg91_rejected', null]) {
+        for (const code of ['131026', '131049', '131050', '132001', 'invalid_phone', 'http_400', 'msg91_rejected', null]) {
             expect(isRetryable(code, 'whatever')).toBe(false);
         }
         expect(isRetryable(null, 'timeout of 10000ms exceeded')).toBe(true);
+        expect(isRetryable(null, 'Message dropped due to TTL for the template passed')).toBe(true);
     });
 
     it('explains every failure in plain words', () => {
         expect(toSimpleReason('131026', '')).toMatch(/not on WhatsApp/);
-        expect(toSimpleReason('131050', '')).toMatch(/blocked/);
+        expect(toSimpleReason('131050', '')).toMatch(/turned off promotional/);
+        // MSG91's real wording for a message left undelivered too long. It contains
+        // the word "template" but is a timing problem, not a format problem.
+        const ttl = 'Message dropped due to TTL for the template passed';
+        expect(toSimpleReason(null, ttl)).toMatch(/switched off or had no internet/);
+        expect(toSimpleReason(null, ttl)).not.toMatch(/message format|tech team/);
+        expect(toSimpleReason('131049', '')).toMatch(/chose not to deliver/);
+        expect(toSimpleReason('132015', '')).toMatch(/paused/);
+        expect(toSimpleReason(null, 'Template does not exist')).toMatch(/not approved/);
+        expect(toSimpleReason('131042', '')).toMatch(/payment problem/);
         expect(toSimpleReason('130429', '')).toMatch(/slow down/);
         expect(toSimpleReason('132001', '')).toMatch(/message format/);
         expect(toSimpleReason('msg91_rejected', '{"errors":"Insufficient balance"}')).toMatch(/balance/);
@@ -113,7 +123,7 @@ describe('decideFailure', () => {
 
     it('alerts straight away when a retry cannot help', () => {
         const d = decideFailure(row({ failure_code: '131026', failure_reason: 'undeliverable' }), noFacts);
-        expect(d).toEqual({ action: 'alert', reason: 'this number is not on WhatsApp, or her WhatsApp app is very old' });
+        expect(d).toEqual({ action: 'alert', reason: 'this number is not on WhatsApp, or her WhatsApp app is too old or not set up fully' });
     });
 
     it('stops retrying once the class has started', () => {
