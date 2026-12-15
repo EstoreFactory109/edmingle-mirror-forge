@@ -1,7 +1,7 @@
 import { env } from "@/config/configurations";
 import WhatsappLog, { type IWhatsappLog } from "@/models/AuditLog/whatsappLog.model";
 import { sendMsg91WaTemplate, sendMsg91WaText } from "@/services/Msg91/sendMsg91Otp.service";
-import { withRetryContext, type ClassLinkContext } from "@/services/Msg91/sendContext";
+import { withPlainRetryContext, withRetryContext, type ClassLinkContext } from "@/services/Msg91/sendContext";
 import logger from "@/utils/logger";
 
 /**
@@ -264,19 +264,22 @@ async function retry(row: LogDoc) {
     const payload = row.payload;
     if (!payload?.template) throw new Error("no stored payload to retry");
     const attempt = (row.attempt ?? 1) + 1;
-    logger.info(`Class-link retry (attempt ${attempt}) → ${row.phone} (${row.failure_code ?? "no code"})`);
-    return withRetryContext(row.context as ClassLinkContext, row.phone, { attempt, retryOf: String(row.retry_of ?? row._id) }, () =>
-        sendMsg91WaTemplate(row.phone, payload.template, payload.options)
-    );
+    const info = { attempt, retryOf: String(row.retry_of ?? row._id) };
+    const send = () => sendMsg91WaTemplate(row.phone, payload.template, payload.options);
+    logger.info(`WhatsApp retry of "${row.template}" (attempt ${attempt}) → ${row.phone} (${row.failure_code ?? "no code"})`);
+    return row.context?.kind === "class_link"
+        ? withRetryContext(row.context as ClassLinkContext, row.phone, info, send)
+        : withPlainRetryContext(info, send);
 }
 
 /**
- * Whether a log row can be re-sent by hand: any class link whose message is
- * stored, whatever its status. "Accepted" or even "Delivered" can still be
- * worth re-sending (no report yet, or she says she never got it).
+ * Whether a log row can be re-sent by hand: any message whose content is
+ * stored (every template message except OTPs, sent after this update),
+ * whatever its status. "Accepted" or even "Delivered" can still be worth
+ * re-sending (no report yet, or she says she never got it).
  */
 export function canRetryManually(row: Pick<IWhatsappLog, "context" | "payload" | "manual_retry_at">): boolean {
-    return row.context?.kind === "class_link" && Boolean(row.payload?.template) && !row.manual_retry_at;
+    return Boolean(row.payload?.template) && !row.manual_retry_at;
 }
 
 /**
@@ -295,7 +298,7 @@ export async function retryManually(logId: string): Promise<{ ok: boolean; messa
             ok: false,
             message: row.manual_retry_at
                 ? "This message was already retried"
-                : "Only class links sent after this update can be re-sent (older messages did not save their content)"
+                : "This message cannot be re-sent: it is an OTP, or it was sent before this update and its content was not saved"
         };
     }
 
@@ -319,10 +322,105 @@ export async function retryManually(logId: string): Promise<{ ok: boolean; messa
             ? { ok: true, message: "Sent again. The new row shows whether WhatsApp delivers it." }
             : { ok: false, message: "MSG91 refused the message again. See the new row for the reason." };
     } catch (error: any) {
-        logger.error(`Manual class-link retry failed for ${row.phone}: ${error?.message ?? error}`);
+        logger.error(`Manual WhatsApp retry failed for ${row.phone}: ${error?.message ?? error}`);
         await WhatsappLog.updateOne({ _id: row._id }, { $set: { manual_retry_at: null } });
         return { ok: false, message: "Could not send it again. Please try once more." };
     }
+}
+
+/**
+ * Every other WhatsApp (renewals, reminders, offers, payment notices — never
+ * OTPs, whose content is not stored): a failure a retry can fix is re-sent up
+ * to 3 times. No support alert; the logs page shows the final result.
+ *
+ * Not urgent like a class link, so the waits are longer (5 min, 30 min, 2 h:
+ * long enough for a phone that was off to come back), only at hours people
+ * are awake, and never more than a day after the first send, when the message
+ * could be out of date.
+ */
+export const GENERAL_RETRY_DELAYS_MS = [5, 30, 120].map((m) => m * 60_000);
+export const GENERAL_RETRY_MAX_AGE_MS = 24 * 60 * 60_000;
+/** Retries go out between 9 AM and 9 PM India time. */
+const AWAKE_FROM_HOUR_IST = 9;
+const AWAKE_UNTIL_HOUR_IST = 21;
+const IST_OFFSET_MS = 5.5 * 60 * 60_000;
+
+/** `at`, or 9 AM IST next if `at` falls at night (9 PM – 9 AM IST). */
+export function nextAwakeTime(at: Date): Date {
+    const ist = new Date(at.getTime() + IST_OFFSET_MS);
+    const hour = ist.getUTCHours();
+    if (hour >= AWAKE_FROM_HOUR_IST && hour < AWAKE_UNTIL_HOUR_IST) return at;
+    const morning = new Date(ist);
+    if (hour >= AWAKE_UNTIL_HOUR_IST) morning.setUTCDate(morning.getUTCDate() + 1);
+    morning.setUTCHours(AWAKE_FROM_HOUR_IST, 0, 0, 0);
+    return new Date(morning.getTime() - IST_OFFSET_MS);
+}
+
+export type GeneralFailureDecision =
+    | { action: "superseded" }
+    | { action: "wait"; until: Date }
+    | { action: "retry" }
+    | { action: "give_up"; outcome: "not_retryable" | "retries_used" | "too_late" };
+
+/** What to do with one failed row that is not a class link. Pure, so it is unit-tested. */
+export function decideGeneralFailure(
+    row: Pick<IWhatsappLog, "attempt" | "rejected_on_send" | "failure_code" | "failure_reason" | "status_at" | "createdAt">,
+    facts: { hasLaterSend: boolean; firstSentAt: Date; now: Date }
+): GeneralFailureDecision {
+    if (facts.hasLaterSend) return { action: "superseded" };
+    if (!isRetryable(row.failure_code, row.failure_reason)) return { action: "give_up", outcome: "not_retryable" };
+    const attempt = row.attempt ?? 1;
+    if (attempt > MAX_RETRIES) return { action: "give_up", outcome: "retries_used" };
+
+    const createdAt = new Date(row.createdAt ?? facts.now).getTime();
+    const failedAt = new Date(row.status_at ?? row.createdAt ?? facts.now).getTime();
+    // MSG91 refused the first send outright: many senders try again on their
+    // own next run, so give them half an hour first (a later send supersedes).
+    const wait = row.rejected_on_send && attempt === 1
+        ? Math.max(CALLER_RETRY_GRACE_MS, GENERAL_RETRY_DELAYS_MS[0])
+        : GENERAL_RETRY_DELAYS_MS[attempt - 1];
+    const due = nextAwakeTime(new Date(Math.max(failedAt, createdAt) + wait));
+    if (due.getTime() - facts.firstSentAt.getTime() > GENERAL_RETRY_MAX_AGE_MS) return { action: "give_up", outcome: "too_late" };
+    if (facts.now.getTime() < due.getTime()) return { action: "wait", until: due };
+    return { action: "retry" };
+}
+
+async function generalFactsFor(row: LogDoc, now: Date) {
+    const chainId = row.retry_of ?? row._id;
+    const [later, first] = await Promise.all([
+        WhatsappLog.exists({
+            phone: row.phone,
+            template: row.template,
+            _id: { $ne: row._id },
+            retry_of: { $ne: chainId },
+            createdAt: { $gt: new Date(row.createdAt ?? now) }
+        }),
+        row.retry_of ? WhatsappLog.findById(row.retry_of).select("createdAt").lean<{ createdAt?: Date }>() : null
+    ]);
+    return { hasLaterSend: Boolean(later), firstSentAt: new Date(first?.createdAt ?? row.createdAt ?? now), now };
+}
+
+async function handleGeneralRow(row: LogDoc, now: Date): Promise<string> {
+    const decision = decideGeneralFailure(row, await generalFactsFor(row, now));
+    if (decision.action === "wait") {
+        await WhatsappLog.updateOne({ _id: row._id }, { $set: { next_retry_at: decision.until } });
+        return "wait";
+    }
+    const outcome = decision.action === "give_up" ? decision.outcome : decision.action;
+    const claimed = await WhatsappLog.findOneAndUpdate(
+        { _id: row._id, failure_handled_at: null },
+        { $set: { failure_handled_at: now, failure_outcome: outcome, next_retry_at: null } }
+    );
+    if (!claimed) return "taken";
+    if (decision.action === "retry") {
+        try {
+            await retry(row);
+        } catch (error: any) {
+            logger.error(`WhatsApp retry failed to start for ${row.phone}: ${error?.message ?? error}`);
+            await WhatsappLog.updateOne({ _id: row._id }, { $set: { failure_handled_at: null, failure_outcome: null, next_retry_at: new Date(now.getTime() + 60_000) } });
+        }
+    }
+    return outcome;
 }
 
 /** Handles one failed row. Returns what was done, for the sweep's log line. */
@@ -380,25 +478,29 @@ async function handleRow(row: LogDoc, now: Date): Promise<string> {
 }
 
 /**
- * One sweep over class-link failures from the last day that are not handled
- * yet and are due. Oldest first, so retries keep their order.
+ * One sweep over failed WhatsApps from the last day that are not handled yet
+ * and are due: class links (retry, then alert support) and every other message
+ * whose content is stored (retry only). Oldest first, so retries keep their order.
  */
 export async function processClassLinkFailures(now: Date = new Date()): Promise<Record<string, number>> {
-    const rows = await WhatsappLog.find({
-        "context.kind": "class_link",
+    const due = {
         status: "failed",
         failure_handled_at: null,
-        createdAt: { $gte: new Date(now.getTime() - 24 * 60 * 60_000) },
+        createdAt: { $gte: new Date(now.getTime() - 26 * 60 * 60_000) },
         $or: [{ next_retry_at: null }, { next_retry_at: { $lte: now } }]
-    }).sort({ createdAt: 1 }).limit(100).lean<LogDoc[]>();
+    };
+    const [classRows, otherRows] = await Promise.all([
+        WhatsappLog.find({ ...due, "context.kind": "class_link" }).sort({ createdAt: 1 }).limit(100).lean<LogDoc[]>(),
+        WhatsappLog.find({ ...due, "context.kind": { $ne: "class_link" }, "payload.template": { $exists: true } }).sort({ createdAt: 1 }).limit(100).lean<LogDoc[]>()
+    ]);
 
     const counts: Record<string, number> = {};
-    for (const row of rows) {
+    for (const row of [...classRows, ...otherRows]) {
         try {
-            const outcome = await handleRow(row, now);
+            const outcome = row.context?.kind === "class_link" ? await handleRow(row, now) : await handleGeneralRow(row, now);
             counts[outcome] = (counts[outcome] ?? 0) + 1;
         } catch (error: any) {
-            logger.error(`Class-link failure handling broke for row ${row._id}: ${error?.message ?? error}`);
+            logger.error(`WhatsApp failure handling broke for row ${row._id}: ${error?.message ?? error}`);
         }
     }
     return counts;

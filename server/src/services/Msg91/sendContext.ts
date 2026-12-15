@@ -52,7 +52,8 @@ export interface RetryInfo {
 }
 
 interface Store {
-    shared: Omit<ClassLinkContext, "student_id" | "student_name" | "phone_key">;
+    /** Null for a retry of a message that is not a class link. */
+    shared: Omit<ClassLinkContext, "student_id" | "student_name" | "phone_key"> | null;
     byPhone: Map<string, ClassLinkRecipient>;
     retry?: RetryInfo;
 }
@@ -91,6 +92,16 @@ export function withRetryContext<T>(context: ClassLinkContext, phone: string, re
     return storage.run({ shared, byPhone, retry }, fn);
 }
 
+/** Re-sends a stored message that is not a class link, linked to its first attempt. */
+export function withPlainRetryContext<T>(retry: RetryInfo, fn: () => Promise<T>): Promise<T> {
+    return storage.run({ shared: null, byPhone: new Map(), retry }, fn);
+}
+
+/** Retry details when the current send is a retry, of any message. */
+export function currentRetryInfo(): RetryInfo | undefined {
+    return storage.getStore()?.retry;
+}
+
 /** Last 10 digits of a phone number, however it was written. */
 export function phoneKey(phone: string | null | undefined): string {
     return String(phone ?? "").replace(/\D/g, "").slice(-10);
@@ -99,7 +110,7 @@ export function phoneKey(phone: string | null | undefined): string {
 /** The context for a send to `phone`, or null when the send is not a class link. */
 export function currentClassLinkContext(phone: string): { context: ClassLinkContext; retry?: RetryInfo } | null {
     const store = storage.getStore();
-    if (!store) return null;
+    if (!store?.shared) return null;
     const recipient = store.byPhone.get(phoneKey(phone));
     return {
         context: {

@@ -139,8 +139,8 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
     },
     {
         key: "class_link_failure_handling",
-        label: "Failed Class Link Handling",
-        description: "When a class link WhatsApp is not delivered: retries it up to 3 times if the problem is temporary, otherwise sends the support team a WhatsApp with the student, course, class time, link and reason so they can send it by hand."
+        label: "Failed WhatsApp Retries",
+        description: "When a WhatsApp is not delivered for a temporary reason (phone off, WhatsApp busy), sends it again up to 3 times. Class links are retried within minutes and, if they still fail, the support team gets a WhatsApp with the student, course, class time, link and reason. Other messages (renewals, reminders, offers) are retried after 5 min, 30 min and 2 hours, only between 9 AM and 9 PM. OTPs are never re-sent."
     },
     {
         key: "whatsapp_assistant",

@@ -6,7 +6,9 @@ import {
     buildSupportAlert,
     supportAlertText,
     RETRY_DELAYS_MS,
-    CALLER_RETRY_GRACE_MS
+    CALLER_RETRY_GRACE_MS,
+    decideGeneralFailure,
+    nextAwakeTime,
 } from '@/services/Msg91/classLinkFailure';
 import { canMoveStatus, parseReports, maskBody, looksLikeDeliveryReport } from '@/services/Msg91/deliveryReport';
 import { formatClassTime, phoneKey } from '@/services/Msg91/sendContext';
@@ -178,5 +180,47 @@ describe('send context helpers', () => {
     it('formats class time in India time and keys phones by their last 10 digits', () => {
         expect(formatClassTime(new Date('2026-12-14T01:30:00.000Z'))).toBe('Mon, 14 Dec, 7:00 AM');
         expect(phoneKey('+91 90000-00001')).toBe('9000000001');
+    });
+});
+
+describe('retrying messages that are not class links', () => {
+    const IST = (hhmm: string, day = '2026-12-15') => new Date(`${day}T${hhmm}:00+05:30`);
+    const general = (over: Record<string, any> = {}) => ({
+        attempt: 1, rejected_on_send: false, failure_code: null,
+        failure_reason: 'Message dropped due to TTL for the template passed',
+        createdAt: IST('10:00'), status_at: IST('10:19'), ...over
+    });
+    const facts = (now: Date, over: Record<string, any> = {}) => ({ hasLaterSend: false, firstSentAt: IST('10:00'), now, ...over });
+
+    it('only sends while people are awake (9 AM - 9 PM IST)', () => {
+        expect(nextAwakeTime(IST('14:00')).getTime()).toBe(IST('14:00').getTime());
+        expect(nextAwakeTime(IST('02:19')).getTime()).toBe(IST('09:00').getTime());
+        expect(nextAwakeTime(IST('22:30')).getTime()).toBe(IST('09:00', '2026-12-16').getTime());
+    });
+
+    it('retries a dropped renewal after 5 min, then 30 min, then 2 hours', () => {
+        expect(decideGeneralFailure(general(), facts(IST('10:20')))).toEqual({ action: 'wait', until: IST('10:24') });
+        expect(decideGeneralFailure(general(), facts(IST('10:24')))).toEqual({ action: 'retry' });
+        expect(decideGeneralFailure(general({ attempt: 2, status_at: IST('10:40') }), facts(IST('10:41')))).toEqual({ action: 'wait', until: IST('11:10') });
+        expect(decideGeneralFailure(general({ attempt: 3, status_at: IST('11:30') }), facts(IST('13:30')))).toEqual({ action: 'retry' });
+        expect(decideGeneralFailure(general({ attempt: 4 }), facts(IST('16:00')))).toEqual({ action: 'give_up', outcome: 'retries_used' });
+    });
+
+    it('a night-time failure waits for the morning', () => {
+        const night = general({ createdAt: IST('02:00'), status_at: IST('02:19') });
+        expect(decideGeneralFailure(night, facts(IST('02:30'), { firstSentAt: IST('02:00') }))).toEqual({ action: 'wait', until: IST('09:00') });
+    });
+
+    it('does not retry what a retry cannot fix, a message re-sent since, or one over a day old', () => {
+        expect(decideGeneralFailure(general({ failure_code: '131026', failure_reason: '' }), facts(IST('11:00')))).toEqual({ action: 'give_up', outcome: 'not_retryable' });
+        expect(decideGeneralFailure(general({ failure_code: '131049', failure_reason: '' }), facts(IST('11:00')))).toEqual({ action: 'give_up', outcome: 'not_retryable' });
+        expect(decideGeneralFailure(general(), facts(IST('11:00'), { hasLaterSend: true }))).toEqual({ action: 'superseded' });
+        const late = general({ attempt: 3, createdAt: IST('20:00'), status_at: IST('20:50') });
+        expect(decideGeneralFailure(late, facts(IST('20:55'), { firstSentAt: IST('08:00') }))).toEqual({ action: 'give_up', outcome: 'too_late' });
+    });
+
+    it('gives the sender half an hour to re-send a refused first send itself', () => {
+        const refused = general({ rejected_on_send: true, failure_code: 'network', status_at: IST('10:00') });
+        expect(decideGeneralFailure(refused, facts(IST('10:10')))).toEqual({ action: 'wait', until: IST('10:30') });
     });
 });

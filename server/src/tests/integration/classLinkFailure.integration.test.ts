@@ -130,7 +130,7 @@ describe('class link delivery failures', () => {
         expect(recipients()).toEqual([STUDENT, STUDENT]);
     });
 
-    test('messages that are not class links are never retried or alerted', async () => {
+    test('an OTP is never stored, retried or alerted', async () => {
         await sendMsg91WaTemplate(STUDENT, 'otp_template', { bodyValues: ['123456'] });
         // Ordinary sends still log in the background, as before.
         let row: any = null;
@@ -168,7 +168,33 @@ describe('class link delivery failures', () => {
         expect(recipients()).toEqual([STUDENT, STUDENT]);
     });
 
-    test('a message without its content stored (not a class link) cannot be re-sent', async () => {
+    test('a renewal reminder dropped by WhatsApp is retried (no support alert), and can be re-sent by hand', async () => {
+        await sendMsg91WaTemplate(STUDENT, 'renewal_remainder', { bodyValues: ['Pregnancy 101', 'https://app/renew'] });
+        let row: any = null;
+        for (let i = 0; i < 50 && !row; i++) {
+            row = await WhatsappLog.findOne().lean();
+            if (!row) await new Promise((r) => setTimeout(r, 20));
+        }
+        expect(row.payload).toEqual({ template: 'renewal_remainder', options: { bodyValues: ['Pregnancy 101', 'https://app/renew'] } });
+        await handleDeliveryReports({ requestId: row.requestId, status: 'failed', reason: 'Message dropped due to TTL for the template passed' });
+
+        // Due 5 minutes after the failure, moved to 9 AM IST if that is at night.
+        const failed: any = await WhatsappLog.findById(row._id).lean();
+        const ist = new Date(new Date(failed.status_at).getTime() + 5 * 60_000 + 5.5 * 3600_000);
+        const h = ist.getUTCHours();
+        const due = new Date(new Date(failed.status_at).getTime() + 5 * 60_000 + (h >= 9 && h < 21 ? 0 : 12 * 3600_000));
+        await processClassLinkFailures(new Date(due.getTime() + 60_000));
+        // a later sweep sends nothing more for the same failure
+        await processClassLinkFailures(new Date(due.getTime() + 2 * 60_000));
+        expect(recipients()).toEqual([STUDENT, STUDENT]);
+        const resend: any = await WhatsappLog.findOne({ retry_of: row._id }).lean();
+        expect(resend).toMatchObject({ attempt: 2, template: 'renewal_remainder' });
+
+        expect(await retryManually(String(resend._id))).toMatchObject({ ok: true });
+        expect(recipients()).toEqual([STUDENT, STUDENT, STUDENT]);
+    });
+
+    test('an OTP cannot be re-sent by hand', async () => {
         await sendMsg91WaTemplate(STUDENT, 'otp_template', { bodyValues: ['123456'] });
         let row: any = null;
         for (let i = 0; i < 50 && !row; i++) {

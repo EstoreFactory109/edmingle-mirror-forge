@@ -88,7 +88,7 @@ const WhatsappLogs: React.FC = () => {
     const st = statusOf(log);
     const warning = st === 'delivered' || st === 'read'
       ? `WhatsApp says this was already ${st === 'read' ? 'read' : 'delivered'}. Send it to ${who} again anyway?`
-      : `Send this class link to ${who} again now?`;
+      : `Send this ${log.context?.kind === 'class_link' ? 'class link' : 'message'} to ${who} again now?`;
     if (!window.confirm(warning)) return;
     setRetryingId(log._id);
     try {
@@ -264,7 +264,7 @@ const StatusBadge: React.FC<{ log: WhatsappLogEntry }> = ({ log }) => {
   return <Badge className={badge.className}>{badge.label}</Badge>;
 };
 
-/** Why it failed in plain words, plus what happened next for a class link. */
+/** Why it failed in plain words, plus what happened next (retries, support alert). */
 const LogDetails: React.FC<{ log: WhatsappLogEntry; formatWhen: (iso?: string) => string }> = ({ log, formatWhen }) => {
   const failed = statusOf(log) === 'failed';
   const isClassLink = log.context?.kind === 'class_link';
@@ -283,6 +283,21 @@ const LogDetails: React.FC<{ log: WhatsappLogEntry; formatWhen: (iso?: string) =
           Class link{log.context?.course ? ` · ${log.context.course}` : ''}{log.context?.class_time ? ` · ${log.context.class_time}` : ''}
           {retryNumber > 0 && <> · Retry {retryNumber} of 3</>}
         </div>
+      )}
+      {!isClassLink && retryNumber > 0 && (
+        <div className="text-xs text-gray-500">Automatic retry {retryNumber} of 3</div>
+      )}
+      {failed && !isClassLink && log.failure_outcome === 'retries_used' && (
+        <div className="text-xs text-gray-500">Not sent again: it already failed 3 times</div>
+      )}
+      {failed && !isClassLink && log.failure_outcome === 'not_retryable' && (
+        <div className="text-xs text-gray-500">Not sent again automatically: trying again would not help</div>
+      )}
+      {failed && !isClassLink && log.failure_outcome === 'too_late' && (
+        <div className="text-xs text-gray-500">Not sent again: it is now over a day old</div>
+      )}
+      {log.failure_outcome === 'retry' && (
+        <div className="text-xs text-gray-500">Sent again automatically (see the newer row)</div>
       )}
       {log.support_alerted_at && (
         <div className="text-xs font-medium text-orange-700">Support alerted at {formatWhen(log.support_alerted_at)}</div>

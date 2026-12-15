@@ -63,12 +63,19 @@ class EnrollmentExpirationAutomationService {
 
         logger.info('Starting enrollment expiration automation service...');
 
-        // Run daily at 2:00 AM
+        // 2:00 AM: switch off enrollments whose access has ended, before the
+        // morning class links go out. No messages at this hour.
         cron.schedule('0 2 * * *', async () => {
-            logger.info('Running scheduled enrollment expiration check...');
-            await this.checkAndProcessExpiringEnrollments();
+            logger.info('Running scheduled enrollment expiry status update...');
+            await this.checkAndProcessExpiringEnrollments('expire');
         });
-        logger.info('Enrollment expiration automation enabled - runs daily at 2:00 AM');
+        // 10:00 AM IST: the renewal reminders. At 2 AM many phones are off, and
+        // WhatsApp dropped the messages before they could be delivered.
+        cron.schedule('0 10 * * *', async () => {
+            logger.info('Running scheduled renewal reminders...');
+            await this.checkAndProcessExpiringEnrollments('reminders');
+        }, { timezone: 'Asia/Kolkata' });
+        logger.info('Enrollment expiration automation enabled - expiry at 2:00 AM, renewal reminders at 10:00 AM IST');
 
         this.isRunning = true;
         logger.info('Enrollment expiration automation service started successfully');
@@ -87,7 +94,7 @@ class EnrollmentExpirationAutomationService {
     /**
      * Check and process expiring enrollments
      */
-    private async checkAndProcessExpiringEnrollments() {
+    private async checkAndProcessExpiringEnrollments(mode: 'all' | 'reminders' | 'expire' = 'all') {
         try {
             // Use local time (IST) for date comparisons since server runs in IST
             // and business logic is based on IST dates
@@ -176,8 +183,8 @@ class EnrollmentExpirationAutomationService {
 
             // Toggle ONLY governs the WhatsApp renewal reminders. The expired-enrollment
             // status update below always runs so access control is never affected.
-            const remindersEnabled = await isAutomationEnabled('course_expiry_reminders');
-            if (!remindersEnabled) {
+            const remindersEnabled = mode !== 'expire' && await isAutomationEnabled('course_expiry_reminders');
+            if (mode !== 'expire' && !remindersEnabled) {
                 logger.info('Course expiry reminders automation is disabled — skipping reminder messages (expiry status updates still run).');
             }
 
@@ -271,9 +278,11 @@ class EnrollmentExpirationAutomationService {
                 }
             }
 
-            // Update expired enrollments
-            await checkAndUpdateExpiredEnrollments(expiredEnrollments);
-            logger.info(`Updated ${expiredEnrollments.length} expired enrollments`);
+            // Update expired enrollments (the 2 AM run; the 10 AM run only sends reminders)
+            if (mode !== 'reminders') {
+                await checkAndUpdateExpiredEnrollments(expiredEnrollments);
+                logger.info(`Updated ${expiredEnrollments.length} expired enrollments`);
+            }
 
             logger.info('Enrollment expiration check completed successfully');
         } catch (error: any) {
@@ -324,8 +333,8 @@ class EnrollmentExpirationAutomationService {
     } {
         return {
             isRunning: this.isRunning,
-            schedule: "0 2 * * *", // Every day at 2:00 AM
-            timeWindow: "2:00 AM daily"
+            schedule: "0 2 * * * (expiry) / 0 10 * * * IST (renewal reminders)",
+            timeWindow: "2:00 AM expiry, 10:00 AM IST reminders"
         };
     }
 }

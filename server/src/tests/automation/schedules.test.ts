@@ -68,7 +68,7 @@ const SERVICES: Array<{
         name: 'EnrollmentExpirationAutomationService',
         getInstance: () => EnrollmentExpirationAutomationService.getInstance(),
         startMethod: 'startAutomation',
-        expected: [{ expr: '0 2 * * *' }],
+        expected: [{ expr: '0 2 * * *' }, { expr: '0 10 * * *', tz: IST }],
     },
     {
         name: 'SubBatchReminderAutomationService',

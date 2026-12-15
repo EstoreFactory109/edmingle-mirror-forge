@@ -3,7 +3,7 @@ import axios from "axios";
 import serviceResponse from "@/utils/serviceResponse";
 import logger from "@/utils/logger";
 import { createWhatsappLog, recordWhatsappLog, type IWhatsappLog } from "@/models/AuditLog/whatsappLog.model";
-import { currentClassLinkContext } from "@/services/Msg91/sendContext";
+import { currentClassLinkContext, currentRetryInfo } from "@/services/Msg91/sendContext";
 
 /**
  * MSG91 WhatsApp Business API sender.
@@ -70,19 +70,21 @@ export async function sendMsg91WaTemplate(
     templateName: string | undefined,
     options: Msg91WaTemplateOptions = {}
 ) {
-    // A class link carries its context (who, which class, which link) on the
-    // log row, plus the exact payload, so a failure can be retried or handed to
-    // support. Everything else logs exactly as before.
+    // Every template message stores its exact payload, so a failure can be
+    // retried. Never an OTP: the code must not sit in the logs, and a re-sent
+    // OTP would be stale. A class link also carries its context (who, which
+    // class, which link) so support can be told.
     const classLink = currentClassLinkContext(phoneNumber);
+    const retry = classLink?.retry ?? currentRetryInfo();
+    const isOtp = Boolean(templateName) && (templateName === env.msg91WaOtpTemplate || /otp|auth/i.test(String(templateName)));
     const log = async (entry: IWhatsappLog) => {
-        if (!classLink) return recordWhatsappLog(entry);
-        await createWhatsappLog({
-            ...entry,
-            context: classLink.context,
-            payload: templateName ? { template: templateName, options: { ...options } } : null,
-            attempt: classLink.retry?.attempt ?? 1,
-            retry_of: (classLink.retry?.retryOf as any) ?? null
-        });
+        const extra = {
+            payload: templateName && !isOtp ? { template: templateName, options: { ...options } } : null,
+            attempt: retry?.attempt ?? 1,
+            retry_of: (retry?.retryOf as any) ?? null
+        };
+        if (!classLink) return recordWhatsappLog({ ...entry, ...extra });
+        await createWhatsappLog({ ...entry, ...extra, context: classLink.context });
     };
 
     try {
