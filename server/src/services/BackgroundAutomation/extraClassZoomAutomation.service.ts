@@ -8,6 +8,7 @@ import automationSettings from '@/config/automation.settings';
 import SendReminderService from '@/services/Whatsapp/sendReminder.service';
 import Profile from '@/models/Profile/profile.model';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
+import { formatClassTime, istClassStart, withClassLinkContext, type ClassLinkRecipient } from '@/services/Msg91/sendContext';
 
 export class ExtraClassZoomAutomationService {
     private static instance: ExtraClassZoomAutomationService;
@@ -441,11 +442,13 @@ export class ExtraClassZoomAutomationService {
             }
 
             const studentPhones: string[] = [];
+            const recipients: ClassLinkRecipient[] = [];
             
             for (const student of extraClass.student_id) {
                 if (typeof student === 'object' && 'phone' in student) {
                     if (student.phone) {
                         studentPhones.push(student.phone);
+                        recipients.push({ phone: student.phone, name: student.first_name || null, studentId: student._id ? String(student._id) : null });
                     }
                 }
             }
@@ -453,7 +456,16 @@ export class ExtraClassZoomAutomationService {
             if (studentPhones.length > 0) {
                 logger.info(`Sending WhatsApp reminders to ${studentPhones.length} students for extra class`);
                 
-                SendReminderService.sendBulkReminders(studentPhones, joinUrl)
+                // Sent as a class link: a failure is retried, then support gets the link.
+                const classStartAt = extraClass.date ? istClassStart(new Date(extraClass.date), extraClass.start_time) : null;
+                withClassLinkContext({
+                    course: 'Extra class',
+                    batch: extraClass.class_type || null,
+                    classTime: classStartAt ? formatClassTime(classStartAt) : (extraClass.start_time || 'today'),
+                    classStartAt,
+                    link: joinUrl,
+                    recipients
+                }, () => SendReminderService.sendBulkReminders(studentPhones, joinUrl))
                     .then(result => {
                         if (result.success) {
                             logger.info(`WhatsApp reminders sent successfully for extra class: ${result.message}`);

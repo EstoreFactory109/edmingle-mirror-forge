@@ -5,6 +5,7 @@ import PermanentZoomMeeting from '@/models/Meeting/permanent_zoom_meeting.model'
 import SendReminderService from '@/services/Whatsapp/sendReminder.service';
 import logger from '@/utils/logger';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
+import { formatClassTime, withClassLinkContext, type ClassLinkRecipient } from '@/services/Msg91/sendContext';
 
 export class DemoClassReminderAutomationService {
     private static instance: DemoClassReminderAutomationService;
@@ -95,6 +96,7 @@ export class DemoClassReminderAutomationService {
 
             // Collect unique phone numbers across all active subBatches
             const phoneSet = new Set<string>();
+            const recipients = new Map<string, ClassLinkRecipient>();
 
             for (const subBatch of activeSubBatches) {
                 const students = Array.isArray(subBatch.studentId) ? subBatch.studentId : [];
@@ -110,6 +112,7 @@ export class DemoClassReminderAutomationService {
                                 formatted = '91' + formatted;
                             }
                             phoneSet.add(formatted);
+                            if (!recipients.has(formatted)) recipients.set(formatted, { phone: formatted, name: profile.first_name || null, studentId: profile._id ? String(profile._id) : null });
                         }
                     }
                 }
@@ -124,7 +127,17 @@ export class DemoClassReminderAutomationService {
 
             logger.info(`Sending Demo Class join link to ${phoneNumbers.length} students from ${activeSubBatches.length} active subBatches`);
 
-            SendReminderService.sendBulkReminders(phoneNumbers, joinUrl)
+            // Reminders go 30 and 15 minutes before the 7:00 PM IST demo class.
+            // Sent as a class link: a failure is retried, then support gets the link.
+            const classStartAt = new Date(`${now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}T19:00:00+05:30`);
+            withClassLinkContext({
+                course: 'Demo Class',
+                batch: null,
+                classTime: formatClassTime(classStartAt),
+                classStartAt,
+                link: joinUrl,
+                recipients: Array.from(recipients.values())
+            }, () => SendReminderService.sendBulkReminders(phoneNumbers, joinUrl))
                 .then(result => {
                     if (result.success) {
                         logger.info(`Demo Class reminders sent successfully: ${result.message}`);

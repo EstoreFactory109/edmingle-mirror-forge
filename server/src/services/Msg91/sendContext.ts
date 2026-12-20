@@ -136,3 +136,12 @@ export function classStartFrom(now: Date, minutesUntil: number): Date {
     start.setSeconds(0, 0);
     return start;
 }
+
+/** A class at "HH:MM" India time on the IST day of `day`, as a Date (null if the time is not HH:MM). */
+export function istClassStart(day: Date, hhmm: string | null | undefined): Date | null {
+    if (!/^\d{1,2}:\d{2}$/.test(hhmm || "")) return null;
+    const ymd = day.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const [h, m] = String(hhmm).split(":");
+    const at = new Date(`${ymd}T${h.padStart(2, "0")}:${m}:00+05:30`);
+    return isNaN(at.getTime()) ? null : at;
+}

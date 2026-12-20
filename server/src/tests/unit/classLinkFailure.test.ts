@@ -11,7 +11,7 @@ import {
     nextAwakeTime,
 } from '@/services/Msg91/classLinkFailure';
 import { canMoveStatus, parseReports, maskBody, looksLikeDeliveryReport } from '@/services/Msg91/deliveryReport';
-import { formatClassTime, phoneKey } from '@/services/Msg91/sendContext';
+import { formatClassTime, istClassStart, phoneKey } from '@/services/Msg91/sendContext';
 
 const NOW = new Date('2026-12-14T01:00:00.000Z'); // 6:30 AM IST
 const min = (n: number) => n * 60_000;
@@ -222,5 +222,14 @@ describe('retrying messages that are not class links', () => {
     it('gives the sender half an hour to re-send a refused first send itself', () => {
         const refused = general({ rejected_on_send: true, failure_code: 'network', status_at: IST('10:00') });
         expect(decideGeneralFailure(refused, facts(IST('10:10')))).toEqual({ action: 'wait', until: IST('10:30') });
+    });
+});
+
+describe('istClassStart', () => {
+    it('turns a class day and "HH:MM" India time into the exact moment', () => {
+        // A day stored at UTC midnight and one stored at IST midnight are the same class day.
+        expect(istClassStart(new Date('2026-12-20T00:00:00Z'), '19:00')?.toISOString()).toBe('2026-12-20T13:30:00.000Z');
+        expect(istClassStart(new Date('2026-12-19T18:30:00Z'), '7:30')?.toISOString()).toBe('2026-12-20T02:00:00.000Z');
+        expect(istClassStart(new Date('2026-12-20T00:00:00Z'), 'soon')).toBeNull();
     });
 });

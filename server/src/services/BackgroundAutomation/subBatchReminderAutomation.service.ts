@@ -4,6 +4,9 @@ import SubBatch from '@/models/Courses/subBatch.model';
 import SendReminderService from '@/services/Whatsapp/sendReminder.service';
 import logger from '@/utils/logger';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
+import { formatClassTime, istClassStart, withClassLinkContext, type ClassLinkRecipient } from '@/services/Msg91/sendContext';
+
+
 
 export class SubBatchReminderAutomationService {
     private static instance: SubBatchReminderAutomationService;
@@ -133,6 +136,7 @@ export class SubBatchReminderAutomationService {
 
                     // Check if any schedule is in the next 15 minutes
                     let hasUpcomingSchedule = false;
+                    let classStartTime = '';
 
                     for (const schedule of schedules) {
                         const scheduleData = typeof schedule === 'object' && schedule !== null && 'day_of_week' in schedule
@@ -153,6 +157,7 @@ export class SubBatchReminderAutomationService {
                             // Check if schedule is in the next 15 minutes
                             if (scheduleMinutes >= currentMinutes && scheduleMinutes <= fifteenMinutesFromNowMinutes) {
                                 hasUpcomingSchedule = true;
+                                classStartTime = scheduleStartTime;
                                 logger.info(`SubBatch ${subBatch._id} - Found schedule at ${scheduleStartTime} in next 15 minutes`);
                                 break;
                             }
@@ -161,7 +166,7 @@ export class SubBatchReminderAutomationService {
 
                     if (hasUpcomingSchedule) {
                         // Send reminders to all students in this subBatch
-                        await this.sendRemindersToSubBatchStudents(subBatch, batch.zoom_join_url);
+                        await this.sendRemindersToSubBatchStudents(subBatch, batch.zoom_join_url, classStartTime);
                     }
                 } catch (error: any) {
                     logger.error(`Error processing subBatch ${subBatch._id}: ${error.message}`);
@@ -176,7 +181,7 @@ export class SubBatchReminderAutomationService {
     /**
      * Send WhatsApp reminders to all students in a subBatch
      */
-    private async sendRemindersToSubBatchStudents(subBatch: any, joinUrl: string): Promise<void> {
+    private async sendRemindersToSubBatchStudents(subBatch: any, joinUrl: string, classStartTime = ''): Promise<void> {
         try {
             const students = Array.isArray(subBatch.studentId) ? subBatch.studentId : [];
             const batch = subBatch.batchId as any;
@@ -185,6 +190,7 @@ export class SubBatchReminderAutomationService {
             logger.info(`Sending reminders to ${students.length} students for subBatch ${subBatch._id} (${batchTitle})`);
 
             const studentPhones: string[] = [];
+            const recipients: ClassLinkRecipient[] = [];
 
             // Extract phone numbers from student profiles
             for (const student of students) {
@@ -202,6 +208,7 @@ export class SubBatchReminderAutomationService {
                         }
                         
                         studentPhones.push(formattedPhone);
+                        recipients.push({ phone: formattedPhone, name: profile.first_name || null, studentId: profile._id ? String(profile._id) : null });
                     }
                 }
             }
@@ -214,7 +221,16 @@ export class SubBatchReminderAutomationService {
             logger.info(`Sending WhatsApp reminders to ${studentPhones.length} students for subBatch ${subBatch._id}`);
 
             // Send bulk reminders asynchronously (don't wait for completion)
-            SendReminderService.sendBulkReminders(studentPhones, joinUrl)
+            // Sent as a class link: a failure is retried, then support gets the link.
+            const classStartAt = istClassStart(new Date(), classStartTime);
+            withClassLinkContext({
+                course: batch?.course_id?.title || batchTitle,
+                batch: batchTitle,
+                classTime: classStartAt ? formatClassTime(classStartAt) : (classStartTime || 'today'),
+                classStartAt,
+                link: joinUrl,
+                recipients
+            }, () => SendReminderService.sendBulkReminders(studentPhones, joinUrl))
                 .then(result => {
                     if (result.success) {
                         logger.info(`SubBatch ${subBatch._id} - WhatsApp reminders sent successfully: ${result.message}`);
