@@ -10,6 +10,7 @@ import PartnerYogaSend from '@/models/AutomationControl/partnerYogaSend.model';
 import '@/models/Profile/profile.model';
 import { sendMsg91WaTemplate } from '@/services/Msg91/sendMsg91Otp.service';
 import { mintForRecipients } from '@/services/WebinarLink/webinarLink.service';
+import { formatClassTime, withClassLinkContext } from '@/services/Msg91/sendContext';
 import { isAutomationEnabled } from '@/services/AutomationControl/automationControl.service';
 import { isEnrollmentExpired } from '@/utils/enrollmentExpiration';
 import { getISTDateNumber, getISTDayOfWeek, getISTMinutesOfDay } from '@/utils/istDateUtils';
@@ -182,10 +183,19 @@ export class PartnerYogaAutomationService {
                         continue;
                     }
 
-                    const result = await sendMsg91WaTemplate(r.phone, templates[routine], {
+                    // Sent as a class link, so if WhatsApp does not deliver it, it is
+                    // retried and then the support team gets the link to send by hand.
+                    const result = await withClassLinkContext({
+                        course: `Sunday Partner Yoga - Routine ${routine}`,
+                        batch: null,
+                        classTime: `${formatClassTime(now)} (watch any time in the next 48 hours)`,
+                        classStartAt: null,
+                        link: sessionUrls[routine] as string,
+                        recipients: [{ phone: r.phone, name: r.name, studentId: r.studentId }]
+                    }, () => sendMsg91WaTemplate(r.phone, templates[routine], {
                         bodyValues: [r.name],
                         buttonValue: token
-                    });
+                    }));
                     if (result.success) {
                         sentCount++;
                     } else {
