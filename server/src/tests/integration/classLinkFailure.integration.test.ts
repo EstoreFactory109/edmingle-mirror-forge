@@ -135,7 +135,7 @@ describe('class link delivery failures', () => {
         // Ordinary sends still log in the background, as before.
         let row: any = null;
         for (let i = 0; i < 50 && !row; i++) {
-            row = await WhatsappLog.findOne().lean();
+            row = await WhatsappLog.findOne({ template: 'otp_template' }).lean(); // its own row, not a late background write from an earlier test
             if (!row) await new Promise((r) => setTimeout(r, 20));
         }
         expect(row.payload ?? null).toBeNull(); // the OTP is not stored
@@ -172,7 +172,7 @@ describe('class link delivery failures', () => {
         await sendMsg91WaTemplate(STUDENT, 'renewal_remainder', { bodyValues: ['Pregnancy 101', 'https://app/renew'] });
         let row: any = null;
         for (let i = 0; i < 50 && !row; i++) {
-            row = await WhatsappLog.findOne().lean();
+            row = await WhatsappLog.findOne({ template: 'renewal_remainder' }).lean(); // its own row, not a late background write from an earlier test
             if (!row) await new Promise((r) => setTimeout(r, 20));
         }
         expect(row.payload).toEqual({ template: 'renewal_remainder', options: { bodyValues: ['Pregnancy 101', 'https://app/renew'] } });
@@ -198,7 +198,7 @@ describe('class link delivery failures', () => {
         await sendMsg91WaTemplate(STUDENT, 'otp_template', { bodyValues: ['123456'] });
         let row: any = null;
         for (let i = 0; i < 50 && !row; i++) {
-            row = await WhatsappLog.findOne().lean();
+            row = await WhatsappLog.findOne({ template: 'otp_template' }).lean(); // its own row, not a late background write from an earlier test
             if (!row) await new Promise((r) => setTimeout(r, 20));
         }
         expect(await retryManually(String(row._id))).toMatchObject({ ok: false });
