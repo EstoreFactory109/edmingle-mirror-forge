@@ -21,6 +21,7 @@ export type AutomationKey =
     | "trial_reminders"
     | "renewal_expired_reminders"
     | "video_selection_reminders"
+    | "daily_video_reminders"
     | "extra_class_qa_reminders"
     | "webinar_link_schedules"
     | "class_link_failure_handling"
@@ -96,6 +97,11 @@ export const AUTOMATION_DEFS: AutomationDef[] = [
         key: "video_selection_reminders",
         label: "Video Selection Reminders",
         description: "WhatsApp reminder at 7 PM the evening before an automatic-suggestions start day, prompting students to select their video for the next day."
+    },
+    {
+        key: "daily_video_reminders",
+        label: "Daily Video Reminders",
+        description: "WhatsApp schedule update (no link) at 7 AM on each day a scheduled video appears in a course with daily video reminders turned on, so students don't miss a video that is visible only that day."
     },
     {
         key: "extra_class_qa_reminders",

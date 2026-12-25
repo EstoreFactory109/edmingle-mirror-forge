@@ -27,7 +27,9 @@ const extractUserId = (uid: any): string => {
  *   inside the 48-hour window starting at IST midnight of the scheduled day -
  *   the material disappears again once the window ends.
  * - automate + schedule_type 'day' (recurring weekday schedules): visible every
- *   scheduled IST weekday from midnight to midnight, hidden on other days.
+ *   scheduled IST weekday from midnight to midnight, hidden on other days. With
+ *   schedule_week_interval N > 1, only every Nth week counted from the week of
+ *   schedule_anchor_date (alternating videos).
  * - automate without a usable schedule (no date / no days): hidden.
  *
  * Visible materials are sanitized so students only ever receive their own
@@ -85,7 +87,10 @@ export function filterMaterialsBySchedule(
             if (mat.schedule_type === 'day') {
                 // Day-wise: visible only on the scheduled IST weekday(s),
                 // midnight to midnight, recurring every week
-                if (!isDayScheduleActive(mat.schedule_days)) continue;
+                if (!isDayScheduleActive(mat.schedule_days, new Date(), {
+                    weekInterval: mat.schedule_week_interval,
+                    anchorDate: mat.schedule_anchor_date
+                })) continue;
             } else {
                 // Date-wise: only visible inside its 48-hour window
                 // (from IST midnight of the scheduled day; hidden again after)

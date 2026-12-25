@@ -21,6 +21,8 @@ export interface Material {
   schedule_type?: 'date' | 'day'; // 'date' = fixed date (48h window), 'day' = recurring weekday(s)
   schedule_date?: string;
   schedule_days?: string[]; // IST weekdays for day-wise automation (e.g. ['monday', 'thursday'])
+  schedule_week_interval?: number; // Day-wise only: show every Nth week (1 = every week)
+  schedule_anchor_date?: string; // Day-wise only: a date in a week in which the material shows
   // webinar_schedules_for_students: sent over WhatsApp, never rendered to students
   webinar_link?: string;
   webinar_link_mode?: 'single' | 'multiple';

@@ -97,16 +97,67 @@ export const getISTDayName = (date: Date): string => {
     return date.toLocaleString('en-US', { timeZone: IST_TIMEZONE, weekday: 'long' }).toLowerCase();
 };
 
+/** Largest supported "every N weeks" interval for day-wise schedules. */
+export const MAX_SCHEDULE_WEEK_INTERVAL = 12;
+
+export interface DayScheduleRepeat {
+    /** Show only every Nth week (1 or missing = every week). */
+    weekInterval?: number | null;
+    /** Any date inside a week in which the material shows; other weeks follow from it. */
+    anchorDate?: Date | string | null;
+}
+
 /**
- * True when `now` falls on one of the scheduled IST weekdays.
- * A day-wise material is visible from IST midnight of a matching weekday until
- * the next IST midnight (i.e. only on that day), every week.
- * Empty/invalid day lists are treated as NOT active (material stays hidden).
+ * Monday-based week number of a date's IST calendar day.
+ * Day 0 of the epoch (1970-01-01) was a Thursday, so +3 makes weeks start on Monday.
  */
-export const isDayScheduleActive = (scheduleDays: string[] | undefined | null, now: Date = new Date()): boolean => {
+export const getISTWeekIndex = (date: Date): number => {
+    const { year, month, day } = getISTDateParts(date);
+    const epochDay = Math.floor(Date.UTC(year, month - 1, day) / 86400000);
+    return Math.floor((epochDay + 3) / 7);
+};
+
+/**
+ * True when `now` is in one of the weeks an "every N weeks" schedule shows:
+ * a whole number of N-week steps before or after the anchor's week.
+ * Interval 1 (or missing/invalid) means every week. An interval above 1 with
+ * no valid anchor also falls back to every week: showing the video is safer
+ * than silently hiding it.
+ */
+export const isScheduleWeekActive = (repeat: DayScheduleRepeat | undefined | null, now: Date = new Date()): boolean => {
+    const interval = Math.floor(Number(repeat?.weekInterval));
+    if (!Number.isFinite(interval) || interval <= 1) return true;
+    if (!repeat?.anchorDate) return true;
+    const anchor = new Date(repeat.anchorDate);
+    if (isNaN(anchor.getTime())) return true;
+    const diff = getISTWeekIndex(now) - getISTWeekIndex(anchor);
+    return ((diff % interval) + interval) % interval === 0;
+};
+
+/**
+ * True when `now` falls on one of the scheduled IST weekdays (and, for an
+ * "every N weeks" schedule, in one of its weeks).
+ * A day-wise material is visible from IST midnight of a matching weekday until
+ * the next IST midnight (i.e. only on that day), every week or every Nth week.
+ * Empty/invalid day lists are treated as NOT active (material stays hidden).
+ * Must match isDayScheduleActiveIST on the client.
+ */
+export const isDayScheduleActive = (
+    scheduleDays: string[] | undefined | null,
+    now: Date = new Date(),
+    repeat?: DayScheduleRepeat | null
+): boolean => {
     if (!Array.isArray(scheduleDays) || scheduleDays.length === 0) return false;
     const todayName = getISTDayName(now);
-    return scheduleDays.some((day) => typeof day === 'string' && day.toLowerCase() === todayName);
+    if (!scheduleDays.some((day) => typeof day === 'string' && day.toLowerCase() === todayName)) return false;
+    return isScheduleWeekActive(repeat, now);
+};
+
+/** Clamp a requested week interval to 1..MAX_SCHEDULE_WEEK_INTERVAL (invalid -> 1). */
+export const sanitizeWeekInterval = (input: unknown): number => {
+    const n = Math.floor(Number(input));
+    if (!Number.isFinite(n) || n < 1) return 1;
+    return Math.min(n, MAX_SCHEDULE_WEEK_INTERVAL);
 };
 
 /**

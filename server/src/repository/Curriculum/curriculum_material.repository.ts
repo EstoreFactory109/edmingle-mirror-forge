@@ -5,7 +5,7 @@ import CurriculumMaterial from "@/models/Curriculum/curriculum_materials.model";
 import CurriculumSection from "@/models/Curriculum/curriculum_sections.model";
 import { Types } from "mongoose";
 import User from "@/models/Profile/profile.model";
-import { parseScheduleDate, sanitizeScheduleDays } from "@/utils/istDateUtils";
+import { parseScheduleDate, sanitizeScheduleDays, sanitizeWeekInterval } from "@/utils/istDateUtils";
 import { webinarButtonSuffix, type WebinarLinkMode } from "@/services/Whatsapp/sendWebinarReminder.service";
 
 /**
@@ -238,6 +238,13 @@ class CurriculumMaterialRepository implements ICurriculumMaterialRepository {
             }
             if (updateData.schedule_days !== undefined) {
                 updateData.schedule_days = sanitizeScheduleDays(updateData.schedule_days);
+            }
+            if (updateData.schedule_week_interval !== undefined) {
+                updateData.schedule_week_interval = sanitizeWeekInterval(updateData.schedule_week_interval);
+            }
+            if (updateData.schedule_anchor_date !== undefined) {
+                // Date-only strings anchor to IST midnight; empty/invalid clears it.
+                updateData.schedule_anchor_date = parseScheduleDate(updateData.schedule_anchor_date) ?? null;
             }
             if (updateData.schedule_type === 'day') {
                 const daysAfterUpdate = updateData.schedule_days !== undefined ? updateData.schedule_days : undefined;

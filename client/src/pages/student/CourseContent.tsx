@@ -133,7 +133,10 @@ const CourseContent = () => {
           //   the scheduled day, then disappears again
           if (material.automate === true) {
             if (material.schedule_type === 'day') {
-              return isDayScheduleActiveIST(material.schedule_days);
+              return isDayScheduleActiveIST(material.schedule_days, {
+                weekInterval: material.schedule_week_interval,
+                anchorDate: material.schedule_anchor_date
+              });
             }
             if (!material.schedule_date) {
               // Material has automation but no schedule_date - hide it

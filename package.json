@@ -23,6 +23,7 @@
     "test:link": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/test-expiring-link.ts",
     "diag:today": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/diag-today-schedule.ts",
     "diag:reminders": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/diag-batch-reminders.ts",
+    "diag:daily-video": "cross-env TZ=Asia/Kolkata DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/diag-daily-video-reminder.ts",
     "diag:funnel-nurture": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/test-funnel-nurture.ts",
     "eval:assistant": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/assistant-eval.ts",
     "diag:funnel-cancel-nurture": "cross-env DOTENV_CONFIG_PATH=server/.env tsx server/src/scripts/test-funnel-cancel-nurture.ts",

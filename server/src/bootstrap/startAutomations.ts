@@ -19,6 +19,7 @@ import { GmailWatchRenewalService } from "@/services/BackgroundAutomation/gmailW
 import { ImapLeadPollService } from "@/services/BackgroundAutomation/imapLeadPoll.service"
 import { RenewalExpiredReminderAutomationService } from "@/services/BackgroundAutomation/renewalExpiredReminderAutomation.service"
 import { VideoSelectionReminderAutomationService } from "@/services/BackgroundAutomation/videoSelectionReminderAutomation.service"
+import { DailyVideoReminderAutomationService } from "@/services/BackgroundAutomation/dailyVideoReminderAutomation.service"
 import { ExtraClassOccurrenceGeneratorService } from "@/services/BackgroundAutomation/extraClassOccurrenceGenerator.service"
 import { ExtraClassQaReminderAutomationService } from "@/services/BackgroundAutomation/extraClassQaReminderAutomation.service"
 import { WebinarScheduleAutomationService } from "@/services/BackgroundAutomation/webinarScheduleAutomation.service"
@@ -260,6 +261,14 @@ export function startAllAutomations(): void {
         logger.info('Video selection reminder automation service initialized successfully');
     } catch (error) {
         logger.error(`Failed to initialize video selection reminder automation service: ${error}`);
+    }
+
+    // "Today's video is live" reminder for courses with daily_video_reminder_enabled
+    try {
+        DailyVideoReminderAutomationService.getInstance().startAutomation();
+        logger.info('Daily video reminder automation service initialized successfully');
+    } catch (error) {
+        logger.error(`Failed to initialize daily video reminder automation service: ${error}`);
     }
 
     // Start the permanent extra-class occurrence generator (materializes recurring templates, 00:05 IST daily)

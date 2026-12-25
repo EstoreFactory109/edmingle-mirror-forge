@@ -107,6 +107,10 @@ export const env = {
     // Automatic-suggestions "select your video" reminder ({{1}} = name, button URL var = course id).
     // Sent at 7 PM IST the evening before a section's automation_start_day.
     msg91WaVideoSelectionTemplate: process.env.MSG91_WA_VIDEO_SELECTION_TEMPLATE,
+    // "Today's video is live" reminder (no link). 3 body vars:
+    // {{1}} first name, {{2}} course title, {{3}} today's session title(s).
+    // Unset = the daily video reminder sends nothing.
+    msg91WaDailyVideoTemplate: process.env.MSG91_WA_DAILY_VIDEO_TEMPLATE,
     // Permanent extra-class Q&A question-form reminder. 7 body vars:
     // {{1}} day, {{2}} day, {{3}} start, {{4}} end, {{5}} day, {{6}} cutoff, {{7}} form link.
     // Sent 9 AM IST, 2 days before each session, to the class's selected students.

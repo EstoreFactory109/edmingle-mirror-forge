@@ -94,6 +94,12 @@ const courseSchema: Schema<ICourse> = new Schema({
         type: Boolean,
         default: false
     },
+    daily_video_reminder_enabled: {
+        // When true, students get a WhatsApp reminder on each day a scheduled
+        // video appears in this course (see dailyVideoReminderAutomation.service).
+        type: Boolean,
+        default: false
+    },
     curriculums:{
         type: [Schema.Types.ObjectId],
         required: false,

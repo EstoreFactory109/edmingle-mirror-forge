@@ -111,6 +111,8 @@ export const useCurriculumSections = (curriculumId: string | undefined) => {
                   schedule_type: material.schedule_type || 'date',
                   schedule_date: material.schedule_date || undefined,
                   schedule_days: material.schedule_days || [],
+                  schedule_week_interval: material.schedule_week_interval || 1,
+                  schedule_anchor_date: material.schedule_anchor_date || undefined,
                   user_display_dates: material.user_display_dates || []
                 } as Material));
               }

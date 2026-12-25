@@ -127,6 +127,23 @@ const curriculumMaterialSchema: Schema<ICurriculumMaterial> = new Schema({
             message: 'schedule_days must contain valid weekday names and at least one day is required for day-wise automation'
         }
     },
+    schedule_week_interval: {
+        // Day-wise only: show every Nth week (1 = every week). Weeks are
+        // counted from the week of schedule_anchor_date, e.g. interval 2 with
+        // anchors one week apart makes two materials alternate.
+        type: Number,
+        required: false,
+        default: 1,
+        min: [1, 'Week interval must be at least 1'],
+        max: [12, 'Week interval cannot exceed 12']
+    },
+    schedule_anchor_date: {
+        // Day-wise only: any date in a week in which the material shows.
+        // Ignored when schedule_week_interval is 1.
+        type: Date,
+        required: false,
+        default: undefined
+    },
     user_display_dates: {
         type: [userDisplayDateSchema],
         required: false,

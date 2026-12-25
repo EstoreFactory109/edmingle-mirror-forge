@@ -161,19 +161,56 @@ export const isScheduleDateActiveIST = (dateInput: Date | string): boolean => {
   return nowMs >= startMs && nowMs < endMs;
 };
 
+export interface DayScheduleRepeat {
+  /** Show only every Nth week (1 or missing = every week). */
+  weekInterval?: number | null;
+  /** Any date inside a week in which the material shows. */
+  anchorDate?: Date | string | null;
+}
+
+/** Monday-based week number of a date's IST calendar day. Must match getISTWeekIndex on the server. */
+export const getISTWeekIndex = (date: Date): number => {
+  const part = (opt: Intl.DateTimeFormatOptions) =>
+    parseInt(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', ...opt }));
+  const epochDay = Math.floor(Date.UTC(part({ year: 'numeric' }), part({ month: 'numeric' }) - 1, part({ day: 'numeric' })) / 86400000);
+  // 1970-01-01 was a Thursday, so +3 makes weeks start on Monday.
+  return Math.floor((epochDay + 3) / 7);
+};
+
 /**
- * True when today (in IST) is one of the scheduled weekdays.
+ * True when `now` is in one of the weeks an "every N weeks" schedule shows.
+ * Interval 1 (or missing), or a missing/invalid anchor, means every week.
+ * Must match isScheduleWeekActive on the server.
+ */
+export const isScheduleWeekActiveIST = (repeat: DayScheduleRepeat | undefined | null, now: Date = new Date()): boolean => {
+  const interval = Math.floor(Number(repeat?.weekInterval));
+  if (!Number.isFinite(interval) || interval <= 1) return true;
+  if (!repeat?.anchorDate) return true;
+  const anchor = new Date(repeat.anchorDate);
+  if (isNaN(anchor.getTime())) return true;
+  const diff = getISTWeekIndex(now) - getISTWeekIndex(anchor);
+  return ((diff % interval) + interval) % interval === 0;
+};
+
+/**
+ * True when today (in IST) is one of the scheduled weekdays (and, for an
+ * "every N weeks" schedule, in one of its weeks).
  * A day-wise material is visible from IST midnight of a matching weekday until
- * the next IST midnight (i.e. only on that day), every week.
+ * the next IST midnight (i.e. only on that day), every week or every Nth week.
  * Empty/invalid day lists are treated as NOT active (material stays hidden).
  * Must match isDayScheduleActive on the server.
  */
-export const isDayScheduleActiveIST = (scheduleDays: string[] | undefined | null): boolean => {
+export const isDayScheduleActiveIST = (
+  scheduleDays: string[] | undefined | null,
+  repeat?: DayScheduleRepeat | null,
+  now: Date = new Date()
+): boolean => {
   if (!Array.isArray(scheduleDays) || scheduleDays.length === 0) return false;
-  const todayName = new Date()
+  const todayName = now
     .toLocaleString('en-US', { timeZone: 'Asia/Kolkata', weekday: 'long' })
     .toLowerCase();
-  return scheduleDays.some((day) => typeof day === 'string' && day.toLowerCase() === todayName);
+  if (!scheduleDays.some((day) => typeof day === 'string' && day.toLowerCase() === todayName)) return false;
+  return isScheduleWeekActiveIST(repeat, now);
 };
 
 /**

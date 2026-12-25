@@ -72,6 +72,7 @@ export interface ICourse extends Document{
     hidden_from?:'all' | 'students' | 'trainers'; // Who a hidden course is hidden from (default 'all'). Only meaningful when hidden === true.
     free_trial?:boolean; // If true, users can start a one-time 7-day free trial
     partner_yoga_enabled?:boolean; // If true, paid students get the Sunday Partner Yoga bonus
+    daily_video_reminder_enabled?:boolean; // If true, students get a WhatsApp reminder on each day a scheduled video appears
     categories?:string[]; // Array of category ObjectIds
     curriculums?:string[]; // Array of curriculum ObjectIds
     types:'live' | 'video' | 'webinar';
@@ -205,6 +206,8 @@ export interface ICurriculumMaterial extends Document{
     schedule_type?:'date' | 'day'; // 'date' = fixed date (48h window), 'day' = recurring weekday(s)
     schedule_date?:Date; // Schedule date (required when automate is true and schedule_type is 'date')
     schedule_days?:string[]; // IST weekdays for day-wise automation (e.g. ['monday', 'thursday'])
+    schedule_week_interval?:number; // Day-wise only: show every Nth week (1 = every week)
+    schedule_anchor_date?:Date; // Day-wise only: a date in a week in which the material shows
     automation_type?:AutomationType; // Type of automation
     user_display_dates?:IUserDisplayDate[]; // Array of user-specific display dates
     // --- webinar_schedules_for_students ---------------------------------------
